@@ -35691,22 +35691,25 @@ BTNcountFilesDiskDynaFolder() {
     ResetImgLoadStatus()
 }
 
-GenerateStaticFoldersListNow() {
+GenerateStaticFoldersListNow(wholeList:=0) {
+; wholeList=1: on a filtered list, the entries the filter hides are counted too
    foldersListArray := new hashtable()
    prevMSGdisplay := A_TickCount
    startOperation := A_TickCount
    owle := setWhileLoopBusy()
    getSelectedFiles(0, 1)
    foldersSelListArray := new hashtable()
-   Loop, % maxFilesIndex + 1
+   filtered := (wholeList=1 && StrLen(filesFilter)>1) ? 1 : 0
+   totalFiles := filtered ? bckpMaxFilesIndex : maxFilesIndex
+   Loop, % totalFiles + 1
    {
-        imgPath := resultedFilesList[A_Index, 1]
+        imgPath := filtered ? bckpResultedFilesList[A_Index, 1] : resultedFilesList[A_Index, 1]
         If (InStr(imgPath, "||") || !imgPath)
            Continue
 
         OutDir := Format("{:L}", SubStr(imgPath, 1, InStr(imgPath, "\", 0, -1) - 1))
         foldersListArray[OutDir] := Round(foldersListArray[OutDir]) + 1
-        If markedSelectFile
+        If (markedSelectFile && !filtered)
         {
            If resultedFilesList[A_Index, 2]
               foldersSelListArray[OutDir] := Round(foldersSelListArray[OutDir]) + 1
@@ -35714,10 +35717,24 @@ GenerateStaticFoldersListNow() {
 
         If (A_TickCount - prevMSGdisplay>1500)
         {
-           etaTime := ETAinfos(A_Index, maxFilesIndex, startOperation)
-           showTOOLtip("Generating folders list based on the indexed files" etaTime, 0, 0, A_Index/maxFilesIndex)
+           etaTime := ETAinfos(A_Index, totalFiles, startOperation)
+           showTOOLtip("Generating folders list based on the indexed files" etaTime, 0, 0, A_Index/totalFiles)
            prevMSGdisplay := A_TickCount
         }
+   }
+
+   ; the selected entries are among those the filter shows
+   If (markedSelectFile && filtered)
+   {
+      Loop, % maxFilesIndex
+      {
+         imgPath := resultedFilesList[A_Index, 1]
+         If (resultedFilesList[A_Index, 2] && imgPath && !InStr(imgPath, "||"))
+         {
+            OutDir := Format("{:L}", SubStr(imgPath, 1, InStr(imgPath, "\", 0, -1) - 1))
+            foldersSelListArray[OutDir] := Round(foldersSelListArray[OutDir]) + 1
+         }
+      }
    }
 
    counter := 0
@@ -72977,7 +72994,7 @@ createMenuFilesIndexOptions() {
          kMenu("PVfList", "Add", "Erase search &criteria", "EraseSearchEdit")
       }
 
-      If (maxFilesIndex>3 && CurrentSLD)
+      If ((maxFilesIndex>2 || filesFilter) && CurrentSLD)
          kMenu("PVfList", "Add", "Search and re&place`tCtrl+H", "PanelSearchAndReplaceIndex", "files index list")
 
       kMenu("PVfList", "Add", "&Index filters`tCtrl+F", "PanelEnableFilesFilter", "files custom list entries")
@@ -98845,7 +98862,6 @@ PanelRenameStaticFolder() {
          Return
       }
 
-      isDBrename := (winOpen=2 && SLDtypeLoaded=3) ? 1 : 0
       If (SLDtypeLoaded=3)
          newFileName := Format("{:L}", newFileName)
 
@@ -98871,19 +98887,22 @@ PanelRenameStaticFolder() {
       BtnCloseWindow()
       newName := newFileName
       replaceMode := (winOpen=2 && doPropagate!=1) ? 2 : 1
-      If (winOpen=2)
-      {
-         showTOOLtip("Updating static folders list")
-         renameStaticFoldersEntries(folderu, newName, doPropagate)
-         If (SLDtypeLoaded=3)
-            renameStaticFolderSQLdb(folderu, newName, 1)
-      } Else
-         renameDynamicFoldersEntries(folderu, newName, doPropagate)
-
       currentFilesListModified := 1
       msgResult := msgBoxWrapper(appTitle ": Update files list", "You have renamed a folder entry. Would you like to perform a search and replace in the files list to update the corresponding records?", 4, 0, "question")
       If (msgResult="Yes")
          rz := SearchAndReplaceThroughIndex(folderu "\", newName "\", 0, replaceMode)
+
+      If (winOpen=2)
+      {
+         ; the summary of the search and replace stays on screen
+         If (msgResult!="Yes")
+            showTOOLtip("Updating static folders list")
+
+         renameStaticFoldersEntries(folderu, newName, doPropagate)
+         If (SLDtypeLoaded=3)
+            renameStaticFolderSQLdb(folderu, newName, doPropagate, (msgResult="Yes" && rz) ? 1 : 0)
+      } Else
+         renameDynamicFoldersEntries(folderu, newName, doPropagate)
 
       If (msgResult="Yes" && winOpen=3 && rz)
       {
@@ -98986,9 +99005,9 @@ renameStaticFoldersEntries(oldFolder, newFolder, doPropagate) {
    }
 }
 
-renameStaticFolderSQLdb(oldFolder, newFolder, doPropagate) {
+renameStaticFolderSQLdb(oldFolder, newFolder, doPropagate, filesMoved:=1) {
 ; after the files moved: the recorded dates of the renamed folders, the captions and the audio notes
-; of their images, and the audio files placed in them follow to the new path.
+; of their images, and the audio files placed in them follow to the new path; filesMoved=0 moves the dates alone.
 ; The rows are marked first with "?", which begins no path: with the new folder inside the old one,
 ; no row moves twice and none replaces a row that has yet to move
    oldFolder := Format("{:L}", RegExReplace(oldFolder, "\\+$"))
@@ -99004,18 +99023,21 @@ renameStaticFolderSQLdb(oldFolder, newFolder, doPropagate) {
    If (doPropagate=1)
       SQL .= "UPDATE OR REPLACE staticfolders SET imgfolder=" newPart "imgfolder, length('?" oldStr "') + 1) WHERE imgfolder" markedInside ";"
 
-   SQL .= "UPDATE imagesData SET imgfile='?' || imgfile WHERE imgfile" inside ((doPropagate=1) ? "" : " AND imgfile" deeper) ";"
-   SQL .= "UPDATE OR REPLACE imagesData SET imgfile=" newPart "imgfile, length('?" oldStr "') + 1) WHERE imgfile" markedInside ";"
+   If filesMoved
+   {
+      SQL .= "UPDATE imagesData SET imgfile='?' || imgfile WHERE imgfile" inside ((doPropagate=1) ? "" : " AND imgfile" deeper) ";"
+      SQL .= "UPDATE OR REPLACE imagesData SET imgfile=" newPart "imgfile, length('?" oldStr "') + 1) WHERE imgfile" markedInside ";"
+   }
 
    activeSQLdb.Exec("BEGIN TRANSACTION;")
    r := activeSQLdb.Exec(SQL)
-   If r
+   If (r && filesMoved)
    {
       RecordSet := ""
       r := activeSQLdb.GetTable("SELECT rowid, imgAudio FROM imagesData WHERE length(imgAudio)>" StrLen(oldFolder) ";", RecordSet)
    }
 
-   If r
+   If (r && filesMoved)
    {
       oldPrefix := oldFolder "\"
       SQL := ""
@@ -99153,7 +99175,7 @@ retrySQLdbTakenPaths(taken) {
 notedSQLdbPaths() {
 ; the images of a database list that hold a caption or an audio note: their paths in lower case, each with its audio file
    RecordSet := ""
-   noted := new hashtable()
+   noted := {}
    If !activeSQLdb.GetTable("SELECT imgfile, imgAudio FROM imagesData;", RecordSet)
    {
       throwSQLqueryDBerror(A_ThisFunc)
@@ -99195,6 +99217,7 @@ moveSQLdbNotes(movedNotes, whatu, replacerz, folderMode) {
    {
       throwSQLqueryDBerror(A_ThisFunc)
       activeSQLdb.Exec("ROLLBACK TRANSACTION;")
+      Return
    }
 
    If !activeSQLdb.Exec("COMMIT TRANSACTION;")
@@ -99216,7 +99239,7 @@ SearchAndReplaceThroughIndex(whatu, replacerz, silentus:=0, folderMode:=0, onlyS
     ; hold their paths in lower case.
     ; An entry keeps its path when the new one is invalid, see isFullPath(), and, on a database
     ; list, when another record holds it.
-    ; In folderMode 0 and 3, the captions, the audio notes and the folders list follow the entries moved.
+    ; In folderMode 0 and 3, the captions and the audio notes follow the entries moved, and the folders list is regenerated.
     ; Returns 0 when the database could not be updated
 
     If (folderMode=1 || folderMode=2)
@@ -99426,8 +99449,15 @@ SearchAndReplaceThroughIndex(whatu, replacerz, silentus:=0, folderMode:=0, onlyS
        markedSelectFile := selectedFiles
        If movedNotes.Length()
           moveSQLdbNotes(movedNotes, whatu, replacerz, folderMode)
-       If followUp
-          regenerateStaticFoldersList()
+       If (followUp && totalAffected)
+       {
+          If (SLDtypeLoaded=3)
+          {
+             SQLdbGenerateStaticFolders()
+             newStaticFoldersListCache := []
+          } Else
+             GenerateStaticFoldersListNow(1)
+       }
 
        whileLoopExec := owle
     }
