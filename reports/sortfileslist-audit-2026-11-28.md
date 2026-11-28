@@ -20,8 +20,8 @@ Nine findings, a list of small things (row 10 of the summary) and two things see
 was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
 **read** means it follows from the code and was not run. Nothing was run on Windows. Each run carries a tag such as
 C2: the letter names its batch (listed under «How this was checked»), and the tag marks its lines in the kit's logs.
-Two batches build part of their state by hand, and say so: E simulates an unsaved edit by its variables, as the
-earlier kits do, and G1 builds a duplicates list the way `changeHdistLevelCached()` leaves it.
+Three batches build part of their state by hand, and say so: E and E0 simulate an unsaved edit by its variables, as
+the earlier kits do, and G1 builds a duplicates list the way `changeHdistLevelCached()` leaves it.
 
 ## Terms
 
@@ -51,16 +51,16 @@ earlier kits do, and G1 builds a duplicates list the way `changeHdistLevelCached
 
 | # | Finding | Harm | Checked | Status |
 |---|---------|------|---------|--------|
-| 1 | An edited image keeps its old place as «the image being edited»: «Return to image editing» opens another file and drops the edit; the next save question names that other file and «Save» loses the edit; «Discard» at the sort's own question discards nothing | high | run (E1-E3, the edit simulated) | open |
+| 1 | An edited image keeps its old place as «the image being edited»: «Return to image editing» opens another file and drops the edit; the next save question names that other file and «Save» loses the edit; «Discard» at the sort's own question discards nothing | high | run (E0-E3, the edit simulated) | open |
 | 2 | Duplicates lists with «Use cached data» off: the sort splits the groups, and on a Hamming distance list every entry's map then points at another file, so a delete marks the wrong file in the main list | high | run (G1, the list built by hand) + read | open |
 | 3 | Database lists with «Use cached data» off: a histogram sort, then an image-property sort, write an empty size and empty dates over the records | medium | run (F) | open |
 | 4 | An aborted filtered sort leaves its marks behind: a later filtered sort adds those files to a filter they do not match | medium | run (C2-C4) | open |
-| 5 | An aborted filtered sort leaves the current place where the image stood in the whole list, past the end of the filtered list | low | run (C2) | open |
+| 5 | An aborted filtered sort leaves the current place where the image stood in the whole list, past the end of the filtered list; a sort right after it lands past the end again | low | run (C2, H1) | open |
 | 6 | «Folder path» orders the files inside a folder by their old places read as text («10» before «6»); «File name» does the same with equal names | medium | run (A2, A4, A5) | open |
 | 7 | Folder order: «Folder path» puts a folder after its subfolders and after every sibling that extends its name; «Path and name» puts «Photos 2», «Photos-old» and «Photos2» before «Photos»; the database route orders them another way | medium | run (A1, A2, G0) | open |
 | 8 | The numeric sorts lose the order of equal values: files of one size, one date or one width come out shuffled | medium | run (B2, B6, B7) + read | open |
 | 9 | Shift+F5 applies again a sort the user aborted, and the last sort of any folder: a folder never sorted gets sorted at its refresh | low | run (D1, D2) | open |
-| 10 | Small things: 10.1 to 10.7 | low | run / read | open |
+| 10 | Small things: 10.1 to 10.8 | low | run / read | open |
 
 ## 1. An edited image keeps its old place as «the image being edited»
 
@@ -77,9 +77,9 @@ Whether the sort asks first depends on the undo levels: `askAboutFileSave()` ask
 Three routes then go wrong.
 
 a. **«Return to image editing»** (the Edit menu and the context menu in the thumbnails, :68855, :71959; Ctrl+F4 there,
-   :1092-1099; the toolbar's `BtnReturnImgView`, :106738-106739) goes to `imgIndexEditing` (`MenuReturnIMGedit()`,
-   :16824-16825). Another file opens, and since its path differs, `terminateIMGediting()` ends the edit without a
-   question. Run **E1**: «p2» edited with two undo levels at place 2; «File size» asks nothing and moves it to 5, and
+   :1092-1099; the toolbar's `BtnReturnImgView`, :106738-106739; «Import into currently loaded image», which ends in
+   it, :48892-48893, read) goes to `imgIndexEditing` (`MenuReturnIMGedit()`, :16824-16825). Another file opens, and
+   since its path differs, `terminateIMGediting()` ends the edit without a question. Run **E1**: «p2» edited with two undo levels at place 2; «File size» asks nothing and moves it to 5, and
    the title still reads «IMAGE EDITING | 5/6 […] | p2.png»; `imgIndexEditing` is still 2, which is now «p3». Thumbnails,
    then «Return to image editing»: «p3» opens and the edit is gone (`UserMemBMP=none`).
 b. **Leaving the thumbnails for another image** asks about the edit through `imgIndexEditing` (`ToggleThumbsMode()`,
@@ -93,6 +93,10 @@ c. **«Discard» at the sort's own question discards nothing.** Run **E2**: five
    currently modified image is about to be discarded and the files list will be sorted. Would you like to save the
    current image? p2.png»; after «Discard» the edit is still there (`UserMemBMP=valid`, five levels, the title
    «IMAGE EDITING»), with the stale place of a and b.
+
+Without a sort the same steps keep the edit. Run **E0**, five undo levels on «p2» at place 2: «Return to image
+editing» comes back to «p2» with the edit (E0a); with «p1» picked in the thumbnails, the question names «p2.png», and
+«Save» keeps the edit and would open the save panel for «p2» (E0b).
 
 The reorderings that keep the place, `ReverseListNow()` (:90173) and `RandomizeListNow()` (:90200), show another file
 at once, which ends the edit; they do not leave this state behind. Read.
@@ -160,6 +164,11 @@ had before the filter was applied (`bckpCurrentFileIndex`, :4227). The abort pat
 (:37927-37959) and keeps that place. Run **C2**: «cat02» current at 2 in the five-entry «cat» list; after the aborted
 sort `currentFileIndex=10`, past the end, while the message reads «Operation aborted. Files list unchanged.»; «Next
 image» then goes to «cat01», the first entry, and not to «cat03».
+
+A sort finished after that looks the image up by the path at that place, which is blank (`getIDimage()`,
+:90101-90104), and `detectFileID()` matches the empty row after the end of the list (:67189-67191). Run **H1**: after
+the aborted «File size», «Modified date» runs to the end, the journal reads «Index entry error: incorrect file path:
+[ 6 ]», and `currentFileIndex=6` in the five-entry list.
 
 ## 6. «Folder path»: the files inside a folder ordered by their old places read as text
 
@@ -247,6 +256,14 @@ for `||path`, :95715-95716, :95740-95744), so the file stays out of the list unt
 (:38041), `unSortPages` and `unSortedFiles` (:37759) are never used, and the tooltip «Preparing gathered data» prints
 `unSortPages`, always 0 (:37968). Read.
 
+10.8. **The mark to reorder and the previously displayed image keep their old places too.** «Mark entry to reorder»
+(X in three menus, :68841, :69904, :72929, or Alt+click in the thumbnails, :9914-9916) stores the place in
+`EntryMarkedMoveIndex`, and the thumbnails highlight that place (:86616). «Previously displayed image» (Ctrl+Backspace,
+:69441) opens `prevLastImg[2, 1]` (:60200), a place, and leaves aside the path kept next to it. The sort changes
+neither; `dbSortingCached()` clears both (`renewCurrentFilesList()`, :65466-65468). Run **H2**: «p2» marked at 2;
+after «File size» the mark is on «p3»; «Move marked entry to focused index» at 6 swaps «p3» with «p1». Run **H3**:
+«p2», then «p4» viewed; after «File size», Ctrl+Backspace opens «p3».
+
 ## Seen in passing
 
 ✅ marks a fixed one.
@@ -280,6 +297,10 @@ for `||path`, :95715-95716, :95740-95744), so the file stays out of the list unt
   nothing there (:70795-70800).
 - The seen images filter builds its map and its main list (:36363-36364), so a filtered sort works on it as on any
   other filter.
+- The review panel's list of places (`reviewSelectedIndexes`) cannot go stale: the sort closes any panel first
+  (`BtnCloseWindow()`, :37711-37712), and closing the review panel clears that list (:100175-100176). Read.
+- `prevLoadedImageIndex`, the place «Import into currently loaded image» starts from, is set again at every paint of
+  the main image (`QPV_ShowImgonGui()`, :84451), the sort's own display included. Read.
 - «Remove inexistent files on sort» counts files under 42 bytes as missing (`FileRexists()`); a scan never indexes
   them either (seen in passing B aside).
 - The tie orders seen under Wine are the Windows ones: AutoHotkeyU64.exe 1.1.37.02 imports no C runtime DLL
@@ -294,7 +315,9 @@ for `||path`, :95715-95716, :95740-95744), so the file stays out of the list unt
 ## Decisions to make before fixing
 
 1. Finding 1: should the edit follow its file through the sort (`imgIndexEditing` set to the file's new place), or
-   should the sort end the edit, as `dbSortingCached()` does? And should «Discard» at the sort's question end it?
+   should the sort end the edit, as `dbSortingCached()` does? And should «Discard» at the sort's question end it? The
+   same question for 10.8: should the mark to reorder and the previously displayed image follow their files, or be
+   cleared, as `dbSortingCached()` clears them?
 2. Finding 2: on a duplicates list, should `SortFilesList()` refuse a Hamming distance list and sort a property list
    inside its groups, as `dbSortingCached()` does, or sort both and move the map along?
 3. Finding 3: should the histogram branch keep the file details it reads in the entry, or should the image-property
@@ -326,7 +349,7 @@ writes a log line (E3). The kit answers the message boxes by their button text.
 - **D** two folders and Shift+F5 (`RefreshFilesList()`); an aborted sort, then Shift+F5.
 - **E** an unsaved edit simulated by its state (a bitmap in `UserMemBMP`, two or five undo levels, `imgIndexEditing`),
   as `scEditedImage()` of the earlier kits does: the sort, the thumbnails, «Return to image editing»; «Discard» at the
-  sort's question; another image picked in the thumbnails, then «Save».
+  sort's question; another image picked in the thumbnails, then «Save». **E0** the same steps with no sort.
 - **F** an `.SLDB` of four files: «Histogram average», then «Image width», through `SortFilesList()`; the records read
   before and after.
 - **G** G0 the tree of A in an `.SLDB`, Ctrl+1 (`ActSortName()`, then `dbSortingCached()`); G1 a Hamming distance
@@ -334,6 +357,10 @@ writes a log line (E3). The kit answers the message boxes by their button text.
   map, group IDs with «_», `hasHamDistCached=1`, the `SQL:query:JOIN` filter): `dbSortingCached("fsize")`,
   `ActSortSize()` with «Use cached data» off, then the hand-on of a delete. The duplicates search itself was not run:
   its pairs come from qpvmain.dll.
+- **H** places held elsewhere: H1 an aborted filtered sort, then a sort to the end; H2 an entry marked to reorder in
+  the thumbnails, a sort, then «Move marked entry to focused index»; H3 two images viewed, a sort, then «Previously
+  displayed image».
 
-Read, not run: finding 1's routes other than E1-E3, a duplicates list grouped by properties (finding 2), the cost of
-finding 3 beyond the records, the `.SLD` prompt of 10.2, and 10.3 to 10.7.
+Read, not run: finding 1's routes other than E0-E3, «Import into currently loaded image» among them; a duplicates list
+grouped by properties (finding 2); the cost of finding 3 beyond the records; the `.SLD` prompt of 10.2; and 10.3 to
+10.7.
