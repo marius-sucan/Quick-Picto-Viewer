@@ -311,6 +311,10 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
 - The tail of the sort clears `runningLongOperation` before it raises `whileLoopExec` (:37970-37971), so Escape there
   offers to force-exit the application: B2 of `commit-analysis-2026-09-12-3d828e1.md`. Still so at `d1b3a4e`
   (lib/module-interface.ahk:2116).
+- The sort ends without the three cache resets the other database writers end with (`uiPopulateCachesOverview()`,
+  `PopulateIndexFilesStatsInfos()` and `PopulateImagesIndexStatsInfos()`, each given «kill»), although on a database
+  list it can delete records and write image properties and histogram data: `e3aeb10` (2026-08-23) added them, and
+  Marius's `3fc3a2a` (2026-08-24) took them out again.
 
 ## Decisions to make before fixing
 
