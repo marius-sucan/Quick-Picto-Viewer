@@ -37862,16 +37862,15 @@ SortFilesList(SortCriterion, userAct:=0) {
           SortBy := QPV_FileGetSizeTime(r, "C", A_Index)
        } Else If (SortCriterion="name-folder")
        {
-          zPlitPath(r, 1, OutFileName, OutDir)
-          SortBy := StrReplace(OutDir, "\", "`v")   ; `t and `v sort below any path character: tree order
+          slashPos := InStr(r, "\", 0, 0)
+          SortBy := StrReplace(SubStr(r, 1, slashPos - 1), "\", "`v")   ; `t and `v sort below any path character: tree order
        } Else If (SortCriterion="name-file")
        {
-          zPlitPath(r, 1, OutFileName, OutDir)
-          SortBy := OutFileName
+          SortBy := SubStr(r, InStr(r, "\", 0, 0) + 1)
        } Else If (SortCriterion="name-entire")
        {
-          zPlitPath(r, 1, OutFileName, OutDir)
-          SortBy := StrReplace(OutDir, "\", "`v") "`t" OutFileName
+          slashPos := InStr(r, "\", 0, 0)
+          SortBy := StrReplace(SubStr(r, 1, slashPos - 1), "\", "`v") "`t" SubStr(r, slashPos + 1)
        } Else If InStr(SortCriterion, "image-")
        {
           If !resultedFilesList[A_Index, 9]
