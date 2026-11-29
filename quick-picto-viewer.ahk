@@ -17156,6 +17156,7 @@ ImgUndoAction(dummy:=0) {
    }
 
    currentImgModified := 1
+   imgIndexEditing := currentFileIndex
    howFar := (dummy="j") ? 4 : 1
    currentUndoLevel := clampInRange(currentUndoLevel - howFar, 1, undoLevelsRecorded)
    coreChangeImgUndoLevel(currentUndoLevel)
@@ -17373,6 +17374,7 @@ ImgRedoAction(dummy:=0) {
    }
 
    currentImgModified := 1
+   imgIndexEditing := currentFileIndex
    howFar := (dummy="j") ? 4 : 1
    currentUndoLevel := clampInRange(currentUndoLevel + howFar, 1, undoLevelsRecorded)
    coreChangeImgUndoLevel(currentUndoLevel)
