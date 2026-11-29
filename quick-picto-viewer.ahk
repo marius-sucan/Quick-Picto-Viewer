@@ -28510,8 +28510,7 @@ BtnIndexStatsToList(RowNumber, dateu, LVvaru, givenQuery) {
    If !dataColumn
       dataColumn := InStr(LVvaru, "metaS") ? "fsize" : ftableu
 
-   sortMode := (reverseOrderOnSort=1) ? " DESC" : ""
-   reorder := StrLen(prevFilesSortMode)>3 ? " ORDER BY " prevFilesSortMode sortMode ";" : " ORDER BY imgidu;"
+   reorder := StrLen(prevFilesSortMode)>3 ? SQLorderByClause(prevFilesSortMode) ";" : " ORDER BY imgidu;"
    k := 14 - StrLen(dateu)
    If (LVvaru="custom")
    {
@@ -37493,6 +37492,14 @@ BtnCollectHistoInfos() {
       PanelWrapperFilesStats()
 }
 
+SQLorderByClause(sortu) {
+; The ORDER BY clause of a sort given by its columns, as prevFilesSortMode keeps them.
+; Folders come in tree order: a folder's own files, then its subfolders, then its siblings.
+   sortMode := (reverseOrderOnSort=1) ? " DESC" : ""
+   sortu := StrReplace(sortu, ",", sortMode ",") sortMode
+   Return " ORDER BY " StrReplace(sortu, "imgfolder", "replace(imgfolder, '\', char(1)) COLLATE NOCASE")
+}
+
 dbSortingCached(SortCriterion, userAct:=0) {
    If (maxFilesIndex<1 || SLDtypeLoaded!=3 || !CurrentSLD)
       Return
@@ -37523,7 +37530,6 @@ dbSortingCached(SortCriterion, userAct:=0) {
       Return
    }
 
-   sortMode := (reverseOrderOnSort=1) ? " DESC" : ""
    prevFilesSortMode := SortCriterion
    IniSLDBWrite("prevFilesSortMode", SortCriterion)
    If testIsDupesList()
@@ -37543,7 +37549,7 @@ dbSortingCached(SortCriterion, userAct:=0) {
    If !RegExMatch(prevFilesSortMode, "i)(fsize|fmodified|fcreated|imgfile|imgfolder)")
       moreCol := StrLen(prevFilesSortMode)>3 ? ", " prevFilesSortMode : ""
 
-   SQLstr := "SELECT imgidu, fullPath" moreCol " FROM images " extraFilter " ORDER BY " SortCriterion sortMode ";"
+   SQLstr := "SELECT imgidu, fullPath" moreCol " FROM images " extraFilter SQLorderByClause(SortCriterion) ";"
    addJournalEntry("Database query used to sort the files list: " SQLstr)
    If !InitSQLgetTable(SQLstr, activeSQLdb._Handle, errMsg, Rows, Cols, hTable)
    {
@@ -37769,7 +37775,7 @@ SortFilesList(SortCriterion, userAct:=0) {
       backMappingList := filteredMap2mainList.Clone()
       backedListDetails := [filesFilter, markedSelectFile, currentFileIndex, maxFilesIndex, currentFilesListModified]
       Loop, %maxFilesIndex%   ; marking index entries to be sorted
-          updateMainUnfilteredList(A_Index, 10, 1)
+          updateMainUnfilteredList(A_Index, 10, A_Index)
       remFilesListFilter("simple")
       Sleep, 25
       RemoveTooltip()
@@ -37788,6 +37794,7 @@ SortFilesList(SortCriterion, userAct:=0) {
    countTFilez := 0
    sortPages := sortedFiles := 0
    unSortPages := unSortedFiles := 0
+   tieBase := (reverseOrderOnSort=1) ? 9999999999 : 0   ; reversed sorts count the places down: ties keep their order
    If ((OnSortdoFilesCheck=1 || InStr(SortCriterion, "image-") || InStr(SortCriterion, "histogram-")) && SLDtypeLoaded=3)
    {
       activeSQLdb.Exec("BEGIN TRANSACTION;")
@@ -37856,14 +37863,15 @@ SortFilesList(SortCriterion, userAct:=0) {
        } Else If (SortCriterion="name-folder")
        {
           zPlitPath(r, 1, OutFileName, OutDir)
-          SortBy := OutDir
+          SortBy := StrReplace(OutDir, "\", "`v")   ; `t and `v sort below any path character: tree order
        } Else If (SortCriterion="name-file")
        {
           zPlitPath(r, 1, OutFileName, OutDir)
           SortBy := OutFileName
        } Else If (SortCriterion="name-entire")
        {
-          SortBy := r
+          zPlitPath(r, 1, OutFileName, OutDir)
+          SortBy := StrReplace(OutDir, "\", "`v") "`t" OutFileName
        } Else If InStr(SortCriterion, "image-")
        {
           If !resultedFilesList[A_Index, 9]
@@ -37936,8 +37944,12 @@ SortFilesList(SortCriterion, userAct:=0) {
           }
        }
 
+       If !InStr(SortCriterion, "name-")
+          SortBy := Format("{:021.5f}", SortBy)   ; numbers of fixed width sort as text
+
        sortedFiles++
-       filesListu%sortPages% .= SortBy "|!\!|" A_Index "`n"
+       tie := filterBehaviour ? resultedFilesList[A_Index, 10] : A_Index
+       filesListu%sortPages% .= SortBy "`t" 10000000000 + Abs(tieBase - tie) "`n"
        If (sortedFiles>3102)
        {
           sortedFiles := 0
@@ -37981,6 +37993,14 @@ SortFilesList(SortCriterion, userAct:=0) {
    prevMSGdisplay := A_TickCount
    runningLongOperation := 0
    whileLoopExec := 1
+   keysLength := 0
+   Loop, % sortPages + 1
+   {
+      thisIndex := A_Index - 1
+      keysLength += StrLen(filesListu%thisIndex%)
+   }
+
+   VarSetCapacity(entireString, keysLength*2 + 2)   ; grown page by page, it would be copied again at every page
    Loop, % sortPages + 1
    {
       thisIndex := A_Index - 1
@@ -37989,10 +38009,7 @@ SortFilesList(SortCriterion, userAct:=0) {
 
    showTOOLtip("Sorting gathered data")
    sortMode := (reverseOrderOnSort=1) ? "R" : ""
-   If InStr(SortCriterion, "name-")
-      Sort, entireString, %sortMode% D`n
-   Else
-      Sort, entireString, %sortMode% N D`n
+   Sort, entireString, %sortMode% D`n
 
    If (A_TickCount - prevMSGdisplay>1500)
       showTOOLtip("Generating sorted files list index")
@@ -38008,8 +38025,8 @@ SortFilesList(SortCriterion, userAct:=0) {
           Continue
 
        2ndnewIndex++
-       line := StrSplit(A_LoopField, "|!\!|")
-       2ndnewFilesList[2ndnewIndex] := resultedFilesList[line[2]]
+       tie := Abs(tieBase - SubStr(A_LoopField, -9))
+       2ndnewFilesList[2ndnewIndex] := filterBehaviour ? backFilesList[tie] : resultedFilesList[tie]
        If filterBehaviour
        {
           2ndnewFilesList[2ndnewIndex, 10] := 0
@@ -88405,8 +88422,7 @@ OpenSLDBdataBase(fileNamu, importMode:=0) {
   }
 
   RecordSet := ""
-  sortMode := (reverseOrderOnSort=1) ? " DESC" : ""
-  reorder := (StrLen(prevFilesSortMode)>3) ? " ORDER BY " prevFilesSortMode sortMode ";" : " ORDER BY imgidu;"
+  reorder := (StrLen(prevFilesSortMode)>3) ? SQLorderByClause(prevFilesSortMode) ";" : " ORDER BY imgidu;"
   If !RegExMatch(prevFilesSortMode, "i)(fsize|fmodified|fcreated|imgfile|imgfolder)")
      moreCol := (StrLen(prevFilesSortMode)>3) ? ", " prevFilesSortMode : ""
   ; ToolTip, % prevFilesSortMode "=" reverseOrderOnSort , , , 2
