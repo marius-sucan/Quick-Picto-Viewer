@@ -34584,6 +34584,7 @@ retrieveSQLdbEntryImgInfos(fullPath, imgIndex, dbIndex) {
      If (Rowu[5] || Rowu[6] || Rowu[7])
      {
         countLoops++
+        ; 18_imgHAvg, 19_imgHmedian, 20_imgHpeak, 21_imgHlow
         resultedFilesList[imgIndex, 19] := Rowu[5]
         resultedFilesList[imgIndex, 18] := Rowu[6]
         resultedFilesList[imgIndex, 20] := Rowu[7]
@@ -34593,14 +34594,14 @@ retrieveSQLdbEntryImgInfos(fullPath, imgIndex, dbIndex) {
      ; ToolTip, % Row[1] " = " Row[5] , , , 2
      If (Rowu[1] && Rowu[2])
      {
-        countLoops++
         yay := 1   ; only the dimensions make a hit: the callers skip their decode on it
-        resultedFilesList[imgIndex, 13] := Rowu[1]
-        resultedFilesList[imgIndex, 14] := Rowu[2]
-        resultedFilesList[imgIndex, 15] := Rowu[4]
+        countLoops++
         resultedFilesList[imgIndex, 9] := Rowu[3]
-        resultedFilesList[imgIndex, 16] := Round(Rowu[1] / Rowu[2], 2)
-        resultedFilesList[imgIndex, 17] := Round((Rowu[1] * Rowu[2])/1000000, 2)
+        resultedFilesList[imgIndex, 13] := Rowu[1]   ; 13_imgW
+        resultedFilesList[imgIndex, 14] := Rowu[2]   ; 14_imgH
+        resultedFilesList[imgIndex, 15] := Rowu[4]   ; 15_imgPixFmt
+        resultedFilesList[imgIndex, 16] := Round(Rowu[1] / Rowu[2], 2)   ; 16_imgWHratio
+        resultedFilesList[imgIndex, 17] := Round((Rowu[1] * Rowu[2])/1000000, 2)   ; 17_imgMGPX
         resultedFilesList[imgIndex, 22] := Rowu[9]
      }
    }
@@ -37871,7 +37872,6 @@ SortFilesList(SortCriterion, userAct:=0) {
           {
              If (SLDtypeLoaded=3)
              {
-                ; fills fields 6-8 when empty, as the record read and the histogram collector leave them
                 QPV_FileGetSizeTime(r, "S", A_Index)
                 updateSQLdbEntryImgRes(r, 1, 1, resultedFilesList[A_Index, 12], A_Index)
              }
@@ -37905,7 +37905,6 @@ SortFilesList(SortCriterion, userAct:=0) {
           {
              If (SLDtypeLoaded=3)
              {
-                ; fills fields 6-8, which the image-property sort also writes from the entry
                 QPV_FileGetSizeTime(r, "S", A_Index)
                 updateSQLdbEntryImgHisto(r, 1, 1, 1, resultedFilesList[A_Index, 12], A_Index)
              }
