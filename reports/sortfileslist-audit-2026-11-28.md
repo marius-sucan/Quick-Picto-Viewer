@@ -27,7 +27,7 @@ exposed, as he chose; seen F ends with both and their runs, which cite lines at 
 findings 4 and 5 as he chose (decision 4), and with them 10.2 and seen in passing G; sections 4 and 5 end with that
 fix and its runs, which cite lines at `3602e72`.
 
-Nine findings, a list of small things (row 10 of the summary) and six things seen in passing. Each one says how it
+Nine findings, a list of small things (row 10 of the summary) and seven things seen in passing. Each one says how it
 was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
 **read** means it follows from the code and was not run. Nothing was run on Windows. Each run carries a tag such as
 C2: the letter names its batch (listed under «How this was checked»), and the tag marks its lines in the kit's logs.
@@ -362,7 +362,9 @@ not. Run **C5**: filter «eel», none of its four entries selected, four hidden 
 `markedSelectFile=4`. `getSelectedFiles(0, 1)` counts again (0), so the batch tools get it right; what reads the
 number directly does not: `DeletePicture()` takes the many-files route above 1 (:40856-40859), and the menus test it
 (for instance :72665). The entries a sort drops (10.6, and those of «Remove inexistent files on sort») stay counted
-too, on any list. Read.
+too, on any list. Read. With the fix of finding 4 C4 shows it as well: after «File size» on the «dog» list
+`markedSelectFile=4`, with two of its three entries selected; at `44fbc14` the five cats of finding 4 came along,
+two of them selected, and the count matched by chance.
 
 10.2. ✅ **An aborted filtered sort marks the list as modified.** Each mark goes through `updateMainUnfilteredList()`,
 which sets `currentFilesListModified := 1` (:33997). Run **C2**: 0 before the aborted sort, 1 after it, though the
@@ -390,7 +392,9 @@ records (:37809-37810). Read.
 
 10.6. **Every sort drops the entries of deleted files (`||`), from the main list too** (:37773, :37937). Undoing such
 a delete later brings the file back from the Recycle Bin, but finds no entry to restore (`corefileUndoAction()` looks
-for `||path`, :95715-95716, :95740-95744), so the file stays out of the list until the next refresh. Read.
+for `||path`, :95715-95716, :95740-95744), so the file stays out of the list until the next refresh. Read. Since
+`3602e72` an aborted filtered sort keeps them, as an aborted unfiltered one always did (read), and the second line
+cited, the abort's rebuild, is gone (seen in passing G, C7).
 
 10.7. **Dead code.** `filterBehaviour=2` is tested (:37782) and never set; `histoObj` (:37991), `entireNotSortedString`
 (:38041), `unSortPages` and `unSortedFiles` (:37759) are never used, and the tooltip «Preparing gathered data» prints
@@ -500,7 +504,8 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
 - The map after a finished filtered sort (`newMappingList[2ndnewIndex] := A_Index`, :38004) is right: `Sort` leaves the
   final delimiter out of the sort and adds it back (`PerformSort()`, v1.1 source), so no empty line lands inside the
   list and `A_Index` keeps step with the count. C4: the main list starts with the eight entries of the «dog» list, in
-  their order.
+  their order. With the fix of finding 4 (`3602e72`) that list holds the three dogs, and the main list starts with
+  those three, in their order.
 - The keys cannot split wrongly: `|` is not allowed in Windows file names, so `|!\!|` never occurs in a value.
 - Every producer stores the dates in the entries as 14 digits (`GetFileAttributesEx()`, `Loop, Files`,
   `DirEntryTimesToLocal`), and a double holds 14 digits exactly: the date sorts compare like with like. The 12 digits
