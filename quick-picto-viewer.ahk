@@ -70843,7 +70843,7 @@ createMenuFilesSort() {
       kMenu("PVsort", "Check", "&Reversed order on sort")
 
    kMenu("PVsort", "Add/Uncheck", "&Remove inexistent files on sort", "TglCheckDeadFilesSort")
-   If (SLDtypeLoaded=3 && useCachedSLDdata=1)
+   If (SLDtypeLoaded=3 && (useCachedSLDdata=1 || testIsDupesList()))
       kMenu("PVsort", "Disable", "&Remove inexistent files on sort")
    Else If (OnSortdoFilesCheck=1)
       kMenu("PVsort", "Check", "&Remove inexistent files on sort")
