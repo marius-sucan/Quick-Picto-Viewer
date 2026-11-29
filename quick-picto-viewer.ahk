@@ -37766,9 +37766,15 @@ SortFilesList(SortCriterion, userAct:=0) {
    {
       filterBehaviour := 1
       showTOOLtip("Preparing the files list, please wait")
+      backListModified := currentFilesListModified
       Loop, %maxFilesIndex%   ; marking index entries to be sorted
           updateMainUnfilteredList(A_Index, 10, 1)
 
+      backFilesList := resultedFilesList
+      backMappingList := filteredMap2mainList
+      backMaxFilesIndex := maxFilesIndex
+      backFileIndex := currentFileIndex
+      backSelectedFiles := markedSelectFile
       backfilesFilter := filesFilter
       remFilesListFilter("simple")
       Sleep, 25
@@ -37958,36 +37964,15 @@ SortFilesList(SortCriterion, userAct:=0) {
 
       If (StrLen(backfilesFilter)>1)
       {
-         ; rebuilding the filtered files list index, as it was
-         thisIndex := 0
-         newFilesList := []
-         newMappingList := []
          filesFilter := backfilesFilter
-         Loop, % maxFilesIndex + 1
-         {
-            r := resultedFilesList[A_Index, 1]
-            If (InStr(r, "||") || !r)
-               Continue
-
-            If resultedFilesList[A_Index, 10]
-            {
-               thisIndex++
-               newFilesList[thisIndex] := resultedFilesList[A_Index]
-               newMappingList[thisIndex] := A_Index
-               If resultedFilesList[A_Index, 2]
-                  selectedFiles++
-            }
-         }
-
-         filteredMap2mainList := []
-         filteredMap2mainList := newMappingList.Clone()
-         newMappingList := []
-         bckpResultedFilesList := resultedFilesList.Clone()
-         resultedFilesList := newFilesList.Clone()
-         newFilesList := []
-         bckpMaxFilesIndex := maxFilesIndex
-         maxFilesIndex := thisIndex
-         markedSelectFile := selectedFiles
+         resultedFilesList := backFilesList
+         filteredMap2mainList := backMappingList
+         maxFilesIndex := backMaxFilesIndex
+         currentFileIndex := backFileIndex
+         markedSelectFile := backSelectedFiles
+         Loop, % maxFilesIndex
+            updateMainUnfilteredList(A_Index, 10, 0)
+         currentFilesListModified := backListModified
       }
 
       msgBeepTimer("Operation aborted. Files list unchanged. " msgInfos, 900)
