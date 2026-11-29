@@ -32598,12 +32598,12 @@ uiPopulateImgInfos() {
    If (thumbsDisplaying=1 && fileSizu)
    {
       thisFileIndex := currentFileIndex
-      If (!resultedFilesList[thisFileIndex, 9] && notFound!=1)
+      If (SLDtypeLoaded=3 && !resultedFilesList[thisFileIndex, 9] && notFound!=1)
       {
          If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
          {
             GetCachableImgFileDetails(imgPath, thisFileIndex)
-            If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
+            If resultedFilesList[thisFileIndex, 13]
                updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
          }
       }
@@ -76907,10 +76907,10 @@ drawinfoBox(mainWidth, mainHeight, directRefresh, Gu, bonusInfo:=0) {
        If (!resultedFilesList[thisFileIndex, 9] && notFound!=1 && bonusInfo!="scroll")
        {
           isOkay := (thumbsDisplaying=1 && thumbsListViewMode>1) || (thumbsDisplaying=1 && thumbsListViewMode=1 && !resultedFilesList[thisFileIndex, 16]) ? 1 : 0
-          If (!retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12]) && isOkay=1)
+          If (SLDtypeLoaded=3 && !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12]) && isOkay=1)
           {
              GetCachableImgFileDetails(imgPath, thisFileIndex)
-             If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
+             If resultedFilesList[thisFileIndex, 13]
                 updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
           }
        }
@@ -86342,12 +86342,12 @@ QPV_listThumbnailsGridMode(forceMode, thisGu, thisHDC, thisHwnd) {
            ; image details mode
            If FileExist(imgPath)
            {
-              If (!resultedFilesList[thisFileIndex, 9] && listedFrames=0)
+              If (SLDtypeLoaded=3 && !resultedFilesList[thisFileIndex, 9] && listedFrames=0)
               {
                  If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
                  {
                     GetCachableImgFileDetails(imgPath, thisFileIndex)
-                    If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13] && InStr(filesFilter, "i)(QPV:PAGES:")!=1)
+                    If (resultedFilesList[thisFileIndex, 13] && InStr(filesFilter, "i)(QPV:PAGES:")!=1)
                        updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
                  }
               }
@@ -98340,10 +98340,10 @@ MenuPreviewFramesFilterList() {
      thisFileIndex := currentFileIndex
      If !resultedFilesList[thisFileIndex, 9]
      {
-        If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
+        If (SLDtypeLoaded=3 && !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12]))
         {
            GetCachableImgFileDetails(imgPath, thisFileIndex)
-           If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
+           If resultedFilesList[thisFileIndex, 13]
               updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
         }
      }
@@ -103108,12 +103108,12 @@ GetImgFileDimension(imgPath, ByRef W, ByRef H, fastWay:=1, thisFileIndex:=0) {
 
    If (fastWay=1 && thisFileIndex)
    {
-      If !resultedFilesList[thisFileIndex, 9]
+      If (SLDtypeLoaded=3 && !resultedFilesList[thisFileIndex, 9])
       {
          If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
          {
             GetCachableImgFileDetails(imgPath, thisFileIndex)
-            If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
+            If resultedFilesList[thisFileIndex, 13]
                updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
          }
       }
@@ -103131,6 +103131,7 @@ GetImgFileDimension(imgPath, ByRef W, ByRef H, fastWay:=1, thisFileIndex:=0) {
       H := prevH
       Return 1
    }
+
    If (allowWICloader=1 && WICmoduleHasInit=1)
       fastWay := 1
 
