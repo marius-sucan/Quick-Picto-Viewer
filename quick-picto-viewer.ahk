@@ -34603,6 +34603,8 @@ retrieveSQLdbEntryImgInfos(fullPath, imgIndex, dbIndex) {
   RecordSet.Free()
   If !countLoops
      fnOutputDebug(A_ThisFunc "() - no cache in database: " fullPath)
+  Else
+     yay := 1
 
   Return yay
 }
