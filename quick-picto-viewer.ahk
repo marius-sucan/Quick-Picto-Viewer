@@ -37958,15 +37958,17 @@ SortFilesList(SortCriterion, userAct:=0) {
          msgInfos .= "`n" failedFiles " inexistent files were removed from the SQL database index"
 
       msgBeepTimer("Operation aborted. Files list unchanged. " msgInfos, 900)
-      If (StrLen(backfilesFilter)>1)
+      If (StrLen(backedListDetails[1])>1)
       {
          resultedFilesList := backFilesList
          filteredMap2mainList := backMappingList
          filesFilter := backedListDetails[1]
-         currentFilesListModified := backedListDetails[5]
          maxFilesIndex := backedListDetails[4]
          currentFileIndex := backedListDetails[3]
          markedSelectFile := backedListDetails[2]
+         Loop, % maxFilesIndex
+            updateMainUnfilteredList(A_Index, 10, 0)
+         currentFilesListModified := backedListDetails[5]
       }
 
       CurrentSLD := backCurrentSLD
@@ -38045,8 +38047,8 @@ SortFilesList(SortCriterion, userAct:=0) {
    2ndnewFilesList := []
    finalNewList := []
    ForceRefreshNowThumbsList()
-   If (StrLen(backfilesFilter)>1)
-      filesFilter := backfilesFilter
+   If (StrLen(backedListDetails[1])>1)
+      filesFilter := backedListDetails[1]
 
    GenerateRandyList()
    whileLoopExec := 0
