@@ -37487,134 +37487,134 @@ BtnCollectHistoInfos() {
 }
 
 dbSortingCached(SortCriterion, userAct:=0) {
-   If (maxFilesIndex>0)
+   If (maxFilesIndex<1 || SLDtypeLoaded!=3 || !CurrentSLD)
+      Return
+
+   If (testIsDupesList() && InStr(resultedFilesList[currentFileIndex, 23], "_"))
+      Return msgBeepTimer("WARNING: Files list sorting not allowed.`nThe files list is comprised of duplicate image pairs filtered by Hamming distance.")
+
+   If warnFramesActionPrevented("SORT LIST")
+      Return
+
+   If !getMaxRowIDsqlDB()
    {
-      If (testIsDupesList() && InStr(resultedFilesList[currentFileIndex, 23], "_"))
-         Return msgBeepTimer("WARNING: Files list sorting not allowed.`nThe files list comprises duplicate image pairs filtered by Hamming distance.")
+      msgBeepTimer("ERROR: No row ID retrieved from the database.")
+      SetTimer, ResetImgLoadStatus, -200
+      Return
+   }
 
-      If warnFramesActionPrevented("SORT LIST")
-         Return
+   If askAboutFileSave(" and the files list will be sorted")
+      Return
 
-      If AnyWindowOpen
-         BtnCloseWindow()
+   If AnyWindowOpen
+      BtnCloseWindow()
 
-      If askAboutFileSave(" and the files list will be sorted")
-         Return
+   abandonAll := collectSQLFileInfosNow(SortCriterion, 1, 1)
+   If (abandonAll=1 || abandonAll=-3)
+   {
+      SetTimer, ResetImgLoadStatus, -200
+      Return
+   }
 
-      If !getMaxRowIDsqlDB()
-      {
-         msgBeepTimer("ERROR: No row ID retrieved from the database.")
-         SetTimer, ResetImgLoadStatus, -200
-         Return
-      }
+   sortMode := (reverseOrderOnSort=1) ? " DESC" : ""
+   prevFilesSortMode := SortCriterion
+   IniSLDBWrite("prevFilesSortMode", SortCriterion)
+   If testIsDupesList()
+   {
+      retrieveDupesByProperties(0, SortCriterion)
+      Return
+   }
 
-      abandonAll := collectSQLFileInfosNow(SortCriterion, 1, 1)
-      If (abandonAll=1 || abandonAll=-3)
-      {
-         SetTimer, ResetImgLoadStatus, -200
-         Return
-      }
+   setImageLoading()
+   doStartLongOpDance()
+   startOperation := A_TickCount
+   backCurrentSLD := CurrentSLD
+   CurrentSLD := ""
+   showTOOLtip("Gathering information for " groupDigits(maxFilesIndex) " files, please wait")
+   extraFilter := extractSQLqueryFromFilter()
 
-      sortMode := (reverseOrderOnSort=1) ? " DESC" : ""
-      prevFilesSortMode := SortCriterion
-      IniSLDBWrite("prevFilesSortMode", SortCriterion)
-      If testIsDupesList()
-      {
-         retrieveDupesByProperties(0, SortCriterion)
-         Return
-      }
+   If !RegExMatch(prevFilesSortMode, "i)(fsize|fmodified|fcreated|imgfile|imgfolder)")
+      moreCol := StrLen(prevFilesSortMode)>3 ? ", " prevFilesSortMode : ""
 
-      setImageLoading()
-      doStartLongOpDance()
-      startOperation := A_TickCount
-      backCurrentSLD := CurrentSLD
-      CurrentSLD := ""
-      showTOOLtip("Gathering information for " groupDigits(maxFilesIndex) " files, please wait")
-      extraFilter := extractSQLqueryFromFilter()
+   SQLstr := "SELECT imgidu, fullPath" moreCol " FROM images " extraFilter " ORDER BY " SortCriterion sortMode ";"
+   addJournalEntry("Database query used to sort the files list: " SQLstr)
+   If !InitSQLgetTable(SQLstr, activeSQLdb._Handle, errMsg, Rows, Cols, hTable)
+   {
+      msgBeepTimer("ERROR: Failed to retrieve the sorted images list from the SQL database:`n" errMsg)
+      CurrentSLD := backCurrentSLD
+      SetTimer, ResetImgLoadStatus, -200
+      Return -1
+   }
 
-      If !RegExMatch(prevFilesSortMode, "i)(fsize|fmodified|fcreated|imgfile|imgfolder)")
-         moreCol := StrLen(prevFilesSortMode)>3 ? ", " prevFilesSortMode : ""
-
-      SQLstr := "SELECT imgidu, fullPath" moreCol " FROM images " extraFilter " ORDER BY " SortCriterion sortMode ";"
-      addJournalEntry("Database query used to sort the files list: " SQLstr)
-      If !InitSQLgetTable(SQLstr, activeSQLdb._Handle, errMsg, Rows, Cols, hTable)
-      {
-         msgBeepTimer("ERROR: Failed to retrieve the sorted images list from the SQL database:`n" errMsg)
-         CurrentSLD := backCurrentSLD
-         SetTimer, ResetImgLoadStatus, -200
-         Return -1
-      }
-
-      If !Rows
-      {
-         CurrentSLD := backCurrentSLD
-         disposeSQLgetTableHandle(hTable)
-         msgBeepTimer("No image records found in the database matching:`n" SQLstr)
-         SetTimer, ResetImgLoadStatus, -200
-         Return -1
-      }
-
-      newStaticFoldersListCache := []
-      previmgPath := getIDimage(currentFileIndex)
-      If (StrLen(filesFilter)>1)
-         backFilesFilter := filesFilter
-
-      showTOOLtip("Generating sorted files list index")
-      If (markedSelectFile>1)
-      {
-         newArray := []
-         Loop, % maxFilesIndex
-         {
-            If (resultedFilesList[A_Index, 2]=1)
-            {
-               z := resultedFilesList[A_Index, 12]
-               newArray[z] := 1
-            }
-         }
-      }
-
-      markedSelectFile := 0
-      renewCurrentFilesList()
-      performSQLgetTable(Rows, Cols, hTable)
+   If !Rows
+   {
+      CurrentSLD := backCurrentSLD
       disposeSQLgetTableHandle(hTable)
-      If IsObject(newArray)
+      msgBeepTimer("No image records found in the database matching:`n" SQLstr)
+      SetTimer, ResetImgLoadStatus, -200
+      Return -1
+   }
+
+   newStaticFoldersListCache := []
+   previmgPath := getIDimage(currentFileIndex)
+   If (StrLen(filesFilter)>1)
+      backFilesFilter := filesFilter
+
+   showTOOLtip("Generating sorted files list index")
+   If (markedSelectFile>1)
+   {
+      newArray := []
+      Loop, % maxFilesIndex
       {
-         thisIndex := 0
-         Loop, % maxFilesIndex
+         If (resultedFilesList[A_Index, 2]=1)
          {
             z := resultedFilesList[A_Index, 12]
-            If (newArray[z]=1)
-            {
-               thisIndex++
-               resultedFilesList[A_Index, 2] := 1
-            }
+            newArray[z] := 1
          }
-         markedSelectFile := thisIndex
       }
+   }
 
-      ForceRefreshNowThumbsList()
-      If extraFilter
-         filesFilter := "SQL:query:" extraFilter
+   markedSelectFile := 0
+   renewCurrentFilesList()
+   performSQLgetTable(Rows, Cols, hTable)
+   disposeSQLgetTableHandle(hTable)
+   If IsObject(newArray)
+   {
+      thisIndex := 0
+      Loop, % maxFilesIndex
+      {
+         z := resultedFilesList[A_Index, 12]
+         If (newArray[z]=1)
+         {
+            thisIndex++
+            resultedFilesList[A_Index, 2] := 1
+         }
+      }
+      markedSelectFile := thisIndex
+   }
 
-      CurrentSLD := backCurrentSLD
-      If (StrLen(backfilesFilter)>1 && !extraFilter && !InStr(backFilesFilter, "SQL:query:JOIN"))
-         coreSetFilesFilteru(backFilesFilter, 1)
-      Else
-         GenerateRandyList()
+   ForceRefreshNowThumbsList()
+   If extraFilter
+      filesFilter := "SQL:query:" extraFilter
 
-      zeitOperation := A_TickCount - startOperation
-      addJournalEntry(A_ThisFunc "() operation elapsed time: " SecToHHMMSS(Round(zeitOperation/1000, 3)))
-      SetTimer, ResetImgLoadStatus, -50
-      msgBeepTimer("", 900, 500)
-      Sleep, 25
-      CurrentSLD := backCurrentSLD
-      currentFileIndex := detectFileID(prevImgPath)
-      IDshowImage(currentFileIndex)
-      If (userAct=1)
-         CreateTempGuiButton("Reverse order,,ReverseListNow||Sort options,,InvokeMenuBarSort", 0)
-      ; MsgBox, % maxFilesIndex "=" CurrentSLD
-  }
-  ; MsgBox, % ("Files: " maxFilesIndex "Query: " . SQL . " done in " . (A_TickCount - Start) . " ms`n`n" resultedFilesList[10])
+   CurrentSLD := backCurrentSLD
+   If (StrLen(backfilesFilter)>1 && !extraFilter && !InStr(backFilesFilter, "SQL:query:JOIN"))
+      coreSetFilesFilteru(backFilesFilter, 1)
+   Else
+      GenerateRandyList()
+
+   zeitOperation := A_TickCount - startOperation
+   addJournalEntry(A_ThisFunc "() operation elapsed time: " SecToHHMMSS(Round(zeitOperation/1000, 3)))
+   SetTimer, ResetImgLoadStatus, -50
+   msgBeepTimer("", 900, 500)
+   Sleep, 25
+   CurrentSLD := backCurrentSLD
+   currentFileIndex := detectFileID(prevImgPath)
+   IDshowImage(currentFileIndex)
+   If (userAct=1)
+      CreateTempGuiButton("Reverse order,,ReverseListNow||Sort options,,InvokeMenuBarSort", 0)
+   ; MsgBox, % maxFilesIndex "=" CurrentSLD
+   ; MsgBox, % ("Files: " maxFilesIndex "Query: " . SQL . " done in " . (A_TickCount - Start) . " ms`n`n" resultedFilesList[10])
 }
 
 ActSortName() {
@@ -37722,361 +37722,365 @@ warnXPhistoSort() {
 SortFilesList(SortCriterion, userAct:=0) {
    ; Critical, on
    Static hasAskedFilter := 0
+   If (maxFilesIndex<1 || !CurrentSLD)
+      Return
+
    If warnFramesActionPrevented("SORT LIST")
+      Return
+
+   If (testIsDupesList() && InStr(resultedFilesList[currentFileIndex, 23], "_"))
+      Return msgBeepTimer("WARNING: Files list sorting not allowed.`nThe files list is comprised of duplicate image pairs filtered by Hamming distance.")
+
+   If askAboutFileSave(" and the files list will be sorted")
       Return
 
    If AnyWindowOpen
       BtnCloseWindow()
 
-   If (maxFilesIndex>1)
+   filesToBeSorted := maxFilesIndex
+   If (StrLen(filesFilter)>1 && hasAskedFilter=0)
    {
-      If askAboutFileSave(" and the files list will be sorted")
+      msgResult := msgBoxWrapper(appTitle ": Sort operation", "The files list is filtered down to " maxFilesIndex " files from " bckpMaxFilesIndex ".`n`nOnly the files matched by the current filter will be sorted, not all the files.`n`nTo sort all files, remove the filter by pressing Ctrl + Space.", 1, 0, "info")
+      If (msgResult="cancel" || InStr(msgResult, "win_close"))
          Return
-
-      filesToBeSorted := maxFilesIndex
-      If (StrLen(filesFilter)>1 && hasAskedFilter=0)
-      {
-         msgResult := msgBoxWrapper(appTitle ": Sort operation", "The files list is filtered down to " maxFilesIndex " files from " bckpMaxFilesIndex ".`n`nOnly the files matched by the current filter will be sorted, not all the files.`n`nTo sort all files, remove the filter by pressing Ctrl + Space.", 1, 0, "info")
-         If (msgResult="cancel" || InStr(msgResult, "win_close"))
-            Return
-         Else
-            hasAskedFilter := 1
-      }
-
-      startOperation := A_TickCount
-      setImageLoading()
-      previmgPath := getIDimage(currentFileIndex)
-      showTOOLtip("Gathering information for " groupDigits(maxFilesIndex) " files to sort them, please wait")
-      backCurrentSLD := CurrentSLD
-      CurrentSLD := filterBehaviour := ""
-      newIndex := 0
-      If (StrLen(filesFilter)>1 && !InStr(filesFilter, "SQL:query:"))
-      {
-         filterBehaviour := 1
-         showTOOLtip("Preparing the files list, please wait")
-         Loop, %maxFilesIndex%   ; marking index entries to be sorted
-             updateMainUnfilteredList(A_Index, 10, 1)
-
-         backfilesFilter := filesFilter
-         remFilesListFilter("simple")
-         Sleep, 25
-         RemoveTooltip()
-      }
-
-      newFilesList := []
-      prevMSGdisplay := A_TickCount
-      adaptedSortCriteria := StrReplace(SortCriterion, "image-")
-      adaptedSortCriteria := StrReplace(adaptedSortCriteria, "histogram-")
-      If (!InStr(SortCriterion, "image-") && !InStr(SortCriterion, "histogram-"))
-         prevFolderSortMode := SortCriterion
       Else
-         prevFolderSortMode := 0
+         hasAskedFilter := 1
+   }
 
-      sortPages := sortedFiles := 0
-      unSortPages := unSortedFiles := 0
-      If ((OnSortdoFilesCheck=1 || InStr(SortCriterion, "image-") || InStr(SortCriterion, "histogram-")) && SLDtypeLoaded=3)
-      {
-         activeSQLdb.Exec("BEGIN TRANSACTION;")
-         If InStr(SortCriterion, "histogram")
-            zEffect := Gdip_CreateEffect(6, 0, -100, 0)
-      }
+   startOperation := A_TickCount
+   terminateIMGediting()
+   setImageLoading()
+   previmgPath := getIDimage(currentFileIndex)
+   showTOOLtip("Gathering information for " groupDigits(maxFilesIndex) " files to sort them, please wait")
+   backCurrentSLD := CurrentSLD
+   CurrentSLD := filterBehaviour := ""
+   newIndex := 0
+   If (StrLen(filesFilter)>1 && !InStr(filesFilter, "SQL:query:"))
+   {
+      filterBehaviour := 1
+      showTOOLtip("Preparing the files list, please wait")
+      Loop, %maxFilesIndex%   ; marking index entries to be sorted
+          updateMainUnfilteredList(A_Index, 10, 1)
 
-      countTFilez := 0
-      ; doFilesCheck := InStr(SortCriterion, "name-") ? 0 : OnSortdoFilesCheck
-      doStartLongOpDance()
-      Loop, % maxFilesIndex + 1
-      {
-          r := resultedFilesList[A_Index, 1]
-          If (InStr(r, "||") || !r)
+      backfilesFilter := filesFilter
+      remFilesListFilter("simple")
+      Sleep, 25
+      RemoveTooltip()
+   }
+
+   newFilesList := []
+   prevMSGdisplay := A_TickCount
+   adaptedSortCriteria := StrReplace(SortCriterion, "image-")
+   adaptedSortCriteria := StrReplace(adaptedSortCriteria, "histogram-")
+   If (!InStr(SortCriterion, "image-") && !InStr(SortCriterion, "histogram-"))
+      prevFolderSortMode := SortCriterion
+   Else
+      prevFolderSortMode := 0
+
+   sortPages := sortedFiles := 0
+   unSortPages := unSortedFiles := 0
+   If ((OnSortdoFilesCheck=1 || InStr(SortCriterion, "image-") || InStr(SortCriterion, "histogram-")) && SLDtypeLoaded=3)
+   {
+      activeSQLdb.Exec("BEGIN TRANSACTION;")
+      If InStr(SortCriterion, "histogram")
+         zEffect := Gdip_CreateEffect(6, 0, -100, 0)
+   }
+
+   countTFilez := 0
+   ; doFilesCheck := InStr(SortCriterion, "name-") ? 0 : OnSortdoFilesCheck
+   doStartLongOpDance()
+   Loop, % maxFilesIndex + 1
+   {
+       r := resultedFilesList[A_Index, 1]
+       If (InStr(r, "||") || !r)
+          Continue
+
+       If (determineTerminateOperation()=1)
+       {
+          abandonAll := 1
+          Break
+       }
+
+       If (filterBehaviour=1 || filterBehaviour=2)
+       {
+          If !resultedFilesList[A_Index, 10]
+          {
+             ; building the sorted new files list array; this is the unsorted section
+             newIndex++
+             newFilesList[newIndex] := resultedFilesList[A_Index]
              Continue
-
-          If (determineTerminateOperation()=1)
-          {
-             abandonAll := 1
-             Break
           }
+       }
 
-          If (filterBehaviour=1 || filterBehaviour=2)
+       countTFilez++
+       If (A_TickCount - prevMSGdisplay>2000)
+       {
+          etaTime := ETAinfos(countTFilez, filesToBeSorted, startOperation)
+          If (failedFiles>0)
+             etaTime .= "`nFailed to sort " groupDigits(failedFiles) " files"
+
+          showTOOLtip("Gathering files information, please wait" etaTime, 0, 0, countTFilez / filesToBeSorted)
+          prevMSGdisplay := A_TickCount
+       }
+
+       If (OnSortdoFilesCheck=1)
+       {
+          If !FileRexists(r)
           {
-             If !resultedFilesList[A_Index, 10]
+             resultedFilesList[A_Index, 10] := 0
+             If (SLDtypeLoaded=3)
+                deleteSQLdbEntry(r, resultedFilesList[A_Index, 12])
+
+             failedFiles++
+             Continue
+          }
+       }
+
+       If (SortCriterion="size")
+       {
+          SortBy := QPV_FileGetSizeTime(r, "S", A_Index)
+       } Else If (SortCriterion="modified")
+       {
+          SortBy := QPV_FileGetSizeTime(r, "M", A_Index)
+       } Else If (SortCriterion="created")
+       {
+          SortBy := QPV_FileGetSizeTime(r, "C", A_Index)
+       } Else If (SortCriterion="name-folder")
+       {
+          zPlitPath(r, 1, OutFileName, OutDir)
+          SortBy := OutDir
+       } Else If (SortCriterion="name-file")
+       {
+          zPlitPath(r, 1, OutFileName, OutDir)
+          SortBy := OutFileName
+       } Else If (SortCriterion="name-entire")
+       {
+          SortBy := r
+       } Else If InStr(SortCriterion, "image-")
+       {
+          If !resultedFilesList[A_Index, 9]
+             GetCachableImgFileDetails(r, A_Index)
+
+          If resultedFilesList[A_Index, 13]
+          {
+             If (SLDtypeLoaded=3)
+                updateSQLdbEntryImgRes(r, 1, 1, resultedFilesList[A_Index, 12], A_Index)
+
+             Switch adaptedSortCriteria
              {
-                ; building the sorted new files list array; this is the unsorted section
-                newIndex++
-                newFilesList[newIndex] := resultedFilesList[A_Index]
-                Continue
+                Case "resolution":
+                   SortBy := resultedFilesList[A_Index, 17]
+                Case "width":
+                   SortBy := resultedFilesList[A_Index, 13]
+                Case "height":
+                   SortBy := resultedFilesList[A_Index, 14]
+                Case "wh-ratio":
+                   SortBy := resultedFilesList[A_Index, 16]
+                Case "dpi":
+                   SortBy := resultedFilesList[A_Index, 22]
+                Case "frames":
+                   SortBy := resultedFilesList[A_Index, 9]
              }
-          }
-
-          countTFilez++
-          If (A_TickCount - prevMSGdisplay>2000)
+          } Else
           {
-             etaTime := ETAinfos(countTFilez, filesToBeSorted, startOperation)
-             If (failedFiles>0)
-                etaTime .= "`nFailed to sort " groupDigits(failedFiles) " files"
-
-             showTOOLtip("Gathering files information, please wait" etaTime, 0, 0, countTFilez / filesToBeSorted)
-             prevMSGdisplay := A_TickCount
+             failedFiles++
+             SortBy := 0
           }
+       } Else If InStr(SortCriterion, "histogram")
+       {
+          If !resultedFilesList[A_Index, 11]
+             GetCachableHistogramFile(r, A_Index, 0, zEffect)
 
-          If (OnSortdoFilesCheck=1)
+          If (resultedFilesList[A_Index, 11])
           {
-             If !FileRexists(r)
+             If (SLDtypeLoaded=3)
              {
-                resultedFilesList[A_Index, 10] := 0
-                If (SLDtypeLoaded=3)
-                   deleteSQLdbEntry(r, resultedFilesList[A_Index, 12])
-
-                failedFiles++
-                Continue
+                fInfos := GetFileAttributesEx(r)
+                updateSQLdbEntryImgHisto(r, 1, 1, fInfos, resultedFilesList[A_Index, 12], A_Index)
              }
-          }
 
-          If (SortCriterion="size")
-          {
-             SortBy := QPV_FileGetSizeTime(r, "S", A_Index)
-          } Else If (SortCriterion="modified")
-          {
-             SortBy := QPV_FileGetSizeTime(r, "M", A_Index)
-          } Else If (SortCriterion="created")
-          {
-             SortBy := QPV_FileGetSizeTime(r, "C", A_Index)
-          } Else If (SortCriterion="name-folder")
-          {
-             zPlitPath(r, 1, OutFileName, OutDir)
-             SortBy := OutDir
-          } Else If (SortCriterion="name-file")
-          {
-             zPlitPath(r, 1, OutFileName, OutDir)
-             SortBy := OutFileName
-          } Else If (SortCriterion="name-entire")
-          {
-             SortBy := r
-          } Else If InStr(SortCriterion, "image-")
-          {
-             If !resultedFilesList[A_Index, 9]
-                GetCachableImgFileDetails(r, A_Index)
-
-             If resultedFilesList[A_Index, 13]
+             Switch adaptedSortCriteria
              {
-                If (SLDtypeLoaded=3)
-                   updateSQLdbEntryImgRes(r, 1, 1, resultedFilesList[A_Index, 12], A_Index)
-
-                Switch adaptedSortCriteria
-                {
-                   Case "resolution":
-                      SortBy := resultedFilesList[A_Index, 17]
-                   Case "width":
-                      SortBy := resultedFilesList[A_Index, 13]
-                   Case "height":
-                      SortBy := resultedFilesList[A_Index, 14]
-                   Case "wh-ratio":
-                      SortBy := resultedFilesList[A_Index, 16]
-                   Case "dpi":
-                      SortBy := resultedFilesList[A_Index, 22]
-                   Case "frames":
-                      SortBy := resultedFilesList[A_Index, 9]
-                }
-             } Else
-             {
-                failedFiles++
-                SortBy := 0
+                Case "median":
+                   SortBy := resultedFilesList[A_Index, 19]
+                Case "avg":
+                   SortBy := resultedFilesList[A_Index, 18]
+                Case "peak":
+                   SortBy := resultedFilesList[A_Index, 20]
+                Case "low":
+                   SortBy := resultedFilesList[A_Index, 21]
+                Case "hrms":
+                   SortBy := resultedFilesList[A_Index, 24]
+                Case "range":
+                   SortBy := resultedFilesList[A_Index, 25]
+                Case "mode":
+                   SortBy := resultedFilesList[A_Index, 26]
+                Case "minu":
+                   SortBy := resultedFilesList[A_Index, 27]
              }
-          } Else If InStr(SortCriterion, "histogram")
+          } Else
           {
-             If !resultedFilesList[A_Index, 11]
-                GetCachableHistogramFile(r, A_Index, 0, zEffect)
-
-             If (resultedFilesList[A_Index, 11])
-             {
-                If (SLDtypeLoaded=3)
-                {
-                   fInfos := GetFileAttributesEx(r)
-                   updateSQLdbEntryImgHisto(r, 1, 1, fInfos, resultedFilesList[A_Index, 12], A_Index)
-                }
-
-                Switch adaptedSortCriteria
-                {
-                   Case "median":
-                      SortBy := resultedFilesList[A_Index, 19]
-                   Case "avg":
-                      SortBy := resultedFilesList[A_Index, 18]
-                   Case "peak":
-                      SortBy := resultedFilesList[A_Index, 20]
-                   Case "low":
-                      SortBy := resultedFilesList[A_Index, 21]
-                   Case "hrms":
-                      SortBy := resultedFilesList[A_Index, 24]
-                   Case "range":
-                      SortBy := resultedFilesList[A_Index, 25]
-                   Case "mode":
-                      SortBy := resultedFilesList[A_Index, 26]
-                   Case "minu":
-                      SortBy := resultedFilesList[A_Index, 27]
-                }
-             } Else
-             {
-                failedFiles++
-                SortBy := 0
-             }
+             failedFiles++
+             SortBy := 0
           }
+       }
 
-          sortedFiles++
-          filesListu%sortPages% .= SortBy "|!\!|" A_Index "`n"
-          If (sortedFiles>3102)
-          {
-             sortedFiles := 0
-             sortPages++
-          }
-      }
+       sortedFiles++
+       filesListu%sortPages% .= SortBy "|!\!|" A_Index "`n"
+       If (sortedFiles>3102)
+       {
+          sortedFiles := 0
+          sortPages++
+       }
+   }
 
-      If ((OnSortdoFilesCheck=1 || InStr(SortCriterion, "image-") || InStr(SortCriterion, "histogram-")) && SLDtypeLoaded=3)
+   If ((OnSortdoFilesCheck=1 || InStr(SortCriterion, "image-") || InStr(SortCriterion, "histogram-")) && SLDtypeLoaded=3)
+   {
+      Gdip_DisposeEffect(zEffect)
+      If !activeSQLdb.Exec("COMMIT TRANSACTION;")
+         addJournalEntry(A_ThisFunc "() failed to commit transactions to SQL database")
+   }
+
+   If (abandonAll=1)
+   {
+      If (failedFiles && SLDtypeLoaded=3 && OnSortdoFilesCheck=1)
+         msgInfos .= "`n" failedFiles " inexistent files were removed from the SQL database index"
+
+      If (StrLen(backfilesFilter)>1)
       {
-         Gdip_DisposeEffect(zEffect)
-         If !activeSQLdb.Exec("COMMIT TRANSACTION;")
-            addJournalEntry(A_ThisFunc "() failed to commit transactions to SQL database")
-      }
-
-      If (abandonAll=1)
-      {
-         If (failedFiles && SLDtypeLoaded=3 && OnSortdoFilesCheck=1)
-            msgInfos .= "`n" failedFiles " inexistent files were removed from the SQL database index"
-
-         If (StrLen(backfilesFilter)>1)
+         ; rebuilding the filtered files list index, as it was
+         thisIndex := 0
+         newFilesList := []
+         newMappingList := []
+         filesFilter := backfilesFilter
+         Loop, % maxFilesIndex + 1
          {
-            ; rebuilding the filtered files list index, as it was
-            thisIndex := 0
-            newFilesList := []
-            newMappingList := []
-            filesFilter := backfilesFilter
-            Loop, % maxFilesIndex + 1
+            r := resultedFilesList[A_Index, 1]
+            If (InStr(r, "||") || !r)
+               Continue
+
+            If resultedFilesList[A_Index, 10]
             {
-               r := resultedFilesList[A_Index, 1]
-               If (InStr(r, "||") || !r)
-                  Continue
-
-               If resultedFilesList[A_Index, 10]
-               {
-                  thisIndex++
-                  newFilesList[thisIndex] := resultedFilesList[A_Index]
-                  newMappingList[thisIndex] := A_Index
-                  If resultedFilesList[A_Index, 2]
-                     selectedFiles++
-               }
+               thisIndex++
+               newFilesList[thisIndex] := resultedFilesList[A_Index]
+               newMappingList[thisIndex] := A_Index
+               If resultedFilesList[A_Index, 2]
+                  selectedFiles++
             }
-
-            filteredMap2mainList := []
-            filteredMap2mainList := newMappingList.Clone()
-            newMappingList := []
-            bckpResultedFilesList := resultedFilesList.Clone()
-            resultedFilesList := newFilesList.Clone()
-            newFilesList := []
-            bckpMaxFilesIndex := maxFilesIndex
-            maxFilesIndex := thisIndex
-            markedSelectFile := selectedFiles
          }
 
-         msgBeepTimer("Operation aborted. Files list unchanged. " msgInfos, 900)
-         CurrentSLD := backCurrentSLD
-         lastLongOperationAbort := A_TickCount
-         SetTimer, ResetImgLoadStatus, -50
-         Return
-      }
-
-      showTOOLtip("Preparing gathered data`n" unSortPages " / " sortPages)
-      prevMSGdisplay := A_TickCount
-      runningLongOperation := 0
-      whileLoopExec := 1
-      Loop, % sortPages + 1
-      {
-         thisIndex := A_Index - 1
-         entireString .= filesListu%thisIndex%
-      }
-
-      showTOOLtip("Sorting gathered data")
-      sortMode := (reverseOrderOnSort=1) ? "R" : ""
-      If InStr(SortCriterion, "name-")
-         Sort, entireString, %sortMode% D`n
-      Else
-         Sort, entireString, %sortMode% N D`n
-
-      If (A_TickCount - prevMSGdisplay>1500)
-         showTOOLtip("Generating sorted files list index")
-
-      2ndnewIndex := 0
-      2ndnewFilesList := []
-      newMappingList := []
-      histoObj := []
-      prevMSGdisplay := A_TickCount
-      Loop, Parse, entireString,`n,`r
-      {
-          If !A_LoopField
-             Continue
-
-          2ndnewIndex++
-          line := StrSplit(A_LoopField, "|!\!|")
-          2ndnewFilesList[2ndnewIndex] := resultedFilesList[line[2]]
-          If filterBehaviour
-          {
-             2ndnewFilesList[2ndnewIndex, 10] := 0
-             newMappingList[2ndnewIndex] := A_Index
-          }
-
-          If (A_TickCount - prevMSGdisplay>1500)
-          {
-             etaTime := ETAinfos(A_Index, countTFilez, startOperation)
-             showTOOLtip("Generating sorted files list index" etaTime, 0, 0, A_Index/countTFilez)
-             prevMSGdisplay := A_TickCount
-          }
-      }
-
-      ; and now build the final files list array with sorted and unsorted sections of the initial array
-      finalNewList := []
-      Loop, % 2ndnewIndex   ; the sorted section
-         finalNewList[A_Index] := 2ndnewFilesList[A_Index]
-
-      If filterBehaviour
-      {
-         Loop, % newIndex    ; the unsorted section
-            finalNewList[A_Index + 2ndnewIndex] := newFilesList[A_Index]
-
+         filteredMap2mainList := []
          filteredMap2mainList := newMappingList.Clone()
-         bckpResultedFilesList := finalNewList.Clone()
-         bckpMaxFilesIndex := newIndex + 2ndnewIndex
+         newMappingList := []
+         bckpResultedFilesList := resultedFilesList.Clone()
+         resultedFilesList := newFilesList.Clone()
+         newFilesList := []
+         bckpMaxFilesIndex := maxFilesIndex
+         maxFilesIndex := thisIndex
+         markedSelectFile := selectedFiles
       }
 
-      maxFilesIndex := 2ndnewIndex
-      resultedFilesList := 2ndnewFilesList.Clone()
-      newFilesList := []
-      2ndnewFilesList := []
-      finalNewList := []
-      ForceRefreshNowThumbsList()
-      If (StrLen(backfilesFilter)>1)
-         filesFilter := backfilesFilter
-
-      GenerateRandyList()
-      whileLoopExec := 0
-      entireString := entireNotSortedString := ""
-      currentFilesListModified := 1
-      zeitOperation := A_TickCount - startOperation
-      ; ToolTip, % zeitOperation , , , 2
-      If (zeitOperation>5600)
-         prevFolderSortMode := 0
-      addJournalEntry(A_ThisFunc "() operation elapsed time: " SecToHHMMSS(Round(zeitOperation/1000, 3)))
-      SetTimer, ResetImgLoadStatus, -50
-      msgBeepTimer("", 900, 500)
-      Sleep, 5
+      msgBeepTimer("Operation aborted. Files list unchanged. " msgInfos, 900)
       CurrentSLD := backCurrentSLD
-      currentFileIndex := detectFileID(prevImgPath)
-      If (maxFilesIndex<1 && StrLen(filesFilter)>1)
-         remFilesListFilter("simple")
-      Else If (maxFilesIndex<1)
-         handleEmptyFilesList(CurrentSLD, "", 1)
-      Else
-         IDshowImage(currentFileIndex)
-
-      If (userAct=1 && maxFilesIndex>0)
-         CreateTempGuiButton("Reverse order,,ReverseListNow||Sort options,,InvokeMenuBarSort", 0)
+      lastLongOperationAbort := A_TickCount
+      SetTimer, ResetImgLoadStatus, -50
+      Return
    }
+
+   showTOOLtip("Preparing gathered data`n" unSortPages " / " sortPages)
+   prevMSGdisplay := A_TickCount
+   runningLongOperation := 0
+   whileLoopExec := 1
+   Loop, % sortPages + 1
+   {
+      thisIndex := A_Index - 1
+      entireString .= filesListu%thisIndex%
+   }
+
+   showTOOLtip("Sorting gathered data")
+   sortMode := (reverseOrderOnSort=1) ? "R" : ""
+   If InStr(SortCriterion, "name-")
+      Sort, entireString, %sortMode% D`n
+   Else
+      Sort, entireString, %sortMode% N D`n
+
+   If (A_TickCount - prevMSGdisplay>1500)
+      showTOOLtip("Generating sorted files list index")
+
+   2ndnewIndex := 0
+   2ndnewFilesList := []
+   newMappingList := []
+   histoObj := []
+   prevMSGdisplay := A_TickCount
+   Loop, Parse, entireString,`n,`r
+   {
+       If !A_LoopField
+          Continue
+
+       2ndnewIndex++
+       line := StrSplit(A_LoopField, "|!\!|")
+       2ndnewFilesList[2ndnewIndex] := resultedFilesList[line[2]]
+       If filterBehaviour
+       {
+          2ndnewFilesList[2ndnewIndex, 10] := 0
+          newMappingList[2ndnewIndex] := A_Index
+       }
+
+       If (A_TickCount - prevMSGdisplay>1500)
+       {
+          etaTime := ETAinfos(A_Index, countTFilez, startOperation)
+          showTOOLtip("Generating sorted files list index" etaTime, 0, 0, A_Index/countTFilez)
+          prevMSGdisplay := A_TickCount
+       }
+   }
+
+   ; and now build the final files list array with sorted and unsorted sections of the initial array
+   finalNewList := []
+   Loop, % 2ndnewIndex   ; the sorted section
+      finalNewList[A_Index] := 2ndnewFilesList[A_Index]
+
+   If filterBehaviour
+   {
+      Loop, % newIndex    ; the unsorted section
+         finalNewList[A_Index + 2ndnewIndex] := newFilesList[A_Index]
+
+      filteredMap2mainList := newMappingList.Clone()
+      bckpResultedFilesList := finalNewList.Clone()
+      bckpMaxFilesIndex := newIndex + 2ndnewIndex
+   }
+
+   maxFilesIndex := 2ndnewIndex
+   resultedFilesList := 2ndnewFilesList.Clone()
+   newFilesList := []
+   2ndnewFilesList := []
+   finalNewList := []
+   ForceRefreshNowThumbsList()
+   If (StrLen(backfilesFilter)>1)
+      filesFilter := backfilesFilter
+
+   GenerateRandyList()
+   whileLoopExec := 0
+   entireString := entireNotSortedString := ""
+   currentFilesListModified := 1
+   zeitOperation := A_TickCount - startOperation
+   ; ToolTip, % zeitOperation , , , 2
+   If (zeitOperation>5600)
+      prevFolderSortMode := 0
+   addJournalEntry(A_ThisFunc "() operation elapsed time: " SecToHHMMSS(Round(zeitOperation/1000, 3)))
+   SetTimer, ResetImgLoadStatus, -50
+   msgBeepTimer("", 900, 500)
+   Sleep, 5
+   CurrentSLD := backCurrentSLD
+   currentFileIndex := detectFileID(prevImgPath)
+   If (maxFilesIndex<1 && StrLen(filesFilter)>1)
+      remFilesListFilter("simple")
+   Else If (maxFilesIndex<1)
+      handleEmptyFilesList(CurrentSLD, "", 1)
+   Else
+      IDshowImage(currentFileIndex)
+
+   If (userAct=1 && maxFilesIndex>0)
+      CreateTempGuiButton("Reverse order,,ReverseListNow||Sort options,,InvokeMenuBarSort", 0)
 }
 
 getSelectedFilesListString(maxList, ByRef countTFilez, ByRef filesListu, ByRef excludedFiles, eligibleRegEx:="") {
