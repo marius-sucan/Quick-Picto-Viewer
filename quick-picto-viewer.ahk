@@ -32601,9 +32601,11 @@ uiPopulateImgInfos() {
       If (!resultedFilesList[thisFileIndex, 9] && notFound!=1)
       {
          If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
+         {
             GetCachableImgFileDetails(imgPath, thisFileIndex)
-         If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
-            updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
+            If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
+               updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
+         }
       }
 
       asr := " px (" Round(resultedFilesList[thisFileIndex, 13] / resultedFilesList[thisFileIndex, 14], 2) ") | "
@@ -34592,10 +34594,13 @@ retrieveSQLdbEntryImgInfos(fullPath, imgIndex, dbIndex) {
      If (Rowu[1] && Rowu[2])
      {
         countLoops++
+        yay := 1   ; only the dimensions make a hit: the callers skip their decode on it
         resultedFilesList[imgIndex, 13] := Rowu[1]
         resultedFilesList[imgIndex, 14] := Rowu[2]
         resultedFilesList[imgIndex, 15] := Rowu[4]
         resultedFilesList[imgIndex, 9] := Rowu[3]
+        resultedFilesList[imgIndex, 16] := Round(Rowu[1] / Rowu[2], 2)
+        resultedFilesList[imgIndex, 17] := Round((Rowu[1] * Rowu[2])/1000000, 2)
         resultedFilesList[imgIndex, 22] := Rowu[9]
      }
    }
@@ -34603,8 +34608,6 @@ retrieveSQLdbEntryImgInfos(fullPath, imgIndex, dbIndex) {
   RecordSet.Free()
   If !countLoops
      fnOutputDebug(A_ThisFunc "() - no cache in database: " fullPath)
-  Else
-     yay := 1
 
   Return yay
 }
@@ -37867,7 +37870,11 @@ SortFilesList(SortCriterion, userAct:=0) {
           If resultedFilesList[A_Index, 13]
           {
              If (SLDtypeLoaded=3)
+             {
+                ; fills fields 6-8 when empty, as the record read and the histogram collector leave them
+                QPV_FileGetSizeTime(r, "S", A_Index)
                 updateSQLdbEntryImgRes(r, 1, 1, resultedFilesList[A_Index, 12], A_Index)
+             }
 
              Switch adaptedSortCriteria
              {
@@ -76902,9 +76909,11 @@ drawinfoBox(mainWidth, mainHeight, directRefresh, Gu, bonusInfo:=0) {
        {
           isOkay := (thumbsDisplaying=1 && thumbsListViewMode>1) || (thumbsDisplaying=1 && thumbsListViewMode=1 && !resultedFilesList[thisFileIndex, 16]) ? 1 : 0
           If (!retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12]) && isOkay=1)
+          {
              GetCachableImgFileDetails(imgPath, thisFileIndex)
-          If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
-             updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
+             If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
+                updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
+          }
        }
 
        If (notFound!=1 && bonusInfo!="scroll")
@@ -86337,10 +86346,11 @@ QPV_listThumbnailsGridMode(forceMode, thisGu, thisHDC, thisHwnd) {
               If (!resultedFilesList[thisFileIndex, 9] && listedFrames=0)
               {
                  If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
+                 {
                     GetCachableImgFileDetails(imgPath, thisFileIndex)
-
-                 If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13] && InStr(filesFilter, "i)(QPV:PAGES:")!=1)
-                    updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
+                    If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13] && InStr(filesFilter, "i)(QPV:PAGES:")!=1)
+                       updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
+                 }
               }
 
               Width := resultedFilesList[thisFileIndex, 13]
@@ -98332,10 +98342,11 @@ MenuPreviewFramesFilterList() {
      If !resultedFilesList[thisFileIndex, 9]
      {
         If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
+        {
            GetCachableImgFileDetails(imgPath, thisFileIndex)
-
-        If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
-           updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
+           If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
+              updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
+        }
      }
 
      frames := resultedFilesList[currentFileIndex, 9]
@@ -103101,10 +103112,11 @@ GetImgFileDimension(imgPath, ByRef W, ByRef H, fastWay:=1, thisFileIndex:=0) {
       If !resultedFilesList[thisFileIndex, 9]
       {
          If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
+         {
             GetCachableImgFileDetails(imgPath, thisFileIndex)
- 
-         If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
-            updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
+            If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
+               updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
+         }
       }
 
       W := resultedFilesList[thisFileIndex, 13]
