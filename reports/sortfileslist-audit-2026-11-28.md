@@ -25,7 +25,11 @@ finding 3 as he chose (decision 3); section 3 ends with that fix and its runs, w
 `a6b8824` makes `retrieveSQLdbEntryImgInfos()` answer its hits (seen in passing F), and `d5f0eef` fixes what that
 exposed, as he chose; seen F ends with both and their runs, which cite lines at `d5f0eef`. Then `3602e72` fixes
 findings 4 and 5 as he chose (decision 4), and with them 10.2 and seen in passing G; sections 4 and 5 end with that
-fix and its runs, which cite lines at `3602e72`.
+fix and its runs, which cite lines at `3602e72`. His `e72f002` takes the copies of the filtered list before the
+marks and keeps the other values in `backedListDetails`; `f68f71b` reads the filter from there again and puts back the
+abort's unmarking, which that commit had dropped (read and load-checked only). Then `701b2ee` fixes findings 6, 7 and
+8 as he chose (decisions 5 and 6), with seen in passing H and I; sections 6 to 8 end with that fix and its runs, which
+cite lines at `701b2ee`, and «Speed before and after `701b2ee`» times it.
 
 Nine findings, a list of small things (row 10 of the summary) and seven things seen in passing. Each one says how it
 was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
@@ -45,7 +49,8 @@ the earlier kits do, and G1 builds a duplicates list the way `changeHdistLevelCa
   moves, conversions, favourites and undo hand their changes on to the main list this way (about forty call sites).
 - **The key**: the line `SortBy "|!\!|" A_Index` that the function builds for each entry (:37907) and hands to `Sort`:
   the value sorted by, a separator, and the entry's place before the sort. The three name sorts compare whole keys
-  as text (:37981); all the other sorts compare the number in front (option `N`, :37983).
+  as text (:37981); all the other sorts compare the number in front (option `N`, :37983). Since `701b2ee` the key is
+  the value as text, a tab and the place, and every sort compares whole keys as text (sections 6 to 8).
 - **A filtered sort**: the function on a list whose filter is not a database query (`SQL:query:…`). It marks the
   entries the filter shows with field 10 (:37740-37741), removes the filter (:37744), sorts the marked entries, puts
   them first in the main list and shows them again as the filtered list (:38015-38037).
@@ -67,13 +72,13 @@ the earlier kits do, and G1 builds a duplicates list the way `changeHdistLevelCa
 | 3 | Database lists with «Use cached data» off: a histogram sort, then an image-property sort, write an empty size and empty dates over the records | medium | run (F, F2) | **fixed**: `f76aa55`: the histogram branch keeps the size and dates in the entry, and the image-property sort writes those; `d5f0eef`: the image-property branch reads them too when the entry has none |
 | 4 | An aborted filtered sort leaves its marks behind: a later filtered sort adds those files to a filter they do not match | medium | run (C2-C4) | **fixed**: `3602e72`: the abort puts back the filtered list as it was shown and clears the marks through the map |
 | 5 | An aborted filtered sort leaves the current place where the image stood in the whole list, past the end of the filtered list; a sort right after it lands past the end again | low | run (C2, H1) | **fixed**: `3602e72`, with 4: the place comes back with the list |
-| 6 | «Folder path» orders the files inside a folder by their old places read as text («10» before «6»); «File name» does the same with equal names | medium | run (A2, A4, A5) | open |
-| 7 | Folder order: «Folder path» puts a folder after its subfolders and after every sibling that extends its name; «Path and name» puts «Photos 2», «Photos-old» and «Photos2» before «Photos»; the database route orders them another way | medium | run (A1, A2, G0) | open |
-| 8 | The numeric sorts lose the order of equal values: files of one size, one date or one width come out shuffled | medium | run (B2, B6, B7) + read | open |
+| 6 | «Folder path» orders the files inside a folder by their old places read as text («10» before «6»); «File name» does the same with equal names | medium | run (A2, A4, A5) | **fixed**: `701b2ee`: every key ends in the place shown, as a number of fixed width; equal values keep their order, reversed too |
+| 7 | Folder order: «Folder path» puts a folder after its subfolders and after every sibling that extends its name; «Path and name» puts «Photos 2», «Photos-old» and «Photos2» before «Photos»; the database route orders them another way | medium | run (A1, A2, G0) | **fixed**: `701b2ee`: tree order on both routes, «\» as a vertical tab in the keys and `SQLorderByClause()` for the database |
+| 8 | The numeric sorts lose the order of equal values: files of one size, one date or one width come out shuffled | medium | run (B2, B6, B7) + read | **fixed**: `701b2ee`: the values sort as text of fixed width, in the one text sort of every criterion |
 | 9 | Shift+F5 applies again a sort the user aborted, and the last sort of any folder: a folder never sorted gets sorted at its refresh | low | run (D1, D2) | open |
 | 10 | Small things: 10.1 to 10.8 | low | run / read | 10.2 fixed (`3602e72`); the others open |
 
-The rows give the status at `3602e72`.
+The rows give the status at `701b2ee`.
 
 ## 1. An edited image keeps its old place as «the image being edited»
 
@@ -317,6 +322,25 @@ numbers on come first. Run **A2**: the twelve files «a01-a12» of «Photos», a
 a01 … a04». «File name» does the same with equal names: eleven «same.png» in «f01» to «f11», in that order before,
 come out «f01 f10 f11 f02 … f09» (**A4**). Reversed (**A5**): «a04 a03 a02 a01 a12 … a05».
 
+**Fixed in `701b2ee`**, as Marius chose (decision 5, «the files keep their order», and decision 6): every key ends in a
+tab and the entry's place written as a number of fixed width, `10000000000 + place` (:37951-37952), so a compare of
+whole keys as text orders equal values by their places as numbers; the place is read back from the key's last ten
+characters (:38028). In a filtered sort it is the place shown: the marks of field 10 hold it (:37778), and the sorted
+entries are taken from the copy of the list as shown, `backFilesList` (:38029), so a filtered list turned round by
+«Reverse order» keeps that order too. With «Reversed order on sort» the places count down (`tieBase`, :37797): `Sort`'s
+`R` then reverses the values and leaves equal ones in their order, as the database route does (seen in passing H).
+Lines at `701b2ee`.
+
+Runs with the fix, over `f68f71b`:
+
+- **A2**: «a01 … a12» inside «Photos»; **A4**: «f01 … f11»; **A5**: the reversed «Folder path» reverses the folders and
+  keeps «a01 … a12».
+- **J1**, new: sixteen files, a filter that shows the fourteen «jay» ones at places 1 to 14, «Folder path»: «jay01 …
+  jay14», every entry mapped to its own file, the main list starting with them, no mark left. At `f68f71b`: «jay01
+  jay10 … jay14 jay02 … jay09».
+- **J2**, new: that list reversed, then «File size», every key equal: «jay14 … jay01», plain and reversed, the map right
+  after each. At `f68f71b` the list comes back in the order of the main list, «jay01 jay10 …».
+
 ## 7. Folder order
 
 - **«Folder path»** puts a folder after its subfolders and after every sibling whose name starts with its own: the
@@ -330,6 +354,34 @@ come out «f01 f10 f11 f02 … f09» (**A4**). Reversed (**A5**): «a04 a03 a02 
   «photos 2», «photos-old», «photos2», «photos\2020», «photosx» (**G0**). So «Path and name» orders a folder list
   one way and a database list another.
 
+**Fixed in `701b2ee`**, as Marius chose (decision 5, «tree order on both routes»): a folder's own files come first, then
+its subfolders, then the next folder beside it, the order a folder scan gives (A0).
+
+- **The list route**: «Folder path» sorts the folder with every «\» written as a vertical tab (:37866), and «Path and
+  name» the folder so written, a tab, then the file name (:37873-37874). The tab and the vertical tab sort below every
+  character a Windows path can hold, the tab below the vertical tab. «Path and name» now splits each path with
+  `zPlitPath()`, as the other two name sorts do, so the three agree on every folder.
+- **The database route**: `SQLorderByClause()` (:37495-37501) builds the ORDER BY of `dbSortingCached()`, of the loader
+  `OpenSLDBdataBase()` and of `BtnIndexStatsToList()` (:37552, :88425, :28513). It sorts the folder as
+  `replace(imgfolder, '\', char(1)) COLLATE NOCASE`: without the `COLLATE` the expression compares in binary, case and
+  all (SQLite 3.46.1: «PHOTOS_u» first, «photos» last); the sqlite3.dll of the repository is 3.49.1, and `char()` dates
+  from 3.7.16. The stored sort, `prevFilesSortMode`, keeps its column names, so `defineSQLdbSort()` and the loader's
+  check on it (:34979, `^[\w, ]*$`) read it as before.
+
+Runs with the fix, over `f68f71b`:
+
+- **A1** and **A2**: «Photos», «Photos\2020», «Photos 2», «Photos-old», «Photos2», «Photosx», as the scan lists them (A0);
+  **G0**: the database route the same.
+- **J3**, new: the tree of A with «Photos\2020\deep», «Photos (1)», «Photos.bak» and «Photos_u», as a folder list and as
+  an `.SLDB`: each name sort, plain and reversed, orders both alike, case aside (the database gives the paths back in
+  lower case); «Folder path» by its folders, since inside a folder the list keeps its order and the database its
+  stored one. Opened again with the reversed «Path and name» stored, the `.SLDB` comes back in the reversed tree order.
+  At `f68f71b` the two routes differ, as above, and the reversed `.SLDB` keeps its folders A to Z (seen in passing H).
+
+`Sort` and SQLite's NOCASE fold letters to lower case, so «_» (0x5F), like «[», «]» and «^», sorts before the letters:
+J3's scan, under Wine, lists «Photosx» before «Photos_u», and the sorts put them the other way round. The order of the
+scan on Windows was not checked.
+
 ## 8. The numeric sorts lose the order of equal values
 
 With `N`, `Sort` compares the numbers in front of the separator only; for equal numbers AutoHotkey's comparator
@@ -341,6 +393,26 @@ bytes and 13 of 861; «File size» groups them right, but the 361-byte files com
 (**B6**), the same. When every value is equal nothing moves (B3-B5: one date, one frame count, one width). This
 touches the size, both dates, the image properties and the histogram values; the frames, DPI, width and height have
 large groups of equal values in most folders.
+
+**Fixed in `701b2ee`**, as Marius chose (decision 6, «their old order», also when reversed): the numeric sorts write the
+value as text of fixed width, `Format("{:021.5f}", …)` (:37947-37948): fifteen digits, the point and five decimals.
+That holds the 14-digit dates, sizes below 10^15 bytes and the five decimals of the histogram values
+(`calcHistoAvgFile()` rounds to five, the aspect ratio and the megapixels are rounded to two, the DPI to whole numbers);
+no value sorted is negative. A blank value or a failed read gives zeros, the 0 that `N` gave it. Every criterion goes
+through one text sort (:38012), and with the place in every key no two keys are equal, so no order is left to `qsort()`.
+
+Runs with the fix, over `f68f71b`:
+
+- **B2**: «x01 x02 x04 …», then «x03 x06 …»: each size in name order; **B6**, reversed, after a reversed «Path and
+  name»: the 861-byte files first, each size in the order shown, «x39 … x03», then «x40 … x01»; **B7**: the 2023 files
+  first, «y04 y08 … y28», then the others in name order. B3 to B5 as before: nothing moves.
+- **J4**, new: a `.png` of text, which cannot be decoded, sorts first by «Image width» (key 0), the other four tied at 64
+  in their order; a file deleted from the disk, its size cleared in the entry, sorts first by «File size» (blank, key
+  0) and last reversed, the two 861-byte files in the order shown; «Histogram average» keeps five decimals (0.26383)
+  and puts first the two files it cannot read. At `f68f71b` the tied files come out shuffled («q0bad q2 q3 q4 q1» by
+  «Image width»).
+- Batches C, D, E and H differ from `f68f71b` only where equal values met, which keep their order now (C4, C5, D1, D2,
+  E1 to E3, H1 to H3); C6, C8 and G3 are unchanged.
 
 ## 9. Shift+F5 applies again a sort the user aborted, and the last sort of any folder
 
@@ -383,8 +455,8 @@ original depends on how GDI+ computes the two; not measured.
 
 10.4. **«Resolution (MPx)» and «Aspect ratio (W/H)» sort values rounded to two decimals** (`recordFilesListImgProps()`,
 :86143-86144; `GetCachableHistogramFile()`, :102540-102541): an image of fewer than about 5,000 pixels counts as
-0 MPx, and two images 10,000 pixels apart may tie, to be shuffled by finding 8. The database route sorts the five
-decimals of its generated columns (:76203). Read.
+0 MPx, and two images 10,000 pixels apart may tie, to be shuffled by finding 8; since `701b2ee` they keep their order.
+The database route sorts the five decimals of its generated columns (:76203). Read.
 
 10.5. **«Remove inexistent files on sort» tells how many files it removed only when the sort is aborted, and only on a
 database list** (:37924-37925). A finished sort drops the files without a word, and on a database list deletes their
@@ -496,6 +568,48 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
   «cat02» among them, at «cat04», as an unfiltered abort keeps such a file in the list. On a database list the
   record of that file is deleted before the abort, and the message says so (:37963, lines at `3602e72`; read). No run
   leaves a mark.
+- ✅ **H. On a database list the reversed name sorts reverse the names only.** The three builders of the ORDER BY added
+  `DESC` once, after the last column (`dbSortingCached()`, `OpenSLDBdataBase()` and `BtnIndexStatsToList()`; :37546,
+  :88409, :28514, lines at `f68f71b`), so the reversed «Path and name» read `ORDER BY imgfolder, imgfile DESC`. Run
+  **G5a**, new, at `f68f71b`: the folders stay A to Z and the files inside each are reversed («a12 … a01»); the last
+  step of J3 shows the loader doing the same; `BtnIndexStatsToList()` was read. Equal values keep the database's order
+  both ways (G5b to G5e: the reversed «File size» puts the 861-byte files first, still «x03, x06 …»). **Fixed in
+  `701b2ee`**, as Marius chose: `SQLorderByClause()` puts `DESC` after every column (:37499). G5a with the fix: the
+  folders reversed too, in tree order; G5b to G5e unchanged.
+- ✅ **I. Joining the pages of keys took time that grows with the square of their length.** The function gathers the
+  keys in pages of 3,103 and joins them with `entireString .= filesListu%thisIndex%` (:37987, lines at `f68f71b`); grown
+  page by page, the string is copied again at every page. Timed by a script under Wine, stock AutoHotkey 1.1.37.02, not
+  on Windows (the kit's `probes/probe4.ahk`): for 1,000,000 keys the join took 4.6 s with keys of the old form and
+  16.2 s with keys of the new numeric form, twice as long; sized first, 16 and 32 ms. **Fixed in `701b2ee`**, as Marius
+  chose: the function adds up the lengths of the pages and sizes the string once with `VarSetCapacity()`
+  (:37996-38003). «Speed before and after `701b2ee`» times the whole sort.
+
+## Speed before and after `701b2ee`
+
+Run **J6**: 200,000 real files in 1,261 folders, opened as a folder list, sorted six ways, three rounds in the same
+order, at `f68f71b` and with the fix. The scan fills the sizes and dates of the entries (:89748), so no sort reads the
+disk. The files are sparse, of random sizes from 100 bytes to 5 MB and random dates from 2015 to 2026, named
+`Holidays N\sub folder M\IMG_i.png`. Each figure is the median of the three rounds, in milliseconds, under Wine with
+stock AutoHotkey 1.1.37.02, not on Windows; every sort ends by showing an image, which these files are not, and the
+time of that error message is in both columns.
+
+| Sort | before, ms | after, ms | change | rounds before | rounds after |
+|---|---:|---:|---:|---|---|
+| Path and name | 6,020 | 5,720 | -5% | 6,005 / 6,020 / 6,057 | 5,569 / 5,930 / 5,720 |
+| Folder path | 7,776 | 5,290 | -32% | 7,975 / 7,736 / 7,776 | 5,385 / 5,290 / 5,199 |
+| File name | 4,472 | 4,173 | -7% | 4,471 / 4,516 / 4,472 | 4,437 / 4,173 / 4,053 |
+| File size | 3,411 | 2,416 | -29% | 3,466 / 3,386 / 3,411 | 2,416 / 2,449 / 2,377 |
+| Modified date | 4,182 | 2,596 | -38% | 4,171 / 4,182 / 4,389 | 2,596 / 2,727 / 2,549 |
+| Created date | 3,755 | 2,483 | -34% | 3,755 / 3,747 / 3,790 | 2,517 / 2,431 / 2,483 |
+| all six | 29,616 | 22,678 | -23% | | |
+
+Every sort is faster with the fix, by 5 to 38%. The numeric sorts gain most: the text sort compares their keys of
+fixed width faster than `N`, which converts both numbers at each comparison (0.3 s against 1.2 s for 300,000 keys, in
+the kit's `probes/probe3.ahk`), and the join no longer copies the string at every page. «Folder path» gains the join's
+share of its long keys. «File name» gains little: its keys hold the names only, whose join cost little before. «Path
+and name» now splits every path with `zPlitPath()`, about 8 µs a file under Wine, which takes back most of what the
+join saves; with the shorter paths of J5 (about 60 characters, 200,000 entries built in memory, one run each) it took
+8% longer with the fix, the other five 9 to 24% less.
 
 ## Checked and found correct
 
@@ -507,6 +621,8 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
   their order. With the fix of finding 4 (`3602e72`) that list holds the three dogs, and the main list starts with
   those three, in their order.
 - The keys cannot split wrongly: `|` is not allowed in Windows file names, so `|!\!|` never occurs in a value.
+  Since `701b2ee` nothing is split: the place is read from the key's last ten characters, and the tab and vertical tab
+  the keys hold cannot occur in a Windows path either.
 - Every producer stores the dates in the entries as 14 digits (`GetFileAttributesEx()`, `Loop, Files`,
   `DirEntryTimesToLocal`), and a double holds 14 digits exactly: the date sorts compare like with like. The 12 digits
   noted at :33903 are the database's.
@@ -560,7 +676,10 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
 5. Findings 6 and 7: inside a folder, should the files keep the order they had, or go by name? Should the folder order
    follow the folder tree (a folder before its subfolders and before the siblings that extend its name), and should
    the list and the database route agree?
+   **Marius (2026-11-29):** the files keep their order, and the folders come in tree order on both routes (`701b2ee`).
 6. Finding 8: equal values in their old order, or by name?
+   **Marius (2026-11-29):** their old order, also with «Reversed order on sort» (`701b2ee`); seen in passing H and I
+   fixed with them.
 7. Finding 9: should an aborted sort clear `prevFolderSortMode`? And should opening another folder or list clear it,
    or should it stay the session's sort for every refresh?
 8. Seen in passing C: should a duplicates list follow «Reversed order on sort» inside its groups?
@@ -587,7 +706,9 @@ of `d5f0eef` over `a6b8824`, together with F and F2. Batches C and H, the new C6
 `44fbc14` and on the fix's text over it, with A, B, D, E and G at both for comparison; C, C6, C8 and H ran again on
 the text of `3602e72`, the fix over Marius's `060620d` without its two comments, with the same test lines. For C8
 `patch-sort.py` gives the kit's abort a countdown: `stAbortSkip` lets that many checks through before it answers
-«abort».
+«abort». On 2026-11-29 batches A, B and G ran again at `f68f71b`, with the new G5; the fix of findings 6 to 8 ran as
+its text over `f68f71b`, the text of `701b2ee`: A to E with C6 and C8, F, F2, G, G3, G5, H and the new J, J3 to J6;
+the same set ran at `f68f71b` for comparison. `701b2ee` loads under stock AutoHotkey, with `/iLib` and in full.
 
 - **A** the name sorts: a tree with «Photos» (twelve files), «Photos\2020», «Photos 2», «Photos-old», «Photos2» and
   «Photosx»; eleven «same.png» in eleven folders; reversed.
@@ -623,6 +744,15 @@ the text of `3602e72`, the fix over Marius's `060620d` without its two comments,
 - **H** places held elsewhere: H1 an aborted filtered sort, then a sort to the end; H2 an entry marked to reorder in
   the thumbnails, a sort, then «Move marked entry to focused index»; H3 two images viewed, a sort, then «Previously
   displayed image».
+- **G5** the tree of A as an `.SLDB`: the reversed «Path and name», then «Folder path» reversed and plain; the forty files
+  of B as an `.SLDB`: «File size», plain and reversed.
+- **J** J1 sixteen files, a filter that shows fourteen, «Folder path», the map; J2 that list reversed, «File size» plain
+  and reversed, «File name» reversed and plain; J3 the tree of A with four more folders, each name sort plain and
+  reversed as a folder list and as an `.SLDB`, then the `.SLDB` opened again; J4 a `.png` that cannot be decoded, «Image
+  width», a file deleted and its size cleared, «File size» plain and reversed, «Histogram average», the keys logged; J5
+  200,000 entries built in memory, five sorts timed once; J6 200,000 sparse files opened as a folder list, six sorts
+  timed three times.
 
 Read, not run: finding 1's routes other than E0-E6, «Import into currently loaded image» among them, and its huge-image
-edits; the cost of finding 3 beyond the records; the `.SLD` prompt of 10.2; and 10.3 to 10.7.
+edits; the cost of finding 3 beyond the records; the `.SLD` prompt of 10.2; 10.3 to 10.7; and the ORDER BY of
+`BtnIndexStatsToList()` (seen in passing H).
