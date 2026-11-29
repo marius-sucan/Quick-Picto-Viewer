@@ -16,6 +16,12 @@ and AutoHotkey's own `Sort` command.
 
 Line numbers are `quick-picto-viewer.ahk` on `development` at `d1b3a4e`. The audit changed no code.
 
+Status on 2026-11-29: Marius's `f8dc6be` fixes finding 1 for an unsaved edit and the Hamming distance half of finding
+2; `6d71d61` and `bec166c` fix the rest of both, as he chose (decisions 1 and 2). Sections 1 and 2 end with
+those fixes and their runs, and those notes cite lines at `6d71d61`. Findings 3 to 9 and the small things were not
+run again. `f8dc6be` also changes the function's first test to `maxFilesIndex<1 || !CurrentSLD`, so a list of one
+file is sorted now; not checked.
+
 Nine findings, a list of small things (row 10 of the summary) and two things seen in passing. Each one says how it
 was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
 **read** means it follows from the code and was not run. Nothing was run on Windows. Each run carries a tag such as
@@ -51,8 +57,8 @@ the earlier kits do, and G1 builds a duplicates list the way `changeHdistLevelCa
 
 | # | Finding | Harm | Checked | Status |
 |---|---------|------|---------|--------|
-| 1 | An edited image keeps its old place as «the image being edited»: «Return to image editing» opens another file and drops the edit; the next save question names that other file and «Save» loses the edit; «Discard» at the sort's own question discards nothing | high | run (E0-E3, the edit simulated) | open |
-| 2 | Duplicates lists with «Use cached data» off: the sort splits the groups, and on a Hamming distance list every entry's map then points at another file, so a delete marks the wrong file in the main list | high | run (G1, the list built by hand) + read | open |
+| 1 | An edited image keeps its old place as «the image being edited»: «Return to image editing» opens another file and drops the edit; the next save question names that other file and «Save» loses the edit; «Discard» at the sort's own question discards nothing | high | run (E0-E3, the edit simulated) | **fixed**: `f8dc6be` (Marius) ends the edit before the sort; `6d71d61` clears `imgIndexEditing` after it, for the saved and huge-image edits that outlive the end |
+| 2 | Duplicates lists with «Use cached data» off: the sort splits the groups, and on a Hamming distance list every entry's map then points at another file, so a delete marks the wrong file in the main list | high | run (G1, the list built by hand) + read | **fixed**: `f8dc6be` (Marius) refuses a Hamming distance list; `bec166c` sends a list grouped by properties to `dbSortingCached()` |
 | 3 | Database lists with «Use cached data» off: a histogram sort, then an image-property sort, write an empty size and empty dates over the records | medium | run (F) | open |
 | 4 | An aborted filtered sort leaves its marks behind: a later filtered sort adds those files to a filter they do not match | medium | run (C2-C4) | open |
 | 5 | An aborted filtered sort leaves the current place where the image stood in the whole list, past the end of the filtered list; a sort right after it lands past the end again | low | run (C2, H1) | open |
@@ -61,6 +67,8 @@ the earlier kits do, and G1 builds a duplicates list the way `changeHdistLevelCa
 | 8 | The numeric sorts lose the order of equal values: files of one size, one date or one width come out shuffled | medium | run (B2, B6, B7) + read | open |
 | 9 | Shift+F5 applies again a sort the user aborted, and the last sort of any folder: a folder never sorted gets sorted at its refresh | low | run (D1, D2) | open |
 | 10 | Small things: 10.1 to 10.8 | low | run / read | open |
+
+The rows give the status at `6d71d61`.
 
 ## 1. An edited image keeps its old place as «the image being edited»
 
@@ -101,6 +109,37 @@ editing» comes back to «p2» with the edit (E0a); with «p1» picked in the th
 The reorderings that keep the place, `ReverseListNow()` (:90173) and `RandomizeListNow()` (:90200), show another file
 at once, which ends the edit; they do not leave this state behind. Read.
 
+**Run again at `f8dc6be`**, Marius's commit that calls `terminateIMGediting()` after `askAboutFileSave()` (:37750):
+
+- **E1**: the sort ends the edit (`imgIndexEditing=0`, no undo levels) and asks nothing, since two undo levels are
+  below the threshold of `askAboutFileSave()`, as when another image is opened. **E2**: «Discard» ends the edit.
+  **E3**: no question comes up. **E0**: unchanged.
+- **E6**, new: an edit through `wrapRecordUndoLevelNow()` itself, which puts the edited bitmap in `gdiBitmap` as well
+  as in `UserMemBMP` (a 40×30 bitmap over the 64×64 file). After «File size» and «Discard» the file is loaded again
+  (64×64, «IMAGE EDITING» gone from the title); with two undo levels the same, without a question.
+
+Two kinds of edit outlived the end, because `terminateIMGediting()` returns early for them (:17077):
+
+- **A saved edit**: `currentImgModified=2`, more than one undo level, the image on screen. Run **E4**, new, the save
+  simulated by its state as E simulates an edit: «p2» saved with five undo levels; «File size» asks nothing, ends
+  nothing and leaves `imgIndexEditing` at 2, now «p3»; «Return to image editing» opens «p3» and keeps the edit, which
+  the screen shows under that name (the title reads «IMAGE EDITING | 2/6 […] | p3.png»). The same at `6b4f21e`.
+- **An edit of a huge image** (`viewportQPVimage`): `setHugeImageActionsCount()` sets `imgIndexEditing`
+  (:21277-21281) and records no undo level, so `terminateIMGediting()` returns at its first test. Read.
+
+**Fixed in `6d71d61`**, as Marius chose (decision 1): `SortFilesList()` sets `imgIndexEditing` to 0 once the sorted
+list is in place (:38054). An aborted sort leaves it, since the list comes back unchanged. A saved edit stays on
+screen at its file's new place, and the next edit or save sets the index again. «Return to image editing» finds no
+index and opens the previously displayed image instead (`MenuReturnIMGedit()`, :16823), whose display ends the edit.
+
+Runs with the fix, over `f8dc6be`: **E4**: after «File size» `imgIndexEditing=0`, «p2» still on screen with its edit;
+«Return to image editing» opens «p3», the previously displayed place kept as in 10.8, and the edit ends there: no
+edit under another file's name. E1 to E3, E0, E6 and batches A to D, G and H: as at `f8dc6be`.
+
+Left as it is: an undo or a redo after the sort (`ImgUndoAction()` :17125, `ImgRedoAction()` :17352) marks the image
+modified again without setting the index, so `askAboutFileSave()` finds no file (`getIDimage(0)` is empty, :66094)
+and asks nothing: leaving the image then drops the undone state without a question (decision 10). Read.
+
 ## 2. Duplicates lists with «Use cached data» off
 
 A duplicates list is a filtered database list: its filter is `SQL:query:JOIN (GROUP BY …)` (:89334), and the entries
@@ -125,6 +164,36 @@ the Sort menu offers them on a duplicates list (:70804-70846).
   and «k5» would not (read).
 - The filter box comes up first («The files list is filtered down to 4 files from 6.», G1) and offers «Cancel», but
   says nothing of the groups.
+
+**Run again at `f8dc6be`**, which gives `SortFilesList()` the Hamming distance test of `dbSortingCached()`
+(:37730-37731):
+
+- **G1**: refused with «WARNING: Files list sorting not allowed. The files list is comprised of duplicate image pairs
+  filtered by Hamming distance.», before the filter box; 0 of 4 entries map to another file, and the hand-on of a
+  delete marks the deleted file itself. At `6b4f21e`: sorted, 4 of 4 on another file, and the delete of «k2» marked
+  the place of «k5».
+- A list grouped by properties has plain group IDs (`grpIDu`, :89252), so the test lets it through. Run **G3**, new:
+  an `.SLDB` of six files in two sizes, their dates set so that they alternate between the sizes, and a real search
+  by file size (`retrieveDupesByProperties("fsize", 0, 1, 5)`, as «Find duplicates» calls it): two groups of three.
+  «Modified date» (Ctrl+5) with «Use cached data» off goes to `SortFilesList()` and gives the groups 2, 1, 2, 1, 2,
+  1. The same at `6b4f21e`.
+
+**Fixed in `bec166c`**, as Marius chose (decision 2): «File size», «Modified date», «Created date», «Resolution» and
+«Histogram data points» send a duplicates list to `dbSortingCached()` whatever «Use cached data» says
+(`ActSortSize()` :37628, `ActSortModified()` :37667, `ActSortCreated()` :37677, `ActSortHistogram()` :37690,
+`ActSortImageProperties()` :37704); the name sorts went there already. `dbSortingCached()` refuses a Hamming
+distance list and sorts a list grouped by properties inside its groups.
+
+Runs with the fix, over `f8dc6be`:
+
+- **G3**: `dbSortingCached("fmodified")`; the groups stay whole, 1, 1, 1, 2, 2, 2, each in date order. **G1**:
+  refused, as at `f8dc6be`.
+- **G2**, new: the four entries of G1 with plain group IDs and no Hamming cache, built by hand. At `f8dc6be` and
+  `6b4f21e` its groups come apart as in G3; with the fix `dbSortingCached()` answers «ERROR: no image properties were
+  left to group the images by.», because no search lies behind the list. It answers the same with «Use cached data»
+  on.
+
+Seen in passing C and D follow from the route.
 
 ## 3. Database lists: an empty size and empty dates written over the records
 
@@ -274,6 +343,14 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
 - **B. The scan and `FileRexists()` disagree at exactly 42 bytes.** The folder scan takes files over 42 bytes (:89722,
   :89964); `FileRexists()` counts a file as missing below 42 (:32862). A file of exactly 42 bytes, added to a list
   another way, survives «Remove inexistent files on sort», and the next rescan drops it. Read.
+- **C. A duplicates list ignores «Reversed order on sort».** `dbSortingCached()` hands the criterion to
+  `retrieveDupesByProperties()`, which orders by the group keys, then the criterion, with no `DESC` (:89088). Run
+  **G3** with the fix: reversed, the same order as not reversed. With «Use cached data» ticked it was so already;
+  the route of finding 2 adds the lists sorted with it off, which `SortFilesList()` reversed (G3 at `f8dc6be`:
+  «k6» to «k1»). Decision 8.
+- **D. «Remove inexistent files on sort» stays enabled on a duplicates list, where it does nothing now.** The Sort
+  menu disables it only when «Use cached data» is ticked (:70844), and only `SortFilesList()` reads
+  `OnSortdoFilesCheck`. Decision 9. Read.
 
 ## Checked and found correct
 
@@ -322,8 +399,12 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
    should the sort end the edit, as `dbSortingCached()` does? And should «Discard» at the sort's question end it? The
    same question for 10.8: should the mark to reorder and the previously displayed image follow their files, or be
    cleared, as `dbSortingCached()` clears them?
+   **Marius (2026-11-29):** the sort ends the edit and «Discard» ends it (his `f8dc6be`); `imgIndexEditing` is set
+   to 0 after the sort (`6d71d61`). The 10.8 half is open.
 2. Finding 2: on a duplicates list, should `SortFilesList()` refuse a Hamming distance list and sort a property list
    inside its groups, as `dbSortingCached()` does, or sort both and move the map along?
+   **Marius (2026-11-29):** a Hamming distance list is refused (his `f8dc6be`); a list grouped by properties goes to
+   `dbSortingCached()` (`bec166c`).
 3. Finding 3: should the histogram branch keep the file details it reads in the entry, or should the image-property
    branch write the file values only when the entry holds them, or both?
 4. Findings 4 and 5: on abort, clear the marks and give back the place of the image on screen?
@@ -333,6 +414,10 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
 6. Finding 8: equal values in their old order, or by name?
 7. Finding 9: should an aborted sort clear `prevFolderSortMode`? And should opening another folder or list clear it,
    or should it stay the session's sort for every refresh?
+8. Seen in passing C: should a duplicates list follow «Reversed order on sort» inside its groups?
+9. Seen in passing D: should the Sort menu disable «Remove inexistent files on sort» on a duplicates list?
+10. Finding 1, after the fix: should an undo or a redo set `imgIndexEditing` again, so that leaving the image asks
+    about the undone state?
 
 ## How this was checked
 
@@ -342,7 +427,9 @@ The kit is `.claude/scratch/sortfileslist-2026-11-28/` (its README lists the bat
 stock AutoHotkey 1.1.37.02. In the scratch copy, OSD messages, tooltips, `askAboutFileSave()`,
 `terminateIMGediting()`, `SortFilesList()`, `dbSortingCached()` and `RegenerateEntireList()` write log lines; with the
 kit's flags set, `determineTerminateOperation()` answers «abort» at its first call (C2, D2), and `PanelSaveImg()` only
-writes a log line (E3). The kit answers the message boxes by their button text.
+writes a log line (E3). The kit answers the message boxes by their button text. On 2026-11-29 it ran again at
+`f8dc6be`, at `6b4f21e` for comparison, and on the text of the two fixes over `f8dc6be`; its `patch-sort.py` matches
+the function before and after `f8dc6be` took away its outer braces.
 
 - **A** the name sorts: a tree with «Photos» (twelve files), «Photos\2020», «Photos 2», «Photos-old», «Photos2» and
   «Photosx»; eleven «same.png» in eleven folders; reversed.
@@ -353,18 +440,22 @@ writes a log line (E3). The kit answers the message boxes by their button text.
 - **D** two folders and Shift+F5 (`RefreshFilesList()`); an aborted sort, then Shift+F5.
 - **E** an unsaved edit simulated by its state (a bitmap in `UserMemBMP`, two or five undo levels, `imgIndexEditing`),
   as `scEditedImage()` of the earlier kits does: the sort, the thumbnails, «Return to image editing»; «Discard» at the
-  sort's question; another image picked in the thumbnails, then «Save». **E0** the same steps with no sort.
+  sort's question; another image picked in the thumbnails, then «Save». **E0** the same steps with no sort. **E4**
+  a saved edit (`currentImgModified=2`, five undo levels): «Return to image editing» without a sort, then after
+  «File size». **E6** an edit through `wrapRecordUndoLevelNow()`, six and two undo levels: «File size», with
+  «Discard» at six.
 - **F** an `.SLDB` of four files: «Histogram average», then «Image width», through `SortFilesList()`; the records read
   before and after.
 - **G** G0 the tree of A in an `.SLDB`, Ctrl+1 (`ActSortName()`, then `dbSortingCached()`); G1 a Hamming distance
   duplicates list, four entries out of six, built by hand as `changeHdistLevelCached()` leaves it (the main list, the
   map, group IDs with «_», `hasHamDistCached=1`, the `SQL:query:JOIN` filter): `dbSortingCached("fsize")`,
   `ActSortSize()` with «Use cached data» off, then the hand-on of a delete. The duplicates search itself was not run:
-  its pairs come from qpvmain.dll.
+  its pairs come from qpvmain.dll. **G2** the four entries of G1 with plain group IDs and no Hamming cache, built by
+  hand: Ctrl+4 with «Use cached data» off. **G3** an `.SLDB` of six files, the real search by file size (the
+  qpvmain.dll of the repository), then «Modified date» with «Use cached data» off, plain and reversed.
 - **H** places held elsewhere: H1 an aborted filtered sort, then a sort to the end; H2 an entry marked to reorder in
   the thumbnails, a sort, then «Move marked entry to focused index»; H3 two images viewed, a sort, then «Previously
   displayed image».
 
-Read, not run: finding 1's routes other than E0-E3, «Import into currently loaded image» among them; a duplicates list
-grouped by properties (finding 2); the cost of finding 3 beyond the records; the `.SLD` prompt of 10.2; and 10.3 to
-10.7.
+Read, not run: finding 1's routes other than E0-E6, «Import into currently loaded image» among them, and its huge-image
+edits; the cost of finding 3 beyond the records; the `.SLD` prompt of 10.2; and 10.3 to 10.7.
