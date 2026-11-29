@@ -29,7 +29,8 @@ fix and its runs, which cite lines at `3602e72`. His `e72f002` takes the copies 
 marks and keeps the other values in `backedListDetails`; `f68f71b` reads the filter from there again and puts back the
 abort's unmarking, which that commit had dropped (read and load-checked only). Then `701b2ee` fixes findings 6, 7 and
 8 as he chose (decisions 5 and 6), with seen in passing H and I; sections 6 to 8 end with that fix and its runs, which
-cite lines at `701b2ee`, and «Speed before and after `701b2ee`» times it.
+cite lines at `701b2ee`, and «Speed before and after the fix» times it. On his word that QPV supports no UNC paths,
+`99d2da3` cuts the paths of the name sorts at their last «\» instead of calling `zPlitPath()` (section 7).
 
 Nine findings, a list of small things (row 10 of the summary) and seven things seen in passing. Each one says how it
 was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
@@ -359,8 +360,11 @@ its subfolders, then the next folder beside it, the order a folder scan gives (A
 
 - **The list route**: «Folder path» sorts the folder with every «\» written as a vertical tab (:37866), and «Path and
   name» the folder so written, a tab, then the file name (:37873-37874). The tab and the vertical tab sort below every
-  character a Windows path can hold, the tab below the vertical tab. «Path and name» now splits each path with
-  `zPlitPath()`, as the other two name sorts do, so the three agree on every folder.
+  character a Windows path can hold, the tab below the vertical tab. Since `99d2da3` the three name sorts cut each
+  path at its last «\», with `InStr()` from the end and `SubStr()` (:37865-37873, lines at `99d2da3`); at `701b2ee`
+  they called `zPlitPath()`, which rebuilds the folder from every part of the path and costs about seven times as much.
+  Only a UNC path, which QPV does not support, gets another key: `zPlitPath()` dropped its leading «\» (Marius,
+  2026-11-29).
 - **The database route**: `SQLorderByClause()` (:37495-37501) builds the ORDER BY of `dbSortingCached()`, of the loader
   `OpenSLDBdataBase()` and of `BtnIndexStatsToList()` (:37552, :88425, :28513). It sorts the folder as
   `replace(imgfolder, '\', char(1)) COLLATE NOCASE`: without the `COLLATE` the expression compares in binary, case and
@@ -587,54 +591,54 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
   on Windows (the kit's `probes/probe4.ahk`): for 1,000,000 keys the join took 4.6 s with keys of the old form and
   16.2 s with keys of the new numeric form, twice as long; sized first, 16 and 32 ms. **Fixed in `701b2ee`**, as Marius
   chose: the function adds up the lengths of the pages and sizes the string once with `VarSetCapacity()`
-  (:37996-38003, lines at `701b2ee`). «Speed before and after `701b2ee`» times the whole sort.
+  (:37996-38003, lines at `701b2ee`). «Speed before and after the fix» times the whole sort.
 
-## Speed before and after `701b2ee`
+## Speed before and after the fix
 
-Two runs, each at `f68f71b` and with the fix, under Wine with stock AutoHotkey 1.1.37.02, not on Windows: 200,000 real
-files in 1,261 folders, sparse, of random sizes from 100 bytes to 5 MB and random dates from 2015 to 2026, named
-`Holidays N\sub folder M\IMG_i.png`, sorted six ways, three rounds in the same order. Each figure is the median of the
-three rounds, in milliseconds; every sort ends by showing an image, which these files are not, and the time of that
-error message is in both columns.
+Two runs, each at `f68f71b`, at `701b2ee` and at `99d2da3`, under Wine with stock AutoHotkey 1.1.37.02, not on Windows:
+200,000 real files in 1,261 folders, sparse, of random sizes from 100 bytes to 5 MB and random dates from 2015 to 2026,
+named `Holidays N\sub folder M\IMG_i.png`, sorted six ways, three rounds in the same order. Each figure is the median
+of the three rounds, in milliseconds, and the change is from `f68f71b` to `99d2da3`; every sort ends by showing an
+image, which these files are not, and the time of that error message is in every column.
 
 **J6**, the files opened as a folder list. The scan fills the sizes and dates of the entries (:89764, lines at
 `701b2ee`), so no sort reads the disk.
 
-| Sort | before, ms | after, ms | change | rounds before | rounds after |
-|---|---:|---:|---:|---|---|
-| Path and name | 6,020 | 5,720 | -5% | 6,005 / 6,020 / 6,057 | 5,569 / 5,930 / 5,720 |
-| Folder path | 7,776 | 5,290 | -32% | 7,975 / 7,736 / 7,776 | 5,385 / 5,290 / 5,199 |
-| File name | 4,472 | 4,173 | -7% | 4,471 / 4,516 / 4,472 | 4,437 / 4,173 / 4,053 |
-| File size | 3,411 | 2,416 | -29% | 3,466 / 3,386 / 3,411 | 2,416 / 2,449 / 2,377 |
-| Modified date | 4,182 | 2,596 | -38% | 4,171 / 4,182 / 4,389 | 2,596 / 2,727 / 2,549 |
-| Created date | 3,755 | 2,483 | -34% | 3,755 / 3,747 / 3,790 | 2,517 / 2,431 / 2,483 |
-| all six | 29,616 | 22,678 | -23% | | |
+| Sort | `f68f71b`, ms | `701b2ee`, ms | `99d2da3`, ms | change |
+|---|---:|---:|---:|---:|
+| Path and name | 6,020 | 5,720 | 3,390 | -44% |
+| Folder path | 7,776 | 5,290 | 2,835 | -64% |
+| File name | 4,472 | 4,173 | 1,660 | -63% |
+| File size | 3,411 | 2,416 | 2,360 | -31% |
+| Modified date | 4,182 | 2,596 | 2,524 | -40% |
+| Created date | 3,755 | 2,483 | 2,450 | -35% |
+| all six | 29,616 | 22,678 | 15,219 | -49% |
 
-Every sort is faster with the fix, by 5 to 38%. The numeric sorts gain most: the text sort compares their keys of
-fixed width faster than `N`, which converts both numbers at each comparison (0.3 s against 1.2 s for 300,000 keys, in
-the kit's `probes/probe3.ahk`), and the join no longer copies the string at every page. «Folder path» gains the join's
-share of its long keys. «File name» gains little: its keys hold the names only, whose join cost little before. «Path
-and name» now splits every path with `zPlitPath()`, about 8 µs a file under Wine, which takes back most of what the
-join saves; with the shorter paths of J5 (about 60 characters, 200,000 entries built in memory, one run each) it took
-8% longer with the fix, the other four 9 to 24% less.
+Every sort is faster, by 31 to 64%, and the six together take half the time. The numeric sorts gain at `701b2ee`:
+the text sort compares their keys of fixed width faster than `N`, which converts both numbers at each comparison
+(0.3 s against 1.2 s for 300,000 keys, in the kit's `probes/probe3.ahk`), and the join no longer copies the string at
+every page. The name sorts gain most at `99d2da3`, which cuts the path without `zPlitPath()`: at `701b2ee` that call,
+about 8 µs a file under Wine, took back most of what the join saved, and «Path and name», which had not called it
+before, took 8% longer than at `f68f71b` with the shorter paths of J5 (about 60 characters, 200,000 entries built in
+memory, one run each).
 
 **J7**, the same files as a plain-text `.SLD` list. Its entries hold the paths only (`sldGenerateFilesList()`, :89595,
 lines at `701b2ee`), so the first «File size» reads the size and both dates of every file from the disk
 (`QPV_FileGetSizeTime()`), and the later sorts find them in the entries.
 
-| Sort | before, ms | after, ms | change | rounds before | rounds after |
-|---|---:|---:|---:|---|---|
-| Path and name | 6,026 | 5,972 | -1% | 5,898 / 6,051 / 6,026 | 5,972 / 6,470 / 5,940 |
-| Folder path | 7,692 | 5,294 | -31% | 7,586 / 7,770 / 7,692 | 5,275 / 5,294 / 5,310 |
-| File name | 4,469 | 4,126 | -8% | 4,468 / 4,499 / 4,469 | 4,106 / 4,159 / 4,126 |
-| File size | 3,362 | 2,376 | -29% | 11,661 / 3,362 / 3,362 | 11,034 / 2,376 / 2,358 |
-| Modified date | 4,214 | 2,600 | -38% | 4,214 / 4,241 / 4,180 | 2,667 / 2,596 / 2,600 |
-| Created date | 3,766 | 2,523 | -33% | 3,733 / 3,766 / 3,774 | 2,715 / 2,523 / 2,489 |
-| all six | 29,529 | 22,891 | -22% | | |
+| Sort | `f68f71b`, ms | `701b2ee`, ms | `99d2da3`, ms | change |
+|---|---:|---:|---:|---:|
+| Path and name | 6,026 | 5,972 | 3,419 | -43% |
+| Folder path | 7,692 | 5,294 | 2,901 | -62% |
+| File name | 4,469 | 4,126 | 1,674 | -63% |
+| File size | 3,362 | 2,376 | 2,344 | -30% |
+| Modified date | 4,214 | 2,600 | 2,549 | -40% |
+| Created date | 3,766 | 2,523 | 2,477 | -34% |
+| all six | 29,529 | 22,891 | 15,364 | -48% |
 
 The same picture as J6, the first «File size» aside: it reads the 200,000 files from the disk, about 8.5 s of the same
-code before and after, so its round took 11,661 ms before and 11,034 ms after, 5% less; the median of «File size»
-leaves that round out.
+code at every commit, so its round took 11,661, 11,034 and 10,800 ms; the median of «File size» leaves that round
+out.
 
 ## Checked and found correct
 
@@ -734,6 +738,8 @@ the text of `3602e72`, the fix over Marius's `060620d` without its two comments,
 «abort». On 2026-11-29 batches A, B and G ran again at `f68f71b`, with the new G5; the fix of findings 6 to 8 ran as
 its text over `f68f71b`, the text of `701b2ee`: A to E with C6 and C8, F, F2, G, G3, G5, H and the new J, J3 to J7;
 the same set ran at `f68f71b` for comparison. `701b2ee` loads under stock AutoHotkey, with `/iLib` and in full.
+`99d2da3` ran A, B, G, G5, J, J3 and J4, whose test lines match those of `701b2ee` line for line, and J6 and J7; it
+loads as well.
 
 - **A** the name sorts: a tree with «Photos» (twelve files), «Photos\2020», «Photos 2», «Photos-old», «Photos2» and
   «Photosx»; eleven «same.png» in eleven folders; reversed.
