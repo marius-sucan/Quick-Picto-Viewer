@@ -17063,7 +17063,7 @@ terminateIMGediting(modus:=0) {
          }
 
          gdipObjectsTerminator("recordUndoLevelNow")
-         currentImgModified := 0
+         imgIndexEditing := currentImgModified := 0
          undoSelLevelsArray := []
          currentSelUndoLevel := 1
          undoVectorShapesLevelsArray := []
@@ -17078,12 +17078,11 @@ terminateIMGediting(modus:=0) {
          Return
    }
 
-   currentImgModified := 0
+   currentImgModified := imgIndexEditing := 0
    UserMemBMP := trGdip_DisposeImage(UserMemBMP, 1)
    userClipBMPpaste := trGdip_DisposeImage(userClipBMPpaste, 1)
    viewportStampBMP := trGdip_DisposeImage(viewportStampBMP, 1)
    viewportIDstampBMP := ""
-   imgIndexEditing := 0
    Loop, 200
    {
        trGdip_DisposeImage(undoLevelsArray[A_Index, 1], 1)
