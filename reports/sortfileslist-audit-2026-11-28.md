@@ -18,12 +18,14 @@ Line numbers are `quick-picto-viewer.ahk` on `development` at `d1b3a4e`. The aud
 
 Status on 2026-11-29: Marius's `f8dc6be` fixes finding 1 for an unsaved edit and the Hamming distance half of finding
 2; `6d71d61` and `bec166c` fix the rest of both, as he chose (decisions 1 and 2). Sections 1 and 2 end with
-those fixes and their runs, and those notes cite lines at `6d71d61`. Findings 4 to 9 and the small things were not
+those fixes and their runs, and those notes cite lines at `6d71d61`. Findings 6 to 9 and most small things were not
 run again. `f8dc6be` also changes the function's first test to `maxFilesIndex<1 || !CurrentSLD`, so a list of one
 file is sorted now; not checked. The same day `3a70596` and `c91d5e4` apply decisions 10 and 9, and `f76aa55` fixes
 finding 3 as he chose (decision 3); section 3 ends with that fix and its runs, which cite lines at `f76aa55`. His
 `a6b8824` makes `retrieveSQLdbEntryImgInfos()` answer its hits (seen in passing F), and `d5f0eef` fixes what that
-exposed, as he chose; seen F ends with both and their runs, which cite lines at `d5f0eef`.
+exposed, as he chose; seen F ends with both and their runs, which cite lines at `d5f0eef`. Then `3602e72` fixes
+findings 4 and 5 as he chose (decision 4), and with them 10.2 and seen in passing G; sections 4 and 5 end with that
+fix and its runs, which cite lines at `3602e72`.
 
 Nine findings, a list of small things (row 10 of the summary) and six things seen in passing. Each one says how it
 was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
@@ -63,15 +65,15 @@ the earlier kits do, and G1 builds a duplicates list the way `changeHdistLevelCa
 | 1 | An edited image keeps its old place as «the image being edited»: «Return to image editing» opens another file and drops the edit; the next save question names that other file and «Save» loses the edit; «Discard» at the sort's own question discards nothing | high | run (E0-E3, the edit simulated) | **fixed**: `f8dc6be` (Marius) ends the edit before the sort; `6d71d61` clears `imgIndexEditing` after it, for the saved and huge-image edits that outlive the end |
 | 2 | Duplicates lists with «Use cached data» off: the sort splits the groups, and on a Hamming distance list every entry's map then points at another file, so a delete marks the wrong file in the main list | high | run (G1, the list built by hand) + read | **fixed**: `f8dc6be` (Marius) refuses a Hamming distance list; `bec166c` sends a list grouped by properties to `dbSortingCached()` |
 | 3 | Database lists with «Use cached data» off: a histogram sort, then an image-property sort, write an empty size and empty dates over the records | medium | run (F, F2) | **fixed**: `f76aa55`: the histogram branch keeps the size and dates in the entry, and the image-property sort writes those; `d5f0eef`: the image-property branch reads them too when the entry has none |
-| 4 | An aborted filtered sort leaves its marks behind: a later filtered sort adds those files to a filter they do not match | medium | run (C2-C4) | open |
-| 5 | An aborted filtered sort leaves the current place where the image stood in the whole list, past the end of the filtered list; a sort right after it lands past the end again | low | run (C2, H1) | open |
+| 4 | An aborted filtered sort leaves its marks behind: a later filtered sort adds those files to a filter they do not match | medium | run (C2-C4) | **fixed**: `3602e72`: the abort puts back the filtered list as it was shown and clears the marks through the map |
+| 5 | An aborted filtered sort leaves the current place where the image stood in the whole list, past the end of the filtered list; a sort right after it lands past the end again | low | run (C2, H1) | **fixed**: `3602e72`, with 4: the place comes back with the list |
 | 6 | «Folder path» orders the files inside a folder by their old places read as text («10» before «6»); «File name» does the same with equal names | medium | run (A2, A4, A5) | open |
 | 7 | Folder order: «Folder path» puts a folder after its subfolders and after every sibling that extends its name; «Path and name» puts «Photos 2», «Photos-old» and «Photos2» before «Photos»; the database route orders them another way | medium | run (A1, A2, G0) | open |
 | 8 | The numeric sorts lose the order of equal values: files of one size, one date or one width come out shuffled | medium | run (B2, B6, B7) + read | open |
 | 9 | Shift+F5 applies again a sort the user aborted, and the last sort of any folder: a folder never sorted gets sorted at its refresh | low | run (D1, D2) | open |
-| 10 | Small things: 10.1 to 10.8 | low | run / read | open |
+| 10 | Small things: 10.1 to 10.8 | low | run / read | 10.2 fixed (`3602e72`); the others open |
 
-The rows give the status at `d5f0eef`.
+The rows give the status at `3602e72`.
 
 ## 1. An edited image keeps its old place as «the image being edited»
 
@@ -261,6 +263,14 @@ Run **C**: twelve files, «cat01-05», «dog01-03», «eel01-04». Filter «cat�
 field 10 (C2). Filter removed, filter «dog», «File size» to the end: the «dog» list shows eight entries, the three
 dogs and the five cats (C4).
 
+Run again at `44fbc14`: the same.
+
+**Fixed in `3602e72`**, as Marius chose (decision 4): the abort puts back the filtered list as it was shown (finding 5)
+and clears the marks through the map, with `updateMainUnfilteredList(A_Index, 10, 0)` for each entry it puts back,
+the call that set them (:37973-37974, lines at `3602e72`). Runs with the fix, over `44fbc14`: after the aborted sort no
+entry of either list holds a mark (C2), and the «dog» list shows the three dogs only, the main list starting with
+them (C4).
+
 ## 5. An aborted filtered sort leaves the current place where the image stood in the whole list
 
 To unfilter, the function calls `remFilesListFilter("simple")`, which sets `currentFileIndex` to the place the image
@@ -273,6 +283,30 @@ A sort finished after that looks the image up by the path at that place, which i
 :90101-90104), and `detectFileID()` matches the empty row after the end of the list (:67189-67191). Run **H1**: after
 the aborted «File size», «Modified date» runs to the end, the journal reads «Index entry error: incorrect file path:
 [ 6 ]», and `currentFileIndex=6` in the five-entry list.
+
+Run again at `44fbc14`: the same. The rebuild loses more than the place: seen in passing G.
+
+**Fixed in `3602e72`**, as Marius chose (decision 4, «put back the list as shown»): before taking the filter off, the
+function keeps the filtered list, its map, its count, the place and the selection count (:37773-37777, lines at
+`3602e72`), and the abort puts them back (:37967-37972). Taking the filter off leaves the main list and its count alone
+(`FilterFilesListuIndex()` only reads them, :33887-33891), and nothing that gathers the keys writes them while no
+filter is on, so the map put back still points into the main list. The rebuild from the marks is gone. The abort
+also puts back the «modified» flag it found (10.2).
+
+Runs with the fix, over `44fbc14`:
+
+- **C2**: `currentFileIndex=2`, «cat02», as before the sort; «Next image» goes to «cat03».
+- **H1**: back at 2, «cat02»; «Modified date» then runs to the end, finds «cat02» at 1 and logs no «Index entry
+  error».
+- C6, C7 and C8 of seen in passing G: each list as it was shown, at the place of the image on screen.
+- Batches A, B, D, E and G: their tests' lines as at `44fbc14`. G's log differs only in the image that
+  `RandomPicture()` picks when the kit opens a saved database again, which varies from run to run.
+
+Left by `3602e72` (read): taking the filter off runs `renewCurrentFilesList()` (:65472), which clears the previously
+displayed image (:65484) and the mark to reorder (:65486), drops the image caches (:65493-65499) and stops any media
+playing (:65503-65504); an aborted filtered sort does not bring them back. A finished sort still finds the image by
+the path at the place it starts from (:38071), and `detectFileID()` matches a blank path to the empty row after the
+end (:67207-67209), so a sort that starts past the end still ends past it; the abort no longer leaves such a place.
 
 ## 6. «Folder path»: the files inside a folder ordered by their old places read as text
 
@@ -330,11 +364,13 @@ number directly does not: `DeletePicture()` takes the many-files route above 1 (
 (for instance :72665). The entries a sort drops (10.6, and those of «Remove inexistent files on sort») stay counted
 too, on any list. Read.
 
-10.2. **An aborted filtered sort marks the list as modified.** Each mark goes through `updateMainUnfilteredList()`,
+10.2. ✅ **An aborted filtered sort marks the list as modified.** Each mark goes through `updateMainUnfilteredList()`,
 which sets `currentFilesListModified := 1` (:33997). Run **C2**: 0 before the aborted sort, 1 after it, though the
 message reads «Operation aborted. Files list unchanged.». On an `.SLD` list, the next action that checks for unsaved
 changes then asks «The currently open files list has been modified and the changes have not been saved.»
-(`askAboutSlidesListSave()`, :66033). Read.
+(`askAboutSlidesListSave()`, :66033). Read. **Fixed in `3602e72`**, as Marius chose: the function keeps the flag before
+it sets the marks (:37769, lines at `3602e72`), and the abort puts it back once it has cleared them (:37975). With the
+fix C2 and C6 read 0 after the aborted sort.
 
 10.3. **The histogram sort of a folder or `.SLD` list leaves out the desaturation that the other collectors apply.**
 The function creates the effect (`Gdip_CreateEffect(6, 0, -100, 0)`, saturation -100) only inside the test of the
@@ -435,6 +471,27 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
   (:34602-34603). Lines at `d5f0eef`. Runs with the fix, over `a6b8824`: I1, I2 and I3 keep every record and fill
   fields 16 and 17; I4 sorts keys of 1.00 only; I7 writes the disk's values over the sentinel; I5 decodes and answers
   64 x 64; F and F2 as with `f76aa55`.
+- ✅ **G. The abort of a filtered sort also loses a reversed order and the rows of deleted files.** The rebuild of
+  finding 5 takes the marked entries in the order of the main list, from the whole list that taking the filter off
+  builds without the rows of deleted files (`||`, `FilterFilesListuIndex()`, :33890). `ReverseListNow()` reverses a
+  filtered list and its map (:90228), so the abort gives such a list back in the other order; a deleted entry of the
+  filtered list leaves both lists, so an undo of its delete finds no entry, as in 10.6 (read). The message still
+  reads «Operation aborted. Files list unchanged.». Runs and lines at `44fbc14`:
+
+  - **C6**: the «cat» list reversed, «cat04» at 2: after the abort the list reads «cat01» to «cat05», its map 1 to 5,
+    and `currentFileIndex=10`.
+  - **C7**: «cat01» of the «cat» list deleted, its entry set by hand as `DeletePicture()` leaves it (`||` and the
+    path, :41013-41014), «cat03» at 3: after the abort the filtered list holds four entries and the main list
+    eleven, «cat01» in neither.
+  - **C8**: «Remove inexistent files on sort» on, «cat02» deleted from the disk, the abort at the third file, after
+    the check has met «cat02» (the kit's new `stAbortSkip`): the filtered list drops it, the main list keeps it.
+
+  **Fixed in `3602e72`** with findings 4 and 5: the abort puts back the list as it was shown. Runs with the fix, over
+  `44fbc14`: **C6** keeps the reversed order and its map, 5 to 1, at «cat04»; **C7** keeps the five entries of the
+  filtered list and the twelve of the main list, «||cat01» among them, at «cat03»; **C8** keeps the five entries,
+  «cat02» among them, at «cat04», as an unfiltered abort keeps such a file in the list. On a database list the
+  record of that file is deleted before the abort, and the message says so (:37963, lines at `3602e72`; read). No run
+  leaves a mark.
 
 ## Checked and found correct
 
@@ -493,6 +550,8 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
    branch write the file values only when the entry holds them, or both?
    **Marius (2026-11-29):** the histogram branch keeps them (`f76aa55`).
 4. Findings 4 and 5: on abort, clear the marks and give back the place of the image on screen?
+   **Marius (2026-11-29):** the abort puts back the filtered list as it was shown, with its place and its selection
+   count, and clears the marks; it puts back the «modified» flag of 10.2 too (`3602e72`).
 5. Findings 6 and 7: inside a folder, should the files keep the order they had, or go by name? Should the folder order
    follow the folder tree (a folder before its subfolders and before the siblings that extend its name), and should
    the list and the database route agree?
@@ -519,14 +578,20 @@ the function before and after `f8dc6be` took away its outer braces. E7 and G4 ra
 decisions 9 and 10 over it. F and F2 ran at `d0a7f79` and on the text of the finding 3 fix over it; for those runs
 `patch-sort.py` also logs the journal entries that contain «failed», such as «failed commit in database», which the
 kit logged only when they contained «error». Batch I ran at `a6b8824`, at `2e671f5` for comparison, and on the text
-of `d5f0eef` over `a6b8824`, together with F and F2.
+of `d5f0eef` over `a6b8824`, together with F and F2. Batches C and H, the new C6 (C7 inside it) and C8 ran at
+`44fbc14` and on the fix's text over it, with A, B, D, E and G at both for comparison; C, C6, C8 and H ran again on
+the text of `3602e72`, the fix over Marius's `060620d` without its two comments, with the same test lines. For C8
+`patch-sort.py` gives the kit's abort a countdown: `stAbortSkip` lets that many checks through before it answers
+«abort».
 
 - **A** the name sorts: a tree with «Photos» (twelve files), «Photos\2020», «Photos 2», «Photos-old», «Photos2» and
   «Photosx»; eleven «same.png» in eleven folders; reversed.
 - **B** the numeric sorts: forty files of two sizes, sorted by name first; size, date, frames, width; reversed; B7
   thirty files of two dates (`FileSetTime`).
 - **C** a filtered list of «cat», «dog» and «eel» files, four of them selected: the sort aborted, then the next filtered
-  sort; C5 a filter that hides every selected file.
+  sort; C5 a filter that hides every selected file. C6 the «cat» list reversed, then the sort aborted; C7 an entry of
+  that list deleted, set by hand as `DeletePicture()` leaves it, then the sort aborted; C8 «Remove inexistent files
+  on sort» on and a file of the filter deleted from the disk, the sort aborted at the third file.
 - **D** two folders and Shift+F5 (`RefreshFilesList()`); an aborted sort, then Shift+F5.
 - **E** an unsaved edit simulated by its state (a bitmap in `UserMemBMP`, two or five undo levels, `imgIndexEditing`),
   as `scEditedImage()` of the earlier kits does: the sort, the thumbnails, «Return to image editing»; «Discard» at the
