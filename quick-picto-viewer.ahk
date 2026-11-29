@@ -37896,8 +37896,9 @@ SortFilesList(SortCriterion, userAct:=0) {
           {
              If (SLDtypeLoaded=3)
              {
-                fInfos := GetFileAttributesEx(r)
-                updateSQLdbEntryImgHisto(r, 1, 1, fInfos, resultedFilesList[A_Index, 12], A_Index)
+                ; fills fields 6-8, which the image-property sort also writes from the entry
+                QPV_FileGetSizeTime(r, "S", A_Index)
+                updateSQLdbEntryImgHisto(r, 1, 1, 1, resultedFilesList[A_Index, 12], A_Index)
              }
 
              Switch adaptedSortCriteria
