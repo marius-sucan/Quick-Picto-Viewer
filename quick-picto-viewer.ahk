@@ -37761,26 +37761,21 @@ SortFilesList(SortCriterion, userAct:=0) {
    showTOOLtip("Gathering information for " groupDigits(maxFilesIndex) " files to sort them, please wait")
    backCurrentSLD := CurrentSLD
    CurrentSLD := filterBehaviour := ""
-   newIndex := 0
    If (StrLen(filesFilter)>1 && !InStr(filesFilter, "SQL:query:"))
    {
       filterBehaviour := 1
       showTOOLtip("Preparing the files list, please wait")
-      backListModified := currentFilesListModified
+      backFilesList := resultedFilesList.Clone()
+      backMappingList := filteredMap2mainList.Clone()
+      backedListDetails := [filesFilter, markedSelectFile, currentFileIndex, maxFilesIndex, currentFilesListModified]
       Loop, %maxFilesIndex%   ; marking index entries to be sorted
           updateMainUnfilteredList(A_Index, 10, 1)
-
-      backFilesList := resultedFilesList
-      backMappingList := filteredMap2mainList
-      backMaxFilesIndex := maxFilesIndex
-      backFileIndex := currentFileIndex
-      backSelectedFiles := markedSelectFile
-      backfilesFilter := filesFilter
       remFilesListFilter("simple")
       Sleep, 25
       RemoveTooltip()
    }
 
+   newIndex := 0
    newFilesList := []
    prevMSGdisplay := A_TickCount
    adaptedSortCriteria := StrReplace(SortCriterion, "image-")
@@ -37790,6 +37785,7 @@ SortFilesList(SortCriterion, userAct:=0) {
    Else
       prevFolderSortMode := 0
 
+   countTFilez := 0
    sortPages := sortedFiles := 0
    unSortPages := unSortedFiles := 0
    If ((OnSortdoFilesCheck=1 || InStr(SortCriterion, "image-") || InStr(SortCriterion, "histogram-")) && SLDtypeLoaded=3)
@@ -37799,7 +37795,6 @@ SortFilesList(SortCriterion, userAct:=0) {
          zEffect := Gdip_CreateEffect(6, 0, -100, 0)
    }
 
-   countTFilez := 0
    ; doFilesCheck := InStr(SortCriterion, "name-") ? 0 : OnSortdoFilesCheck
    doStartLongOpDance()
    Loop, % maxFilesIndex + 1
@@ -37962,20 +37957,18 @@ SortFilesList(SortCriterion, userAct:=0) {
       If (failedFiles && SLDtypeLoaded=3 && OnSortdoFilesCheck=1)
          msgInfos .= "`n" failedFiles " inexistent files were removed from the SQL database index"
 
+      msgBeepTimer("Operation aborted. Files list unchanged. " msgInfos, 900)
       If (StrLen(backfilesFilter)>1)
       {
-         filesFilter := backfilesFilter
          resultedFilesList := backFilesList
          filteredMap2mainList := backMappingList
-         maxFilesIndex := backMaxFilesIndex
-         currentFileIndex := backFileIndex
-         markedSelectFile := backSelectedFiles
-         Loop, % maxFilesIndex
-            updateMainUnfilteredList(A_Index, 10, 0)
-         currentFilesListModified := backListModified
+         filesFilter := backedListDetails[1]
+         currentFilesListModified := backedListDetails[5]
+         maxFilesIndex := backedListDetails[4]
+         currentFileIndex := backedListDetails[3]
+         markedSelectFile := backedListDetails[2]
       }
 
-      msgBeepTimer("Operation aborted. Files list unchanged. " msgInfos, 900)
       CurrentSLD := backCurrentSLD
       lastLongOperationAbort := A_TickCount
       SetTimer, ResetImgLoadStatus, -50
