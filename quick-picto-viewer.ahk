@@ -38050,6 +38050,8 @@ SortFilesList(SortCriterion, userAct:=0) {
 
    maxFilesIndex := 2ndnewIndex
    resultedFilesList := 2ndnewFilesList.Clone()
+   ; saved and huge-image edits outlive terminateIMGediting(); their old index names another file now
+   imgIndexEditing := 0
    newFilesList := []
    2ndnewFilesList := []
    finalNewList := []
