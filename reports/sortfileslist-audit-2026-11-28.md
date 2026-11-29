@@ -20,7 +20,7 @@ Status on 2026-11-29: Marius's `f8dc6be` fixes finding 1 for an unsaved edit and
 2; `6d71d61` and `bec166c` fix the rest of both, as he chose (decisions 1 and 2). Sections 1 and 2 end with
 those fixes and their runs, and those notes cite lines at `6d71d61`. Findings 3 to 9 and the small things were not
 run again. `f8dc6be` also changes the function's first test to `maxFilesIndex<1 || !CurrentSLD`, so a list of one
-file is sorted now; not checked.
+file is sorted now; not checked. The same day `3a70596` and `c91d5e4` apply decisions 10 and 9.
 
 Nine findings, a list of small things (row 10 of the summary) and two things seen in passing. Each one says how it
 was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
@@ -136,9 +136,16 @@ Runs with the fix, over `f8dc6be`: **E4**: after «File size» `imgIndexEditing=
 «Return to image editing» opens «p3», the previously displayed place kept as in 10.8, and the edit ends there: no
 edit under another file's name. E1 to E3, E0, E6 and batches A to D, G and H: as at `f8dc6be`.
 
-Left as it is: an undo or a redo after the sort (`ImgUndoAction()` :17125, `ImgRedoAction()` :17352) marks the image
+Left by `6d71d61`: an undo or a redo after the sort (`ImgUndoAction()` :17125, `ImgRedoAction()` :17352) marks the image
 modified again without setting the index, so `askAboutFileSave()` finds no file (`getIDimage(0)` is empty, :66094)
-and asks nothing: leaving the image then drops the undone state without a question (decision 10). Read.
+and asks nothing: leaving the image then drops the undone state without a question (decision 10).
+
+**Fixed in `3a70596`**, as Marius chose (decision 10): `ImgUndoAction()` and `ImgRedoAction()` set
+`imgIndexEditing` to the image on screen where they mark it modified (:17159, :17377, lines at `c91d5e4`). Both
+reach that line only outside the thumbnails, and the undo of a huge image did so already
+(`undoRedoHugeImagesAct()`). Run **E7**, new: a real edit of «p2», saved as the save leaves it, «File size», an
+undo, then «p5» picked in the thumbnails. At `fb55413`: `imgIndexEditing=0` after the undo, no question, the
+undone state dropped. With the fix: `imgIndexEditing=5`, the new place of «p2», and the question names «p2.png».
 
 ## 2. Duplicates lists with «Use cached data» off
 
@@ -348,9 +355,11 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
   **G3** with the fix: reversed, the same order as not reversed. With «Use cached data» ticked it was so already;
   the route of finding 2 adds the lists sorted with it off, which `SortFilesList()` reversed (G3 at `f8dc6be`:
   «k6» to «k1»). Decision 8.
-- **D. «Remove inexistent files on sort» stays enabled on a duplicates list, where it does nothing now.** The Sort
+- ✅ **D. «Remove inexistent files on sort» stays enabled on a duplicates list, where it does nothing now.** The Sort
   menu disables it only when «Use cached data» is ticked (:70844), and only `SortFilesList()` reads
-  `OnSortdoFilesCheck`. Decision 9. Read.
+  `OnSortdoFilesCheck`. Decision 9. **Fixed in `c91d5e4`**, as Marius chose: the menu disables it on a duplicates
+  list too (:70846). Run **G4**, new, «Use cached data» off: on a duplicates list by file size the item is enabled
+  at `fb55413` and disabled with the fix; on a plain `.SLDB` list it stays enabled.
 
 ## Checked and found correct
 
@@ -416,8 +425,9 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
    or should it stay the session's sort for every refresh?
 8. Seen in passing C: should a duplicates list follow «Reversed order on sort» inside its groups?
 9. Seen in passing D: should the Sort menu disable «Remove inexistent files on sort» on a duplicates list?
+   **Marius (2026-11-29):** yes (`c91d5e4`).
 10. Finding 1, after the fix: should an undo or a redo set `imgIndexEditing` again, so that leaving the image asks
-    about the undone state?
+    about the undone state? **Marius (2026-11-29):** yes (`3a70596`).
 
 ## How this was checked
 
@@ -429,7 +439,8 @@ stock AutoHotkey 1.1.37.02. In the scratch copy, OSD messages, tooltips, `askAbo
 kit's flags set, `determineTerminateOperation()` answers «abort» at its first call (C2, D2), and `PanelSaveImg()` only
 writes a log line (E3). The kit answers the message boxes by their button text. On 2026-11-29 it ran again at
 `f8dc6be`, at `6b4f21e` for comparison, and on the text of the two fixes over `f8dc6be`; its `patch-sort.py` matches
-the function before and after `f8dc6be` took away its outer braces.
+the function before and after `f8dc6be` took away its outer braces. E7 and G4 ran at `fb55413` and on the text of
+decisions 9 and 10 over it.
 
 - **A** the name sorts: a tree with «Photos» (twelve files), «Photos\2020», «Photos 2», «Photos-old», «Photos2» and
   «Photosx»; eleven «same.png» in eleven folders; reversed.
@@ -443,7 +454,7 @@ the function before and after `f8dc6be` took away its outer braces.
   sort's question; another image picked in the thumbnails, then «Save». **E0** the same steps with no sort. **E4**
   a saved edit (`currentImgModified=2`, five undo levels): «Return to image editing» without a sort, then after
   «File size». **E6** an edit through `wrapRecordUndoLevelNow()`, six and two undo levels: «File size», with
-  «Discard» at six.
+  «Discard» at six. **E7** a real edit, saved, «File size», an undo, then another image picked in the thumbnails.
 - **F** an `.SLDB` of four files: «Histogram average», then «Image width», through `SortFilesList()`; the records read
   before and after.
 - **G** G0 the tree of A in an `.SLDB`, Ctrl+1 (`ActSortName()`, then `dbSortingCached()`); G1 a Hamming distance
@@ -452,7 +463,8 @@ the function before and after `f8dc6be` took away its outer braces.
   `ActSortSize()` with «Use cached data» off, then the hand-on of a delete. The duplicates search itself was not run:
   its pairs come from qpvmain.dll. **G2** the four entries of G1 with plain group IDs and no Hamming cache, built by
   hand: Ctrl+4 with «Use cached data» off. **G3** an `.SLDB` of six files, the real search by file size (the
-  qpvmain.dll of the repository), then «Modified date» with «Use cached data» off, plain and reversed.
+  qpvmain.dll of the repository), then «Modified date» with «Use cached data» off, plain and reversed. **G4** the
+  Sort menu on a plain `.SLDB` list and on a duplicates list by file size, «Use cached data» off.
 - **H** places held elsewhere: H1 an aborted filtered sort, then a sort to the end; H2 an entry marked to reorder in
   the thumbnails, a sort, then «Move marked entry to focused index»; H3 two images viewed, a sort, then «Previously
   displayed image».
