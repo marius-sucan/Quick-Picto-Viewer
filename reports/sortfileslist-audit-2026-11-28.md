@@ -21,7 +21,9 @@ Status on 2026-11-29: Marius's `f8dc6be` fixes finding 1 for an unsaved edit and
 those fixes and their runs, and those notes cite lines at `6d71d61`. Findings 4 to 9 and the small things were not
 run again. `f8dc6be` also changes the function's first test to `maxFilesIndex<1 || !CurrentSLD`, so a list of one
 file is sorted now; not checked. The same day `3a70596` and `c91d5e4` apply decisions 10 and 9, and `f76aa55` fixes
-finding 3 as he chose (decision 3); section 3 ends with that fix and its runs, which cite lines at `f76aa55`.
+finding 3 as he chose (decision 3); section 3 ends with that fix and its runs, which cite lines at `f76aa55`. His
+`a6b8824` makes `retrieveSQLdbEntryImgInfos()` answer its hits (seen in passing F), and `d5f0eef` fixes what that
+exposed, as he chose; seen F ends with both and their runs, which cite lines at `d5f0eef`.
 
 Nine findings, a list of small things (row 10 of the summary) and six things seen in passing. Each one says how it
 was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
@@ -60,7 +62,7 @@ the earlier kits do, and G1 builds a duplicates list the way `changeHdistLevelCa
 |---|---------|------|---------|--------|
 | 1 | An edited image keeps its old place as «the image being edited»: «Return to image editing» opens another file and drops the edit; the next save question names that other file and «Save» loses the edit; «Discard» at the sort's own question discards nothing | high | run (E0-E3, the edit simulated) | **fixed**: `f8dc6be` (Marius) ends the edit before the sort; `6d71d61` clears `imgIndexEditing` after it, for the saved and huge-image edits that outlive the end |
 | 2 | Duplicates lists with «Use cached data» off: the sort splits the groups, and on a Hamming distance list every entry's map then points at another file, so a delete marks the wrong file in the main list | high | run (G1, the list built by hand) + read | **fixed**: `f8dc6be` (Marius) refuses a Hamming distance list; `bec166c` sends a list grouped by properties to `dbSortingCached()` |
-| 3 | Database lists with «Use cached data» off: a histogram sort, then an image-property sort, write an empty size and empty dates over the records | medium | run (F, F2) | **fixed**: `f76aa55`: the histogram branch keeps the size and dates in the entry, and the image-property sort writes those |
+| 3 | Database lists with «Use cached data» off: a histogram sort, then an image-property sort, write an empty size and empty dates over the records | medium | run (F, F2) | **fixed**: `f76aa55`: the histogram branch keeps the size and dates in the entry, and the image-property sort writes those; `d5f0eef`: the image-property branch reads them too when the entry has none |
 | 4 | An aborted filtered sort leaves its marks behind: a later filtered sort adds those files to a filter they do not match | medium | run (C2-C4) | open |
 | 5 | An aborted filtered sort leaves the current place where the image stood in the whole list, past the end of the filtered list; a sort right after it lands past the end again | low | run (C2, H1) | open |
 | 6 | «Folder path» orders the files inside a folder by their old places read as text («10» before «6»); «File name» does the same with equal names | medium | run (A2, A4, A5) | open |
@@ -69,7 +71,7 @@ the earlier kits do, and G1 builds a duplicates list the way `changeHdistLevelCa
 | 9 | Shift+F5 applies again a sort the user aborted, and the last sort of any folder: a folder never sorted gets sorted at its refresh | low | run (D1, D2) | open |
 | 10 | Small things: 10.1 to 10.8 | low | run / read | open |
 
-The rows give the status at `f76aa55`.
+The rows give the status at `d5f0eef`.
 
 ## 1. An edited image keeps its old place as «the image being edited»
 
@@ -244,6 +246,10 @@ Runs with the fix, over `d0a7f79`:
   its own back). With the fix every record gets back its width, its size (861, 361, 861 and 361 bytes) and both
   dates. No run logs a failed database write.
 
+**Closed in `d5f0eef`** (seen in passing F): the image-property branch reads the size and dates with
+`QPV_FileGetSizeTime()` before its write as well (:37874-37876, lines at `d5f0eef`), so neither the failed histogram
+above nor an entry filled by a read from the record gives the record empty values. Run I7 of seen F.
+
 ## 4. An aborted filtered sort leaves its marks behind
 
 The marks of field 10 are cleared only on the entries that a finished sort puts in order (:38003). The abort path
@@ -393,7 +399,7 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
   date sorts then take the wrong values from the entries (`QPV_FileGetSizeTime()`, :29222). The histogram
   collection is spared: it reads the size and dates itself (:29369-29372). Read; Marius chose to record it only.
   Lines at `f76aa55`.
-- **F. `retrieveSQLdbEntryImgInfos()` always answers `""`**: `yay` is never set (:34569, :34607). The five sites that
+- ✅ **F. `retrieveSQLdbEntryImgInfos()` always answers `""`**: `yay` is never set (:34569, :34607). The five sites that
   try it before a decode (:32603, :76902, :86337, :98332, :103101) decode every time, :76902 only when `isOkay`
   allows it. Where the decode fails and the record held a width, fields 9 and 13 stay filled from the record, and
   four sites write the entry's fields 6 to 8, empty on a database list unless something filled them, over the
@@ -401,6 +407,34 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
   (`QPV_listThumbnailsGridMode()`, which reads the size only after its write, :86348), `MenuPreviewFramesFilterList()`
   and `GetImgFileDimension()`. `drawinfoBox()` reads them first (`QPV_FileGetSizeTime(…, "R", …)`, :76847). Read;
   recorded only. Lines at `f76aa55`.
+
+  **Fixed in Marius's `a6b8824`**: the function answers 1 when the record holds anything (`yay := 1` after its loop).
+  Runs, `a6b8824` against `2e671f5`, on an `.SLDB` of six files whose records hold their width, height and frame
+  count (set by SQL), opened again so that the entries hold no image details:
+
+  - **I1**, `GetImgFileDimension()` called directly (the resize panel calls it from a thumbnails list view; read),
+    and **I2**, the frames menu from the «no details» list: the call answers from the record, skips the decode and
+    writes the entry's empty fields 6 to 8, so `''` lands in the record's size and dates. At `2e671f5` the decode
+    fills them and the record keeps its values.
+  - **I3**, the thumbnails in the image details list: five of the six records get `''`, all but the image on screen.
+  - **I4**, «Aspect ratio» after I3, «Use cached data» off: the read leaves fields 16 and 17 (aspect ratio and
+    megapixels) empty, so those five keys are empty and sort as 0, before the 1.00 of the sixth. The megapixels shown
+    by the info box, the image information panel and the image details list are empty as well (:76923, :32612,
+    :86359, lines at `d5f0eef`; read).
+  - **I7**: after a read from the record (I6), that record given 12345 bytes and 202601010000 by SQL: «Image width»
+    writes `''` over them from the entry, as in finding 3. At `2e671f5` the sort writes the disk's values.
+  - **I5**: a record with histogram values and no width counts as a hit: `GetImgFileDimension()` answers 0 with no
+    width or height; at `2e671f5` it decodes, 64 x 64. No writer was found that leaves such a record (read).
+
+  `uiPopulateImgInfos()` was only read; it does as I1. `drawinfoBox()` reads the size and dates first.
+
+  **Fixed in `d5f0eef`**, as Marius chose: the five callers write the record only after their own decode, so a hit
+  writes nothing back (:32603, :76911, :86348, :98344, :103114); the sort's image-property branch reads the size and
+  dates with `QPV_FileGetSizeTime()` when the entry has none (:37874-37876); only a width and height make a hit
+  (:34597), and the hit also fills fields 16 and 17, rounded as `recordFilesListImgProps()` rounds them
+  (:34602-34603). Lines at `d5f0eef`. Runs with the fix, over `a6b8824`: I1, I2 and I3 keep every record and fill
+  fields 16 and 17; I4 sorts keys of 1.00 only; I7 writes the disk's values over the sentinel; I5 decodes and answers
+  64 x 64; F and F2 as with `f76aa55`.
 
 ## Checked and found correct
 
@@ -484,7 +518,8 @@ writes a log line (E3). The kit answers the message boxes by their button text. 
 the function before and after `f8dc6be` took away its outer braces. E7 and G4 ran at `fb55413` and on the text of
 decisions 9 and 10 over it. F and F2 ran at `d0a7f79` and on the text of the finding 3 fix over it; for those runs
 `patch-sort.py` also logs the journal entries that contain «failed», such as «failed commit in database», which the
-kit logged only when they contained «error».
+kit logged only when they contained «error». Batch I ran at `a6b8824`, at `2e671f5` for comparison, and on the text
+of `d5f0eef` over `a6b8824`, together with F and F2.
 
 - **A** the name sorts: a tree with «Photos» (twelve files), «Photos\2020», «Photos 2», «Photos-old», «Photos2» and
   «Photosx»; eleven «same.png» in eleven folders; reversed.
@@ -502,6 +537,11 @@ kit logged only when they contained «error».
 - **F** an `.SLDB` of four files: «Histogram average», then «Image width», through `SortFilesList()`; the records read
   before and after. **F2** the same, with the width, the size and both dates set to NULL in every record between the
   two sorts.
+- **I** seen in passing F: an `.SLDB` of six files, its records given their width, height and frame count by SQL,
+  the list opened again. I1 `GetImgFileDimension()` called directly; I2 the frames menu from the «no details» list;
+  I3 the image details list, then I4 «Aspect ratio»; I5 a record with histogram values and no width; I6 a read from
+  the record, then I7 a sentinel size and dates by SQL and «Image width». The first batch's own two later steps
+  entered the thumbnails in the image grid, which decodes every visible thumbnail first, and tested nothing.
 - **G** G0 the tree of A in an `.SLDB`, Ctrl+1 (`ActSortName()`, then `dbSortingCached()`); G1 a Hamming distance
   duplicates list, four entries out of six, built by hand as `changeHdistLevelCached()` leaves it (the main list, the
   map, group IDs with «_», `hasHamDistCached=1`, the `SQL:query:JOIN` filter): `dbSortingCached("fsize")`,
