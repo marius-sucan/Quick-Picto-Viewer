@@ -37625,7 +37625,7 @@ ActSortName() {
 
 ActSortSize() {
    startOperation := A_TickCount
-   If (SLDtypeLoaded=3 && useCachedSLDdata=1)
+   If (SLDtypeLoaded=3 && (useCachedSLDdata=1 || testIsDupesList()))
       dbSortingCached("fsize", 1)
    Else
       SortFilesList("size", 1)
@@ -37664,7 +37664,7 @@ ActSortFileName() {
 
 ActSortModified() {
    startOperation := A_TickCount
-   If (SLDtypeLoaded=3 && useCachedSLDdata=1)
+   If (SLDtypeLoaded=3 && (useCachedSLDdata=1 || testIsDupesList()))
       dbSortingCached("fmodified", 1)
    Else
       SortFilesList("modified", 1)
@@ -37674,7 +37674,7 @@ ActSortModified() {
 
 ActSortCreated() {
    startOperation := A_TickCount
-   If (SLDtypeLoaded=3 && useCachedSLDdata=1)
+   If (SLDtypeLoaded=3 && (useCachedSLDdata=1 || testIsDupesList()))
       dbSortingCached("fcreated", 1)
    Else
       SortFilesList("created", 1)
@@ -37687,7 +37687,7 @@ ActSortHistogram(modus) {
         , listuB := {1:"avg", 2:"median", 3:"peak", 4:"low", 5:"range", 6:"mode", 7:"minu", 8:"hrms"}
 
    startOperation := A_TickCount
-   If (SLDtypeLoaded=3 && useCachedSLDdata=1 && listuA[modus])
+   If (SLDtypeLoaded=3 && (useCachedSLDdata=1 || testIsDupesList()) && listuA[modus])
       dbSortingCached(listuA[modus], 1)
    Else If listuB[modus]
       SortFilesList("histogram-" listuB[modus], 1)
@@ -37701,7 +37701,7 @@ ActSortImageProperties(modus) {
         , listuB := {1:"resolution", 2:"width", 3:"height", 4:"wh-ratio", 5:"dpi", 6:"frames"}
 
    startOperation := A_TickCount
-   If (SLDtypeLoaded=3 && useCachedSLDdata=1 && listuA[modus])
+   If (SLDtypeLoaded=3 && (useCachedSLDdata=1 || testIsDupesList()) && listuA[modus])
       dbSortingCached(listuA[modus], 1)
    Else If listuB[modus]
       SortFilesList("image-" listuB[modus], 1)
