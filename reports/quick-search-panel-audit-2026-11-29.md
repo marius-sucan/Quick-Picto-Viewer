@@ -49,8 +49,10 @@ u, which cite lines at `d4689fa`; the other line numbers stay those of `a8ade0d`
 and J3), and all four held. They are fixed with Marius's choices, over his `d6d9811`:
 
 - Finding 1 in `fc4ebd6`: under a regular panel, a row runs only where the default key of its function would run it.
+  A «>name» query still runs any function there (G5, decision 12).
 - Finding 3 in `816cd3a`: Enter rebuilds a list that does not show the typed text, then runs its row; it still waits
-  after a list event.
+  after a list event. Enter pressed twice on an omnibox folder row now opens that folder recursively (CN,
+  decision 13).
 - Finding 6 in `cb7029f`: `moveMarkedEntryNow()` takes the focused entry when it gets no index.
 - Finding 9 in `4b8c1b9`: a key pressed in a QPV message box leaves Quick search open.
 
@@ -83,7 +85,7 @@ Their «Fixed in» notes cite lines at `816cd3a`.
 
 | # | Finding | Harm | Checked | Status |
 |---|---------|------|---------|--------|
-| 1 | Under an open panel, Quick search runs what the main window refuses: «Select all» under the delete panel, which then deletes 20 files while it shows 9 | high | run | **fixed**, `fc4ebd6` |
+| 1 | Under an open panel, Quick search runs what the main window refuses: «Select all» under the delete panel, which then deletes 20 files while it shows 9 | high | run | **fixed** for menu rows, `fc4ebd6`; a «>» query still runs any function (decision 12) |
 | 2 | «@N» and «Import image into list» discard an edited image without the save question | high | run | **fixed**, `b71d39c`, by Marius |
 | 3 | Enter right after typing runs the previous list's top row, or nothing | medium | run | **fixed**, `816cd3a`; it still waits after a list event, as Marius chose |
 | 4 | «… outside the selection» applies the colour effects inside the selection | medium | run | **fixed**, `8046598` |
@@ -149,7 +151,10 @@ shows «WARNING: This option cannot be used while a panel is open», with its la
 - G4, under the delete panel: «Increase viewport text size» and «Decrease viewport text size» run; «Select
   already seen images», which has no default key, and «Select all» show the warning (at `212e302` all four ran,
   and «Proceed» deleted 20 files);
-- RA5, under the live viewport colours panel: «... outside the selection» runs as before.
+- RA5, under the live viewport colours panel: «... outside the selection» runs as before;
+- G5: the rule does not reach the code queries of finding 5, which `BTNquickSearchHidden()` runs before
+  `GoQuickSearchAction()`. Under the delete panel, «>selectAllFiles» selected all 20 files, and «Proceed» deleted
+  the 20. Decision 12.
 
 Lines at `816cd3a`.
 
@@ -239,7 +244,11 @@ the fix:
 
 - C1.1 to C1.5 each ran «Zoom out (image)», C1.1 after a rebuild made by Enter; C2 ran it too, after such a rebuild;
   C3 ran nothing, as chosen;
-- CF1: «@3» jumped to entry 3; CF2: the folder path ran «Open folder recursively» on that folder.
+- CF1: «@3» jumped to entry 3; CF2: the folder path ran «Open folder recursively» on that folder;
+- CN: Enter pressed twice on the omnibox row «\q» of a typed folder. At `d6d9811`, the second Enter acted on the row
+  still shown, with the path the first Enter had put in the field, and navigated into «\q\q», which does not
+  exist. With the fix, it rebuilds the list for that path and runs its top row, «Open folder recursively» (small
+  thing s): the folder is opened with its subfolders. Decision 13.
 
 Lines at `816cd3a`.
 
@@ -632,6 +641,11 @@ Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1,
     the files filter's `JEE_StrRegExLiteral()`, where «*» and «?» are wildcards and «|» is left as it is.
 11. Small thing s: is «Open folder recursively» the intended default for a typed folder, a drive root
     included?
+12. Finding 1, after `fc4ebd6`: should the code queries («>», «.», «:» and «|») follow the panel rule too, or stay a
+    way to run any function under a panel (G5)?
+13. Finding 3, after `816cd3a`: Enter pressed twice on an omnibox folder row opens that folder recursively (CN).
+    Should it stay so, should Enter wait for the list after a navigation, or is it settled by decision 11's default
+    row?
 
 ---
 
@@ -683,7 +697,8 @@ Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1,
     rows under the delete panel), CF («@3» and a folder path typed, Enter at once) and J3 (Tab in the help box with
     Quick search hidden and shown, Escape and Enter sent as input); then G, G4, C, CF, K6, J3 and RB on the text of
     `816cd3a`, and J, RA5, D and E on the same fixes over `212e302`, a text that differs only by the message
-    `d6d9811` reworded.
+    `d6d9811` reworded; after them, G5 («>selectAllFiles» under the delete panel) on the text of `816cd3a`, and CN
+    (Enter twice on an omnibox folder row) at `d6d9811` and on the text of `816cd3a`.
 - **The kit**: `.claude/scratch/quick-search-panel-2026-11-29/` with `setup.sh`, `run.sh <tag> <test
   function>`, `patch-qs.py`, `tests-qs.ahk`, `probes/`, and one log per batch in `results/`; its `README.txt`
   lists the batches. The fixes of 2026-11-30 are built by its `mkfix-qs.py` and load-checked by `loadcheck.sh`.
