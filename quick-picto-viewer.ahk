@@ -43135,7 +43135,7 @@ changeOptionQuickSearch(keyu) {
 
 GoQuickSearchAction(dummy:="", isGiven:=0, ef:=0) {
    listed := uiPopulateQuickMenuSearch("listed")
-   If (A_TickCount - zeitSillyPrevent<350) && (dummy!="forced") && (isGiven="yes" || zeitSillyPrevent!=listed[2])
+   If (A_TickCount - zeitSillyPrevent<350) && (dummy!="forced") && (isGiven="yes" || omniBoxMode=1 || zeitSillyPrevent!=listed[2])
       Return
 
    Gui, QuickMenuSearchGUIA: Default
@@ -43148,6 +43148,8 @@ GoQuickSearchAction(dummy:="", isGiven:=0, ef:=0) {
    {
       SetTimer, uiPopulateQuickMenuSearch, Off
       uiPopulateQuickMenuSearch("now")
+      If (omniBoxMode=1)
+         Return   ; a folder list is shown before Enter acts on it
    }
 
    RowNumber := LV_GetFirstSelected(hLVquickSearchMenus)
