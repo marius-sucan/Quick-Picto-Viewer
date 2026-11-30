@@ -64,6 +64,10 @@ double-click opens the shortcut window on its own key and context, and the windo
 thing g is fixed with it. Testing the fix found «Seen in passing» C, an older fault of «Apply» that deletes an
 unrelated custom key (decision 14). The notes added for them cite lines at `cb839b9`.
 
+**Then**, on Marius's «fix decision 14 too, if valid», «Seen in passing» C was run again at `0727811` (E9 and the new
+E14) and held. It is fixed in `9dc6587`. E14 found «Seen in passing» D, the same fault in the other branch of «Apply»
+(decision 15). The notes added for them cite lines at `9dc6587`.
+
 ## Terms
 
 - **The panel**, or **Quick search**: the window `QuickMenuSearchGUIA`. It is not a regular panel:
@@ -639,7 +643,7 @@ u. ✅ **A name that begins with a digit is refused**, new in `b71d39c`: the che
   while the cloner's source was being picked: «Operation abandoned: define source point» (run).
 - **B. The omnibox's «Open image» asks «Save image» and «Save files list», but not «Discard selection».**
   «Seen in passing» AJ of folders-tree-panel-audit-2026-11-18.md, still open; not run again.
-- **C. «Apply» on an item whose custom key took the place of its default key also deletes the next key in the
+- ✅ **C. «Apply» on an item whose custom key took the place of its default key also deletes the next key in the
   custom keys file.** Found while testing the fix of finding 8. `BtnApplyNewKbdShortcut()` removes up to two lines
   before it writes the new key: the item's custom key (:26214), and the line of its default key when the table
   marks that key dead, with a function name that begins with «?» (:26221). Both line numbers come from the table
@@ -650,6 +654,22 @@ u. ✅ **A name that begins with a digit is refused**, new in `b71d39c`: the che
   given Ctrl+F7. The file then held the third line and the new key; the second line, the Ctrl+F9 of «Show toolbar
   tooltips» in context 1, was gone (run). Since the fix of finding 8, the overview leads to «Apply» directly.
   Decision 14.
+  Run again at `0727811` (E9, E14.1, E14.5): the same, from Quick search and from the overview. E14.3 found a second
+  form, with two functions that share a default key in one context (the image view's index has five such keys, I
+  among them, E14P). «Image information and histogram HUD» was moved from its default key I to Ctrl+F4; giving
+  «Show viewport info-box», whose default key is also I, Ctrl+F6 then deleted the HUD's Ctrl+F4, as the dead marker
+  of I carried the HUD's line (run). **Fixed in `9dc6587`**, as Marius chose: «Apply» collects both line numbers
+  first and removes the two lines in one pass (:26210-26228), and it removes the default key's line only when the
+  dead entry is a line of its own, its key field being the default key itself (:26217). Run with the fix: E9, E14.1
+  and E14.5 keep the key of context 1, and E14.3 keeps the HUD's Ctrl+F4; E14.2, a default key disabled by a line
+  of its own, still loses that line when the item gets a new key; E8, E, E7 and H are the same as at `0727811`.
+- **D. «Apply» with a default key that another function left for a custom key deletes that function's custom
+  key.** Found by E14, while testing the fix of decision 14. When the new key's entry is dead, `BtnApplyNewKbdShortcut()`
+  replaces that entry's line with the new key (:26238-26241). For a default key whose function moved to a custom
+  key, the entry is `loadCustomUserKbds()`'s dead marker (:39240), which carries the line number of that function's
+  custom key. E14.4, at `0727811` and with the fix of decision 14: «Image information and histogram HUD» moved from
+  I to Ctrl+F4, then «Cycle histogram modes» given I. The new key took the place of the HUD's line, and the HUD lost
+  its Ctrl+F4 (run). Decision 15.
 
 ---
 
@@ -729,6 +749,11 @@ Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1,
 14. «Seen in passing» C, found while testing the fix of finding 8: should «Apply» remove the item's custom key and
     its default key's dead line in one pass, with the line numbers of the file it read (`updateCustomUserKbds()`
     takes a second line to skip), so that no other key is lost?
+    **Answered** by Marius: yes, if the fault holds; it held at `0727811`. Fixed in `9dc6587`, which also removes the
+    default key's line only when the dead entry is a line of its own (E14.3).
+15. «Seen in passing» D, found by E14: should «Apply» replace a dead entry's line only when the entry is a line of its
+    own (`userCustomKeysDefined[cshortcut, 8]=shortcut`, the test of decision 14's fix), and otherwise add the new
+    key as a line of its own, so that the other function keeps its custom key?
 
 ---
 
@@ -789,11 +814,16 @@ Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1,
     the context menu's call) and E9 («Apply» on a custom key that took a default key's place), at `5ceb8ee` and with
     the fix; E8P (the default functions of eight keys, with and without the overview open) at `5ceb8ee`; E, E7, D
     and H at `5ceb8ee` and with the fix; then E8, E9, E, E7, D, H and PB on the text of `cb839b9`, and E8K (Tab,
-    G, Escape and Enter posted to the window the overview opens) on that text.
+    G, Escape and Enter posted to the window the overview opens) on that text;
+  - then, for decision 14: E14P (the default keys two functions share in the image view's index), and E14 («Apply»
+    from Quick search on a moved default key, on a default key disabled by a line of its own, on a default key two
+    functions share and on another function's moved default key, then from the overview), at `0727811` and with the
+    fix; E9, E8, E, E7 and H at `0727811` and with the fix.
 - **The kit**: `.claude/scratch/quick-search-panel-2026-11-29/` with `setup.sh`, `run.sh <tag> <test
   function>`, `patch-qs.py`, `tests-qs.ahk`, `probes/`, and one log per batch in `results/`; its `README.txt`
   lists the batches. The fixes of 2026-11-30 are built by its `mkfix-qs.py` and load-checked by `loadcheck.sh`;
-  the fix of finding 8 by `fix/mkfix8.py`, and `fix/runpair.sh` runs a batch at `5ceb8ee` and with that fix.
+  the fix of finding 8 by `fix/mkfix8.py`, and `fix/runpair.sh` runs a batch at `5ceb8ee` and with that fix; the
+  fix of decision 14 by `fix/mkfix14.py`, and `fix/runpair14.sh` runs a batch at `0727811` and with it.
 - **Not run on Windows**:
   - the timings of finding 3 are Wine's, where the list took 70-330 ms to build;
   - whether Windows shows a second menu for the Menu key in the list;
