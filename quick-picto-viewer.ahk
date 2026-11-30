@@ -42415,7 +42415,7 @@ regroupSelectedFiles() {
     moveMarkedEntryNow(currentFileIndex, "move")
 }
 
-moveMarkedEntryNow(indexu, modus:=0) {
+moveMarkedEntryNow(indexu:="", modus:=0) {
    If (StrLen(filesFilter)>1)
       Return msgBeepTimer("WARNING: Index entries cannot be reordered when the files list is filtered.")
 
