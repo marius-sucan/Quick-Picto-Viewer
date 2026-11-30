@@ -43134,7 +43134,8 @@ changeOptionQuickSearch(keyu) {
 }
 
 GoQuickSearchAction(dummy:="", isGiven:=0, ef:=0) {
-   If (A_TickCount - zeitSillyPrevent<350) && (dummy!="forced")
+   listed := uiPopulateQuickMenuSearch("listed")
+   If (A_TickCount - zeitSillyPrevent<350) && (dummy!="forced") && (isGiven="yes" || zeitSillyPrevent!=listed[2])
       Return
 
    Gui, QuickMenuSearchGUIA: Default
@@ -43143,6 +43144,12 @@ GoQuickSearchAction(dummy:="", isGiven:=0, ef:=0) {
 
    userQuickMenusEdit := Trimmer(userQuickMenusEdit)
    userQuickMenusEdit := Trimmer(StrReplace(userQuickMenusEdit, "\\", "\"), "\")
+   If (dummy!="forced" && isGiven!="yes" && ("\" userQuickMenusEdit)!=("\" listed[1]))   ; compared as text: 7 is not 07
+   {
+      SetTimer, uiPopulateQuickMenuSearch, Off
+      uiPopulateQuickMenuSearch("now")
+   }
+
    RowNumber := LV_GetFirstSelected(hLVquickSearchMenus)
    If !RowNumber
       RowNumber := LV_GetNext(0, "F")
@@ -43505,8 +43512,11 @@ buildQuickSearchMenus() {
 
 uiPopulateQuickMenuSearch(a:=0, b:=0, c:=0) {
    Critical, on
-   Static lastInvoked := 1
-   If (A_TickCount - lastInvoked<350) && (a!="resel")
+   Static lastInvoked := 1, listed := ["", 0]
+   If (a="listed")
+      Return listed
+
+   If (A_TickCount - lastInvoked<350) && (a!="resel" && a!="now")
    {
       SetTimer, uiPopulateQuickMenuSearch, -150
       SetTimer, updateUistatusLineQuickSearch, -200
@@ -43843,6 +43853,7 @@ uiPopulateQuickMenuSearch(a:=0, b:=0, c:=0) {
    GuiControl, +Redraw, LVsearchMenus
    zeitSillyPrevent := A_TickCount
    lastInvoked := A_TickCount
+   listed := [prevEditu, zeitSillyPrevent]
    SetTimer, updateUistatusLineQuickSearch, -50
 }
 
