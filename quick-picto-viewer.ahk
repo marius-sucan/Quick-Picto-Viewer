@@ -200,7 +200,8 @@ Global PVhwnd := 1, hGDIwin := 1, hGDIthumbsWin := 1, pPen4 := "", pPen5 := "", 
    , dbVersion := 0, dbExpectedVersion := 3, userPrevAlphaMaskBmpPainted := "", mainLoadedIMGdetails := []
    , clrGradientOffX := 0, clrGradientOffY := 0, userAllowClrGradientRecenter := 0, TabsPerWindow := []
    , darkWindowColor := 0x202020, darkControlColor := 0xEDedED, allowWICloader := 1, allowFIMloader := 1
-   , monitorBgrColor := darkWindowColor, lastSlidersPainted := [], userCustomKeysDefined := [], userCustomAltKeys := []
+   , monitorBgrColor := darkWindowColor, lastSlidersPainted := [], kbdOverrides := {}, kbdByKey := {}, kbdOrphans := []
+   , userCustomAltKeys := [], kbdFileStamp := "", kbdDefineState := ""
    , simulateMenusMode := 0, lastLVquickSearchSortCol := [], soloSliderWinVisible := 0, backupGdiBMP := 0
    , lastFastImgChangeHUDzeit := 1, forceProtectLoadedImg := 0, currIMGdetails := []
 
@@ -540,17 +541,18 @@ identifyThisWin() {
 
 HKifs(q:=0, simulacrum:=0, whichWin:=-1) {
    whichBitmap := (validBMP(useGdiBitmap()) && resultedFilesList[currentFileIndex, 1]) ? 1 : 0
-   asz := (simulacrum=1) ? 0 : openingPanelNow
+   asz := (simulacrum>=1) ? 0 : openingPanelNow
+   noPanel := (!AnyWindowOpen || simulacrum=2 && imgEditPanelOpened!=1) ? 1 : 0
    If (q="imgEditSolo")
-      r := (!AnyWindowOpen && asz!=1 && !CurrentSLD && whichBitmap=1 && thumbsDisplaying!=1) ? 1 : 0
+      r := (noPanel && asz!=1 && !CurrentSLD && whichBitmap=1 && thumbsDisplaying!=1) ? 1 : 0
    Else If (q="imgsLoaded")
-      r := (!AnyWindowOpen && asz!=1 && CurrentSLD && maxFilesIndex>0) ? 1 : 0
+      r := (noPanel && asz!=1 && CurrentSLD && maxFilesIndex>0) ? 1 : 0
    Else If (q="liveEdit")
       r := (AnyWindowOpen && asz!=1 && imgEditPanelOpened=1 && whichBitmap=1 && thumbsDisplaying!=1) ? 1 : 0
    Else If (q="general")
-      r := (!AnyWindowOpen && imgEditPanelOpened!=1) ? 1 : 0
+      r := (noPanel && imgEditPanelOpened!=1) ? 1 : 0
 
-   If (drawingShapeNow=1 || whileLoopExec=1 && simulacrum!=1 || whichWin=AnyWindowOpen)
+   If (drawingShapeNow=1 || whileLoopExec=1 && !simulacrum || whichWin=AnyWindowOpen)
       r := 0
 
    Return r
@@ -926,27 +928,27 @@ KeyboardResponder(givenKey, thisWin, abusive) {
        }
    } Else If (thisWin=PVhwnd && identifyThisWin()=1)
    {
-       ; ToolTip, % givenKey "==" thisWin , , , 2
-       If (ckbd := testCustomKBDcontexts(givenKey))
+       customHandled := 0
+       If (ov := KbdStore_GetByKey(defineKBDcontexts(0), givenKey))
        {
-          If isFunc(userCustomKeysDefined[ckbd, 1])
+          thisu := ov.func
+          If IsFunc(thisu)
           {
-             thisu := userCustomKeysDefined[ckbd, 1]
-             ; While a regular panel is open, the main window blocks most of its default keys, and a custom key
-             ; is blocked the same way: it runs only when the default key of its function, element 5 of the
-             ; entry [from the custom keys file], would now run that very function, as the probe mode of
-             ; processDefaultKbdCombos() tells. The function must be the same one: under a panel, Ctrl+F4
-             ; runs CloseWindow(), so a custom key of closeDocuments(), whose default key is Ctrl+F4, stays
-             ; blocked. A live image editing panel blocks no custom key.
-             If (AnyWindowOpen && imgEditPanelOpened!=1 && userCustomKeysDefined[ckbd, 5]!="")
-                defaultRun := processDefaultKbdCombos(userCustomKeysDefined[ckbd, 5], PVhwnd, 0, PVhwnd, 1, 1)
-             If ((!AnyWindowOpen || imgEditPanelOpened=1 || defaultRun[1]=thisu) && testFuncIsInMenus(thisu)) ; prevent execution of functions that are no available in the current context
+             defaultRun := ""
+             If (AnyWindowOpen && imgEditPanelOpened!=1 && ov.defaultKey!="")
+                defaultRun := processDefaultKbdCombos(ov.defaultKey, PVhwnd, 0, PVhwnd, 1, 1)
+             If ((!AnyWindowOpen || imgEditPanelOpened=1 || defaultRun[1]=thisu) && testFuncIsInMenus(thisu))
+             {
                 %thisu%()
+                customHandled := 1
+             }
           }
-       } Else If (allowLoop := processDefaultKbdCombos(givenKey, thisWin, abusive, Az, 0, 0))
+       }
+
+       If (!customHandled && (allowLoop := processDefaultKbdCombos(givenKey, thisWin, abusive, Az, 0, 0)))
        {
           allowLoop := (allowLoop=-1) ? 0 : allowLoop - 1
-       } Else If (InStr(menuHotkeys, givenKey "|") && showMainMenuBar=1 && InStr(givenKey, "!") && StrLen(givenKey)=2)
+       } Else If (!customHandled && InStr(menuHotkeys, givenKey "|") && showMainMenuBar=1 && InStr(givenKey, "!") && StrLen(givenKey)=2)
        {
           n := 0
           Loop, Parse, menuHotkeys, |
@@ -2300,8 +2302,7 @@ processDefaultKbdCombos(givenKey, thisWin, abusive, Az, simulacrum, deepSim) {
     If (simulacrum=1)
        Return func2Call
 
-    c := defineKBDcontexts(0) "." func2Call[1]
-    If (SubStr(userCustomKeysDefined[c, 1], 1, 1)="?")
+    If (func2Call[1]!="" && KbdStore_IsDefaultSuppressed(defineKBDcontexts(0), func2Call[1], givenKey))
        func2Call := ""
 
     If IsFunc(func2Call[1])
@@ -25989,308 +25990,443 @@ SettingsGUIAGuiContextMenu(GuiHwnd, CtrlHwnd, EventInfo, IsRightClick, X, Y) {
     Return
 }
 
-MenuRestoreAnyContextDefaultKBD() {
-   MenuRestoreDefaultKBD("all")
-   k := defineKBDcontexts(2)
-   msgBeepTimer("Any custom key binding associated with the selected function was removed", 0)
+KbdKey_Table() {
+   Static table := ""
+   If IsObject(table)
+      Return table
+
+   rows := "00.1=0|1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8|9=9"
+   rows .= "|A=A|B=B|C=C|D=D|E=E|F=F|G=G|H=H|I=I|J=J|K=K|L=L|M=M|N=N|O=O|P=P|Q=Q|R=R|S=S|T=T|U=U|V=V|W=W|X=X|Y=Y|Z=Z"
+   rows .= "|F1=F1|F2=F2|F3=F3|F4=F4|F5=F5|F6=F6|F7=F7|F8=F8|F9=F9|F10=F10|F11=F11|F12=F12"
+   rows .= "|Tab=Tab|Space=Space|Enter=Enter|Backspace=Backspace|Delete=Delete|Insert=Insert"
+   rows .= "|Home=Home|End=End|PGUP=Page Up|PGDN=Page Down|Left=Left|Right=Right|Up=Up|Down=Down|AppsKey=AppsKey"
+   rows .= "|MINUS=-|EQUAL==|LBRACKET=[|RBRACKET=]|BSLASH=\|SLASH=/|COLON=;|COMMA=,|PERIOD=.|QUOTES=""|TILDA=``"
+   rows .= "|NumpadAdd=Numpad +|NumpadSub=Numpad -|NumpadMult=Numpad *|NumpadDiv=Numpad /|NumpadDot=Numpad ."
+   rows .= "|Numpad0=Numpad 0|Numpad1=Numpad 1|Numpad2=Numpad 2|Numpad3=Numpad 3|Numpad4=Numpad 4"
+   rows .= "|Numpad5=Numpad 5|Numpad6=Numpad 6|Numpad7=Numpad 7|Numpad8=Numpad 8|Numpad9=Numpad 9"
+   rows .= "|Escape=Escape"
+
+   order := []
+   toHuman := {}
+   toInternal := {}
+   Loop, Parse, rows, |
+   {
+      eq := InStr(A_LoopField, "=")
+      raw := SubStr(A_LoopField, 1, eq - 1)
+      hum := SubStr(A_LoopField, eq + 1)
+      order.Push(raw)
+      toHuman["k:" raw] := hum
+      toInternal["k:" raw] := raw
+      toInternal["k:" StrReplace(hum, A_Space)] := raw
+   }
+
+   toInternal["k:Esc"] := "Escape"
+   toInternal["k:~"] := "TILDA"
+   table := {order: order, toHuman: toHuman, toInternal: toInternal}
+   Return table
+}
+
+KbdKey_Eq(a, b) {
+   Return ("k:" a) = ("k:" b)
+}
+
+KbdKey_SplitRaw(rawKey) {
+   t := KbdKey_Table()
+   s := Trimmer(rawKey)
+   If (s="")
+      Return {raw:"", mods:"", baseKey:"", shift:0, ctrl:0, alt:0}
+
+   shift := 0, ctrl := 0, alt := 0
+   While (StrLen(s)>1)
+   {
+      ch := SubStr(s, 1, 1)
+      If (ch="+")
+         shift := 1
+      Else If (ch="^")
+         ctrl := 1
+      Else If (ch="!")
+         alt := 1
+      Else
+         Break
+      s := SubStr(s, 2)
+   }
+
+   mk := "k:" s
+   bk := t.toInternal.HasKey(mk) ? t.toInternal[mk] : s
+   mods := (shift ? "+" : "") (ctrl ? "^" : "") (alt ? "!" : "")
+   Return {raw: mods bk, mods: mods, baseKey: bk, shift: shift, ctrl: ctrl, alt: alt}
+}
+
+KbdKey_FromHuman(humanStr, ByRef parts:=0) {
+   t := KbdKey_Table()
+   s := StrReplace(Trimmer(humanStr), A_Space)
+   If (s="")
+   {
+      parts := {raw:"", mods:"", baseKey:"", humanBase:"", human:"", shift:0, ctrl:0, alt:0}
+      Return ""
+   }
+
+   s := StrReplace(s, "Numpad+", "NumpadAdd")
+   shift := 0, ctrl := 0, alt := 0
+   toks := StrSplit(s, "+")
+   baseTok := toks[toks.Length()]
+   Loop, % toks.Length() - 1
+   {
+      tok := toks[A_Index]
+      If (tok="Shift")
+         shift := 1
+      Else If (tok="Ctrl")
+         ctrl := 1
+      Else If (tok="Alt")
+         alt := 1
+   }
+
+   mk := "k:" baseTok
+   bk := t.toInternal.HasKey(mk) ? t.toInternal[mk] : baseTok
+   mods := (shift ? "+" : "") (ctrl ? "^" : "") (alt ? "!" : "")
+   raw := mods bk
+   hb := t.toHuman.HasKey("k:" bk) ? t.toHuman["k:" bk] : bk
+   hum := (ctrl ? "Ctrl+" : "") (alt ? "Alt+" : "") (shift ? "Shift+" : "") hb
+   parts := {raw: raw, mods: mods, baseKey: bk, humanBase: hb, human: hum, shift: shift, ctrl: ctrl, alt: alt}
+   Return raw
+}
+
+KbdKey_FromParts(baseText, ctrl:=0, alt:=0, shift:=0) {
+   t := KbdKey_Table()
+   s := StrReplace(Trimmer(baseText), A_Space)
+   If (s="" || KbdKey_Eq(s, "(None)"))
+      Return {raw:"", mods:"", baseKey:"", humanBase:"", human:"", shift:0, ctrl:0, alt:0}
+
+   s := StrReplace(s, "Numpad+", "NumpadAdd")
+   mk := "k:" s
+   bk := t.toInternal.HasKey(mk) ? t.toInternal[mk] : s
+   mods := (shift ? "+" : "") (ctrl ? "^" : "") (alt ? "!" : "")
+   raw := mods bk
+   hb := t.toHuman.HasKey("k:" bk) ? t.toHuman["k:" bk] : bk
+   hum := (ctrl ? "Ctrl+" : "") (alt ? "Alt+" : "") (shift ? "Shift+" : "") hb
+   Return {raw: raw, mods: mods, baseKey: bk, humanBase: hb, human: hum, shift: (shift?1:0), ctrl: (ctrl?1:0), alt: (alt?1:0)}
+}
+
+KbdKey_ToHuman(rawKey) {
+   t := KbdKey_Table()
+   p := KbdKey_SplitRaw(rawKey)
+   If (p.baseKey="")
+      Return ""
+
+   hb := t.toHuman.HasKey("k:" p.baseKey) ? t.toHuman["k:" p.baseKey] : p.baseKey
+   Return (p.ctrl ? "Ctrl+" : "") (p.alt ? "Alt+" : "") (p.shift ? "Shift+" : "") hb
+}
+
+KbdKey_DropdownList(choiceBase:="", ByRef choiceIdx:=1) {
+   t := KbdKey_Table()
+   listu := "(None)"
+   choiceIdx := 1
+   idx := 1
+   For _, raw in t.order
+   {
+      hb := t.toHuman["k:" raw]
+      idx++
+      listu .= "|" hb
+      If (choiceBase!="" && choiceIdx=1 && KbdKey_Eq(hb, choiceBase))
+         choiceIdx := idx
+   }
+   If (choiceBase!="" && choiceIdx=1 && !KbdKey_Eq(choiceBase, "(None)"))
+   {
+      idx++
+      listu .= "|" choiceBase
+      choiceIdx := idx
+   }
+   Return listu
+}
+
+KbdKey_Validate(rawKey) {
+   p := KbdKey_SplitRaw(rawKey)
+   If (p.baseKey="" || KbdKey_Eq(p.baseKey, "(None)"))
+      Return "WARNING: No keyboard shortcut is defined."
+
+   If KbdKey_Eq(p.baseKey, "Escape")
+   {
+      If (!p.shift && !p.ctrl && !p.alt)
+      || (p.ctrl && !p.alt && !p.shift)
+      || (p.alt && !p.ctrl)
+      || (p.ctrl && p.shift)
+         Return "WARNING: Illegal shortcut defined."
+   }
+
+   If (KbdKey_Eq(p.raw, "!F4") || KbdKey_Eq(p.raw, "!Space") || KbdKey_Eq(p.raw, "!Tab") || KbdKey_Eq(p.raw, "+!Tab"))
+      Return "WARNING: Illegal shortcut defined."
+
+   If (p.shift && RegExMatch(p.baseKey, "i)^Numpad([0-9]|Dot)$"))
+      Return "WARNING: Numpad digits and Numpad . with Shift are not supported."
+
+   Return ""
+}
+
+Kbd_UnpackRow(givenRow) {
+   If IsObject(givenRow)
+   {
+      If givenRow.HasKey("func")
+         Return givenRow
+      Return {label: givenRow[1], shortcut: givenRow[2], menu: givenRow[3], func: givenRow[4], ctx: givenRow[5] + 0, kwds: givenRow[6], defaultKey: ""}
+   }
+
+   Gui, QuickMenuSearchGUIA: Default
+   Gui, QuickMenuSearchGUIA: ListView, LVsearchMenus
+   RowNumber := LV_GetFirstSelected(hLVquickSearchMenus)
+   If !RowNumber
+      RowNumber := LV_GetNext(0, "F")
+   If !RowNumber
+      Return ""
+
+   LV_GetText(menuName, RowNumber, 1)
+   LV_GetText(oshortcut, RowNumber, 3)
+   LV_GetText(menuLocation, RowNumber, 4)
+   LV_GetText(kwds, RowNumber, 5)
+   LV_GetText(funcu, RowNumber, 6)
+   Return {label: menuName, shortcut: oshortcut, menu: menuLocation, func: funcu, ctx: defineKBDcontexts(0), kwds: kwds, defaultKey: ""}
+}
+
+Kbd_ResolveDefaultKey(row, curOv:="") {
+   If (row.defaultKey!="")
+      Return KbdKey_SplitRaw(row.defaultKey).raw
+   If (posu := InStr(row.kwds, sillySeparator))
+      Return KbdKey_SplitRaw(SubStr(row.kwds, posu + 1)).raw
+   If IsObject(curOv)
+      Return curOv.defaultKey
+   Return (row.shortcut!="") ? KbdKey_FromHuman(row.shortcut) : ""
 }
 
 MenuDisableKbdShortcut(givenRow:=0) {
-    If IsObject(givenRow)
-    {
-       menuName := givenRow[1]
-       oshortcut := givenRow[2]
-       menuLocation := givenRow[3]
-       funcu := givenRow[4]
-       c := givenRow[5]
-       kwds := givenRow[6]
-    } Else
-    {
-       Gui, QuickMenuSearchGUIA: Default
-       Gui, QuickMenuSearchGUIA: ListView, LVsearchMenus
-       RowNumber := LV_GetFirstSelected(hLVquickSearchMenus)
-       If !RowNumber
-          RowNumber := LV_GetNext(0, "F")
+   row := Kbd_UnpackRow(givenRow)
+   If !IsObject(row) || (row.func="")
+      Return
 
-       LV_GetText(menuName, RowNumber, 1)
-       LV_GetText(oshortcut, RowNumber, 3)
-       LV_GetText(menuLocation, RowNumber, 4)
-       LV_GetText(funcu, RowNumber, 6)
-       LV_GetText(kwds, RowNumber, 5)
-       c := defineKBDcontexts(0)
-    }
+   If !IsFunc(row.func)
+      Return msgBeepTimer("WARNING: This function no longer exists. Use Restore to remove it.")
 
-    posu := InStr(kwds, sillySeparator)
-    If (oshortcut="" && !posu)
-       Return msgBeepTimer("WARNING: No keyboard shortcut is associated with the selected option:`n" menuName)
+   If (allowCustomKeys=1)
+      loadCustomUserKbds(0)
 
-    shortcut := processHumanKkbdName(oshortcut)
-    defaultHotKateRaw := posu ? SubStr(kwds, posu + 1) : shortcut
-    txtLine := sillySeparator "?" funcu sillySeparator menuName sillySeparator menuLocation sillySeparator c sillySeparator defaultHotKateRaw
-    cshortcut := c shortcut
-    If ((SubStr(userCustomKeysDefined[cshortcut, 1], 1, 1)="?")
-    || (SubStr(userCustomKeysDefined[c . defaultHotKateRaw, 1], 1, 1)="?" && defaultHotKateRaw && posu && shortcut=""))
-    {
-       Return msgBeepTimer("WARNING: The keyboard shortcut is already disabled")
-    } Else If (userCustomKeysDefined[cshortcut, 1]="?2")
-    {
-       pk := userCustomKeysDefined[cshortcut, 2]
-       Return msgBeepTimer("WARNING: This keyboard shortcut is already replaced with: " pk "`n" userCustomKeysDefined[pk, 2])
-    } Else If (IsFunc(userCustomKeysDefined[cshortcut, 1]) && shortcut!="")
-    {
-       closeQuickSearch()
-       oldShortcut := userCustomKeysDefined[cshortcut, 5]
-       humanKbd := sillySeparator processKkbdNameToHuman(oldShortcut)
-       newLine := (oldShortcut!="") ? oldShortcut txtLine humanKbd : ""
-       defaultu := processDefaultKbdCombos(shortcut, PVhwnd, 0, PVhwnd, 1, 1)
-       If (StrLen(defaultu[1])>2)
-          bonusLine := (oldShortcut!=shortcut) ? shortcut sillySeparator "?_generic" sillySeparator "ALL" sillySeparator "\ANYWHERE" sillySeparator c sillySeparator shortcut sillySeparator oshortcut : ""
-   
-       r := updateCustomUserKbds(newLine, userCustomKeysDefined[cshortcut, 7], 0, bonusLine)
-       If !r
-          msgBeepTimer("ERROR: Failed to update the custom keyboard settings file")
-       Sleep, 5
-       loadCustomUserKbds()
-       PanelQuickSearchMenuOptions()
-       Return
-    }
+   ctx := row.ctx
+   funcu := row.func
+   curOv := KbdStore_GetByFunc(ctx, funcu)
+   defKey := Kbd_ResolveDefaultKey(row, curOv)
+   If (IsObject(curOv) && curOv.mode="disable")
+   {
+      msgBeepTimer("WARNING: The keyboard shortcut is already disabled")
+      Return
+   }
+   If (!IsObject(curOv) && defKey="")
+   {
+      msgBeepTimer("WARNING: No keyboard shortcut is associated with the selected option:`n" row.label)
+      Return
+   }
 
-    closeQuickSearch()
-    If (shortcut!="")
-    {
-       humanKbd := sillySeparator processKkbdNameToHuman(shortcut)
-       FileAppend, % shortcut txtLine humanKbd "`n", % customKbdFile, UTF-8
-       Sleep, 5
-       loadCustomUserKbds()
-    }
+   If (defKey="")
+   {
+      If IsObject(kbdOverrides[ctx])
+         kbdOverrides[ctx].Delete(funcu)
+   } Else
+   {
+      If !IsObject(kbdOverrides[ctx])
+         kbdOverrides[ctx] := {}
+      kbdOverrides[ctx][funcu] := {ctx: ctx, func: funcu, mode: "disable", key: "", defaultKey: defKey, label: row.label, menu: row.menu}
+   }
 
-    PanelQuickSearchMenuOptions()
+   If !KbdStore_Save(1)
+   {
+      loadCustomUserKbds(0)
+      msgBeepTimer("ERROR: Failed to update the custom keyboard settings file")
+   }
+
+   returnFromKbdDefinePanel(1)
 }
 
 MenuRestoreDefaultKBD(modus:=0, givenRow:=0) {
-    If IsObject(givenRow)
-    {
-       shortcut := givenRow[2]
-       funcu := givenRow[4]
-       contextID := givenRow[5]
-       kwds := givenRow[6]
-    } Else
-    {
-       Gui, QuickMenuSearchGUIA: Default
-       Gui, QuickMenuSearchGUIA: ListView, LVsearchMenus
-       RowNumber := LV_GetFirstSelected(hLVquickSearchMenus)
-       If !RowNumber
-          RowNumber := LV_GetNext(0, "F")
+   row := Kbd_UnpackRow(givenRow)
+   If !IsObject(row) || (row.func="")
+      Return
 
-       LV_GetText(funcu, RowNumber, 6)
-       LV_GetText(kwds, RowNumber, 5)
-       LV_GetText(shortcut, RowNumber, 3)
-       contextID := defineKBDcontexts(0)
-    }
+   If (allowCustomKeys=1)
+      loadCustomUserKbds(0)
 
-    posu := InStr(kwds, sillySeparator)
-    If (posu && shortcut="")
-       HotKateRaw := SubStr(kwds, posu + 1)
+   ctx := row.ctx
+   funcu := row.func
+   changed := 0
+   If (modus="all")
+   {
+      For c, funcs in kbdOverrides
+      {
+         If funcs.HasKey(funcu)
+         {
+            funcs.Delete(funcu)
+            changed := 1
+         }
+      }
+   } Else If (IsObject(kbdOverrides[ctx]) && kbdOverrides[ctx].HasKey(funcu))
+   {
+      kbdOverrides[ctx].Delete(funcu)
+      changed := 1
+   }
 
-    r := restoreDefaultCustomUserKbds(HotKateRaw, funcu, contextID, modus)
-    If !r
-       msgBeepTimer("ERROR: Failed to update the custom keyboard settings file")
+   i := kbdOrphans.Length()
+   While (i>=1)
+   {
+      orph := kbdOrphans[i]
+      If (("f:" orph.func)=("f:" funcu) && (modus="all" || orph.ctx=ctx))
+      {
+         kbdOrphans.RemoveAt(i)
+         changed := 1
+      }
+      i--
+   }
 
-    loadCustomUserKbds()
-    Sleep, 5
-    returnFromKbdDefinePanel(1)
-}
+   If changed
+   {
+      If !KbdStore_Save(1)
+      {
+         loadCustomUserKbds(0)
+         msgBeepTimer("ERROR: Failed to update the custom keyboard settings file")
+      }
+   }
 
-processHumanKkbdName(shortcut, ByRef obju:=0) {
-    Static humanlistu := {0:"00.1","PageUp":"PGUP","PageDown":"PGDN","-":"MINUS","=":"EQUAL","[":"LBRACKET","]":"RBRACKET","\":"BSLASH","/":"SLASH",";":"COLON",",":"COMMA",".":"PERIOD","""":"QUOTES","Numpad+":"NumpadAdd","Numpad-":"NumpadSub","Numpad*":"NumpadMult","Numpad/":"NumpadDiv","Numpad.":"NumpadDot","Esc":"Escape","``":"TILDA"}
-    obju := []
-    shortcut := Trimmer(StrReplace(shortcut, A_Space))
-    shortcut := StrReplace(shortcut, "numpad+", "NumpadAdd")
-    If InStr(shortcut, "+")
-       shortcut := StrReplace(shortcut, "+", "®")
-
-    If InStr(shortcut, "shift®")
-    {
-       shortcut := StrReplace(shortcut, "shift®")
-       nsh .= "+"
-    }
-
-    If InStr(shortcut, "ctrl®")
-    {
-       shortcut := StrReplace(shortcut, "ctrl®")
-       nsh .=  "^"
-    }
-
-    If InStr(shortcut, "alt®")
-    {
-       shortcut := StrReplace(shortcut, "alt®")
-       nsh .= "!"
-    }
- 
-    shortcut := StrReplace(shortcut, "®")
-    shortcut := StrReplace(shortcut, "NumpadAdd", "Numpad+")
-    nraw := StrReplace(shortcut, "Page", "Page ")
-    obju.r := StrReplace(nraw, "Numpad", "Numpad ")
-    shortcut := humanlistu[shortcut] ? humanlistu[shortcut] : shortcut
-    obju.p := nsh
-    obju.s := shortcut
-    Return nsh shortcut
-}
-
-processKkbdNameToHuman(shortcut) {
-    Static humanlistu := {"00.1":"0","PGUP":"Page Up","PGDN":"Page Down","MINUS":"-","EQUAL":"=","LBRACKET":"[","RBRACKET":"]","BSLASH":"\","SLASH":"/","COLON":";","COMMA":",","PERIOD":".","QUOTES":"""","NumpadAdd":"Numpad +","NumpadSub":"Numpad -","NumpadMult":"Numpad *","NumpadDiv":"Numpad /","NumpadDot":"Numpad .","TILDA":"``"}
-    p := ""
-    If InStr(shortcut, "^")
-    {
-       shortcut := StrReplace(shortcut, "^")
-       p .= "Ctrl+"
-    }
-
-    If InStr(shortcut, "!")
-    {
-       shortcut := StrReplace(shortcut, "!")
-       p .=  "Alt+"
-    }
-
-    If InStr(shortcut, "+")
-    {
-       shortcut := StrReplace(shortcut, "+")
-       p .= "Shift+"
-    }
-
-    shortcut := humanlistu[shortcut] ? humanlistu[shortcut] : shortcut
-    Return p shortcut
+   returnFromKbdDefinePanel(1)
 }
 
 BtnApplyNewKbdShortcut() {
-    Static humanlistu := {0:"00.1","PageUp":"PGUP","PageDown":"PGDN","-":"MINUS","=":"EQUAL","[":"LBRACKET","]":"RBRACKET","\":"BSLASH","/":"SLASH",";":"COLON",",":"COMMA",".":"PERIOD","""":"QUOTES","Numpad+":"NumpadAdd","Numpad-":"NumpadSub","Numpad*":"NumpadMult","Numpad/":"NumpadDiv","Numpad.":"NumpadDot","Esc":"Escape","``":"TILDA"}
+   row := kbdDefineState
+   If !IsObject(row)
+      Return
 
-    Gui, customKbdGUIA: Default
-    GuiControlGet, BtnModsCtrl
-    GuiControlGet, BtnModsAlt
-    GuiControlGet, BtnModsShift
-    GuiControlGet, tehCustomKeysThing
-    GuiControlGet, txtline2 ; menu item details
-    GuiControlGet, txtline3 ; previous keyboard shortcut
-    GuiControlGet, txtline4 ; default keyboard shortcut
+   If !IsFunc(row.func)
+      Return msgBeepTimer("WARNING: This function no longer exists. Use Restore to remove it.")
 
-    GuiControlGet, hwnd, hwnd, tehCustomKeysThing
-    ControlGetText, info,, ahk_id %hwnd%
-    If (info="(None)")
-       Return msgBeepTimer("WARNING: No keyboard shortcut is defined.")
-    Else If (info="escape" && (BtnModsShift=0 && BtnModsAlt=0 && BtnModsCtrl=0 || BtnModsShift=1 && BtnModsAlt=1 && BtnModsCtrl=1 || BtnModsShift=0 && BtnModsAlt=0 && BtnModsCtrl=1))
-       Return msgBeepTimer("WARNING: Illegal shortcut defined.")
-    Else If (isInRange(tehCustomKeysThing, 79, 89) && InStr(info, "numpad") && BtnModsShift=1)
-       Return msgBeepTimer("WARNING: Numpad digits with Shift are not supported.")
+   Gui, customKbdGUIA: Default
+   GuiControlGet, BtnModsCtrl
+   GuiControlGet, BtnModsAlt
+   GuiControlGet, BtnModsShift
+   GuiControlGet, hwnd, hwnd, tehCustomKeysThing
+   ControlGetText, info,, ahk_id %hwnd%
 
-    CloseKbdDefinePanel()
-    If (info="Esc")
-       info := StrReplace(info, "Esc", "Escape")
+   parsed := KbdKey_FromParts(info, BtnModsCtrl, BtnModsAlt, BtnModsShift)
+   err := KbdKey_Validate(parsed.raw)
+   If (err!="")
+      Return msgBeepTimer(err)
 
-    Sleep, 1
-    If (BtnModsShift=1)
-       nsh .= "+"
-    If (BtnModsCtrl=1)
-       nsh .= "^"
-    If (BtnModsAlt=1)
-       nsh .= "!"
+   If (allowCustomKeys=1)
+      loadCustomUserKbds(0)
 
-    humanKbd := StrReplace(nsh, "+", "Shift+")
-    humanKbd := StrReplace(humanKbd, "^", "Ctrl+")
-    humanKbd := StrReplace(humanKbd, "!", "Alt+")
-    humanKbd .= info
-    info := StrReplace(info, A_Space)
-    infok := (humanlistu[info]!="") ? humanlistu[info] : info
+   ctx := row.ctx
+   funcu := row.func
+   newKey := parsed.raw
+   newHuman := parsed.human
+   curOv := KbdStore_GetByFunc(ctx, funcu)
+   defKey := Kbd_ResolveDefaultKey(row, curOv)
 
-    detailsu := StrSplit(txtline2, sillySeparator)
-    c := detailsu[4]
-    shortcut := nsh infok
-    cshortcut := c shortcut
-    finalu := shortcut sillySeparator txtline2 sillySeparator txtLine4 sillySeparator humanKbd
-    If Trimmer(txtLine3)
-    {
-       ; delete user previously defined key for the selected menu item
-       reupdate := 1
-       skipLine := userCustomKeysDefined[c . txtline3, 7]
-    }
+   If (IsObject(curOv) && curOv.mode="bind" && KbdKey_Eq(curOv.key, newKey))
+   {
+      CloseKbdDefinePanel()
+      Sleep, 1
+      returnFromKbdDefinePanel()
+      Return
+   }
 
-    If (SubStr(userCustomKeysDefined[c . txtLine4, 1], 1, 1)="?" && userCustomKeysDefined[c . txtLine4, 8]=txtLine4)
-    {
-       ; if default keyboard is disabled by a line of its own, remove that line
-       reupdate := 1
-       bonusSkipLine := userCustomKeysDefined[c . txtline4, 7]
-    }
+   displacedFunc := ""
+   holder := KbdStore_GetByKey(ctx, newKey)
+   If (IsObject(holder) && ("f:" holder.func)!=("f:" funcu))
+   {
+      victimName := (holder.label!="") ? holder.label : holder.func "()"
+      defOwner := (holder.defaultKey!="") ? KbdStore_GetByKey(ctx, holder.defaultKey) : ""
+      If (holder.defaultKey="")
+         revertMsg := "`n`n""" victimName """ will have no shortcut."
+      Else If (IsObject(defOwner) && ("f:" defOwner.func)!=("f:" funcu))
+         revertMsg := "`n`n""" victimName """ will revert to default (its default key " KbdKey_ToHuman(holder.defaultKey) " is currently used by another command)."
+      Else
+         revertMsg := "`n`n""" victimName """ will revert to its default shortcut (" KbdKey_ToHuman(holder.defaultKey) ")."
 
-    If (reupdate=1)
-    {
-       updateCustomUserKbds("`n", skipLine, bonusSkipLine)
-       loadCustomUserKbds()
-    }
+      msgResult := msgBoxWrapper(appTitle ": Confirmation"
+         , "The shortcut " newHuman " is currently assigned to:`n" victimName "`n`nAssign " newHuman " to """ row.label """ instead?" revertMsg
+         , 4, 2, "question")
+      If (msgResult!="Yes")
+         Return
 
-    If (shortcut=txtLine4 && txtLine4!="")
-    {
-       ; avoid assigning the default keyboard shortcut as a custom one
-       returnFromKbdDefinePanel()
-       Return
-    }
+      displacedFunc := holder.func
+   } Else If (!IsObject(holder) && !(defKey!="" && KbdKey_Eq(newKey, defKey)))
+   {
+      defConflict := KbdStore_FindDefaultConflict(ctx, newKey, funcu)
+      If IsObject(defConflict)
+      {
+         msgResult := msgBoxWrapper(appTitle ": Confirmation"
+            , "The shortcut " newHuman " is currently the default shortcut for:`n" defConflict.label "`n`nAssign " newHuman " to """ row.label """ instead?"
+            , 4, 2, "question")
+         If (msgResult!="Yes")
+            Return
+      }
+   }
 
-    ; fnOutputDebug(userCustomKeysDefined[cshortcut, 7] "===" finalu )
-    If (SubStr(userCustomKeysDefined[cshortcut, 1], 1, 1)="?" && userCustomKeysDefined[cshortcut, 8]=shortcut)
-    {
-       pk := StrSplit(finalu, sillySeparator)
-       updateCustomUserKbds(finalu, userCustomKeysDefined[cshortcut, 7], 0, bonusLine)
-       Sleep, 5
-       loadCustomUserKbds()
-       returnFromKbdDefinePanel()
-       Return
-    } Else If IsFunc(userCustomKeysDefined[cshortcut, 1])
-    {
-       ; ask about keyboard keys conflict ? nah, too lazy
-       pk := StrSplit(finalu, sillySeparator)
-       ; fnOutputDebug(pk[2] "|" userCustomKeysDefined["." pk[2], 3])
-       If (SubStr(userCustomKeysDefined[c "." pk[2], 1], 1, 1)="?")
-       {
-          SoundBeep 900, 200
-          pk[6] := userCustomKeysDefined[c "." pk[2], 5]
-          bonusRem := userCustomKeysDefined[c "." pk[2], 7]
-       } Else
-       {
-          pk[6] := txtLine4 ; the default
-       }
+   If (displacedFunc!="" && IsObject(kbdOverrides[ctx]))
+      kbdOverrides[ctx].Delete(displacedFunc)
 
-       If (userCustomKeysDefined[cshortcut, 5]!="" && userCustomKeysDefined[cshortcut, 5]!=userCustomKeysDefined["." pk, 8])
-       {
-          humanKbd := sillySeparator processKkbdNameToHuman(userCustomKeysDefined[cshortcut, 5])
-          bonusLine := userCustomKeysDefined[cshortcut, 5] sillySeparator "?" userCustomKeysDefined[cshortcut, 1] sillySeparator userCustomKeysDefined[cshortcut, 2] sillySeparator userCustomKeysDefined[cshortcut, 3] sillySeparator c sillySeparator userCustomKeysDefined[cshortcut, 5] humanKbd
-       }
+   If (defKey!="" && KbdKey_Eq(newKey, defKey))
+   {
+      If IsObject(kbdOverrides[ctx])
+         kbdOverrides[ctx].Delete(funcu)
+      If (displacedFunc="" && !IsObject(curOv))
+      {
+         CloseKbdDefinePanel()
+         Sleep, 1
+         returnFromKbdDefinePanel()
+         Return
+      }
+   } Else
+   {
+      If !IsObject(kbdOverrides[ctx])
+         kbdOverrides[ctx] := {}
+      kbdOverrides[ctx][funcu] := {ctx: ctx, func: funcu, mode: "bind", key: newKey, defaultKey: defKey, label: row.label, menu: row.menu}
+   }
 
-       lineRem := userCustomKeysDefined[cshortcut, 7]
-       updateCustomUserKbds(pk, lineRem, bonusRem, bonusLine)
-       Sleep, 5
-       loadCustomUserKbds()
-       returnFromKbdDefinePanel()
-       Return
-    }
+   If !KbdStore_Save(1)
+   {
+      loadCustomUserKbds(0)
+      Return msgBeepTimer("ERROR: Failed to update the custom keyboard settings file")
+   }
 
-    ; ToolTip, % finalu , , , 2
-    FileAppend, % finalu "`n", % customKbdFile, UTF-8
-    Sleep, 5
-    loadCustomUserKbds()
-    returnFromKbdDefinePanel()
+   CloseKbdDefinePanel()
+   Sleep, 1
+   returnFromKbdDefinePanel()
 }
 
 BtnDisableKbdDefine() {
-   GuiControlGet, txtLine5, customKbdGUIA:
+   row := kbdDefineState
+   If !IsObject(row)
+      Return
+
+   If !IsFunc(row.func)
+      Return msgBeepTimer("WARNING: This function no longer exists. Use Restore to remove it.")
+
+   If (allowCustomKeys=1)
+      loadCustomUserKbds(0)
+
+   curOv := KbdStore_GetByFunc(row.ctx, row.func)
+   defKey := Kbd_ResolveDefaultKey(row, curOv)
+   If (IsObject(curOv) && curOv.mode="disable")
+      Return msgBeepTimer("WARNING: The keyboard shortcut is already disabled")
+   If (!IsObject(curOv) && defKey="")
+      Return msgBeepTimer("WARNING: No keyboard shortcut is associated with the selected option:`n" row.label)
+
    CloseKbdDefinePanel()
    Sleep, 1
-   MenuDisableKbdShortcut(StrSplit(txtLine5, sillySeparator,, 6))
+   MenuDisableKbdShortcut(row)
 }
 
 BtnRestoreKbdDefine() {
-   GuiControlGet, txtLine5, customKbdGUIA:
+   row := kbdDefineState
+   If !IsObject(row)
+      Return
+
    CloseKbdDefinePanel()
    Sleep, 1
-   MenuRestoreDefaultKBD(0, StrSplit(txtLine5, sillySeparator,, 6))
+   MenuRestoreDefaultKBD(0, row)
 }
 
 BtnCloseKbdDefine() {
@@ -26325,6 +26461,7 @@ CloseKbdDefinePanel() {
     Sleep, 1
     Gui, customKbdGUIA: Destroy
     hKbdGuia := ""
+    kbdDefineState := ""
     If (ShowAdvToolbar=1 && hQPVtoolbar)
        WinSet, Enable,, ahk_id %hQPVtoolbar%
     If (folderTreeWinOpen=1 && hfdTreeWinGui)
@@ -26388,28 +26525,15 @@ defineKBDcontexts(humanMode) {
       Return rz
 }
 
-testCustomKBDcontexts(givenKey) {
-   r := defineKBDcontexts(0)
-   If (StrLen(userCustomKeysDefined[r . givenKey, 1])>0)
-      Return r . givenKey
-}
-
 testDefaultKbdComboBound(givenKey, contextID) {
-; returns 1 when processDefaultKbdCombos() dispatches givenKey in the current state and
-; the user has not disabled the default shortcut of that function. Only meaningful when
-; no custom entry claims the key
    defaultu := processDefaultKbdCombos(givenKey, PVhwnd, 0, PVhwnd, 1, 1)
    If (StrLen(defaultu[1])<3)
       Return 0
 
-   Return (SubStr(userCustomKeysDefined[contextID "." defaultu[1], 1], 1, 1)="?") ? 0 : 1
+   Return KbdStore_IsDefaultSuppressed(contextID, defaultu[1], givenKey) ? 0 : 1
 }
 
 forbiddenAltKeys(n, kbdContext:=0) {
-; a menu bar item, invoked by uiWM_KEYDOWN(), must not claim Alt+n as its mnemonic when Alt+n is bound to an action.
-; user defined custom keyboard shortcuts are loaded via loadCustomUserKbds()
-; userCustomAltKeys holds user-assigned alt+n keys.
-
    c := kbdContext ? kbdContext : defineKBDcontexts(0)
    If (userCustomAltKeys[c "!" n]!="")
       Return userCustomAltKeys[c "!" n]
@@ -26498,7 +26622,6 @@ CreateCollapsedPanelWidget(modus:=0) {
 }
 
 PanelDefineKbdShortcut(givenRow:=0) {
-    Static keyzList := "0|1|2|3|4|5|6|7|8|9|A|B|C|D|E|F|G|H|I|J|K|L|M|N|O|P|Q|R|S|T|U|V|W|X|Y|Z|F1|F2|F3|F4|F5|F6|F7|F8|F9|F10|F11|F12|Tab|Space|Enter|Backspace|Delete|Insert|Home|End|Page up|Page down|Left|Right|Up |Down|-|=|[|]|\|/|;|,|.|""|Numpad +|Numpad -|Numpad *|Numpad /|Numpad .|Numpad 0|Numpad 1|Numpad 2|Numpad 3|Numpad 4|Numpad 5|Numpad 6|Numpad 7|Numpad 8|Numpad 9|Escape"
     Global BtnModsCtrl, BtnModsAlt, BtnModsShift, tehCustomKeysThing
     If (allowCustomKeys!=1)
     {
@@ -26512,39 +26635,23 @@ PanelDefineKbdShortcut(givenRow:=0) {
        } Else Return
     }
 
+    loadCustomUserKbds(0)
+    row := Kbd_UnpackRow(givenRow)
+    If !IsObject(row) || (row.func="")
+       Return
+
+    menuName := row.label
+    shortcut := row.shortcut
+    menuLocation := row.menu
+    funcu := row.func
+    contextID := row.ctx
+    kwds := row.kwds
     If IsObject(givenRow)
     {
-       menuName := givenRow[1]
-       shortcut := givenRow[2]
-       menuLocation := givenRow[3]
-       funcu := givenRow[4]
-       contextID := givenRow[5]
-       kwds := givenRow[6]
        contextLabels := StrSplit(defineKBDcontexts(3), "|")
-       contextu := contextLabels[contextID]
+       contextu := (contextLabels[contextID]!="") ? contextLabels[contextID] : "Unknown"
     } Else
-    {
-       Gui, QuickMenuSearchGUIA: Default
-       Gui, QuickMenuSearchGUIA: ListView, LVsearchMenus
-       ; [func, menu-name, menu-location, kbd-human, context-id, original-default-kbd]
-       RowNumber := LV_GetFirstSelected(hLVquickSearchMenus)
-       If !RowNumber
-          RowNumber := LV_GetNext(0, "F")
-
-       LV_GetText(menuName, RowNumber, 1)
-       LV_GetText(shortcut, RowNumber, 3)
-       LV_GetText(menuLocation, RowNumber, 4)
-       LV_GetText(kwds, RowNumber, 5)
-       LV_GetText(funcu, RowNumber, 6)
-       If !RowNumber
-          Return
-
-       contextID := defineKBDcontexts(0)
        contextu := defineKBDcontexts(1)
-    }
-
-    If !funcu
-       Return
 
     If (SubStr(funcu, 1, 1)="!")
        Return msgBeepTimer("WARNING: Keyboard shortcuts cannot be associated with the selected entry:`n" menuName)
@@ -26553,7 +26660,6 @@ PanelDefineKbdShortcut(givenRow:=0) {
     thisBtnHeight := (PrefsLargeFonts=1) ? 34 : 24
     setLVrowsCount()
     mouseTurnOFFtooltip()
-    ; closeQuickSearch()
     WinSet, Disable,, ahk_id %PVhwnd%
     If AnyWindowOpen
        WinSet, Disable,, ahk_id %hSetWinGui%
@@ -26587,37 +26693,35 @@ PanelDefineKbdShortcut(givenRow:=0) {
        Gui, Font, s%LargeUIfontValue%
        Gui, Font, Bold Q4
     }
- 
+
     If !menuLocation
        menuLocation := "QPVmenu"
- 
-    HotKateRaw := processHumanKkbdName(shortcut, obju)
-    pp := isFunc(userCustomKeysDefined[contextID HotKateRaw, 1]) ? HotKateRaw : ""
-    defaultHotKateRaw := (posu := InStr(kwds, sillySeparator)) ? SubStr(kwds, posu + 1) : HotKateRaw
-    If (defaultHotKateRaw=pp && !posu)
-       defaultHotKateRaw := ""
+
+    curOv := KbdStore_GetByFunc(contextID, funcu)
+    defKey := Kbd_ResolveDefaultKey(row, curOv)
+    kbdDefineState := {ctx: contextID, func: funcu, label: menuName, menu: menuLocation, shortcut: shortcut, defaultKey: defKey, kwds: kwds}
+
+    If IsObject(curOv)
+       displayKey := (curOv.mode="bind") ? KbdKey_ToHuman(curOv.key) : ""
+    Else
+       displayKey := shortcut
+
+    KbdKey_FromHuman(displayKey, keyParts)
+    listu := KbdKey_DropdownList(keyParts.humanBase, choiceIdx)
 
     reused := "x+0 +0x1000 w" btnWid " hp "
     Gui, Add, Text, x15 y15 w%txtWid% Section, Please configure the shortcut for:
     GuiAddEdit("y+5 wp ReadOnly r1 -wrap -multi vtxtLine1", menuName " | " menuLocation, "Menu item selected", "customKbdGUIA")
-    GuiAddEdit("y+1 w1 h1 ReadOnly -wrap -multi vtxtLine2", funcu sillySeparator menuName sillySeparator menuLocation sillySeparator contextID, 0, "customKbdGUIA")
-    GuiAddEdit("x+1 wp hp ReadOnly -wrap -multi vtxtLine3", pp, 0, "customKbdGUIA") ; user defined key to be deleted if user applies
-    GuiAddEdit("x+1 wp hp ReadOnly -wrap -multi vtxtLine4", defaultHotKateRaw, 0, "customKbdGUIA")
-    GuiAddEdit("x+1 wp hp ReadOnly -wrap -multi vtxtLine5", menuName sillySeparator shortcut sillySeparator menuLocation sillySeparator funcu sillySeparator contextID sillySeparator kwds, 0, "customKbdGUIA")
 
-    modsC := InStr(HotKateRaw, "^") ? 1 : 0
-    modsS := InStr(HotKateRaw, "+") ? 1 : 0
-    modsA := InStr(HotKateRaw, "!") ? 1 : 0
-    ComboChoice := (obju.r!="") ? obju.r : "(None)"
-    GuiAddDropDownList("xs y+10 w" lstWid " AltSubmit vtehCustomKeysThing", ComboChoice "||" keyzList, "Key", "", "customKbdGUIA")
-    Gui, Add, Checkbox, % reused " Checked" modsC " vBtnModsCtrl", Ctrl
-    Gui, Add, Checkbox, % reused " Checked" modsA " vBtnModsAlt", Alt
-    Gui, Add, Checkbox, % reused " Checked" modsS " vBtnModsShift", Shift
+    GuiAddDropDownList("xs y+10 w" lstWid " Choose" choiceIdx " vtehCustomKeysThing", listu, "Key", "", "customKbdGUIA")
+    Gui, Add, Checkbox, % reused " Checked" keyParts.ctrl " vBtnModsCtrl", Ctrl
+    Gui, Add, Checkbox, % reused " Checked" keyParts.alt " vBtnModsAlt", Alt
+    Gui, Add, Checkbox, % reused " Checked" keyParts.shift " vBtnModsShift", Shift
     Gui, Add, Text, xs y+10 w%txtWid% Section +TabStop gbtnHelpKbdContexts, The newly defined shortcut will apply only to:`n%contextu%
- 
+
     Gui, Add, Button, xs y+15 w80 h%thisBtnHeight% Default gBtnApplyNewKbdShortcut, &Apply
     Gui, Add, Button, x+5 wp+5 hp gBtnRestoreKbdDefine, &Restore
-    Gui, Add, Button, % "x+5 wp hp gBtnDisableKbdDefine" (IsObject(givenRow) ? " Disabled" : ""), &Disable
+    Gui, Add, Button, x+5 wp hp gBtnDisableKbdDefine, &Disable
     Gui, Add, Button, x+5 wp hp gBtnCloseKbdDefine, &Cancel
     GuiControl, Focus, tehCustomKeysThing
     repositionWindowCenter("customKbdGUIA", hKbdGuia, PVhwnd, "Set new keyboard shortcut: " appTitle)
@@ -39211,111 +39315,267 @@ writeMainSettingsApp() {
     lastInvoked := A_TickCount
 }
 
+KbdStore_GetByFunc(ctx, funcu) {
+   If (ctx="" || funcu="")
+      Return ""
+   c := ctx + 0
+   Return (IsObject(kbdOverrides[c]) && kbdOverrides[c].HasKey(funcu)) ? kbdOverrides[c][funcu] : ""
+}
+
+KbdStore_GetByKey(ctx, rawKey) {
+   If (ctx="" || rawKey="")
+      Return ""
+   c := ctx + 0
+   mk := "k:" rawKey
+   Return (IsObject(kbdByKey[c]) && kbdByKey[c].HasKey(mk)) ? kbdByKey[c][mk] : ""
+}
+
+KbdStore_IsDefaultSuppressed(ctx, funcu, givenKey) {
+   ov := KbdStore_GetByFunc(ctx, funcu)
+   If !IsObject(ov)
+      Return 0
+   If (ov.mode="disable")
+      Return 1
+   If (ov.mode="bind" && ov.defaultKey!="" && KbdKey_Eq(givenKey, ov.defaultKey))
+      Return 1
+   Return 0
+}
+
+KbdStore_MenuLabelForFunc(funcu) {
+   objs := kMenu(0, "give", 0)
+   If IsObject(objs) && IsObject(objs[1])
+   {
+      For _, entry in objs[1]
+      {
+         If (("f:" entry[2])=("f:" funcu) && entry[1]!="")
+            Return Trimmer(entry[1])
+      }
+   }
+   Return funcu "()"
+}
+
+KbdStore_FindDefaultConflict(ctx, rawKey, excludeFunc) {
+   If (ctx!=defineKBDcontexts(0))
+      Return ""
+
+   deepSim := (AnyWindowOpen=83) ? 2 : 1
+   defaultRun := processDefaultKbdCombos(rawKey, PVhwnd, 0, PVhwnd, 1, deepSim)
+   defFunc := defaultRun[1]
+   If (defFunc="" || !IsFunc(defFunc) || ("f:" defFunc)=("f:" excludeFunc))
+      Return ""
+
+   If KbdStore_IsDefaultSuppressed(ctx, defFunc, rawKey)
+      Return ""
+
+   Return {func: defFunc, label: KbdStore_MenuLabelForFunc(defFunc)}
+}
+
+KbdStore_RebuildIndices(refreshMenuBar:=1) {
+   Static prevAltKeysIndex := ""
+   kbdByKey := {}
+   userCustomAltKeys := {}
+   altSig := ""
+
+   For ctx, funcs in kbdOverrides
+   {
+      kbdByKey[ctx] := {}
+      For funcu, ov in funcs
+      {
+         If (ov.mode="bind" && ov.key!="")
+         {
+            kbdByKey[ctx]["k:" ov.key] := ov
+            If RegExMatch(ov.key, "i)^![a-z]$")
+            {
+               ak := ctx . ov.key
+               userCustomAltKeys[ak] := 1
+               altSig .= ak "=1|"
+            }
+         }
+         If (ov.defaultKey!="" && RegExMatch(ov.defaultKey, "i)^![a-z]$"))
+            altSig .= ctx . ov.defaultKey "=s:" ov.mode "|"
+         Else If (ov.mode="disable")
+            altSig .= ctx "." funcu "=d|"
+      }
+   }
+
+   If (refreshMenuBar=1 && altSig!=prevAltKeysIndex && showMainMenuBar=1)
+   {
+      prevAltKeysIndex := altSig
+      TriggerMenuBarUpdate("forced", A_TickCount)
+   } Else If (refreshMenuBar=0)
+      prevAltKeysIndex := altSig
+}
+
+KbdStore_ParseV2(txt) {
+   version := 0
+   curSection := ""
+   curCtx := 0
+   pending := []
+
+   Loop, Parse, txt, `n, `r
+   {
+      line := Trimmer(A_LoopField)
+      If (line="" || SubStr(line, 1, 1)=";" || SubStr(line, 1, 1)="#")
+         Continue
+
+      If (SubStr(line, 1, 1)="[" && SubStr(line, 0)="]")
+      {
+         curSection := SubStr(line, 2, StrLen(line) - 2)
+         curCtx := 0
+         If RegExMatch(curSection, "i)^Context\.(\d+)$", m)
+            curCtx := m1 + 0
+         Continue
+      }
+
+      eqPos := InStr(line, "=")
+      If !eqPos
+         Continue
+
+      k := Trimmer(SubStr(line, 1, eqPos - 1))
+      v := Trimmer(SubStr(line, eqPos + 1))
+      If (curSection="Format" && k="Version")
+      {
+         version := v + 0
+         Continue
+      }
+
+      If (curCtx>0 && k!="")
+         pending.Push([curCtx, k, v])
+   }
+
+   If (version!=2)
+      Return
+
+   For _, item in pending
+   {
+      ctx := item[1]
+      funcu := item[2]
+      If !RegExMatch(funcu, "^[A-Za-z0-9_]+$")
+         Continue
+
+      sp := StrSplit(item[3], "|", "", 5)
+      mode := Format("{:L}", Trimmer(sp[1]))
+      If (mode!="bind" && mode!="disable")
+         Continue
+
+      rawKey := (mode="bind") ? KbdKey_SplitRaw(Trimmer(sp[2])).raw : ""
+      If (mode="bind" && (rawKey="" || KbdKey_Validate(rawKey)!=""))
+         Continue
+
+      defKey := (Trimmer(sp[3])!="") ? KbdKey_SplitRaw(Trimmer(sp[3])).raw : ""
+      rec := {ctx: ctx, func: funcu, mode: mode, key: rawKey, defaultKey: defKey, label: Trimmer(sp[4]), menu: Trimmer(sp[5])}
+
+      If !IsFunc(funcu)
+      {
+         kbdOrphans.Push(rec)
+         Continue
+      }
+
+      If !IsObject(kbdOverrides[ctx])
+         kbdOverrides[ctx] := {}
+      If !IsObject(kbdByKey[ctx])
+         kbdByKey[ctx] := {}
+
+      If kbdOverrides[ctx].HasKey(funcu)
+      {
+         oldRec := kbdOverrides[ctx][funcu]
+         If (oldRec.mode="bind" && oldRec.key!="")
+            kbdByKey[ctx].Delete("k:" oldRec.key)
+      }
+
+      If (mode="bind")
+      {
+         mk := "k:" rawKey
+         If kbdByKey[ctx].HasKey(mk)
+         {
+            prevFunc := kbdByKey[ctx][mk].func
+            If (("f:" prevFunc)!=("f:" funcu))
+               kbdOverrides[ctx].Delete(prevFunc)
+         }
+         kbdByKey[ctx][mk] := rec
+      }
+
+      kbdOverrides[ctx][funcu] := rec
+   }
+}
+
+KbdStore_Save(refreshMenuBar:=1) {
+   If InStr(FileExist(customKbdFile), "R")
+      Return 0
+
+   out := "[Format]`r`nVersion=2`r`n"
+   byCtx := {}
+   For ctx, funcs in kbdOverrides
+   {
+      For funcu, ov in funcs
+      {
+         If !IsObject(byCtx[ctx])
+            byCtx[ctx] := {}
+         byCtx[ctx][funcu] := ov
+      }
+   }
+   For _, orph in kbdOrphans
+   {
+      If !IsObject(byCtx[orph.ctx])
+         byCtx[orph.ctx] := {}
+      If !byCtx[orph.ctx].HasKey(orph.func)
+         byCtx[orph.ctx][orph.func] := orph
+   }
+
+   For ctx, funcs in byCtx
+   {
+      out .= "`r`n[Context." ctx "]`r`n"
+      For funcu, ov in funcs
+      {
+         lbl := StrReplace(StrReplace(ov.label, "|", "/"), "`r")
+         lbl := StrReplace(lbl, "`n", " ")
+         mnu := StrReplace(StrReplace(ov.menu, "|", "/"), "`r")
+         mnu := StrReplace(mnu, "`n", " ")
+         out .= funcu "=" ov.mode "|" ov.key "|" ov.defaultKey "|" lbl "|" mnu "`r`n"
+      }
+   }
+
+   tmpFile := customKbdFile ".tmp"
+   f := FileOpen(tmpFile, "w", "UTF-8")
+   If !IsObject(f)
+      Return 0
+
+   written := f.Write(out)
+   f.Close()
+   If (written="" || written<StrLen(out))
+   {
+      FileDelete, % tmpFile
+      Return 0
+   }
+
+   ; 0x1 = MOVEFILE_REPLACE_EXISTING, 0x8 = MOVEFILE_WRITE_THROUGH
+   ok := DllCall("kernel32\MoveFileExW", "WStr", tmpFile, "WStr", customKbdFile, "UInt", 0x1 | 0x8, "Int")
+   If !ok
+   {
+      FileDelete, % tmpFile
+      Return 0
+   }
+
+   KbdStore_RebuildIndices(refreshMenuBar)
+   Return 1
+}
+
 loadCustomUserKbds(refreshMenuBar:=1) {
-    Static prevAltKeysIndex := ""
-    userCustomKeysDefined := []
-    userCustomAltKeys := []
-    pk := ""
-    If (allowCustomKeys=1)
-       FileRead, pk, % customKbdFile
-
-    Loop, Parse, pk,`n,`r
-    {
-       If !A_LoopField
-          Continue
-
-       sp := StrSplit(A_LoopField, sillySeparator)
-       c := sp[5],        funcu := sp[2],    defu := sp[6]
-
-       phFuncu := isFunc(funcu) ? funcu : SubStr(funcu, 2)
-       userCustomKeysDefined[c "." phFuncu] := [funcu, sp[3], sp[4], c, defu, sp[7], A_Index, sp[1]] ; [funcu, menu-name, menu-location, context-id, default-kbd, new-kbd-human, file-line, user-kbdu]
-
-       kbdu := c . sp[1]
-       userCustomKeysDefined[kbdu] := [funcu, sp[3], sp[4], c, defu, sp[7], A_Index, sp[1]] ; [funcu, menu-name, menu-location, context-id, default-kbd, new-kbd-human, file-line, user-kbdu]
-       If (defu!="" && StrLen(userCustomKeysDefined[c . defu, 1])<3 && !InStr(funcu, "?") && sp[1]!=sp[6])
-       {
-          ; the default key of a moved function becomes a dead marker, unless another
-          ; line already binds that key in this context [the entries are keyed context.key]
-          kp := processKkbdNameToHuman(defu)
-          userCustomKeysDefined[c . defu] := ["?_" funcu, "generic", "anywhere", c, defu, kp, A_Index, sp[1]]  ; [funcu, menu-name, menu-location, context-id, default-kbd, new-kbd-human, file-line, user-kbdu]
-       }
-    }
-
-    thisIndex := ""
-    For kbdu, entry in userCustomKeysDefined
-    {
-       If RegExMatch(kbdu, "i)^\d+![a-z]$")
-       {
-          userCustomAltKeys[kbdu] := IsFunc(entry[1]) ? 1 : 0
-          thisIndex .= kbdu "=" userCustomAltKeys[kbdu] "|"
-       }
-    }
-
-    If (refreshMenuBar=1 && thisIndex!=prevAltKeysIndex && showMainMenuBar=1)
-    {
-       prevAltKeysIndex := thisIndex
-       TriggerMenuBarUpdate("forced", A_TickCount)
-    }
-}
-
-updateCustomUserKbds(newLine, skipLine, bonusSkipLine:=0, bonusLine:=0) {
-    newu .= []
-    FileRead, pk, % customKbdFile
-    If !pk
-       Return 0
-
-    Loop, Parse, pk,`n,`r
-    {
-       If (A_Index=skipLine)
-          Continue
-
-       If (A_Index=bonusSkipLine && bonusSkipLine)
-          Continue
-
-       If A_LoopField
-          newu .= A_LoopField "`n"
-    }
-    Sleep, 5
-    FileDelete, % customKbdFile
-    Sleep, 5
-    If IsObject(newLine)
-    {
-       nova := ""
-       Loop, % newLine.Count()
-           nova .= newLine[A_Index] sillySeparator
-    }
-
-    newu .= nova ? nova "`n" : newLine "`n"
-    If bonusLine
-       newu .= bonusLine "`n"
-
-    FileAppend, % newu, % customKbdFile, UTF-8
-    r := ErrorLevel ? 0 : 1
-    Return r
-}
-
-restoreDefaultCustomUserKbds(keyu, funcu, contextu, modus) {
-    newu .= []
-    FileRead, txt, % customKbdFile
-    dfunkt := "?" funcu
-    dafunkt := keyu sillySeparator "?_generic"
-    ; ToolTip, % dafunkt , , , 2
-    Loop, Parse, txt,`n,`r
-    {
-       pk := StrSplit(A_LoopField, sillySeparator)
-       If (((pk[2]=funcu || pk[2]=dfunkt) && (pk[5]=contextu || modus="all")))
-       || (InStr(A_LoopField, dafunkt)=1 && keyu!="" && pk[5]=contextu)
-          Continue
-
-       newu .= A_LoopField "`n"
-    }
-
-    Sleep, 5
-    FileDelete, % customKbdFile
-    Sleep, 5
-    FileAppend, % newu, % customKbdFile, UTF-8
-    r := ErrorLevel ? 0 : 1
-    Return r
+   kbdOverrides := {}
+   kbdByKey := {}
+   kbdOrphans := []
+   userCustomAltKeys := {}
+   If (allowCustomKeys=1 && FileExist(customKbdFile))
+   {
+      f := FileOpen(customKbdFile, "r", "UTF-8")
+      If IsObject(f)
+      {
+         txt := f.Read()
+         f.Close()
+         KbdStore_ParseV2(txt)
+      }
+   }
+   KbdStore_RebuildIndices(refreshMenuBar)
 }
 
 readMainSettingsApp(act) {
@@ -61348,19 +61608,16 @@ PanelCustomKeysMiniManager() {
     If !(thisBtnHeight := createSettingsGUI(83, A_ThisFunc))
        Return
 
+    loadCustomUserKbds(0)
     btnWid := 195
-    EditWid := 60
     If (PrefsLargeFonts=1)
     {
-       thisW := 200
-       EditWid := EditWid + 50
        btnWid := btnWid + 130
        Gui, Font, s%LargeUIfontValue%
     }
 
     txtWid := btnWid * 2 + 5
-    Global UImainTlbrList, UIuserTlbrList, whichUIkbdContext
-    ml := (PrefsLargeFonts=1) ? 60 : 45
+    Global whichUIkbdContext
     listu := defineKBDcontexts(3)
     lp := defineKBDcontexts(0)
     Gui, Add, Text, x+10 y+15 Section +0x200 +hwndhTemp, Application contexts:
@@ -61377,22 +61634,36 @@ PanelCustomKeysMiniManager() {
 }
 
 BtnLVcustomKBDies(a, b, c) {
-   If (b!="DoubleClick")
+   If (b!="DoubleClick" || !c)
       Return
 
    Gui, SettingsGUIA: Default
    GuiControlGet, whichUIkbdContext
    Gui, SettingsGUIA: ListView, LViewOthers
-   RowNumber := LV_GetNext(0, "F")
-   LV_GetText(keyu, RowNumber, 1)
-   For thisKey, V in userCustomKeysDefined
+   LV_GetText(funcCol, c, 4)
+   funcu := RegExReplace(funcCol, "\(\).*$")
+   If (funcu="")
+      Return
+
+   ctx := whichUIkbdContext + 0
+   ov := KbdStore_GetByFunc(ctx, funcu)
+   If !IsObject(ov)
    {
-      If (SubStr(thisKey, 2, 1)!="." && V[4]=whichUIkbdContext && V[6]=keyu && InStr(V[1], "?")!=1)
+      For _, orph in kbdOrphans
       {
-         defu := (V[5]!="") ? sillySeparator V[5] : ""
-         Return PanelDefineKbdShortcut([V[2], V[6], V[3], V[1], V[4], defu])
+         If (orph.ctx=ctx && ("f:" orph.func)=("f:" funcu))
+         {
+            ov := orph
+            Break
+         }
       }
    }
+
+   If !IsObject(ov)
+      Return
+
+   shortcut := (ov.mode="bind") ? KbdKey_ToHuman(ov.key) : ""
+   Return PanelDefineKbdShortcut({ctx: ov.ctx, func: ov.func, label: ov.label, menu: ov.menu, shortcut: shortcut, defaultKey: ov.defaultKey, kwds: ""})
 }
 
 updateUIKeysListManager() {
@@ -61402,21 +61673,30 @@ updateUIKeysListManager() {
    GuiControl, -Redraw, LViewOthers
    LV_Delete()
 
-   For Key, V in userCustomKeysDefined
+   ctx := whichUIkbdContext + 0
+   If IsObject(kbdOverrides[ctx])
    {
-      If (SubStr(key, 2, 1)=".")
-         Continue
-
-      If (V[4]=whichUIkbdContext)
+      For funcu, ov in kbdOverrides[ctx]
       {
-         funcu := (InStr(V[1], "?")=1) ? "{Disabled}" : V[1] "()"
-         LV_Add(A_Index, V[6], V[2], V[3], funcu)
+         If (ov.mode="bind")
+            keyCol := KbdKey_ToHuman(ov.key)
+         Else
+            keyCol := (ov.defaultKey!="") ? KbdKey_ToHuman(ov.defaultKey) " {Disabled}" : "{Disabled}"
+         LV_Add("", keyCol, ov.label, ov.menu, funcu "()")
       }
+   }
 
+   For _, orph in kbdOrphans
+   {
+      If (orph.ctx=ctx)
+      {
+         keyCol := (orph.mode="bind" && orph.key!="") ? KbdKey_ToHuman(orph.key) : "{Disabled}"
+         LV_Add("", keyCol, orph.label, orph.menu, orph.func "() {Missing}")
+      }
    }
 
    Loop, 4
-     LV_ModifyCol(A_Index, "AutoHdr Left")
+      LV_ModifyCol(A_Index, "AutoHdr Left")
 
    GuiControl, +Redraw, LViewOthers
 }
@@ -72323,33 +72603,25 @@ kMenu(mena, actu, labelu, funcu:=0, keywords:="", altLabel:="", keepUp:=0, ownKe
 
    If (!InStr(funcu, ":") && simulateMenusMode!=1 && ownKeys!=1)
    {
-      ; rename the menus to reflect the custom shortcut[s]
-      ckbd := testCustomKBDcontexts("." funcu)
-      If ckbd
-         thisu := ckbd
-
-      If (thisu && InStr(actu, "Add") && funcu && labelu)
+      c := defineKBDcontexts(0)
+      ov := KbdStore_GetByFunc(c, funcu)
+      If (IsObject(ov) && InStr(actu, "Add") && funcu && labelu)
       {
-         ; fnOutputDebug(funcu "() " userCustomKeysDefined["." funcu, 6])
          oLabelu := labelu
          If InStr(labelu, "`t")
          {
-            defu := A_Space sillySeparator  processHumanKkbdName(SubStr(labelu, InStr(labelu, "`t") + 1))
+            defu := A_Space sillySeparator KbdKey_FromHuman(SubStr(labelu, InStr(labelu, "`t") + 1))
             labelu := SubStr(labelu, 1, InStr(labelu, "`t") - 1)
          }
-         If (userCustomKeysDefined[thisu, 6]!="" && SubStr(userCustomKeysDefined[thisu, 1], 1, 1)!="?")
-            labelu .= "`t" userCustomKeysDefined[thisu, 6]
+         If (ov.mode="bind" && ov.key!="")
+            labelu .= "`t" KbdKey_ToHuman(ov.key)
 
          menuCustomNames[mena "." oLabelu] := labelu
       } Else If (InStr(labelu, "`t") && InStr(actu, "Add"))
       {
-         ; when the added menu item has a default keyboard shortcut but the functions are not the same
-         ; assume this default keyboard shortcut is disabled
-
-         c := defineKBDcontexts(0)
-         skeyu := processHumanKkbdName(SubStr(labelu, InStr(labelu, "`t") + 1))
-         shu := c . skeyu
-         If (StrLen(userCustomKeysDefined[shu, 1])>0 && userCustomKeysDefined[shu, 1]!=funcu)
+         skeyu := KbdKey_FromHuman(SubStr(labelu, InStr(labelu, "`t") + 1))
+         holder := (skeyu!="") ? KbdStore_GetByKey(c, skeyu) : ""
+         If (IsObject(holder) && ("f:" holder.func)!=("f:" funcu))
          {
             oLabelu := labelu
             defu := A_Space sillySeparator skeyu
@@ -108723,38 +108995,30 @@ processTlbrTooltip(msgu, btnID) {
 }
 
 coreprocessTlbrTooltip(msgu, lf) {
-   ckbd := testCustomKBDcontexts("." lf)
-   If ckbd
-      lthisu := ckbd
-
+   c := defineKBDcontexts(0)
+   ov := KbdStore_GetByFunc(c, lf)
    posu := InStr(msgu, "«")
-   If (!lthisu && posu)
+   If (!IsObject(ov) && posu)
    {
       thisHumanKey := SubStr(msgu, posu + 1)
       thisHumanKey := SubStr(thisHumanKey, 1, InStr(thisHumanKey, "»") - 1)
-      thisKey := processHumanKkbdName(thisHumanKey)
-      ckbd := testCustomKBDcontexts(thisKey)
-      If ckbd
-         shu := ckbd
-
-      remKey := (shu && StrLen(userCustomKeysDefined[shu, 1])>0 && userCustomKeysDefined[shu, 1]!=lf) ? 1 : 0
-      If !shu
+      thisKey := KbdKey_FromHuman(thisHumanKey)
+      holder := (thisKey!="") ? KbdStore_GetByKey(c, thisKey) : ""
+      remKey := (IsObject(holder) && ("f:" holder.func)!=("f:" lf)) ? 1 : 0
+      If !IsObject(holder)
       {
          defaultu := processDefaultKbdCombos(thisKey, PVhwnd, 0, PVhwnd, 1, 1)
-         remKey := (StrLen(defaultu[1])>2) ? 0 : 1
-         ; fnOutputDebug("yay= " remKey "|" defaultu[1] "|" thiskey "|" lf)
+         remKey := (StrLen(defaultu[1])>2 && !KbdStore_IsDefaultSuppressed(c, defaultu[1], thisKey)) ? 0 : 1
       }
-      ; ToolTip, % shu "|" thisKey "|" thisHumanKey "|" remKey  , , , 2
-   } Else If (userCustomKeysDefined[lthisu, 6]!="" && SubStr(userCustomKeysDefined[lthisu, 1], 1, 1)!="?" && lthisu)
+   } Else If (IsObject(ov) && ov.mode="bind" && ov.key!="")
    {
-      newKey := " [" userCustomKeysDefined[lthisu, 6] "]"
+      newKey := " [" KbdKey_ToHuman(ov.key) "]"
       remKey := 1
-   } Else If (userCustomKeysDefined[lthisu, 6]!="" && SubStr(userCustomKeysDefined[lthisu, 1], 1, 1)="?" && lthisu)
+   } Else If (IsObject(ov) && ov.mode="disable")
    {
       newKey := ""
       remKey := 1
    }
-   ; msgu .=  " | " lf " | " testFuncIsInMenus(lf)
    If (posu && remKey=1)
       msgu := SubStr(msgu, 1, posu - 1) newKey SubStr(msgu, InStr(msgu, "»") + 1)
    Else If newKey
