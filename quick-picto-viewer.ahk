@@ -25995,23 +25995,35 @@ MenuRestoreAnyContextDefaultKBD() {
    msgBeepTimer("Any custom key binding associated with the selected function was removed", 0)
 }
 
-MenuDisableKbdShortcut() {
-    Gui, QuickMenuSearchGUIA: Default
-    Gui, QuickMenuSearchGUIA: ListView, LVsearchMenus
-    RowNumber := LV_GetFirstSelected(hLVquickSearchMenus)
-    If !RowNumber
-       RowNumber := LV_GetNext(0, "F")
+MenuDisableKbdShortcut(givenRow:=0) {
+    If IsObject(givenRow)
+    {
+       menuName := givenRow[1]
+       oshortcut := givenRow[2]
+       menuLocation := givenRow[3]
+       funcu := givenRow[4]
+       c := givenRow[5]
+       kwds := givenRow[6]
+    } Else
+    {
+       Gui, QuickMenuSearchGUIA: Default
+       Gui, QuickMenuSearchGUIA: ListView, LVsearchMenus
+       RowNumber := LV_GetFirstSelected(hLVquickSearchMenus)
+       If !RowNumber
+          RowNumber := LV_GetNext(0, "F")
 
-    LV_GetText(menuName, RowNumber, 1)
-    LV_GetText(oshortcut, RowNumber, 3)
-    LV_GetText(menuLocation, RowNumber, 4)
-    LV_GetText(funcu, RowNumber, 6)
-    LV_GetText(kwds, RowNumber, 5)
+       LV_GetText(menuName, RowNumber, 1)
+       LV_GetText(oshortcut, RowNumber, 3)
+       LV_GetText(menuLocation, RowNumber, 4)
+       LV_GetText(funcu, RowNumber, 6)
+       LV_GetText(kwds, RowNumber, 5)
+       c := defineKBDcontexts(0)
+    }
+
     posu := InStr(kwds, sillySeparator)
     If (oshortcut="" && !posu)
        Return msgBeepTimer("WARNING: No keyboard shortcut is associated with the selected option:`n" menuName)
 
-    c := defineKBDcontexts(0)
     shortcut := processHumanKkbdName(oshortcut)
     defaultHotKateRaw := posu ? SubStr(kwds, posu + 1) : shortcut
     txtLine := sillySeparator "?" funcu sillySeparator menuName sillySeparator menuLocation sillySeparator c sillySeparator defaultHotKateRaw
@@ -26055,28 +26067,38 @@ MenuDisableKbdShortcut() {
     PanelQuickSearchMenuOptions()
 }
 
-MenuRestoreDefaultKBD(modus:=0) {
-    Gui, QuickMenuSearchGUIA: Default
-    Gui, QuickMenuSearchGUIA: ListView, LVsearchMenus
-    RowNumber := LV_GetFirstSelected(hLVquickSearchMenus)
-    If !RowNumber
-       RowNumber := LV_GetNext(0, "F")
+MenuRestoreDefaultKBD(modus:=0, givenRow:=0) {
+    If IsObject(givenRow)
+    {
+       shortcut := givenRow[2]
+       funcu := givenRow[4]
+       contextID := givenRow[5]
+       kwds := givenRow[6]
+    } Else
+    {
+       Gui, QuickMenuSearchGUIA: Default
+       Gui, QuickMenuSearchGUIA: ListView, LVsearchMenus
+       RowNumber := LV_GetFirstSelected(hLVquickSearchMenus)
+       If !RowNumber
+          RowNumber := LV_GetNext(0, "F")
 
-    LV_GetText(funcu, RowNumber, 6)
-    LV_GetText(kwds, RowNumber, 5)
-    LV_GetText(shortcut, RowNumber, 3)
+       LV_GetText(funcu, RowNumber, 6)
+       LV_GetText(kwds, RowNumber, 5)
+       LV_GetText(shortcut, RowNumber, 3)
+       contextID := defineKBDcontexts(0)
+    }
+
     posu := InStr(kwds, sillySeparator)
     If (posu && shortcut="")
        HotKateRaw := SubStr(kwds, posu + 1)
 
-    r := restoreDefaultCustomUserKbds(HotKateRaw, funcu, defineKBDcontexts(0), modus)
+    r := restoreDefaultCustomUserKbds(HotKateRaw, funcu, contextID, modus)
     If !r
        msgBeepTimer("ERROR: Failed to update the custom keyboard settings file")
 
     loadCustomUserKbds()
     Sleep, 5
-    closeQuickSearch()
-    PanelQuickSearchMenuOptions()
+    returnFromKbdDefinePanel(1)
 }
 
 processHumanKkbdName(shortcut, ByRef obju:=0) {
@@ -26180,7 +26202,8 @@ BtnApplyNewKbdShortcut() {
     info := StrReplace(info, A_Space)
     infok := (humanlistu[info]!="") ? humanlistu[info] : info
 
-    c := defineKBDcontexts(0)
+    detailsu := StrSplit(txtline2, sillySeparator)
+    c := detailsu[4]
     shortcut := nsh infok
     cshortcut := c shortcut
     finalu := shortcut sillySeparator txtline2 sillySeparator txtLine4 sillySeparator humanKbd
@@ -26204,7 +26227,7 @@ BtnApplyNewKbdShortcut() {
     If (shortcut=txtLine4 && txtLine4!="")
     {
        ; avoid assigning the default keyboard shortcut as a custom one
-       PanelQuickSearchMenuOptions()
+       returnFromKbdDefinePanel()
        Return
     }
 
@@ -26215,7 +26238,7 @@ BtnApplyNewKbdShortcut() {
        updateCustomUserKbds(finalu, userCustomKeysDefined[cshortcut, 7], 0, bonusLine)
        Sleep, 5
        loadCustomUserKbds()
-       PanelQuickSearchMenuOptions()
+       returnFromKbdDefinePanel()
        Return
     } Else If IsFunc(userCustomKeysDefined[cshortcut, 1])
     {
@@ -26242,7 +26265,7 @@ BtnApplyNewKbdShortcut() {
        updateCustomUserKbds(pk, lineRem, bonusRem, bonusLine)
        Sleep, 5
        loadCustomUserKbds()
-       PanelQuickSearchMenuOptions()
+       returnFromKbdDefinePanel()
        Return
     }
 
@@ -26250,24 +26273,40 @@ BtnApplyNewKbdShortcut() {
     FileAppend, % finalu "`n", % customKbdFile, UTF-8
     Sleep, 5
     loadCustomUserKbds()
-    PanelQuickSearchMenuOptions()
+    returnFromKbdDefinePanel()
 }
 
 BtnDisableKbdDefine() {
+   GuiControlGet, txtLine5, customKbdGUIA:
    CloseKbdDefinePanel()
    Sleep, 1
-   MenuDisableKbdShortcut()
+   MenuDisableKbdShortcut(StrSplit(txtLine5, sillySeparator,, 6))
 }
 
 BtnRestoreKbdDefine() {
+   GuiControlGet, txtLine5, customKbdGUIA:
    CloseKbdDefinePanel()
    Sleep, 1
-   MenuRestoreDefaultKBD()
+   MenuRestoreDefaultKBD(0, StrSplit(txtLine5, sillySeparator,, 6))
 }
 
 BtnCloseKbdDefine() {
    CloseKbdDefinePanel()
    Sleep, 1
+   returnFromKbdDefinePanel()
+}
+
+returnFromKbdDefinePanel(closeQuickSearchFirst:=0) {
+   If (AnyWindowOpen=83)
+   {
+      updateUIKeysListManager()
+      WinActivate, ahk_id %hSetWinGui%
+      Return
+   }
+
+   If (closeQuickSearchFirst=1)
+      closeQuickSearch()
+
    PanelQuickSearchMenuOptions()
 }
 
@@ -26455,7 +26494,7 @@ CreateCollapsedPanelWidget(modus:=0) {
           disableWindowPenServices(A_LoopField)
 }
 
-PanelDefineKbdShortcut() {
+PanelDefineKbdShortcut(givenRow:=0) {
     Static keyzList := "0|1|2|3|4|5|6|7|8|9|A|B|C|D|E|F|G|H|I|J|K|L|M|N|O|P|Q|R|S|T|U|V|W|X|Y|Z|F1|F2|F3|F4|F5|F6|F7|F8|F9|F10|F11|F12|Tab|Space|Enter|Backspace|Delete|Insert|Home|End|Page up|Page down|Left|Right|Up |Down|-|=|[|]|\|/|;|,|.|""|Numpad +|Numpad -|Numpad *|Numpad /|Numpad .|Numpad 0|Numpad 1|Numpad 2|Numpad 3|Numpad 4|Numpad 5|Numpad 6|Numpad 7|Numpad 8|Numpad 9|Escape"
     Global BtnModsCtrl, BtnModsAlt, BtnModsShift, tehCustomKeysThing
     If (allowCustomKeys!=1)
@@ -26470,19 +26509,38 @@ PanelDefineKbdShortcut() {
        } Else Return
     }
 
-    Gui, QuickMenuSearchGUIA: Default
-    Gui, QuickMenuSearchGUIA: ListView, LVsearchMenus
-    ; [func, menu-name, menu-location, kbd-human, context-id, original-default-kbd]
-    RowNumber := LV_GetFirstSelected(hLVquickSearchMenus)
-    If !RowNumber
-       RowNumber := LV_GetNext(0, "F")
+    If IsObject(givenRow)
+    {
+       menuName := givenRow[1]
+       shortcut := givenRow[2]
+       menuLocation := givenRow[3]
+       funcu := givenRow[4]
+       contextID := givenRow[5]
+       kwds := givenRow[6]
+       contextLabels := StrSplit(defineKBDcontexts(3), "|")
+       contextu := contextLabels[contextID]
+    } Else
+    {
+       Gui, QuickMenuSearchGUIA: Default
+       Gui, QuickMenuSearchGUIA: ListView, LVsearchMenus
+       ; [func, menu-name, menu-location, kbd-human, context-id, original-default-kbd]
+       RowNumber := LV_GetFirstSelected(hLVquickSearchMenus)
+       If !RowNumber
+          RowNumber := LV_GetNext(0, "F")
 
-    LV_GetText(menuName, RowNumber, 1)
-    LV_GetText(shortcut, RowNumber, 3)
-    LV_GetText(menuLocation, RowNumber, 4)
-    LV_GetText(kwds, RowNumber, 5)
-    LV_GetText(funcu, RowNumber, 6)
-    If (!funcu || !RowNumber)
+       LV_GetText(menuName, RowNumber, 1)
+       LV_GetText(shortcut, RowNumber, 3)
+       LV_GetText(menuLocation, RowNumber, 4)
+       LV_GetText(kwds, RowNumber, 5)
+       LV_GetText(funcu, RowNumber, 6)
+       If !RowNumber
+          Return
+
+       contextID := defineKBDcontexts(0)
+       contextu := defineKBDcontexts(1)
+    }
+
+    If !funcu
        Return
 
     If (SubStr(funcu, 1, 1)="!")
@@ -26493,8 +26551,6 @@ PanelDefineKbdShortcut() {
     setLVrowsCount()
     mouseTurnOFFtooltip()
     ; closeQuickSearch()
-    contextID := defineKBDcontexts(0)
-    contextu := defineKBDcontexts(1)
     WinSet, Disable,, ahk_id %PVhwnd%
     If AnyWindowOpen
        WinSet, Disable,, ahk_id %hSetWinGui%
@@ -26544,6 +26600,7 @@ PanelDefineKbdShortcut() {
     GuiAddEdit("y+1 w1 h1 ReadOnly -wrap -multi vtxtLine2", funcu sillySeparator menuName sillySeparator menuLocation sillySeparator contextID, 0, "customKbdGUIA")
     GuiAddEdit("x+1 wp hp ReadOnly -wrap -multi vtxtLine3", pp, 0, "customKbdGUIA") ; user defined key to be deleted if user applies
     GuiAddEdit("x+1 wp hp ReadOnly -wrap -multi vtxtLine4", defaultHotKateRaw, 0, "customKbdGUIA")
+    GuiAddEdit("x+1 wp hp ReadOnly -wrap -multi vtxtLine5", menuName sillySeparator shortcut sillySeparator menuLocation sillySeparator funcu sillySeparator contextID sillySeparator kwds, 0, "customKbdGUIA")
 
     modsC := InStr(HotKateRaw, "^") ? 1 : 0
     modsS := InStr(HotKateRaw, "+") ? 1 : 0
@@ -26557,7 +26614,7 @@ PanelDefineKbdShortcut() {
  
     Gui, Add, Button, xs y+15 w80 h%thisBtnHeight% Default gBtnApplyNewKbdShortcut, &Apply
     Gui, Add, Button, x+5 wp+5 hp gBtnRestoreKbdDefine, &Restore
-    Gui, Add, Button, x+5 wp hp gBtnDisableKbdDefine, &Disable
+    Gui, Add, Button, % "x+5 wp hp gBtnDisableKbdDefine" (IsObject(givenRow) ? " Disabled" : ""), &Disable
     Gui, Add, Button, x+5 wp hp gBtnCloseKbdDefine, &Cancel
     GuiControl, Focus, tehCustomKeysThing
     repositionWindowCenter("customKbdGUIA", hKbdGuia, PVhwnd, "Set new keyboard shortcut: " appTitle)
@@ -61324,14 +61381,14 @@ BtnLVcustomKBDies(a, b, c) {
    GuiControlGet, whichUIkbdContext
    Gui, SettingsGUIA: ListView, LViewOthers
    RowNumber := LV_GetNext(0, "F")
-   LV_GetText(funcu, RowNumber, 4)
-   If InStr(funcu, "()")
+   LV_GetText(keyu, RowNumber, 1)
+   For thisKey, V in userCustomKeysDefined
    {
-      funcu := StrReplace(funcu, "()")
-      userQuickMenusEdit := funcu
-      BtnCloseWindow()
-      PanelQuickSearchMenuOptions(funcu, "yes")
-      SetTimer, PanelDefineKbdShortcut, -150
+      If (SubStr(thisKey, 2, 1)!="." && V[4]=whichUIkbdContext && V[6]=keyu && InStr(V[1], "?")!=1)
+      {
+         defu := (V[5]!="") ? sillySeparator V[5] : ""
+         Return PanelDefineKbdShortcut([V[2], V[6], V[3], V[1], V[4], defu])
+      }
    }
 }
 
