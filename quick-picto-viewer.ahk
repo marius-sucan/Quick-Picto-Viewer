@@ -1503,7 +1503,7 @@ processDefaultKbdCombos(givenKey, thisWin, abusive, Az, simulacrum, deepSim) {
     {
        If (HKifs("liveEdit", deepSim) && (AnyWindowOpen=31 || AnyWindowOpen=24))
           func2Call := ["togglePasteInPlaceColorsFX"]
-       Else If (HKifs("imgsLoaded", deepSim) && thumbsDisplaying=1 && thumbsListViewMode=1)
+       Else If (HKifs("imgsLoaded", deepSim) && thumbsDisplaying=1)
           func2Call := ["PanelSetThumbColumnOptions"]
        Else If (HKifs("imgEditSolo", deepSim) || HKifs("liveEdit", deepSim) || HKifs("imgsLoaded", deepSim))
           func2Call := ["PanelAdjustColorsSimpleWindow"]
@@ -17604,6 +17604,10 @@ CutSelectedArea() {
       CreateTempGuiButton("Undo,,quickBarImgUndo||Paste in place,,PanelPasteInPlace", 0)
 }
 
+MenuApplyVPcolorAdjustSelOutsideArea() {
+    ApplyVPcolorAdjustSelectedArea("ouside")
+}
+
 ApplyVPcolorAdjustSelectedArea(modus:=0) {
     Static prevFXmode := "n"
     If (thumbsDisplaying=1)
@@ -32597,7 +32601,7 @@ uiPopulateImgInfos() {
    If (thumbsDisplaying=1 && fileSizu)
    {
       thisFileIndex := currentFileIndex
-      If (SLDtypeLoaded=3 && !resultedFilesList[thisFileIndex, 9] && notFound!=1)
+      If (!resultedFilesList[thisFileIndex, 9] && notFound!=1)
       {
          If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
          {
@@ -34558,7 +34562,6 @@ retrieveSQLdbEntryCaption(imgPath, whatRetrieve) {
 }
 
 retrieveSQLdbEntryImgInfos(fullPath, imgIndex, dbIndex) {
-   Critical, on
    If (SLDtypeLoaded!=3)
       Return 0
 
@@ -37792,6 +37795,7 @@ SortFilesList(SortCriterion, userAct:=0) {
       prevFolderSortMode := 0
 
    countTFilez := 0
+   EntryMarkedMoveIndex := 0
    sortPages := sortedFiles := 0
    unSortPages := unSortedFiles := 0
    tieBase := (reverseOrderOnSort=1) ? 9999999999 : 0   ; reversed sorts count the places down: ties keep their order
@@ -37965,6 +37969,9 @@ SortFilesList(SortCriterion, userAct:=0) {
 
    If (abandonAll=1)
    {
+      If ((A_TickCount - startOperation)>5678)
+         prevFolderSortMode := 0
+
       If (failedFiles && SLDtypeLoaded=3 && OnSortdoFilesCheck=1)
          msgInfos .= "`n" failedFiles " inexistent files were removed from the SQL database index"
 
@@ -38009,7 +38016,6 @@ SortFilesList(SortCriterion, userAct:=0) {
    showTOOLtip("Sorting gathered data")
    sortMode := (reverseOrderOnSort=1) ? "R" : ""
    Sort, entireString, %sortMode% D`n
-
    If (A_TickCount - prevMSGdisplay>1500)
       showTOOLtip("Generating sorted files list index")
 
@@ -38057,11 +38063,10 @@ SortFilesList(SortCriterion, userAct:=0) {
 
    maxFilesIndex := 2ndnewIndex
    resultedFilesList := 2ndnewFilesList.Clone()
-   ; saved and huge-image edits outlive terminateIMGediting(); their old index names another file now
    imgIndexEditing := 0
    newFilesList := []
-   2ndnewFilesList := []
    finalNewList := []
+   2ndnewFilesList := []
    ForceRefreshNowThumbsList()
    If (StrLen(backedListDetails[1])>1)
       filesFilter := backedListDetails[1]
@@ -38072,7 +38077,7 @@ SortFilesList(SortCriterion, userAct:=0) {
    currentFilesListModified := 1
    zeitOperation := A_TickCount - startOperation
    ; ToolTip, % zeitOperation , , , 2
-   If (zeitOperation>5600)
+   If (zeitOperation>5678)
       prevFolderSortMode := 0
    addJournalEntry(A_ThisFunc "() operation elapsed time: " SecToHHMMSS(Round(zeitOperation/1000, 3)))
    SetTimer, ResetImgLoadStatus, -50
@@ -42402,7 +42407,7 @@ defineSQLdbSort() {
    Return defaultSort
 }
 
-MenuMoveMarkedEntries() {
+regroupSelectedFiles() {
     EntryMarkedMoveIndex := 1
     moveMarkedEntryNow(currentFileIndex, "move")
 }
@@ -43007,17 +43012,24 @@ BTNquickSearchHidden(actu) {
    If isVarEqualTo(testu, ":", "|", ".", ">")
    {
       thisu := SubStr(userQuickMenusEdit, 2)
+
       If RegExMatch(thisu, "i)^(set\_..*\=..*)")
       {
          paramSet := SubStr(thisu, 5, InStr(thisu, "=") - 5)
          paramSetValue := SubStr(thisu, InStr(thisu, "=") + 1)
          If (paramSet && paramSetValue!="")
          {
+            If !RegExMatch(paramSet, "i)^([A-Za-z_][A-Za-z0-9_]{0,252})$")
+               Return
+
             %paramSet% := paramSetValue
             thisu := paramSet
             kk := " changed now by user"
          } Else Return
       }
+
+      If !RegExMatch(thisu, "i)^([A-Za-z_][A-Za-z0-9_]{0,252})$")
+         Return
 
       pp := %thisu%
       If IsObject(pp)
@@ -43145,6 +43157,12 @@ GoQuickSearchAction(dummy:="", isGiven:=0, ef:=0) {
       prevOmniBoxFolder := ""
       If (funcu="!IndexJump")
       {
+         If (thumbsDisplaying!=1)
+         {
+            If askAboutFileSave(" and another image will be loaded")
+               Return 0
+         }
+
          currentFileIndex := clampInRange(SubStr(userQuickMenusEdit, 2), 1, maxFilesIndex)
          dummyTimerDelayiedImageDisplay(50)
       } Else If (funcu="!OmniOpenRfolder")
@@ -43222,8 +43240,11 @@ GoQuickSearchAction(dummy:="", isGiven:=0, ef:=0) {
          MenuOpenLastImg(userQuickMenusEdit)
       } Else If (funcu="!OmniImportImage")
       {
-         zPlitPath(userQuickMenusEdit, 1, fileu, SelectedDir)
+         If askAboutFileSave(" and another image will be imported and opened")
+            Return 0
+
          mustOpenStartFolder := ""
+         zPlitPath(userQuickMenusEdit, 1, fileu, SelectedDir)
          coreAddNewFiles(userQuickMenusEdit, 1, SelectedDir)
          GenerateRandyList()
          currentFilesListModified := 1
@@ -43492,6 +43513,11 @@ uiPopulateQuickMenuSearch(a:=0, b:=0, c:=0) {
    If (isNumber(ndiaz) && (tj="@" || tj="#") && maxFilesIndex>1 && CurrentSLD && !AnyWindowOpen)
    {
       IndexJump := 1
+      allowMenuSearch := 0
+   } Else if isVarEqualTo(tj, ".", ":", ">", "|")
+   {
+      varadium := 1
+      allowMenuSearch := 0
    } Else If (SubStr(oqme, 2, 2)=":\" && !AnyWindowOpen)
    {
       pathModus := 1
@@ -43504,11 +43530,42 @@ uiPopulateQuickMenuSearch(a:=0, b:=0, c:=0) {
    ; ToolTip, %  OutDir "|" pathModus "|" FolderExist(OutDir) "`n|" userQuickMenusEdit , , , 2
    If (IndexJump=1)
    {
-      allowMenuSearch := 0
       labelu := PathCompact(resultedFilesList[ndiaz, 1], 50)
       xu := resultedFilesList[ndiaz, 2] ? "■" : "○"
+      If (!markedSelectFile && xu="○")
+         xu := "■"
+
       If labelu
          LV_Add(1, labelu, xu, "-", "Files list index", "", "!IndexJump", 1, 1)
+   } Else If (varadium=1)
+   {
+      If RegExMatch(ndiaz, "i)^(set\_..*\=..*)")
+      {
+         ndiaz := SubStr(ndiaz, 5, InStr(ndiaz, "=") - 5)
+         If !RegExMatch(ndiaz, "i)^([A-Za-z_][A-Za-z0-9_]{0,252})$")
+            ndiaz := ""
+
+         labelu := ndiaz ? ndiaz "=" %ndiaz% : ""
+         LV_Add(1, labelu, " ", "-", "Set variable value", "", "!SetVaradium", 1, 1)
+      } Else If RegExMatch(ndiaz, "i)^([A-Za-z_][A-Za-z0-9_]{0,252})$")
+      {
+         zpzp := %ndiaz%
+         If IsObject(zpzp)
+         {
+            labelu := ndiaz "[]"
+            kpuz := "Object array"
+         } Else If IsFunc(zpzp)
+         {
+            labelu := ndiaz "()"
+            kpuz := (zpzp.MinParams>0) ? "Function" : "Call function"
+         } Else
+         {
+            labelu := ndiaz "=" %ndiaz%
+            kpuz := "Variable"
+         }
+
+         LV_Add(1, labelu, " ", "-", kpuz, "", "!GoVaradium", 1, 1)
+      }
    } Else If ((FolderExist(OutDir) || FolderExist(userQuickMenusEdit)) && pathModus=1 && !RegExMatch(userQuickMenusEdit, RegExFilesPattern) && !isListFile)
    {
       hasAddedItems := 0
@@ -43605,7 +43662,7 @@ uiPopulateQuickMenuSearch(a:=0, b:=0, c:=0) {
          labelu2 := "Import image into list"
          LV_Add(1, labelu2, xu, "-", "-", "", "!OmniImportImage", 1, 9)
       }
-   } Else If (isListFile)
+   } Else If isListFile
    {
       allowMenuSearch := 0
       labelu1 := "Open files list file"
@@ -43821,8 +43878,8 @@ Description: a loose fuzzy search.
 */
 
    ; ToolTip, % master "=" fuzz , , , 2
-   score := 0, posu := 1
    exactMatch := 0
+   score := 0, posu := 1
    If (StrLen(master)<2)
    {
       Return 0
@@ -43833,14 +43890,12 @@ Description: a loose fuzzy search.
    {
       exactMatch := 5
       score := 20
-   } Else If RegExMatch(master, "i)^(" fuzz ")")
+   } Else If RegExMatch(master, "i)^(" JEE_StrRegExLiteral(fuzz) ")")
    {
       exactMatch := 0.1
       score := 15
    } Else If InStr(master, fuzz)
-   {
       score := 6.5
-   }
 
    If (ST_Count(master, fuzz)>1)
       score += 0.2
@@ -43850,27 +43905,27 @@ Description: a loose fuzzy search.
 
    hasFound :=0
    ; ToolTip, % "s=" score , , , 2
-   for k, char in StrSplit(fuzz)
+   For k, char in StrSplit(fuzz)
    {
-      segment := substr(master, posu)
-      foundPos := inStr(segment, char)
-      if (foundPos>0)
+      segment := SubStr(master, posu)
+      foundPos := InStr(segment, char)
+      If (foundPos>0)
       {
          hasFound := 1
          master := segment
          score += 1
          posu := foundPos + 1
-         continue ; we found a match, check the next letter to find
+         Continue ; we found a match, check the next letter to find
       }
    }
    If !hasFound
       score -= 4
 
-   r := score/strLen(fuzz)
+   r := score / StrLen(fuzz)
    If (r<limitu)
       r := 0
  
-   return r
+   Return r
 }
 
 PanelSetSlidesMusic() {
@@ -44456,6 +44511,8 @@ PanelSetThumbColumnOptions() {
     {
        If (thumbsDisplaying!=1)
           PanelColorsAdjusterVPwindow()
+       Else 
+          msgBeepTimer("WARNING: Switch to thumbnails mode to access viewport options", 300)
        Return
     }
 
@@ -68847,11 +68904,12 @@ InvokeMenuBarEdit(manuID:=0, justBuild:=0) {
       }
    } Else
    {
-      kMenu("pvMenuBarEdit", "Add", "&Undo file action`tCtrl+Z", "ImgUndoAction", "history restore actions records")
+      If hasFileIndexUndo(currentFileIndex)
+         kMenu("pvMenuBarEdit", "Add", "&Undo file action`tCtrl+Z", "ImgUndoAction", "history restore actions records")
+
       kMenu("pvMenuBarEdit", "Add", "Undo history", "PanelFileUndoHistory", "records actions files rename move copy restore")
-      kMenu("pvMenuBarEdit", "Add", "Undo last action(s) (chronologically)`tCtrl+Shift+Z", "doUndoFileActsChronos", "records actions files rename move copy history restore")
-      If !hasFileIndexUndo(currentFileIndex)
-         kMenu("pvMenuBarEdit", "Disable", "&Undo file action`tCtrl+Z")
+      If (fileActsHistoryArray.Count()>0)
+         kMenu("pvMenuBarEdit", "Add", "Undo last action(s) (chronologically)`tCtrl+Shift+Z", "doUndoFileActsChronos", "records actions files rename move copy history restore")
 
       kMenu("pvMenuBarEdit", "AddSeparator", 0)
       createMenuCopyFile("pvMenuBarEdit")
@@ -69176,7 +69234,6 @@ InvokeMenuBarImage(manuID:=0, justBuild:=0) {
 
      imgPath := getIDimage(currentFileIndex)
      kMenu("pvMenuBarImage", "Add", "Con&vert file format(s) to...`tCtrl+K", "PanelFileFormatConverter", "image conversion")
-     kMenu("pvMenuBarImage", "Add", "Set as &wallpaper", "PanelSetWallpaper", "desktop image")
      If (InStr(filesFilter, "i)(QPV:PAGES:")!=1 && RegExMatch(imgPath, multiPageAllTypesRegEx))
         kMenu("pvMenuBarImage", "Add", "Preview all pa&ges", "MenuPreviewFramesFilterList", "animated gifs webp tiffs pdfs thumbnails display")
      If (RegExMatch(imgPath, multiPageAllTypesRegEx) || markedSelectFile)
@@ -69185,16 +69242,18 @@ InvokeMenuBarImage(manuID:=0, justBuild:=0) {
      If (RegExMatch(imgPath, "i)(.\.pdf)$") || markedSelectFile)
         kMenu("pvMenuBarImage", "Add", "Extract text from PDF pages", "PanelPDFreadTexts", "convert retrieve read search links pdf get")
 
-     If WinOCR_IsSupported()
+     If (WinOCR_IsSupported() && !markedSelectFile)
         kMenu("pvMenuBarImage", "Add", "Text recognition (&OCR)", "PanelOCRtextRecognition", "optical character recognition extract read texts words clipboard")
 
-     kMenu("pvMenuBarImage", "Add", "Join images into...", "PanelCombineImagesMultipage", "pdf create tiff document")
-     If (InStr(filesFilter, "i)(QPV:PAGES:")=1 || !markedSelectFile)
-        kMenu("pvMenuBarImage", "Disable", "Join images into...")
+     if !markedSelectFile
+        kMenu("pvMenuBarImage", "Add", "Set as &wallpaper", "PanelSetWallpaper", "desktop image")
 
-     kMenu("pvMenuBarImage", "Add", "&Create a thumbnails sheet", "PanelCreateIMGthumbsSheet", "generate")
-     If (InStr(filesFilter, "i)(QPV:PAGES:")=1 || !markedSelectFile)
-        kMenu("pvMenuBarImage", "Disable", "&Create a thumbnails sheet")
+     pp := (InStr(filesFilter, "i)(QPV:PAGES:")=1 || !markedSelectFile) ? 0 : 1
+     If pp
+     {
+        kMenu("pvMenuBarImage", "Add", "Join images into...", "PanelCombineImagesMultipage", "pdf create tiff document")
+        kMenu("pvMenuBarImage", "Add", "&Create a thumbnails sheet", "PanelCreateIMGthumbsSheet", "generate")
+     }
 
      If (ShowAdvToolbar=1 && userCustomizedToolbar!=1)
      {
@@ -71478,7 +71537,7 @@ BuildImgLiveEditMenu(givenCoords:=0) {
       If (editingSelectionNow=1)
       {
          kMenu("PVmenu", "Add", "Appl&y colour effects inside selection`tCtrl+Shift+U", "ApplyVPcolorAdjustSelectedArea", "color")
-         kMenu("PVmenu", "Add", "&... outside the selection", "ApplyVPcolorAdjustSelectedArea")
+         kMenu("PVmenu", "Add", "&... outside the selection", "MenuApplyVPcolorAdjustSelOutsideArea")
       }
 
       kMenu("PVmenu", "Add/Uncheck", "&Activate viewport colour adjustments`t\", "BtnToggleNoColorsFX", "color")
@@ -71695,7 +71754,7 @@ BuildSecondMenu(givenCoords:=0) {
       If (AnyWindowOpen=10)
       {
          kMenu("PVmenu", "Add", "Apply vie&wport effects inside selection`tCtrl+Shift+U", "ApplyVPcolorAdjustSelectedArea")
-         kMenu("PVmenu", "Add", "&... outside the selection", "ApplyVPcolorAdjustSelectedArea")
+         kMenu("PVmenu", "Add", "&... outside the selection", "MenuApplyVPcolorAdjustSelOutsideArea")
       } Else kMenu("PVmenu", "Add", "&Apply tool`tEnter", "applyIMGeditFunction")
 
       labelu := (AnyWindowOpen=10) ? "Close panel" : "Cancel tool"
@@ -72959,7 +73018,7 @@ createMenuFilesIndexOptions() {
          Else
             kMenu("PVfList", "Add", "Move mar&ked entry to focused index`tX", "moveMarkedEntryNow")
       } Else If (thumbsDisplaying=1 && markedSelectFile>1)
-            kMenu("PVfList", "Add", "Move/regroup entries to focused index`tShift+X", "MenuMoveMarkedEntries")
+            kMenu("PVfList", "Add", "Move/regroup entries to focused index`tShift+X", "regroupSelectedFiles")
 
       If !markedSelectFile
       {
@@ -76903,7 +76962,7 @@ drawinfoBox(mainWidth, mainHeight, directRefresh, Gu, bonusInfo:=0) {
        If (!resultedFilesList[thisFileIndex, 9] && notFound!=1 && bonusInfo!="scroll")
        {
           isOkay := (thumbsDisplaying=1 && thumbsListViewMode>1) || (thumbsDisplaying=1 && thumbsListViewMode=1 && !resultedFilesList[thisFileIndex, 16]) ? 1 : 0
-          If (SLDtypeLoaded=3 && !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12]) && isOkay=1)
+          If (!retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12]) && isOkay=1)
           {
              GetCachableImgFileDetails(imgPath, thisFileIndex)
              If resultedFilesList[thisFileIndex, 13]
@@ -85085,10 +85144,6 @@ PanelSelectRandomFiles() {
    }
 }
 
-regroupSelectedFiles() {
-   MenuMoveMarkedEntries() 
-}
-
 selectAllFiles() {
     ; Static selMode := 0
     If (maxFilesIndex<3)
@@ -86134,7 +86189,7 @@ GetCachableImgFileDetails(imgPath, imgIndex, thumbBMP:=0, returnObj:=0, isFilter
         r := LoadBitmapFromFileu(imgPath, 1)
         If (mainLoadedIMGdetails.OpenedWith="[GDI+]")
            trGdip_DisposeImage(r, 1)
-     } else r := 1
+     }
 
      r := (mainLoadedIMGdetails.Width>1 && mainLoadedIMGdetails.Height>1) ? 1 : 0
      If r
@@ -86151,7 +86206,8 @@ GetCachableImgFileDetails(imgPath, imgIndex, thumbBMP:=0, returnObj:=0, isFilter
            obju.dpi := mainLoadedIMGdetails.dpi
         } Else
            UpdateFilesListImgIDinfos(imgIndex, isFilter)
-     } Else obju := r := 0
+     } Else
+        obju := r := 0
 
      If (returnObj=1)
         Return obju
@@ -86162,8 +86218,8 @@ GetCachableImgFileDetails(imgPath, imgIndex, thumbBMP:=0, returnObj:=0, isFilter
 UpdateFilesListImgIDinfos(imgIndex, isFilter:=0) {
    ; fnOutputDebug(A_ThisFunc ": i=" imgIndex " | " mainLoadedIMGdetails.Frames  " | " mainLoadedIMGdetails.Width " x " mainLoadedIMGdetails.Height)
    recordFilesListImgProps(imgIndex, mainLoadedIMGdetails.Width, mainLoadedIMGdetails.Height
-       , (mainLoadedIMGdetails.Frames) ? mainLoadedIMGdetails.Frames + 1 : 1
-       , mainLoadedIMGdetails.PixelFormat, mainLoadedIMGdetails.dpi, isFilter)
+                        , (mainLoadedIMGdetails.Frames) ? mainLoadedIMGdetails.Frames + 1 : 1
+                        , mainLoadedIMGdetails.PixelFormat, mainLoadedIMGdetails.dpi, isFilter)
 }
 
 recordFilesListImgProps(imgIndex, widthu, heightu, framesu, pixFmt, dpiu, isFilter:=0) {
@@ -86338,7 +86394,7 @@ QPV_listThumbnailsGridMode(forceMode, thisGu, thisHDC, thisHwnd) {
            ; image details mode
            If FileExist(imgPath)
            {
-              If (SLDtypeLoaded=3 && !resultedFilesList[thisFileIndex, 9] && listedFrames=0)
+              If (!resultedFilesList[thisFileIndex, 9] && listedFrames=0)
               {
                  If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
                  {
@@ -94327,7 +94383,7 @@ advImgResizerCalcIMGsize(imgPath, file2save, w, h, ByRef newW, ByRef newH, ByRef
    If (img2resizePath=getIDimage(currentFileIndex))
       r1 := GetImgFileDimension(getIDimage(currentFileIndex), imgW, imgH, 1, currentFileIndex)
    Else
-      GetImgFileDimension(imgPath, imgW, imgH, 0)
+      GetImgFileDimension(imgPath, imgW, imgH, 1)
 
    If (!imgW || !imgH)
    {
@@ -94417,10 +94473,7 @@ EditResizeDimension(isWidth) {
    Else
       GetImgFileDimension(img2resizePath, oImgW, oImgH)
 
-   If isWidth
-      lastEditRWChange := A_TickCount
-   Else
-      lastEditRHChange := A_TickCount
+   lastEditRHChange := A_TickCount
    Sleep, 5
    givenAngle := (ResizeRotationUser>0) ? ResizeRotationUser : 360 + ResizeRotationUser
    If (ResizeKeepAratio=1)
@@ -98335,7 +98388,7 @@ MenuPreviewFramesFilterList() {
      thisFileIndex := currentFileIndex
      If !resultedFilesList[thisFileIndex, 9]
      {
-        If (SLDtypeLoaded=3 && !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12]))
+        If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
         {
            GetCachableImgFileDetails(imgPath, thisFileIndex)
            If resultedFilesList[thisFileIndex, 13]
@@ -103103,7 +103156,7 @@ GetImgFileDimension(imgPath, ByRef W, ByRef H, fastWay:=1, thisFileIndex:=0) {
 
    If (fastWay=1 && thisFileIndex)
    {
-      If (SLDtypeLoaded=3 && !resultedFilesList[thisFileIndex, 9])
+      If !resultedFilesList[thisFileIndex, 9]
       {
          If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
          {
