@@ -35,14 +35,15 @@ names its batch (listed under «How this was checked»), and the tag marks its l
 were run again at `b71d39c` (batches RF, RA5, RB and RI). It answers decisions 2 and 10, and 4 and 5 in part.
 
 - Finding 2 is fixed in `b71d39c`, by Marius.
-- Finding 4 is not fixed: the item's new function passes «ouside», so the menus now apply the effects inside
-  the selection too.
-- Finding 5 is fixed in `b71d39c`, by Marius. Small things t and u are new with it.
+- Finding 4 is fixed in `8046598`. `b71d39c` gave the item a function of its own, but it passed «ouside», so
+  the menus applied the effects inside the selection too.
+- Finding 5 is fixed in `b71d39c`, by Marius. Small things t and u came with it, and are fixed in `d4689fa`,
+  with his choices.
 - Finding 10 is fixed in `b71d39c`, by Marius, except for a bar inside a word.
 
 `b71d39c` did not change the code of the other findings and small things, which stand as written. The notes
-added to sections 2, 4, 5 and 10 and small things t and u cite lines at `b71d39c`; the other line numbers stay
-those of `a8ade0d`.
+added on 2026-11-30 cite lines at `b71d39c`, except the «Fixed in» notes of section 4 and of small things t and
+u, which cite lines at `d4689fa`; the other line numbers stay those of `a8ade0d`.
 
 ## Terms
 
@@ -74,8 +75,8 @@ those of `a8ade0d`.
 | 1 | Under an open panel, Quick search runs what the main window refuses: «Select all» under the delete panel, which then deletes 20 files while it shows 9 | high | run | open |
 | 2 | «@N» and «Import image into list» discard an edited image without the save question | high | run | **fixed**, `b71d39c`, by Marius |
 | 3 | Enter right after typing runs the previous list's top row, or nothing | medium | run | open |
-| 4 | «… outside the selection» applies the colour effects inside the selection | medium | run | open; since `b71d39c` the menus apply inside too |
-| 5 | A query that begins with «.», «:» or «\|» cannot run its results; «.\o» raises an AutoHotkey error | medium | run | **fixed**, `b71d39c`, by Marius; small things t and u are new |
+| 4 | «… outside the selection» applies the colour effects inside the selection | medium | run | **fixed**, `8046598` |
+| 5 | A query that begins with «.», «:» or «\|» cannot run its results; «.\o» raises an AutoHotkey error | medium | run | **fixed**, `b71d39c`, by Marius; small things t and u, new with it, fixed in `d4689fa` |
 | 6 | «Mark entry to reorder» and «Move marked entry to focused index» do nothing | low | run, read for the second | open |
 | 7 | Opening Quick search during a source pick abandons the pick | low | run | open |
 | 8 | The custom keys overview's double-click opens nothing for a «Menu…» function, and edits the current context instead of the one shown | low | run | open |
@@ -225,10 +226,13 @@ Run again at `b71d39c`:
 - **RA5, the menu's own call**: the menu item now calls the same function, with no argument, and takes the
   inside branch too.
 
-**Not fixed.** `b71d39c` gives both «… outside the selection» items a function of their own,
-`MenuApplyVPcolorAdjustSelOutsideArea()` (:17607), and it passes «ouside» (:17608), in which
-`InStr(modus, "outside")` (:17627) finds nothing. So the item applies the effects inside the selection from the
-menus as well as from Quick search. Lines at `b71d39c`.
+`b71d39c` gave both «… outside the selection» items a function of their own,
+`MenuApplyVPcolorAdjustSelOutsideArea()` (:17607), but it passed «ouside», in which `InStr(modus, "outside")`
+(:17627) found nothing. So the items applied the effects inside the selection from the menus as well as from
+Quick search.
+
+**Fixed in `8046598`**: the function passes «outside» (:17608). Run with the fix (RA5): Quick search's row and
+the menu item's own call both take the outside branch. Lines at `d4689fa`.
 
 ---
 
@@ -458,15 +462,23 @@ r. **With a panel open, a typed drive root says «No results found matching the 
    «\» was cut (:43070) (read).
 s. **The default row for a typed folder is «Open folder recursively»** (score 9, :43523), a drive root
    included: Enter on «C:\» opens the whole drive with its sub-folders (run: row 1 in D5 and B6). Decision 11.
-t. **A function's name gets a row of the kind «Variable»**, new in `b71d39c`. The row for «>name» tests
+t. ✅ **A function's name gets a row of the kind «Variable»**, new in `b71d39c`. The row for «>name» tests
    `IsFunc()` on the variable's value, not on the name (:43557), so a function reads «name=», «Variable», and
    Enter calls it (RB7: «>qsProbeFn» ran the kit's function). «Function», meant for one that needs arguments,
    cannot show: `zpzp.MinParams` (:43560) reads a property of a string. «>moveMarkedEntryNow» reads «Variable»,
    and Enter hides Quick search and runs nothing (RB8). The status line of these rows reads «- | Variable |
-   !GoVaradium()» (run).
-u. **A name that begins with a digit is refused**, new in `b71d39c`: the check (:43031) leaves out QPV's four
+   !GoVaradium()» (run). **Fixed in `d4689fa`**, as Marius chose: the row tests the name (:43563) and reads
+   `Func(name).MinParams` (:43566), and Enter refuses a function that requires parameters with «WARNING:
+   Functions that require parameters cannot be called from here», leaving Quick search open (:43051-43052).
+   Run with the fix (RB, RB2): «>qsProbeFn» reads «qsProbeFn()», «Call function», and Enter runs it;
+   «>moveMarkedEntryNow» and «>StrLen» read «Function», and Enter shows the warning. The status line still
+   names `!GoVaradium()`, as small thing j's folder rows name theirs. Lines at `d4689fa`.
+u. ✅ **A name that begins with a digit is refused**, new in `b71d39c`: the check (:43031) leaves out QPV's four
    super-globals `2NDglPG`, `2NDglHDC`, `2NDglHbitmap` and `2NDglOBM`. «>2NDglPG» lists nothing, and Enter does
-   nothing (run, RB11).
+   nothing (run, RB11). **Fixed in `d4689fa`**, as Marius chose: a name may begin with a digit but not be digits
+   only, `^(?=[0-9]*[A-Za-z_])[A-Za-z0-9_]{1,253}$` (:43025, :43034, :43551, :43556). Run with the fix (RB,
+   RB2): «>2NDglPG» and «>2NDglHDC» list their values, and Enter shows them; «>5» lists nothing. Lines at
+   `d4689fa`.
 
 ---
 
@@ -520,8 +532,8 @@ are open.
    the list shown or waiting out the 350 ms?
 4. Finding 4, and small things a and b: should Quick search call a handler with the item's label, as a menu
    does? Or should «… outside the selection» get a function of its own? **Answered for finding 4 by
-   `b71d39c`:** a function of its own, which passes «ouside» where «outside» is needed. Small things a and b
-   are open.
+   `b71d39c`:** a function of its own, whose «ouside» is corrected in `8046598`. Small things a and b are
+   open.
 5. Finding 5: should «.», «:» and «|» stop being code prefixes, leaving «>», the documented one? And should
    «.\o», «.\f» and «.\» go, as duplicates of «;o», «;f» and «;»? **Answered in part by `b71d39c`:** the four
    prefixes stay, for the names the check accepts, and the list shows the name's row. «.\o», «.\f» and «.\»
@@ -579,7 +591,9 @@ are open.
   - J: the help box;
   - RA5, RB, RF and RI, on 2026-11-30: findings 4, 5, 2 and 10 again, at `b71d39c`, with the cases of A5, B, F
     and I and new ones (the menu item's own function, function and object names, `set_`, Cancel and Discard, the
-    thumbnails, «zoom|», «a*», «zo?m»).
+    thumbnails, «zoom|», «a*», «zo?m»);
+  - RB2, the same day: «>2NDglHDC», «>5», «>StrLen» and «>0x1F», at `b71d39c` and with the fixes; RA5 and RB
+    were run again with the fixes, on the text of `d4689fa`.
 - **The kit**: `.claude/scratch/quick-search-panel-2026-11-29/` with `setup.sh`, `run.sh <tag> <test
   function>`, `patch-qs.py`, `tests-qs.ahk`, `probes/`, and one log per batch in `results/`; its `README.txt`
   lists the batches.
