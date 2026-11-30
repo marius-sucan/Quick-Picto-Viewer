@@ -61370,7 +61370,7 @@ PanelCustomKeysMiniManager() {
  
     thisW := (PrefsLargeFonts=1) ? 130 : 115
     Gui, Add, Button, xs y+20 h%thisBtnHeight% w%thisW% Default gPanelQuickSearchMenuOptions, C&ustomize
-    Gui, Add, Button, x+5 hp wp-25 gBtnCloseWindow, &Cancel
+    Gui, Add, Button, x+5 hp wp-25 gBtnCloseWindow, &Close
     Tooltip
     repositionWindowCenter("SettingsGUIA", hSetWinGui, PVhwnd, "Customized keyboard shortcuts overview: " appTitle)
     updateUIKeysListManager()
