@@ -43155,6 +43155,21 @@ GoQuickSearchAction(dummy:="", isGiven:=0, ef:=0) {
    If (isGiven="yes" && ef)
       funcu := ef
 
+   If (AnyWindowOpen && imgEditPanelOpened!=1 && SubStr(funcu, 1, 1)!="!")
+   {
+      ckbd := testCustomKBDcontexts("." funcu)
+      objs := kMenu(0, "give", 0)
+      keyu := ckbd ? userCustomKeysDefined[ckbd, 5] : processHumanKkbdName(objs[1, indexu, 7])
+      If (keyu!="" && SubStr(userCustomKeysDefined[ckbd, 1], 1, 1)!="?")
+         defaultRun := processDefaultKbdCombos(keyu, PVhwnd, 0, PVhwnd, 1, 1)
+
+      If (defaultRun[1]!=funcu)
+      {
+         LV_GetText(labelu, RowNumber, 1)
+         Return msgBeepTimer("WARNING: This option cannot be used while a panel is open:`n" labelu)
+      }
+   }
+
    If (SubStr(funcu, 1, 1)="!")
    {
       If !InStr(funcu, "!OmniNavigate")
