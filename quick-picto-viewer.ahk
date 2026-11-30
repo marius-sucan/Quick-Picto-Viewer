@@ -32606,7 +32606,7 @@ uiPopulateImgInfos() {
          If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
          {
             GetCachableImgFileDetails(imgPath, thisFileIndex)
-            If resultedFilesList[thisFileIndex, 13]
+            If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
                updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
          }
       }
@@ -34359,6 +34359,9 @@ addSQLdbEntry(fileNamu, imgPath, fileSizu, fileMdate, fileCdate, simple:=0, fact
 }
 
 updateSQLdbEntryImgRes(fullPath, imgResu, fileInfos, dbIndex, indexu:=0) {
+   If (SLDtypeLoaded!=3)
+      Return 0
+
    If (imgResu=1 || imgResu=2)
       thisPart := A_Space getImgPropsValuesSet(indexu, imgResu)
    Else
@@ -76965,7 +76968,7 @@ drawinfoBox(mainWidth, mainHeight, directRefresh, Gu, bonusInfo:=0) {
           If (!retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12]) && isOkay=1)
           {
              GetCachableImgFileDetails(imgPath, thisFileIndex)
-             If resultedFilesList[thisFileIndex, 13]
+             If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
                 updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
           }
        }
@@ -86399,7 +86402,7 @@ QPV_listThumbnailsGridMode(forceMode, thisGu, thisHDC, thisHwnd) {
                  If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
                  {
                     GetCachableImgFileDetails(imgPath, thisFileIndex)
-                    If (resultedFilesList[thisFileIndex, 13] && InStr(filesFilter, "i)(QPV:PAGES:")!=1)
+                    If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13] && InStr(filesFilter, "i)(QPV:PAGES:")!=1)
                        updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
                  }
               }
@@ -98394,7 +98397,7 @@ MenuPreviewFramesFilterList() {
         If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
         {
            GetCachableImgFileDetails(imgPath, thisFileIndex)
-           If resultedFilesList[thisFileIndex, 13]
+           If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
               updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
         }
      }
@@ -103164,7 +103167,7 @@ GetImgFileDimension(imgPath, ByRef W, ByRef H, fastWay:=1, thisFileIndex:=0) {
          If !retrieveSQLdbEntryImgInfos(imgPath, thisFileIndex, resultedFilesList[thisFileIndex, 12])
          {
             GetCachableImgFileDetails(imgPath, thisFileIndex)
-            If resultedFilesList[thisFileIndex, 13]
+            If (SLDtypeLoaded=3 && resultedFilesList[thisFileIndex, 13])
                updateSQLdbEntryImgRes(imgPath, 1, 1, resultedFilesList[thisFileIndex, 12], thisFileIndex)
          }
       }
