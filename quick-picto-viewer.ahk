@@ -42710,11 +42710,14 @@ PanelQuickSearchMenuOptions(whatu:=0,given:=0) {
     Static lastState := 0, createdQuickMenuSearchWin := 0
 
     stopGifORslidesPlayback()
-    If (AnyWindowOpen=61 || AnyWindowOpen=83)
-       CloseWindow()
-
     initQPVmainDLL()
     mouseTurnOFFtooltip()
+    If (AnyWindowOpen && imgEditPanelOpened!=1)
+       Return
+
+    If (AnyWindowOpen=61 || AnyWindowOpen=83 || AnyWindowOpen && imgEditPanelOpened!=1)
+       CloseWindow()
+
     If (given="yes" && StrLen(whatu)>1 && createdQuickMenuSearchWin=1)
     {
        userQuickMenusEdit := whatu   ; GuiControl alone leaves the variable behind stale
@@ -43156,7 +43159,7 @@ GoQuickSearchAction(dummy:="", isGiven:=0, ef:=0) {
    If !RowNumber
       RowNumber := LV_GetNext(0, "F")
 
-   If !RowNumber
+   If (!RowNumber || AnyWindowOpen && imgEditPanelOpened!=1)
       Return
 
    LV_GetText(funcu, RowNumber, 6)
@@ -43164,20 +43167,6 @@ GoQuickSearchAction(dummy:="", isGiven:=0, ef:=0) {
    If (isGiven="yes" && ef)
       funcu := ef
 
-   If (AnyWindowOpen && imgEditPanelOpened!=1 && SubStr(funcu, 1, 1)!="!")
-   {
-      ckbd := testCustomKBDcontexts("." funcu)
-      objs := kMenu(0, "give", 0)
-      keyu := ckbd ? userCustomKeysDefined[ckbd, 5] : processHumanKkbdName(objs[1, indexu, 7])
-      If (keyu!="" && SubStr(userCustomKeysDefined[ckbd, 1], 1, 1)!="?")
-         defaultRun := processDefaultKbdCombos(keyu, PVhwnd, 0, PVhwnd, 1, 1)
-
-      If (defaultRun[1]!=funcu)
-      {
-         LV_GetText(labelu, RowNumber, 1)
-         Return msgBeepTimer("WARNING: This option cannot be used while a panel is open:`n" labelu)
-      }
-   }
 
    If (SubStr(funcu, 1, 1)="!")
    {
@@ -43587,17 +43576,20 @@ uiPopulateQuickMenuSearch(a:=0, b:=0, c:=0) {
          {
             labelu := ndiaz "[]"
             kpuz := "Object array"
+            delulu := "PeakVaradium"
          } Else If IsFunc(ndiaz)
          {
             labelu := ndiaz "()"
             kpuz := (Func(ndiaz).MinParams>0) ? "Function" : "Call function"
+            delulu := "InvokeFunk"
          } Else
          {
             labelu := ndiaz "=" %ndiaz%
             kpuz := "Variable"
+            delulu := "PeakVaradium"
          }
 
-         LV_Add(1, labelu, " ", "-", kpuz, "", "!GoVaradium", 1, 1)
+         LV_Add(1, labelu, " ", "-", kpuz, "", "!" delulu, 1, 1)
       }
    } Else If ((FolderExist(OutDir) || FolderExist(userQuickMenusEdit)) && pathModus=1 && !RegExMatch(userQuickMenusEdit, RegExFilesPattern) && !isListFile)
    {
