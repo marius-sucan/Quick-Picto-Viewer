@@ -66,7 +66,8 @@ unrelated custom key (decision 14). The notes added for them cite lines at `cb83
 
 **Then**, on Marius's «fix decision 14 too, if valid», «Seen in passing» C was run again at `0727811` (E9 and the new
 E14) and held. It is fixed in `9dc6587`. E14 found «Seen in passing» D, the same fault in the other branch of «Apply»
-(decision 15). The notes added for them cite lines at `9dc6587`.
+(decision 15). The notes added for them cite lines at `9dc6587`. On his «fix decision 15 too», D was run again at
+`283e849` (E14.4 and the new E15) and held. It is fixed in `a75829e`, and its note cites lines at `a75829e`.
 
 ## Terms
 
@@ -663,13 +664,18 @@ u. ✅ **A name that begins with a digit is refused**, new in `b71d39c`: the che
   dead entry is a line of its own, its key field being the default key itself (:26217). Run with the fix: E9, E14.1
   and E14.5 keep the key of context 1, and E14.3 keeps the HUD's Ctrl+F4; E14.2, a default key disabled by a line
   of its own, still loses that line when the item gets a new key; E8, E, E7 and H are the same as at `0727811`.
-- **D. «Apply» with a default key that another function left for a custom key deletes that function's custom
+- ✅ **D. «Apply» with a default key that another function left for a custom key deletes that function's custom
   key.** Found by E14, while testing the fix of decision 14. When the new key's entry is dead, `BtnApplyNewKbdShortcut()`
   replaces that entry's line with the new key (:26238-26241). For a default key whose function moved to a custom
   key, the entry is `loadCustomUserKbds()`'s dead marker (:39240), which carries the line number of that function's
   custom key. E14.4, at `0727811` and with the fix of decision 14: «Image information and histogram HUD» moved from
   I to Ctrl+F4, then «Cycle histogram modes» given I. The new key took the place of the HUD's line, and the HUD lost
   its Ctrl+F4 (run). Decision 15.
+  Run again at `283e849` (E14.4, E15.1): the same. **Fixed in `a75829e`**, as Marius chose: the dead entry's line is
+  replaced only when the entry is a line of its own, its key field being the new key itself (:26238); a dead marker
+  has none, so the new key is added as a line of its own (:26276). Run with the fix: E14.4 and E15.1 keep the HUD's
+  Ctrl+F4 beside the new I. E15.2 and E15.3, a default key disabled by a line of its own and a dead key's «?_generic»
+  line, still give their line up to the new key. E14's other cases, E9, E8, E, E7 and H are the same as at `283e849`.
 
 ---
 
@@ -754,6 +760,7 @@ Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1,
 15. «Seen in passing» D, found by E14: should «Apply» replace a dead entry's line only when the entry is a line of its
     own (`userCustomKeysDefined[cshortcut, 8]=shortcut`, the test of decision 14's fix), and otherwise add the new
     key as a line of its own, so that the other function keeps its custom key?
+    **Answered** by Marius: yes. Fixed in `a75829e`.
 
 ---
 
@@ -818,12 +825,16 @@ Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1,
   - then, for decision 14: E14P (the default keys two functions share in the image view's index), and E14 («Apply»
     from Quick search on a moved default key, on a default key disabled by a line of its own, on a default key two
     functions share and on another function's moved default key, then from the overview), at `0727811` and with the
-    fix; E9, E8, E, E7 and H at `0727811` and with the fix.
+    fix; E9, E8, E, E7 and H at `0727811` and with the fix;
+  - then, for decision 15: E15 (another function's moved default key, a default key disabled by a line of its own
+    and a dead key's «?_generic» line, each given to «Cycle histogram modes»), E14, E9, E8, E, E7 and H at `283e849`
+    and with the fix.
 - **The kit**: `.claude/scratch/quick-search-panel-2026-11-29/` with `setup.sh`, `run.sh <tag> <test
   function>`, `patch-qs.py`, `tests-qs.ahk`, `probes/`, and one log per batch in `results/`; its `README.txt`
   lists the batches. The fixes of 2026-11-30 are built by its `mkfix-qs.py` and load-checked by `loadcheck.sh`;
   the fix of finding 8 by `fix/mkfix8.py`, and `fix/runpair.sh` runs a batch at `5ceb8ee` and with that fix; the
-  fix of decision 14 by `fix/mkfix14.py`, and `fix/runpair14.sh` runs a batch at `0727811` and with it.
+  fix of decision 14 by `fix/mkfix14.py`, and `fix/runpair14.sh` runs a batch at `0727811` and with it; the fix of
+  decision 15 by `fix/mkfix15.py`, and `fix/runpair15.sh` runs a batch at `283e849` and with it.
 - **Not run on Windows**:
   - the timings of finding 3 are Wine's, where the list took 70-330 ms to build;
   - whether Windows shows a second menu for the Menu key in the list;
