@@ -43049,7 +43049,7 @@ BTNquickSearchHidden(actu) {
       } Else If IsFunc(thisu)
       {
          If (Func(thisu).MinParams>0)
-            Return msgBeepTimer("WARNING: Functions that require parameters cannot be called from here:`n" thisu "()")
+            Return msgBeepTimer("WARNING: Functions that require parameters cannot be invoked:`n" thisu "()")
 
          closeQuickSearch()
          Sleep, 5
