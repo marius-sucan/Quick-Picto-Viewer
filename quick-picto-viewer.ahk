@@ -26235,7 +26235,7 @@ BtnApplyNewKbdShortcut() {
     }
 
     ; fnOutputDebug(userCustomKeysDefined[cshortcut, 7] "===" finalu )
-    If (SubStr(userCustomKeysDefined[cshortcut, 1], 1, 1)="?")
+    If (SubStr(userCustomKeysDefined[cshortcut, 1], 1, 1)="?" && userCustomKeysDefined[cshortcut, 8]=shortcut)
     {
        pk := StrSplit(finalu, sillySeparator)
        updateCustomUserKbds(finalu, userCustomKeysDefined[cshortcut, 7], 0, bonusLine)
