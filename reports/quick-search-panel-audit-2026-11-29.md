@@ -45,6 +45,17 @@ were run again at `b71d39c` (batches RF, RA5, RB and RI). It answers decisions 2
 added on 2026-11-30 cite lines at `b71d39c`, except the «Fixed in» notes of section 4 and of small things t and
 u, which cite lines at `d4689fa`; the other line numbers stay those of `a8ade0d`.
 
+**Later on 2026-11-30**, findings 1, 3, 6 and 9 were run again at `212e302` (batches G, C and J, and the new K6
+and J3), and all four held. They are fixed with Marius's choices, over his `d6d9811`:
+
+- Finding 1 in `fc4ebd6`: under a regular panel, a row runs only where the default key of its function would run it.
+- Finding 3 in `816cd3a`: Enter rebuilds a list that does not show the typed text, then runs its row; it still waits
+  after a list event.
+- Finding 6 in `cb7029f`: `moveMarkedEntryNow()` takes the focused entry when it gets no index.
+- Finding 9 in `4b8c1b9`: a key pressed in a QPV message box leaves Quick search open.
+
+Their «Fixed in» notes cite lines at `816cd3a`.
+
 ## Terms
 
 - **The panel**, or **Quick search**: the window `QuickMenuSearchGUIA`. It is not a regular panel:
@@ -64,7 +75,7 @@ u, which cite lines at `d4689fa`; the other line numbers stay those of `a8ade0d`
 - **Save question**: `askAboutFileSave()`'s box «The currently modified image is about to be discarded…
   Would you like to save the current image?» with «Save», «Discard», «Cancel».
 - **Rebuild stamp**: `zeitSillyPrevent`, the time of the last list rebuild or list event. `GoQuickSearchAction()`
-  does nothing within 350 ms of it.
+  does nothing within 350 ms of it; since `816cd3a`, for Enter, only when a list event made it (finding 3).
 - **Source pick**: the cloner brush's «Set source», the texture source or the symmetry axis, waiting for a
   click in the image (`mustCaptureCloneBrush=1`).
 
@@ -72,15 +83,15 @@ u, which cite lines at `d4689fa`; the other line numbers stay those of `a8ade0d`
 
 | # | Finding | Harm | Checked | Status |
 |---|---------|------|---------|--------|
-| 1 | Under an open panel, Quick search runs what the main window refuses: «Select all» under the delete panel, which then deletes 20 files while it shows 9 | high | run | open |
+| 1 | Under an open panel, Quick search runs what the main window refuses: «Select all» under the delete panel, which then deletes 20 files while it shows 9 | high | run | **fixed**, `fc4ebd6` |
 | 2 | «@N» and «Import image into list» discard an edited image without the save question | high | run | **fixed**, `b71d39c`, by Marius |
-| 3 | Enter right after typing runs the previous list's top row, or nothing | medium | run | open |
+| 3 | Enter right after typing runs the previous list's top row, or nothing | medium | run | **fixed**, `816cd3a`; it still waits after a list event, as Marius chose |
 | 4 | «… outside the selection» applies the colour effects inside the selection | medium | run | **fixed**, `8046598` |
 | 5 | A query that begins with «.», «:» or «\|» cannot run its results; «.\o» raises an AutoHotkey error | medium | run | **fixed**, `b71d39c`, by Marius; small things t and u, new with it, fixed in `d4689fa` |
-| 6 | «Mark entry to reorder» and «Move marked entry to focused index» do nothing | low | run, read for the second | open |
+| 6 | «Mark entry to reorder» and «Move marked entry to focused index» do nothing | low | run | **fixed**, `cb7029f` |
 | 7 | Opening Quick search during a source pick abandons the pick | low | run | open |
 | 8 | The custom keys overview's double-click opens nothing for a «Menu…» function, and edits the current context instead of the one shown | low | run | open |
-| 9 | A key pressed in the panel's own help box hides the panel | low | run | open |
+| 9 | A key pressed in the panel's own help box hides the panel | low | run | **fixed**, `4b8c1b9` |
 | 10 | The search words are read as regular expressions: «..» lists every item | low | run | **fixed**, `b71d39c`, by Marius, except for a bar inside a word |
 
 ---
@@ -119,6 +130,28 @@ structured-copy-move-audit-2026-11-10.md (the selection dropped under panel 77),
 structured-copy-move-panel-audit-2026-11-14.md (Quick search «can drop the selection under the open panel»).
 Two others list «Quick search actions fired while the panel is open» as not run
 (files-filter-panel-audit-2026-11-20.md, multi-rename-panel-audit-2026-11-24.md).
+
+Run again at `212e302` (G2): the same, «Proceed» deleting the 20 files. Batch G3 probed the rows of the empty query
+as decision 55 of folders-tree-panel-audit-2026-11-18.md probes a custom key, with the default key of each row's
+function. Under the delete panel, the default keys of 7 of the 221 rows run their own function there: «Increase
+viewport text size», «Decrease viewport text size», «Open omnibox to file location», «Show menu bar», «Show
+toolbar», «Search menu options» and «Restart» (G3.1). With no panel, 95 of the 118 rows that have a default key
+pass (G3.0).
+
+**Fixed in `fc4ebd6`**, as Marius chose, by decision 55's rule: under a regular panel, a menu row runs only when the
+default key of its function would run that very function there (`GoQuickSearchAction()` :43165-43178). The default
+key is the one the custom keys file keeps for the function, else the one in the menu item's label; a disabled key
+counts as none. The probe is `processDefaultKbdCombos()`'s simulacrum, as for custom keys (:43171). Any other row
+shows «WARNING: This option cannot be used while a panel is open», with its label, and Quick search stays open
+(:43176). The live image editing panels are not affected. Run with the fix:
+
+- G2: «Select all» shows the warning, 9 files stay selected, and «Proceed» deletes the 9 the panel shows;
+- G4, under the delete panel: «Increase viewport text size» and «Decrease viewport text size» run; «Select
+  already seen images», which has no default key, and «Select all» show the warning (at `212e302` all four ran,
+  and «Proceed» deleted 20 files);
+- RA5, under the live viewport colours panel: «... outside the selection» runs as before.
+
+Lines at `816cd3a`.
 
 ---
 
@@ -191,6 +224,24 @@ Run, in the image view. Characters and Enter were posted to the field, and the l
 In menu mode, Enter does what the field shows only from about half a second after the last key; on Windows the
 rebuild may be quicker, while the 50 ms and the 350 ms are fixed. A row that runs too early can be any command:
 with the field emptied, the top row is the first menu item, «New image» in the image view (D5).
+
+Run again at `212e302` (C): the same; C1.2 and C1.3 returned 15 and 149 ms after the rebuild, C3 1 ms after the
+Down. Batch CF, new: «@3» typed over a settled «histogram», with Enter at once, ran «Histogram panel: None», the
+top row of the histogram list, and so did a typed folder path (CF1, CF2).
+
+**Fixed in `816cd3a`**, as Marius chose: Enter rebuilds a list that does not show the text in the field, then acts on
+it, and still waits after a list event. `uiPopulateQuickMenuSearch()` keeps the text it listed and the stamp of its
+own rebuild (:43515-43517, :43856). When the field holds other text, Enter cancels the pending rebuild, rebuilds the
+list at once and runs its selected row, the top one (`GoQuickSearchAction()` :43147-43151); in folder mode, that
+scans the typed folder. Within 350 ms of a list event, such as Down or a click, Enter still does nothing, but no
+longer within 350 ms of the list's own rebuild (:43138). A double-click runs the row clicked, as before. Run with
+the fix:
+
+- C1.1 to C1.5 each ran «Zoom out (image)», C1.1 after a rebuild made by Enter; C2 ran it too, after such a rebuild;
+  C3 ran nothing, as chosen;
+- CF1: «@3» jumped to entry 3; CF2: the folder path ran «Open folder recursively» on that folder.
+
+Lines at `816cd3a`.
 
 ---
 
@@ -302,6 +353,18 @@ Run, in the thumbnails with 9 of 20 files selected:
 - **A3, the menu's call**: `moveMarkedEntryNow("Mar&k entry to reorder`tX", 4)` marks entry 4.
 - «Move marked entry to focused index» was not run; it is the same call (read).
 
+Run again at `212e302` (K6, new; 8 files, none selected, entry 4 focused): «Mark entry to reorder» from Quick search
+left `EntryMarkedMoveIndex` at 0, the function never having run (K6.1). With entry 2 marked and entry 6 focused,
+«Move marked entry to focused index», run for the first time, did nothing either (K6.2), nor did the call a custom
+key makes, the function by name with no argument (`KeyboardResponder()` :944) (K6.3). X, the control, swapped
+entries 2 and 6 (K6.4).
+
+**Fixed in `cb7029f`**, as Marius chose: the index is optional, `moveMarkedEntryNow(indexu:="", modus:=0)` (:42418),
+and without one the function takes the focused entry, as it does for a menu's label. Run with the fix (K6): «Mark
+entry to reorder» marks entry 4; «Move marked entry to focused index» swaps entries 2 and 6, as X does; the
+no-argument call marks the focused entry, so a custom key on the item works too. «>moveMarkedEntryNow» now reads
+«Call function» and runs (RB8, small thing t). Lines at `816cd3a`.
+
 ---
 
 ## 7. Opening Quick search during a source pick abandons the pick
@@ -376,6 +439,16 @@ Run:
 
 Escape and Enter close the box first, and their handling then finds another window active (`PreProcessKbdKey()`
 :589), so they should not do it; they were not run.
+
+Run again at `212e302` (J1; and J3, new, which logs each key `KeyboardResponder()` gets): the same. With Quick search
+hidden, the same Tab in the same box takes the «parentu» branch and does nothing else (J3.1). Escape and Enter, sent
+as input rather than posted, close the box through its input hook, never reach `KeyboardResponder()`, and leave
+Quick search open (J3.3, J3.4).
+
+**Fixed in `4b8c1b9`**, as Marius chose: QPV's message boxes count with the windows whose keys leave Quick search
+open, `MsgBox2hwnd` as in `SettingsToolTips()` (`KeyboardResponder()` :739). Run with the fix (J1, J3.2): the Tab
+takes the «parentu» branch, as in J3.1, and Quick search stays visible while the box is up and after it closes.
+Escape and Enter behave as before (J3.3, J3.4). Lines at `816cd3a`.
 
 ---
 
@@ -473,7 +546,8 @@ t. ✅ **A function's name gets a row of the kind «Variable»**, new in `b71d39
    Functions that require parameters cannot be called from here», leaving Quick search open (:43051-43052).
    Run with the fix (RB, RB2): «>qsProbeFn» reads «qsProbeFn()», «Call function», and Enter runs it;
    «>moveMarkedEntryNow» and «>StrLen» read «Function», and Enter shows the warning. The status line still
-   names `!GoVaradium()`, as small thing j's folder rows name theirs. Lines at `d4689fa`.
+   names `!GoVaradium()`, as small thing j's folder rows name theirs. Lines at `d4689fa`. Since `cb7029f` (finding 6),
+   «>moveMarkedEntryNow» reads «Call function», and Enter runs it (RB8).
 u. ✅ **A name that begins with a digit is refused**, new in `b71d39c`: the check (:43031) leaves out QPV's four
    super-globals `2NDglPG`, `2NDglHDC`, `2NDglHbitmap` and `2NDglOBM`. «>2NDglPG» lists nothing, and Enter does
    nothing (run, RB11). **Fixed in `d4689fa`**, as Marius chose: a name may begin with a digit but not be digits
@@ -521,16 +595,21 @@ u. ✅ **A name that begins with a digit is refused**, new in `b71d39c`: the che
 
 ## Decisions to make before fixing
 
-Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part, as noted under each; the others
-are open.
+Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1, 3, 6 and 9 by Marius on
+2026-11-30. Each answer is noted under its decision; the others are open.
 
 1. Finding 1: under a regular panel, should Quick search refuse the main window's commands as the main window
    does, list only those the panel allows, close the panel before it runs one, or stay as it is?
+   **Answered** by Marius: refuse them as custom keys are refused under a regular panel (decision 55 of the folders
+   tree panel audit): a row runs only where its default key would run it, and the other rows stay listed and show a
+   warning. Fixed in `fc4ebd6`.
 2. Finding 2: should «@N» and «Import image into list» ask the save question, as «Jump to» (:60277) and Insert
    (:66271) do? **Answered by `b71d39c`:** both ask; «@N» asks in the image view only, as the thumbnails keep
    the edit and ask when they are left (RF3).
 3. Finding 3: should Enter rebuild the list for the text in the field and then act on it, instead of acting on
    the list shown or waiting out the 350 ms?
+   **Answered** by Marius: Enter rebuilds a list that does not show the typed text, then acts on it; it still waits
+   350 ms after a list event. Fixed in `816cd3a`.
 4. Finding 4, and small things a and b: should Quick search call a handler with the item's label, as a menu
    does? Or should «… outside the selection» get a function of its own? **Answered for finding 4 by
    `b71d39c`:** a function of its own, whose «ouside» is corrected in `8046598`. Small things a and b are
@@ -541,11 +620,14 @@ are open.
    are still there, unreachable.
 6. Finding 6: should the two «Mark entry…» items stay out of the index, or should Quick search call
    `moveMarkedEntryNow(currentFileIndex)`?
+   **Answered** by Marius: the index is optional, and with none the function takes the focused entry, so Quick
+   search and custom keys both work. Fixed in `cb7029f`.
 7. Finding 7: during a source pick, should Quick search refuse to open, or should building its index leave
    the pick alone? The answer settles «Seen in passing» A too.
 8. Finding 8: should the overview's double-click open the shortcut window on the function itself, in the
    context chosen in the overview, instead of searching for it?
 9. Finding 9: should keys pressed in QPV's own message boxes leave Quick search open?
+   **Answered** by Marius: yes. Fixed in `4b8c1b9`.
 10. Finding 10: should the search words be matched as plain text? **Answered by `b71d39c`:** as text, through
     the files filter's `JEE_StrRegExLiteral()`, where «*» and «?» are wildcards and «|» is left as it is.
 11. Small thing s: is «Open folder recursively» the intended default for a typed folder, a drive root
@@ -570,7 +652,8 @@ are open.
     what it runs, and its early return;
   - `showThisMenu()` lists a menu's items instead of showing it;
   - `BTNquickSearchHidden()` reads the modifier keys from a kit variable (D2);
-  - `ApplyVPcolorAdjustSelectedArea()` returns once it has chosen its branch (A5).
+  - `ApplyVPcolorAdjustSelectedArea()` returns once it has chosen its branch (A5);
+  - `KeyboardResponder()` logs each key it gets and the window it comes from, while a kit flag is set (J3).
 - **Aids**, each named where it was used: an edited image simulated by its state (F); the save question
   answered by the kit (F3); a second timer that closes AutoHotkey's error boxes (B); the delete panel's
   «Proceed» clicked by BM_CLICK, with the deleted files going to the kit's own recycle bin (G).
@@ -594,16 +677,20 @@ are open.
     and I and new ones (the menu item's own function, function and object names, `set_`, Cancel and Discard, the
     thumbnails, «zoom|», «a*», «zo?m»);
   - RB2, the same day: «>2NDglHDC», «>5», «>StrLen» and «>0x1F», at `b71d39c` and with the fixes; RA5 and RB
-    were run again with the fixes, on the text of `d4689fa`.
+    were run again with the fixes, on the text of `d4689fa`;
+  - later that day, at `212e302`: G, C, J and the new K6 (the two «Mark entry…» rows, the call a custom key makes
+    and X), G3 (the rows whose default key runs their function, under the delete panel and with no panel), G4 (four
+    rows under the delete panel), CF («@3» and a folder path typed, Enter at once) and J3 (Tab in the help box with
+    Quick search hidden and shown, Escape and Enter sent as input); then G, G4, C, CF, K6, J3 and RB on the text of
+    `816cd3a`, and J, RA5, D and E on the same fixes over `212e302`, a text that differs only by the message
+    `d6d9811` reworded.
 - **The kit**: `.claude/scratch/quick-search-panel-2026-11-29/` with `setup.sh`, `run.sh <tag> <test
   function>`, `patch-qs.py`, `tests-qs.ahk`, `probes/`, and one log per batch in `results/`; its `README.txt`
-  lists the batches.
+  lists the batches. The fixes of 2026-11-30 are built by its `mkfix-qs.py` and load-checked by `loadcheck.sh`.
 - **Not run on Windows**:
   - the timings of finding 3 are Wine's, where the list took 70-330 ms to build;
   - whether Windows shows a second menu for the Menu key in the list;
   - whether the dialog manager hands Shift+Enter and Ctrl+Enter to the hidden default button.
 - **Not run at all**:
   - vector drawing mode (small thing c) and the favourites list (b);
-  - Escape and Enter in the help box (finding 9);
-  - «Move marked entry to focused index» (finding 6);
   - the drags of omnibox rows, audited with the folders tree.
