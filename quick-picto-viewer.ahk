@@ -736,7 +736,7 @@ KeyboardResponder(givenKey, thisWin, abusive) {
    If (Az!=hQPVtoolbar)
       deactivateTlbrKbdMode()
    ; addJournalEntry(A_ThisFunc "(): " az "=" thisWin "|" givenKey)
-   If (VisibleQuickMenuSearchWin=1 && !isVarEqualTo(Az, hQuickMenuSearchWin, hKbdGuia, hSetWinGui) && omniBoxMode=0)
+   If (VisibleQuickMenuSearchWin=1 && !isVarEqualTo(Az, hQuickMenuSearchWin, hKbdGuia, hSetWinGui, MsgBox2hwnd) && omniBoxMode=0)
    {
       lastTimeToggleThumbs := A_TickCount 
       closeQuickSearch()
