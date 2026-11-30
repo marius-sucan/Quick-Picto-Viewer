@@ -17605,7 +17605,7 @@ CutSelectedArea() {
 }
 
 MenuApplyVPcolorAdjustSelOutsideArea() {
-    ApplyVPcolorAdjustSelectedArea("ouside")
+    ApplyVPcolorAdjustSelectedArea("outside")
 }
 
 ApplyVPcolorAdjustSelectedArea(modus:=0) {
