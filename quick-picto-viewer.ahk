@@ -43022,7 +43022,7 @@ BTNquickSearchHidden(actu) {
          paramSetValue := SubStr(thisu, InStr(thisu, "=") + 1)
          If (paramSet && paramSetValue!="")
          {
-            If !RegExMatch(paramSet, "i)^([A-Za-z_][A-Za-z0-9_]{0,252})$")
+            If !RegExMatch(paramSet, "^(?=[0-9]*[A-Za-z_])[A-Za-z0-9_]{1,253}$")
                Return
 
             %paramSet% := paramSetValue
@@ -43031,7 +43031,7 @@ BTNquickSearchHidden(actu) {
          } Else Return
       }
 
-      If !RegExMatch(thisu, "i)^([A-Za-z_][A-Za-z0-9_]{0,252})$")
+      If !RegExMatch(thisu, "^(?=[0-9]*[A-Za-z_])[A-Za-z0-9_]{1,253}$")
          Return
 
       pp := %thisu%
@@ -43048,6 +43048,9 @@ BTNquickSearchHidden(actu) {
          }
       } Else If IsFunc(thisu)
       {
+         If (Func(thisu).MinParams>0)
+            Return msgBeepTimer("WARNING: Functions that require parameters cannot be called from here:`n" thisu "()")
+
          closeQuickSearch()
          Sleep, 5
          %thisu%()
@@ -43545,22 +43548,22 @@ uiPopulateQuickMenuSearch(a:=0, b:=0, c:=0) {
       If RegExMatch(ndiaz, "i)^(set\_..*\=..*)")
       {
          ndiaz := SubStr(ndiaz, 5, InStr(ndiaz, "=") - 5)
-         If !RegExMatch(ndiaz, "i)^([A-Za-z_][A-Za-z0-9_]{0,252})$")
+         If !RegExMatch(ndiaz, "^(?=[0-9]*[A-Za-z_])[A-Za-z0-9_]{1,253}$")
             ndiaz := ""
 
          labelu := ndiaz ? ndiaz "=" %ndiaz% : ""
          LV_Add(1, labelu, " ", "-", "Set variable value", "", "!SetVaradium", 1, 1)
-      } Else If RegExMatch(ndiaz, "i)^([A-Za-z_][A-Za-z0-9_]{0,252})$")
+      } Else If RegExMatch(ndiaz, "^(?=[0-9]*[A-Za-z_])[A-Za-z0-9_]{1,253}$")
       {
          zpzp := %ndiaz%
          If IsObject(zpzp)
          {
             labelu := ndiaz "[]"
             kpuz := "Object array"
-         } Else If IsFunc(zpzp)
+         } Else If IsFunc(ndiaz)
          {
             labelu := ndiaz "()"
-            kpuz := (zpzp.MinParams>0) ? "Function" : "Call function"
+            kpuz := (Func(ndiaz).MinParams>0) ? "Function" : "Call function"
          } Else
          {
             labelu := ndiaz "=" %ndiaz%
