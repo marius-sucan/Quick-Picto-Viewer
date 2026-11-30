@@ -42712,11 +42712,11 @@ PanelQuickSearchMenuOptions(whatu:=0,given:=0) {
     stopGifORslidesPlayback()
     initQPVmainDLL()
     mouseTurnOFFtooltip()
-    If (AnyWindowOpen && imgEditPanelOpened!=1)
-       Return
-
     If (AnyWindowOpen=61 || AnyWindowOpen=83 || AnyWindowOpen && imgEditPanelOpened!=1)
        CloseWindow()
+
+    If (AnyWindowOpen && imgEditPanelOpened!=1)
+       Return
 
     If (given="yes" && StrLen(whatu)>1 && createdQuickMenuSearchWin=1)
     {
@@ -43166,7 +43166,6 @@ GoQuickSearchAction(dummy:="", isGiven:=0, ef:=0) {
    LV_GetText(indexu, RowNumber, 7)
    If (isGiven="yes" && ef)
       funcu := ef
-
 
    If (SubStr(funcu, 1, 1)="!")
    {
@@ -95100,6 +95099,7 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
            dictionary[A_LoopField] := 1
      }
   }
+
   whileLoopExec := 0
   showTOOLtip("Filtering the keywords list, please wait")
   LV_Delete()
