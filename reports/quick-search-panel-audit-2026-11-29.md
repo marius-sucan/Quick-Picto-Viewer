@@ -58,6 +58,12 @@ and J3), and all four held. They are fixed with Marius's choices, over his `d6d9
 
 Their «Fixed in» notes cite lines at `816cd3a`.
 
+**Later still on 2026-11-30**, finding 8 was run again at `5ceb8ee` (batches E and E7, and the new E8) and held. It
+is fixed in `cb839b9`, over Marius's `d356f6c`, with the recommendations he accepted (decision 8): the overview's
+double-click opens the shortcut window on its own key and context, and the window returns to the overview. Small
+thing g is fixed with it. Testing the fix found «Seen in passing» C, an older fault of «Apply» that deletes an
+unrelated custom key (decision 14). The notes added for them cite lines at `cb839b9`.
+
 ## Terms
 
 - **The panel**, or **Quick search**: the window `QuickMenuSearchGUIA`. It is not a regular panel:
@@ -92,7 +98,7 @@ Their «Fixed in» notes cite lines at `816cd3a`.
 | 5 | A query that begins with «.», «:» or «\|» cannot run its results; «.\o» raises an AutoHotkey error | medium | run | **fixed**, `b71d39c`, by Marius; small things t and u, new with it, fixed in `d4689fa` |
 | 6 | «Mark entry to reorder» and «Move marked entry to focused index» do nothing | low | run | **fixed**, `cb7029f` |
 | 7 | Opening Quick search during a source pick abandons the pick | low | run | open |
-| 8 | The custom keys overview's double-click opens nothing for a «Menu…» function, and edits the current context instead of the one shown | low | run | open |
+| 8 | The custom keys overview's double-click opens nothing for a «Menu…» function, and edits the current context instead of the one shown | low | run | **fixed**, `cb839b9`; «Disable» is greyed out in the window the overview opens |
 | 9 | A key pressed in the panel's own help box hides the panel | low | run | **fixed**, `4b8c1b9` |
 | 10 | The search words are read as regular expressions: «..» lists every item | low | run | **fixed**, `b71d39c`, by Marius, except for a bar inside a word |
 
@@ -446,6 +452,44 @@ and Ctrl+F8 on «Zoom in (image)» (`MenuChangeImgZoomPlus()`):
   defined shortcut will apply only to: Image view / welcome screen» and the key «(None)»; the context-1 key is
   not shown.
 
+Run again at `5ceb8ee` (E4, E7, and the new E8, with four keys written to the keys file, in contexts 2, 2, 1 and
+4): the same. E8.3: with the overview on context 1, the window showed «Show toolbar tooltips» with «(None)», and
+«Apply» with Ctrl+F6 wrote a key of context 2, while the key of context 1 stayed. E8.5: a double-click on the key
+of the brush tools (context 4) opened the window on the item's key of the image view, Ctrl+F9.
+
+**Fixed in `cb839b9`**, with the recommendations Marius accepted (decision 8). The double-click finds its row's
+entry in the custom keys table, by the context the overview shows and the row's key, and opens the shortcut window
+on it over the overview, with no search (`BtnLVcustomKBDies()` :61376-61393). `PanelDefineKbdShortcut()` takes
+that entry and its context (:26512-26521). The window keeps the item and the context in hidden fields
+(:26600-26603), and «Apply» and «Restore» use that context instead of the current one (:26205-26206, :26095).
+Every exit of the window returns to the window that opened it: the overview, with its list rebuilt for the same
+context, or Quick search, as before (`returnFromKbdDefinePanel()` :26299-26311).
+
+«Disable» is greyed out in a window the overview opens (:26617). When the custom key is another function's default
+key, «Disable» writes a line that keeps the key dead, and it finds that function with `processDefaultKbdCombos()`,
+which reads the current state. Marius chose to grey «Disable» out for the keys of the contexts other than the
+current one, as that check cannot be made for them. E8P found it cannot be made for any context while the overview
+is open: `HKifs()` answers 0 under a regular panel (:550), and E8P found no default function for any of eight keys
+(G, =, Ctrl+N, F12, Ctrl+F9, Shift with the tilde key, O, Delete) with the overview open, against seven with no
+panel. So «Disable» is greyed out in every window the overview opens, one step beyond his choice, which awaits his
+word. From Quick search, «Disable» works as before.
+
+Run with the fix, on the text of `cb839b9`:
+
+- E8.1: the window opens over the overview on «Cycle histogram modes», Ctrl+F9, with «Disable» greyed out, and
+  Quick search does not open; «Cancel» returns to the overview, enabled and active.
+- E4.2 and E8.2: «Zoom in (image)» opens with Ctrl+F8; Ctrl+F7 takes its place, and the overview lists Ctrl+F7.
+- E7 and E8.3: in the image view, with the overview on context 1, the window shows Ctrl+F9 and «The newly defined
+  shortcut will apply only to: Files list/thumbnails mode»; Ctrl+F6 takes the place of the key of context 1, and
+  the keys of contexts 2 and 4 stay.
+- E8.4: «Restore» on that key removes the key of context 1 only.
+- E8.5: the key of context 4 opens with Ctrl+F7 and «Paint brush tools».
+- E8.8: the call the context menu makes, with the item's label as its argument, opens the window on Quick search's
+  row, as before.
+- E8K, keys posted to the window over the overview: Tab and G stay in the window; Escape closes it and leaves the
+  overview open and active; Enter applies Ctrl+F5 and returns to the overview, and Quick search does not open.
+- E1-E3, D and H, the routes from Quick search, the brush panel's included: the same as at `5ceb8ee`.
+
 ---
 
 ## 9. A key pressed in the panel's own help box hides the panel
@@ -526,12 +570,15 @@ e. **The «>» button on a folder row shows only the folder menu** (:26865-26871
 f. **With no results, the menu still offers «Customize keyboard shortcut».** The empty list's row 0 gives the
    column header «Function» (:26881-26883). Picked, it asks to turn custom keys on when they are off, then
    does nothing: «[PanelDefineKbdShortcut() returns: row=0 func=<Function>]» (run, D3c).
-g. **«Restore» and «Disable» act on Quick search's selected row, not on the item the window shows.**
+g. ✅ **«Restore» and «Disable» act on Quick search's selected row, not on the item the window shows.**
    `MenuRestoreDefaultKBD()` and `MenuDisableKbdShortcut()` read the list again (:26056-26063, :25995-26005),
    while «Apply» uses the window's own record (`txtLine2`). The overview's route rebuilds the list under the
    open window (E4.1: a rebuild logged after the window opened, on the same single row, so no harm there).
    E5, constructed: with the row moved by the kit, «Restore» acted on «Histogram channel: Luminance» and kept
-   the Ctrl+F9 of «Cycle histogram modes» (run).
+   the Ctrl+F9 of «Cycle histogram modes» (run). **Fixed in `cb839b9`**, with finding 8: the window keeps its
+   item in a hidden field, and «Restore» and «Disable» take it from there (`BtnDisableKbdDefine()`,
+   `BtnRestoreKbdDefine()` :26279-26291). Run with the fix (E5, E8.6, E8.7): with the list's selection moved,
+   «Restore» removed the Ctrl+F9 of «Cycle histogram modes», and «Disable» disabled its default key G.
 h. **«Open image» records the image among the recent ones before it asks**: `RecordImagesOpenedManager()`
    comes before `MenuOpenLastImg()` (:43221-43222). F3: answered «Cancel», the image was not opened, yet it
    heads the recent images (run).
@@ -592,6 +639,17 @@ u. ✅ **A name that begins with a digit is refused**, new in `b71d39c`: the che
   while the cloner's source was being picked: «Operation abandoned: define source point» (run).
 - **B. The omnibox's «Open image» asks «Save image» and «Save files list», but not «Discard selection».**
   «Seen in passing» AJ of folders-tree-panel-audit-2026-11-18.md, still open; not run again.
+- **C. «Apply» on an item whose custom key took the place of its default key also deletes the next key in the
+  custom keys file.** Found while testing the fix of finding 8. `BtnApplyNewKbdShortcut()` removes up to two lines
+  before it writes the new key: the item's custom key (:26214), and the line of its default key when the table
+  marks that key dead, with a function name that begins with «?» (:26221). Both line numbers come from the table
+  read before the first removal. For a function whose custom key took its default key's place,
+  `loadCustomUserKbds()` marks the default key dead with the custom key's own line number (:39237), so the second
+  removal deletes the line that has moved into that place: the next key in the file, of any context. E9, at
+  `5ceb8ee` and with the fix, from Quick search: «Zoom in (image)», whose Ctrl+F8 was the first of three lines, was
+  given Ctrl+F7. The file then held the third line and the new key; the second line, the Ctrl+F9 of «Show toolbar
+  tooltips» in context 1, was gone (run). Since the fix of finding 8, the overview leads to «Apply» directly.
+  Decision 14.
 
 ---
 
@@ -620,7 +678,7 @@ u. ✅ **A name that begins with a digit is refused**, new in `b71d39c`: the che
 
 ## Decisions to make before fixing
 
-Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1, 3, 6, 9 and 13 by Marius on
+Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1, 3, 6, 8, 9 and 13 by Marius on
 2026-11-30. Each answer is noted under its decision; the others are open.
 
 1. Finding 1: under a regular panel, should Quick search refuse the main window's commands as the main window
@@ -651,6 +709,10 @@ Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1,
    the pick alone? The answer settles «Seen in passing» A too.
 8. Finding 8: should the overview's double-click open the shortcut window on the function itself, in the
    context chosen in the overview, instead of searching for it?
+   **Answered** by Marius: yes, with the window returning to the overview, and «Disable» greyed out for the keys
+   of contexts other than the current one, where its default-key check cannot be made. Fixed in `cb839b9`. E8P
+   then found that check blind in every context while the overview is open, so `cb839b9` greys «Disable» out in
+   every window the overview opens; that extension awaits his word.
 9. Finding 9: should keys pressed in QPV's own message boxes leave Quick search open?
    **Answered** by Marius: yes. Fixed in `4b8c1b9`.
 10. Finding 10: should the search words be matched as plain text? **Answered by `b71d39c`:** as text, through
@@ -664,6 +726,9 @@ Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1,
     row?
     **Answered** by Marius: in folder mode, Enter shows a list it has not shown yet, and waits 350 ms after a
     rebuild, as before `816cd3a`; menu mode keeps `816cd3a`. Fixed in `f5e0378`.
+14. «Seen in passing» C, found while testing the fix of finding 8: should «Apply» remove the item's custom key and
+    its default key's dead line in one pass, with the line numbers of the file it read (`updateCustomUserKbds()`
+    takes a second line to skip), so that no other key is lost?
 
 ---
 
@@ -718,10 +783,17 @@ Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1,
     `d6d9811` reworded; after them, G5 («>selectAllFiles» under the delete panel) on the text of `816cd3a`, and CN
     (Enter twice on an omnibox folder row) at `d6d9811` and on the text of `816cd3a`; for decision 13, CN2 (Enter
     twice, 0, 400 and 1500 ms apart) at `d6d9811`, at `816cd3a` and on the text of `f5e0378`, CN3 (a typed folder
-    path, «...\») at `816cd3a` and on the text of `f5e0378`, and CN, CF and C on the text of `f5e0378`.
+    path, «...\») at `816cd3a` and on the text of `f5e0378`, and CN, CF and C on the text of `f5e0378`;
+  - later still, for finding 8: E8 (the overview's double-click on keys of contexts 2, 1 and 4 written to the keys
+    file, «Cancel», «Apply», «Restore», Quick search's «Restore» and «Disable» with the list's selection moved, and
+    the context menu's call) and E9 («Apply» on a custom key that took a default key's place), at `5ceb8ee` and with
+    the fix; E8P (the default functions of eight keys, with and without the overview open) at `5ceb8ee`; E, E7, D
+    and H at `5ceb8ee` and with the fix; then E8, E9, E, E7, D, H and PB on the text of `cb839b9`, and E8K (Tab,
+    G, Escape and Enter posted to the window the overview opens) on that text.
 - **The kit**: `.claude/scratch/quick-search-panel-2026-11-29/` with `setup.sh`, `run.sh <tag> <test
   function>`, `patch-qs.py`, `tests-qs.ahk`, `probes/`, and one log per batch in `results/`; its `README.txt`
-  lists the batches. The fixes of 2026-11-30 are built by its `mkfix-qs.py` and load-checked by `loadcheck.sh`.
+  lists the batches. The fixes of 2026-11-30 are built by its `mkfix-qs.py` and load-checked by `loadcheck.sh`;
+  the fix of finding 8 by `fix/mkfix8.py`, and `fix/runpair.sh` runs a batch at `5ceb8ee` and with that fix.
 - **Not run on Windows**:
   - the timings of finding 3 are Wine's, where the list took 70-330 ms to build;
   - whether Windows shows a second menu for the Menu key in the list;
