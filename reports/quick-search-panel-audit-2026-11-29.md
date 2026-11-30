@@ -269,7 +269,8 @@ Run again at `b71d39c`, Enter on each query (RB):
 
 **Fixed in `b71d39c`**, by Marius. A query that begins with «.», «:», «>» or «|» no longer searches the menus:
 the list shows one row for the name (`uiPopulateQuickMenuSearch()` :43517, :43540-43568), and Enter reads only
-a name that `^[A-Za-z_][A-Za-z0-9_]{0,252}$` accepts (`BTNquickSearchHidden()` :43022, :43031). «.\o», «.\f» and
+a name that `^[A-Za-z_][A-Za-z0-9_]{0,252}$` accepts (`BTNquickSearchHidden()` :43022, :43031; since `d4689fa` a
+name may begin with a digit, small thing u). «.\o», «.\f» and
 «.\» still never reach their branches (:43059-43064), and the help text still names only «>». Small things t
 and u come with the new rows and the check. Lines at `b71d39c`.
 
