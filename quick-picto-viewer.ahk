@@ -94473,7 +94473,10 @@ EditResizeDimension(isWidth) {
    Else
       GetImgFileDimension(img2resizePath, oImgW, oImgH)
 
-   lastEditRHChange := A_TickCount
+   If isWidth
+      lastEditRWChange := A_TickCount
+   Else
+      lastEditRHChange := A_TickCount
    Sleep, 5
    givenAngle := (ResizeRotationUser>0) ? ResizeRotationUser : 360 + ResizeRotationUser
    If (ResizeKeepAratio=1)
