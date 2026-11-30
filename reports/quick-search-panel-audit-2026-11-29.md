@@ -51,8 +51,8 @@ and J3), and all four held. They are fixed with Marius's choices, over his `d6d9
 - Finding 1 in `fc4ebd6`: under a regular panel, a row runs only where the default key of its function would run it.
   A «>name» query still runs any function there (G5, decision 12).
 - Finding 3 in `816cd3a`: Enter rebuilds a list that does not show the typed text, then runs its row; it still waits
-  after a list event. Enter pressed twice on an omnibox folder row now opens that folder recursively (CN,
-  decision 13).
+  after a list event. In folder mode, since `f5e0378` (decision 13), Enter only shows a folder list it has not shown
+  yet, and waits 350 ms after a rebuild.
 - Finding 6 in `cb7029f`: `moveMarkedEntryNow()` takes the focused entry when it gets no index.
 - Finding 9 in `4b8c1b9`: a key pressed in a QPV message box leaves Quick search open.
 
@@ -87,7 +87,7 @@ Their «Fixed in» notes cite lines at `816cd3a`.
 |---|---------|------|---------|--------|
 | 1 | Under an open panel, Quick search runs what the main window refuses: «Select all» under the delete panel, which then deletes 20 files while it shows 9 | high | run | **fixed** for menu rows, `fc4ebd6`; a «>» query still runs any function (decision 12) |
 | 2 | «@N» and «Import image into list» discard an edited image without the save question | high | run | **fixed**, `b71d39c`, by Marius |
-| 3 | Enter right after typing runs the previous list's top row, or nothing | medium | run | **fixed**, `816cd3a`; it still waits after a list event, as Marius chose |
+| 3 | Enter right after typing runs the previous list's top row, or nothing | medium | run | **fixed**, `816cd3a`; it still waits after a list event, as Marius chose; folder mode in `f5e0378` (decision 13) |
 | 4 | «… outside the selection» applies the colour effects inside the selection | medium | run | **fixed**, `8046598` |
 | 5 | A query that begins with «.», «:» or «\|» cannot run its results; «.\o» raises an AutoHotkey error | medium | run | **fixed**, `b71d39c`, by Marius; small things t and u, new with it, fixed in `d4689fa` |
 | 6 | «Mark entry to reorder» and «Move marked entry to focused index» do nothing | low | run | **fixed**, `cb7029f` |
@@ -251,6 +251,22 @@ the fix:
   thing s): the folder is opened with its subfolders. Decision 13.
 
 Lines at `816cd3a`.
+
+**Decision 13, in `f5e0378`**, as Marius chose («show first, then wait»): in folder mode, Enter on a list that does
+not show the typed path rebuilds it and runs nothing (`GoQuickSearchAction()` :43151-43152), and Enter waits
+350 ms after a rebuild of a folder list, as before `816cd3a` (:43138). Menu searches, «@N» and typed image or
+list-file paths keep `816cd3a`. Batch CN2 pressed Enter on the row «\q», then Enter again 0, 400 or 1500 ms
+later:
+
+- at `d6d9811`: into «\q\q», which does not exist / refused, 74 ms after the new list's rebuild / «Open folder
+  recursively»;
+- at `816cd3a`: «Open folder recursively» all three times;
+- at `f5e0378`: the list of «\q» shown, nothing run / refused, 63 ms after the rebuild / «Open folder recursively».
+
+Run with the change: CN and CF2 show the folder's list and run nothing; in CN3, a typed folder path with Enter at
+once shows its rows, and an Enter a second later runs «Open folder recursively», while «...\» with Enter twice
+shows the parent list with «\q» selected (at `816cd3a` it went up and back into «\q»); CF1 «@3» still jumps at
+once; batch C, in menu mode, ran as at `816cd3a`. Lines at `f5e0378`.
 
 ---
 
@@ -604,7 +620,7 @@ u. ✅ **A name that begins with a digit is refused**, new in `b71d39c`: the che
 
 ## Decisions to make before fixing
 
-Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1, 3, 6 and 9 by Marius on
+Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1, 3, 6, 9 and 13 by Marius on
 2026-11-30. Each answer is noted under its decision; the others are open.
 
 1. Finding 1: under a regular panel, should Quick search refuse the main window's commands as the main window
@@ -646,6 +662,8 @@ Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1,
 13. Finding 3, after `816cd3a`: Enter pressed twice on an omnibox folder row opens that folder recursively (CN).
     Should it stay so, should Enter wait for the list after a navigation, or is it settled by decision 11's default
     row?
+    **Answered** by Marius: in folder mode, Enter shows a list it has not shown yet, and waits 350 ms after a
+    rebuild, as before `816cd3a`; menu mode keeps `816cd3a`. Fixed in `f5e0378`.
 
 ---
 
@@ -698,7 +716,9 @@ Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part; 1,
     Quick search hidden and shown, Escape and Enter sent as input); then G, G4, C, CF, K6, J3 and RB on the text of
     `816cd3a`, and J, RA5, D and E on the same fixes over `212e302`, a text that differs only by the message
     `d6d9811` reworded; after them, G5 («>selectAllFiles» under the delete panel) on the text of `816cd3a`, and CN
-    (Enter twice on an omnibox folder row) at `d6d9811` and on the text of `816cd3a`.
+    (Enter twice on an omnibox folder row) at `d6d9811` and on the text of `816cd3a`; for decision 13, CN2 (Enter
+    twice, 0, 400 and 1500 ms apart) at `d6d9811`, at `816cd3a` and on the text of `f5e0378`, CN3 (a typed folder
+    path, «...\») at `816cd3a` and on the text of `f5e0378`, and CN, CF and C on the text of `f5e0378`.
 - **The kit**: `.claude/scratch/quick-search-panel-2026-11-29/` with `setup.sh`, `run.sh <tag> <test
   function>`, `patch-qs.py`, `tests-qs.ahk`, `probes/`, and one log per batch in `results/`; its `README.txt`
   lists the batches. The fixes of 2026-11-30 are built by its `mkfix-qs.py` and load-checked by `loadcheck.sh`.
