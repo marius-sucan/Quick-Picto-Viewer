@@ -31,6 +31,19 @@ application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **rea
 the code and was not run. Nothing was run on Windows. Each run carries a tag such as C2 or F1: the letter
 names its batch (listed under «How this was checked»), and the tag marks its lines in the kit's logs.
 
+**Status, 2026-11-30.** Marius's `b71d39c` («bug fixes») changed the code of findings 2, 4, 5 and 10, which
+were run again at `b71d39c` (batches RF, RA5, RB and RI). It answers decisions 2 and 10, and 4 and 5 in part.
+
+- Finding 2 is fixed in `b71d39c`, by Marius.
+- Finding 4 is not fixed: the item's new function passes «ouside», so the menus now apply the effects inside
+  the selection too.
+- Finding 5 is fixed in `b71d39c`, by Marius. Small things t and u are new with it.
+- Finding 10 is fixed in `b71d39c`, by Marius, except for a bar inside a word.
+
+`b71d39c` did not change the code of the other findings and small things, which stand as written. The notes
+added to sections 2, 4, 5 and 10 and small things t and u cite lines at `b71d39c`; the other line numbers stay
+those of `a8ade0d`.
+
 ## Terms
 
 - **The panel**, or **Quick search**: the window `QuickMenuSearchGUIA`. It is not a regular panel:
@@ -59,15 +72,15 @@ names its batch (listed under «How this was checked»), and the tag marks its l
 | # | Finding | Harm | Checked | Status |
 |---|---------|------|---------|--------|
 | 1 | Under an open panel, Quick search runs what the main window refuses: «Select all» under the delete panel, which then deletes 20 files while it shows 9 | high | run | open |
-| 2 | «@N» and «Import image into list» discard an edited image without the save question | high | run | open |
+| 2 | «@N» and «Import image into list» discard an edited image without the save question | high | run | **fixed**, `b71d39c`, by Marius |
 | 3 | Enter right after typing runs the previous list's top row, or nothing | medium | run | open |
-| 4 | «… outside the selection» applies the colour effects inside the selection | medium | run | open |
-| 5 | A query that begins with «.», «:» or «\|» cannot run its results; «.\o» raises an AutoHotkey error | medium | run | open |
+| 4 | «… outside the selection» applies the colour effects inside the selection | medium | run | open; since `b71d39c` the menus apply inside too |
+| 5 | A query that begins with «.», «:» or «\|» cannot run its results; «.\o» raises an AutoHotkey error | medium | run | **fixed**, `b71d39c`, by Marius; small things t and u are new |
 | 6 | «Mark entry to reorder» and «Move marked entry to focused index» do nothing | low | run, read for the second | open |
 | 7 | Opening Quick search during a source pick abandons the pick | low | run | open |
 | 8 | The custom keys overview's double-click opens nothing for a «Menu…» function, and edits the current context instead of the one shown | low | run | open |
 | 9 | A key pressed in the panel's own help box hides the panel | low | run | open |
-| 10 | The search words are read as regular expressions: «..» lists every item | low | run | open |
+| 10 | The search words are read as regular expressions: «..» lists every item | low | run | **fixed**, `b71d39c`, by Marius, except for a bar inside a word |
 
 ---
 
@@ -134,6 +147,17 @@ Run, with an edited image, a01.png of 8 files:
   new1.png is shown as entry 9.
 - **F3, the control**: «Open image» asks the save question; answered «Cancel», the edit is kept.
 
+Run again at `b71d39c`, with the same edited image:
+
+- **RF1**: `@5` asks the save question. «Cancel» keeps the edit on entry 1; «Discard» ends it and shows a05.png.
+- **RF2**: «Import image into list» asks «…another image will be imported and opened». «Cancel» imports
+  nothing; «Discard» imports new1.png as entry 9 and shows it.
+- **RF3**: in the thumbnails, where the edit is kept, `@5` moves the focus with no question, and leaving the
+  thumbnails asks it (`ToggleThumbsMode()`).
+
+**Fixed in `b71d39c`**, by Marius. `!IndexJump` asks in the image view (:43158-43164), and `!OmniImportImage`
+asks before it adds the file (:43241-43244). Lines at `b71d39c`.
+
 ---
 
 ## 3. Enter right after typing runs the previous list's top row, or nothing
@@ -194,6 +218,18 @@ Run, with panel 10 open; the kit stops the function once it has chosen its branc
 Small things a and b come from the same cause, a handler that reads the label a menu passes, with milder
 effects.
 
+Run again at `b71d39c`:
+
+- **RA5**: the top row runs `MenuApplyVPcolorAdjustSelOutsideArea()`, which calls
+  `ApplyVPcolorAdjustSelectedArea("ouside")`: the inside branch.
+- **RA5, the menu's own call**: the menu item now calls the same function, with no argument, and takes the
+  inside branch too.
+
+**Not fixed.** `b71d39c` gives both «… outside the selection» items a function of their own,
+`MenuApplyVPcolorAdjustSelOutsideArea()` (:17607), and it passes «ouside» (:17608), in which
+`InStr(modus, "outside")` (:17627) finds nothing. So the item applies the effects inside the selection from the
+menus as well as from Quick search. Lines at `b71d39c`.
+
 ---
 
 ## 5. A query that begins with «.», «:» or «|» cannot run its results
@@ -217,6 +253,21 @@ Run, Enter on each query:
 - **B4**, «|zoom»: «Result: (variable) | zoom =». The list for «|zoom» holds all 283 items (finding 10).
 - **B5 and B6, the controls**: «>A_AhkVersion» shows «A_AhkVersion = 1.1.37.02», and «;o» lists the folder
   last opened.
+
+Run again at `b71d39c`, Enter on each query (RB):
+
+- «.sld» lists one row, «sld=», of the kind «Variable», and Enter shows «Result: (variable) | sld =»; «|zoom»
+  likewise;
+- «.\o» and «:zoom in» list nothing, and Enter does nothing, with no error box;
+- «>A_AhkVersion» lists «A_AhkVersion=1.1.37.02»; «.set_qsSetProbe=7», on a kit variable, lists
+  «qsSetProbe=3» with «Set variable value», and Enter sets it to 7;
+- «;o» works as before.
+
+**Fixed in `b71d39c`**, by Marius. A query that begins with «.», «:», «>» or «|» no longer searches the menus:
+the list shows one row for the name (`uiPopulateQuickMenuSearch()` :43517, :43540-43568), and Enter reads only
+a name that `^[A-Za-z_][A-Za-z0-9_]{0,252}$` accepts (`BTNquickSearchHidden()` :43022, :43031). «.\o», «.\f» and
+«.\» still never reach their branches (:43059-43064), and the help text still names only «>». Small things t
+and u come with the new rows and the check. Lines at `b71d39c`.
 
 ---
 
@@ -339,6 +390,14 @@ Run, in the image view, where the empty query lists 283 items:
 - **B4**, «|zoom»: 283 items, as the empty alternative matches every word.
 - **I2 and I5, the controls**: «zq» lists none, «colour» 32.
 
+Run again at `b71d39c` (RI), where the empty query lists 284 items: «..», «c++» and «c+» list none; «zq» none
+and «colour» 32, as before. «zoom|» lists all 284, «a*» 101 (words that begin with «a») and «zo?m» 13.
+
+**Fixed in `b71d39c`**, by Marius: `fuzzybit()` passes each word through `JEE_StrRegExLiteral()` (:43893), the
+files filter's helper (:32996). It escapes `\.+[{()^$`, turns «*» and «?» into the wildcards `.*` and `.?`, and
+leaves «|» alone, so a word with a bar in it still matches every item through its empty alternative: «zoom|»
+becomes `^(zoom|)`. Lines at `b71d39c`.
+
 ---
 
 ## 11. Small things
@@ -399,6 +458,15 @@ r. **With a panel open, a typed drive root says «No results found matching the 
    «\» was cut (:43070) (read).
 s. **The default row for a typed folder is «Open folder recursively»** (score 9, :43523), a drive root
    included: Enter on «C:\» opens the whole drive with its sub-folders (run: row 1 in D5 and B6). Decision 11.
+t. **A function's name gets a row of the kind «Variable»**, new in `b71d39c`. The row for «>name» tests
+   `IsFunc()` on the variable's value, not on the name (:43557), so a function reads «name=», «Variable», and
+   Enter calls it (RB7: «>qsProbeFn» ran the kit's function). «Function», meant for one that needs arguments,
+   cannot show: `zpzp.MinParams` (:43560) reads a property of a string. «>moveMarkedEntryNow» reads «Variable»,
+   and Enter hides Quick search and runs nothing (RB8). The status line of these rows reads «- | Variable |
+   !GoVaradium()» (run).
+u. **A name that begins with a digit is refused**, new in `b71d39c`: the check (:43031) leaves out QPV's four
+   super-globals `2NDglPG`, `2NDglHDC`, `2NDglHbitmap` and `2NDglOBM`. «>2NDglPG» lists nothing, and Enter does
+   nothing (run, RB11).
 
 ---
 
@@ -440,18 +508,24 @@ s. **The default row for a typed folder is «Open folder recursively»** (score 
 
 ## Decisions to make before fixing
 
-All open.
+Decisions 2 and 10 are answered by `b71d39c`, by Marius, and 4 and 5 in part, as noted under each; the others
+are open.
 
 1. Finding 1: under a regular panel, should Quick search refuse the main window's commands as the main window
    does, list only those the panel allows, close the panel before it runs one, or stay as it is?
 2. Finding 2: should «@N» and «Import image into list» ask the save question, as «Jump to» (:60277) and Insert
-   (:66271) do?
+   (:66271) do? **Answered by `b71d39c`:** both ask; «@N» asks in the image view only, as the thumbnails keep
+   the edit and ask when they are left (RF3).
 3. Finding 3: should Enter rebuild the list for the text in the field and then act on it, instead of acting on
    the list shown or waiting out the 350 ms?
 4. Finding 4, and small things a and b: should Quick search call a handler with the item's label, as a menu
-   does? Or should «… outside the selection» get a function of its own?
+   does? Or should «… outside the selection» get a function of its own? **Answered for finding 4 by
+   `b71d39c`:** a function of its own, which passes «ouside» where «outside» is needed. Small things a and b
+   are open.
 5. Finding 5: should «.», «:» and «|» stop being code prefixes, leaving «>», the documented one? And should
-   «.\o», «.\f» and «.\» go, as duplicates of «;o», «;f» and «;»?
+   «.\o», «.\f» and «.\» go, as duplicates of «;o», «;f» and «;»? **Answered in part by `b71d39c`:** the four
+   prefixes stay, for the names the check accepts, and the list shows the name's row. «.\o», «.\f» and «.\»
+   are still there, unreachable.
 6. Finding 6: should the two «Mark entry…» items stay out of the index, or should Quick search call
    `moveMarkedEntryNow(currentFileIndex)`?
 7. Finding 7: during a source pick, should Quick search refuse to open, or should building its index leave
@@ -459,7 +533,8 @@ All open.
 8. Finding 8: should the overview's double-click open the shortcut window on the function itself, in the
    context chosen in the overview, instead of searching for it?
 9. Finding 9: should keys pressed in QPV's own message boxes leave Quick search open?
-10. Finding 10: should the search words be matched as plain text?
+10. Finding 10: should the search words be matched as plain text? **Answered by `b71d39c`:** as text, through
+    the files filter's `JEE_StrRegExLiteral()`, where «*» and «?» are wildcards and «|» is left as it is.
 11. Small thing s: is «Open folder recursively» the intended default for a typed folder, a drive root
     included?
 
@@ -467,10 +542,11 @@ All open.
 
 ## How this was checked
 
-- **Static reading** of `development` at `a8ade0d`: the panel, its handlers, the two menus, the keys, the
-  shortcut window and the overview, the routes that open the panel, and each helper before a call to it was
-  judged. A scan of every `kMenu()` call (1,722) listed the handlers with mandatory parameters or with a first
-  parameter they branch on; the runs of batch A counted the entries of the index itself (`Func().MinParams`).
+- **Static reading** of `development` at `a8ade0d`, and of `b71d39c` for the notes of 2026-11-30: the panel,
+  its handlers, the two menus, the keys, the shortcut window and the overview, the routes that open the panel,
+  and each helper before a call to it was judged. A scan of every `kMenu()` call (1,722) listed the handlers
+  with mandatory parameters or with a first parameter they branch on; the runs of batch A counted the entries of
+  the index itself (`Func().MinParams`).
 - **The real application under headless Wine**, on the stock AutoHotkey 1.1.37.02, started on one image, with
   test functions appended to a scratch copy of the script. A test builds a folder, opens it as a files list,
   opens Quick search with `PanelQuickSearchMenuOptions()`, puts a query in the field and runs a row as a
@@ -500,7 +576,10 @@ All open.
   - G: the delete panel;
   - H: the source pick;
   - I: the patterns;
-  - J: the help box.
+  - J: the help box;
+  - RA5, RB, RF and RI, on 2026-11-30: findings 4, 5, 2 and 10 again, at `b71d39c`, with the cases of A5, B, F
+    and I and new ones (the menu item's own function, function and object names, `set_`, Cancel and Discard, the
+    thumbnails, «zoom|», «a*», «zo?m»).
 - **The kit**: `.claude/scratch/quick-search-panel-2026-11-29/` with `setup.sh`, `run.sh <tag> <test
   function>`, `patch-qs.py`, `tests-qs.ahk`, `probes/`, and one log per batch in `results/`; its `README.txt`
   lists the batches.
