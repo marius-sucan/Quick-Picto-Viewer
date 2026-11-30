@@ -26211,18 +26211,21 @@ BtnApplyNewKbdShortcut() {
     {
        ; delete user previously defined key for the selected menu item
        reupdate := 1
-       updateCustomUserKbds("`n", userCustomKeysDefined[c . txtline3, 7])
+       skipLine := userCustomKeysDefined[c . txtline3, 7]
     }
 
-    If (SubStr(userCustomKeysDefined[c . txtLine4, 1], 1, 1)="?")
+    If (SubStr(userCustomKeysDefined[c . txtLine4, 1], 1, 1)="?" && userCustomKeysDefined[c . txtLine4, 8]=txtLine4)
     {
-       ; if default keyboard is disabled, remove the binding
+       ; if default keyboard is disabled by a line of its own, remove that line
        reupdate := 1
-       updateCustomUserKbds("`n", userCustomKeysDefined[c . txtline4, 7])
+       bonusSkipLine := userCustomKeysDefined[c . txtline4, 7]
     }
 
     If (reupdate=1)
+    {
+       updateCustomUserKbds("`n", skipLine, bonusSkipLine)
        loadCustomUserKbds()
+    }
 
     If (shortcut=txtLine4 && txtLine4!="")
     {
