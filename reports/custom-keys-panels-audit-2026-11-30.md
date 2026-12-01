@@ -129,6 +129,13 @@ The notes of this pass cite lines at `b8c6a7d`.
 «{Missing}» row of the overview lifts only the blocks that came from the same item, on Marius's answer. The new batch
 RM ran at `b8c6a7d` and on the fix's text; RB, SR and VC ran on the fix's text, alike their runs at `b8c6a7d`.
 
+**Status, a seventh pass on 2026-12-01.** Small thing l is fixed by `405d37b` and the rest of small thing j by
+`e8b0bdb`, on Marius's answers to decisions 22 and 23. The question «Apply» asks before it takes a default key now names
+the menu item that shows the key. The same commit makes the overview ask for keys such as F4, which it took without a
+question (finding 5). The new batches RL, RL2 and RP ran at `422cdfb` and on the fix's text. T0, SA, SB, SC, SI, SR,
+RB, UC, VC and MA ran on both, and differ only in the names the question gives. The notes of this pass cite lines at
+`e8b0bdb`.
+
 ## Terms
 
 The keys file, the table, the dead marker and the dispatch below are those of `3c52b81`; the status note above says
@@ -187,7 +194,7 @@ what replaced them in `5635f97`.
 | 2 | A line written for a function that lost its key takes that key away from the function that got it meanwhile; a later «Restore» brings a stale key back | medium | run | **fixed**, `5635f97` |
 | 3 | Under a tool panel, «Top», «Bottom», «Left» and «Right» of the «Align» menu run the outside alignment once their key hint is gone | medium | run | **fixed**, `5e243c5` |
 | 4 | While the focused file cannot be decoded, the custom keys of the image view do nothing and the default keys are back; a key made there goes to a context called «Unknown», which no list shows | medium | run | **fixed** by Marius, `b3cf1ac` and `cde681d` |
-| 5 | A key in use is taken without a word. The function that had it as a custom key is left with no key at all, even after the item that took the key is restored, and a «Disable» made earlier on that key is forgotten | medium | run | **fixed**, `5635f97`, except in the overview: a default key of a context other than the current one is taken without a question |
+| 5 | A key in use is taken without a word. The function that had it as a custom key is left with no key at all, even after the item that took the key is restored, and a «Disable» made earlier on that key is forgotten | medium | run | **fixed**, `5635f97`; in the overview, keys such as F4 in `405d37b`; a default key of a context other than the current one is still taken without a question |
 | 6 | «Apply» with the item's own default key does nothing and says nothing while another function holds that key, and it removes the item's custom key on the way | medium | run | **fixed**: «Apply» in `5635f97`; «Restore» in `d0114dd`, which asks as «Apply» does |
 | 7 | The overview cannot remove a disabled key: nothing acts on a «{Disabled}» row | low | run | **fixed** in part, `5635f97`: a double-click opens the shortcut window, whose «Restore» removes the row |
 | 8 | «Disable» on a custom key can leave its key dead for another function. Whether it does depends on the state the user is in, and a key that no menu item shows cannot be revived by any «Restore» | low | run | **fixed**, `5635f97` |
@@ -460,6 +467,16 @@ get it:
   default key another item held. Of 310 «Restore», 66 left the item without its default key, held by another
   item, with no message. The 1,855 actions showed two messages in all: «already disabled» 45 times, «No
   keyboard shortcut is associated…» 39 times.
+
+**At `405d37b`: the overview asks for keys such as F4.** Found on 2026-12-01 (RL.2 at `422cdfb`): from the overview,
+«Apply» with F4 took the key without a question. While a panel is open, the default dispatcher finds nothing for F4,
+whose branch tests `!AnyWindowOpen` itself (RP.2; G, Delete, M, Right, Ctrl+O, Enter, B and «=» were found, through
+the probe mode `5635f97` added for the overview). As Marius chose, `CustomKbdStore_FindDefaultConflict()` now sets
+`AnyWindowOpen` to 0 while it asks the dispatcher and names the item, and restores it after (:39445-39464); under a
+live tool panel it leaves it as it is, so the tool's context keeps its keys. Run on the fix's text: F4 and G from the
+overview ask, «No» leaves the window open with `AnyWindowOpen` back at 83, «Yes» takes the key (RL.2, RL2.3). The
+probe mode, «deepSim» 2 in `HKifs()`, had no other caller and is removed. The question about another context than
+the current one (VC.5e) stands.
 
 **Status at `2952295`: fixed for «Apply» in `5635f97`; «Restore» stands.** «Apply» with the item's own default key, held
 by another function, asks, naming that function (:26333-26352). «No» leaves the item's custom key and the file alone
@@ -1181,7 +1198,7 @@ i. **«Restore» is offered, and does nothing, for an item that has no custom ke
    (:26284-26291; run, UC.1i, SA.7f). The button is still enabled, and says nothing. **At `d0114dd`**: an item without
    a record whose default key another function holds gets «Apply»'s question (finding 6; run, SR.3); with the key
    free, «Restore» still says nothing (SR.5b).
-j. **Dead code** (read):
+j. ✅ **Dead code** (read):
    - `MenuRestoreAnyContextDefaultKBD()` (:25992) has no caller: its menu item is commented out (:27420), as
      are those of «Disable» and «Restore» (:27418-27419); `k := defineKBDcontexts(2)` in it is not used;
    - the branch for `"?2"` in `MenuDisableKbdShortcut()` (:26035-26038): nothing writes that value;
@@ -1196,15 +1213,30 @@ j. **Dead code** (read):
    **Fixed in part in `5635f97`**: the function, the `"?2"` branch, `pk`, the second key table and the overview's
    unused variables are gone. Left: the three commented-out menu items (:27519-27521), one of which names the
    removed function; the two calls of the preferences panel (:60137, :60167); and, new, the global `kbdFileStamp`
-   (:204), which nothing reads or writes.
+   (:204), which nothing reads or writes. **Fixed in `e8b0bdb`**, on Marius's answer to decision 23: the three are
+   gone. «Save and close» of the preferences panel keeps the custom keys loaded, as at `422cdfb` (run, RL2.4).
 k. **«Restore ALL defaults» keeps the keys file.** `DeleteAllSettings()` deletes the settings file and the
    registry's panel options (:25901-25903). Custom keys go off with the settings, and the old keys return
    when they are turned on again (read). **Open at `2952295`**: `DeleteAllSettings()` is unchanged (:25894-25905).
-l. **The question «Apply» asks can name a function instead of an item** (new in `5635f97`). It names the function
+l. ✅ **The question «Apply» asks can name a function instead of an item** (new in `5635f97`). It names the function
    the default dispatcher finds for the key, through the menu label of that function (`CustomKbdStore_MenuLabelForFunc()`
    :39343-39354), and falls back to the function's name. Run: «…the default shortcut for: MenuIncSelAreaSize()» for
    Shift+Numpad + (SC.3n), «ToggleThumbsMode()» for Enter (SC.3o), «alignImgSelection()» for Ctrl+Numpad 8 under the fill
-   panel (MA.3). The menu items of those keys call other functions (finding 18).
+   panel (MA.3). The menu items of those keys call other functions (finding 18). At `422cdfb` G, F4, B, Tab, F1, Enter,
+   Shift+Numpad + and Ctrl+Numpad 8 were named by function (RL). **Fixed in `405d37b`**, with Marius's answers to
+   decision 22: `CustomKbdStore_MenuLabelForKey()` (:39417-39443) builds the Quick search index and names
+   - among the items that show the key, or had it as their default key, the one whose function the key runs, else
+     the first in the menus;
+   - when none shows it, an item that calls the key's function;
+   - else «a built-in action with no menu item (<function>)».
+
+   Run on the fix's text (RL, RL2): G is named «Cycle histogram modes», also once the item has moved to Ctrl+F9 (RL2.2);
+   F4 «Show folders tree panel», B «Add/remove current image to favourites», Tab «Select file», F1 «Keyboard shortcuts»,
+   Enter «Switch to IMAGE DETAILS list view», Ctrl+Numpad 8 under the fill panel «Align selection: Top»; I, M, Delete,
+   Right, Page Down and Ctrl+O keep their names; Shift+G reads «a built-in action with no menu item
+   (ToggleImgHistogram)», Shift+Numpad + the same with `MenuIncSelAreaSize`. Numpad * names «Adapt to window width
+   (image)», the first of the two items that show it, by that rule; at `422cdfb` it named «Cycle custom zoom modes», an
+   item that calls the very function Numpad * runs but does not show the key (RL2.1.2).
 
 ---
 
@@ -1346,8 +1378,12 @@ decision 8 for «Restore» in a third pass, and decision 21 in a fifth pass.
     default key is blocked lifts the block. Blocks have a section of their own in the keys file, and the old
     `disable` lines are read as blocks.
 22. Small thing l: should the question name the item whose key it is, as finding 18's answer would give it?
+    **Answered** by Marius on 2026-12-01 (`405d37b`): yes. When several items show the key, the one whose function the
+    key runs, else the first; when none, «a built-in action with no menu item (<function>)». The index is built when
+    the question is asked, with `AnyWindowOpen` at 0 under a regular panel, and so is the dispatcher's probe.
 23. Small things i and j: should «Restore» be greyed out for an item with no record, and should the commented-out
-    items, the two calls of the preferences panel and `kbdFileStamp` go?
+    items, the two calls of the preferences panel and `kbdFileStamp` go? **Answered in part** by Marius on 2026-12-01:
+    the dead code goes (`e8b0bdb`). Open: «Restore» for an item with no record.
 
 ---
 
@@ -1441,6 +1477,15 @@ decision 8 for «Restore» in a third pass, and decision 21 in a fifth pass.
   missing function's own block (RM.3). It ran at `b8c6a7d` (`results/RM-head.txt`) and on the fix's text
   (`results/RM-rm.txt`, source `acee8241197a70a6`, the sha256 of the committed file), with RB, SR and VC on the fix's
   text (`results/<batch>-rm.txt`), alike their `-f18` runs.
+- **The seventh pass of 2026-12-01** (small things l and j, the overview's F4): the new batches RL (`testCrRL()`: twelve
+  keys applied to «Zoom in (image)» and answered «No», two from the overview after a real menu build, Ctrl+Numpad 8
+  under the fill panel), RL2 (Shift+G, Numpad *, Page Down, Shift+Escape; an item moved off G; F4 from the overview
+  answered «No», then «Yes»; the preferences panel saved and closed) and RP (what the dispatcher finds for 13 keys
+  with and without the overview open). `run-pairs-l.sh <batches>` runs each batch at `422cdfb`
+  (`src-head-422cdfb.ahk`, `results/<batch>-h0.txt`) and on the fix's text (`results/<batch>-l0.txt`, source
+  `4c98dc9ef58acbcf`, the sha256 of the file at `e8b0bdb`); `cmp-l.sh` diffs them. Kit trap: `msgBoxWrapper()` stamps
+  `lastLongOperationAbort`, and `CloseWindow()` refuses for 1 s after any answered box, so RL2 waits before it closes
+  the overview.
 - **The pairs of 2026-12-01** (the section after finding 18): batch FP at `9d4a1ca`, kit
   `.claude/scratch/menu-key-pairs-2026-12-01/`, which runs the recheck kit's application with `tests-fp.ahk` appended;
   the verdicts were read.
