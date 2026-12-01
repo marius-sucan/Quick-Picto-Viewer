@@ -85,7 +85,8 @@ lines at `d0114dd`.
 
 **Added later on 2026-12-01.** A section after finding 18, «Menu items whose hint key runs a function of another name»,
 lists the 64 pairs of a menu item's function and the function its hint key runs by default, and says which ones do the
-same (the new batch FP at `9d4a1ca`, and reading).
+same (the new batch FP at `9d4a1ca`, and reading). Finding 9 now lists the seven functions it affects (read at
+`0c3ecaf`, with the runs of SD and SF).
 
 ## Terms
 
@@ -557,6 +558,42 @@ Run:
 **Status at `2952295`: open.** The custom key still runs `%thisu%()` (:942), and `ToggleImgFX()` and
 `ToggleImgColorDepth()` are unchanged. Run again (SD): with Ctrl+F9 on «Cycle colour display modes», `imgFxMode` goes 5,
 4, 2, 1, where F gives 1, 2, 4, 5; on «Cycle simulated colour depths», 4, 3, 2, 1, where Q gives 1, 2, 3, 4.
+
+**The functions it affects** (added later on 2026-12-01; lines at `0c3ecaf`). A function counts when a menu item names
+it, so that a custom key can hold it; when the default dispatcher passes it an argument for that item's default key; and
+when a call with no argument, as a custom key makes (:942), acts otherwise. The dispatcher passes an argument to 29
+functions; menu items name 11 of them, leaving out the menus of the folders tree, the omnibox and the panels, as custom
+keys never touch them; 7 are affected. Each row was read; the last column names the runs above.
+
+**Total: 7 functions**, one default key each.
+
+| Function | Menu item (default key) | The default key runs | With no argument | Checked |
+|----------|-------------------------|----------------------|------------------|---------|
+| `ToggleImgFX()` :11388 | «Cycle colour display modes» (F) | `ToggleImgFX(1)` :1523 | steps backwards, as Shift+F does (:11399) | run (SD.1) |
+| `ToggleImgColorDepth()` :11331 | «Cycle simulated colour depths» (Q) | `ToggleImgColorDepth(1)` :1538 | steps backwards, as Shift+Q does (:11345) | run (SD.2) |
+| `ToggleImgHistogram()` :75035 | «Cycle histogram modes» (G) | `ToggleImgHistogram(1, "bar")` :1387 | steps forwards too, but shows no quick-action bar «Histogram options» (:75062) | read (SD.3) |
+| `ToggleImageSizingMode()` :10854 | «Cycle adapt to window modes» (T) | `ToggleImageSizingMode("bar")` :1912 | in the image view, no quick-action bar «Fit options» (:10949); in the thumbnails both call `ToggleThumbsAratio()` (:10859) | read (SD.3) |
+| `ToggleEditImgSelection()` :85550 | «Show selection area», «Show selection», «Selection area» (E) | `ToggleEditImgSelection("key")` :1180, :1186 | no quick-action bar «Cycle shapes», «Select all», «Options» (:85623), and a selection area wholly outside the view is not brought into it (:85626) | read (SD.3) |
+| `PrevRandyPicture()` :40321 | «Previous random image» (Backspace) | `PrevRandyPicture("key")` :1940 | on a modified image with two undo levels or more, Backspace does nothing, while this call goes on to the question «The currently modified image is about to be discarded…» (:40322) | read |
+| `RandomPicture()` :40305 | «Next random image» (Shift+Backspace) | `RandomPicture("key")` :1944 | as in the row above (:40307), and the slideshow timer is not reset (:40311) | run (SF) |
+
+Checked and not affected (read):
+
+- `NextPicture()` and `PreviousPicture()`, «Next» and «Previous» (Page down, Page up): those keys call them with no
+  argument (:2162, :2181). Only Ctrl+wheel and the arrow keys pass one (:2101, :2108, :2123, :2141), and no item shows
+  those keys.
+- `moveMarkedEntryNow()`, «Mark entry to reorder» and «Move marked entry to focused index» (X): X passes
+  `currentFileIndex` (:2041), which the function takes anyway when given nothing (:42769-42770); both calls swap the
+  entries. Shift+X passes «move» (:2054), but no item shows Shift+X.
+- `OpenQPVfileFolder()`, «Open the containing folder in QPV» (Alt+E, in the thumbnails): Alt+E passes «fromKey»
+  (:1199), with which the function does nothing when the file's folder is the list already open (:2835-2836). In that
+  state the item is greyed (:70366-70367, :71120-71121), and a custom key runs only a function the menus offer
+  (`testFuncIsInMenus()` :43731, which builds the main menu with one such item, :72456-72460, and the second menu with
+  none). So the custom key does nothing there either.
+
+The other 18 functions the dispatcher passes an argument to are named by no menu item, so no custom key can hold them.
+Shift+F, Shift+Q and Shift+G pass -1 to the functions of the first three rows, but no item shows them; they are not
+counted.
 
 ---
 
