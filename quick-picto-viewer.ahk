@@ -26495,7 +26495,7 @@ defineKBDcontexts(humanMode) {
       Return lastState
 
    pk := isImgEditingNow()
-   laxImgView := (imgPath && thumbsDisplaying!=1 && CurrentSLD) ? 1 : 0
+   laxImgView := (getIDimage(currentFileIndex) && thumbsDisplaying!=1 && CurrentSLD) ? 1 : 0
    isVectorMode := (pk=1 && drawingShapeNow=1 && editingSelectionNow=1 && EllipseSelectMode=2) ? 1 : 0
    isWelcomeScreenu := (pk=1 || (maxFilesIndex>0 && CurrentSLD)) ? 0 : 1
    isAlphaPainting := isNowAlphaPainting()
