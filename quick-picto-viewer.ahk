@@ -40302,7 +40302,7 @@ eraseAllFavedIMGs() {
 }
 
 RandomPicture() {
-   If (!maxFilesIndex && !CurrentSLD || (thumbsDisplaying!=1 && (undoLevelsRecorded>0 || currentImgModified=1)  )  )
+   If (!maxFilesIndex && !CurrentSLD || thumbsDisplaying!=1 && currentImgModified=1)
       Return
 
    resetSlideshowTimer()
@@ -40314,7 +40314,7 @@ RandomPicture() {
 }
 
 PrevRandyPicture() {
-   If (!maxFilesIndex && !CurrentSLD || (thumbsDisplaying!=1 && (undoLevelsRecorded>0 || currentImgModified=1)  )  )
+   If (!maxFilesIndex && !CurrentSLD || thumbsDisplaying!=1 && currentImgModified=1)
       Return
 
    resetSlideshowTimer()
@@ -107222,7 +107222,7 @@ processToolbarFunctions(btnID, actu, simulacrum:=0) {
       Else If (btnID="BTNalignVPimgu")
          func2Call := ["ToggleIMGalign"]
       Else If (btnID="BTNhudHisto")
-         func2Call := ["ToggleImgHistogram", 1, "bar"]
+         func2Call := ["MenuToggleImgHistogram"]
       Else If (btnID="BTNannotate")
          func2Call := ["PanelEditImgCaption"]
       Else If (btnID="BTNprivatModa")
