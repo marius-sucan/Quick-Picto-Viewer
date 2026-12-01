@@ -92,6 +92,29 @@ same (the new batch FP at `9d4a1ca`, and reading). Finding 9 now lists the seven
 run). They leave G calling a function of another name than «Cycle histogram modes», which makes that item a case of
 finding 18. The note of this pass cites lines at `48a4a1e`.
 
+**Status, a fifth pass on 2026-12-01.** Finding 18 is fixed in part by `b8c6a7d`, on Marius's answers to decision 21.
+«Disable» no longer keeps a record under the item's function: it blocks the item's default key in the context.
+
+- A block stops every default function of its key in its context, whichever item it came from
+  (`CustomKbdStore_IsDefaultSuppressed()` :39409). The dispatcher reads it at :2302, and so do the toolbar's
+  tooltips, the menu bar's letters and the question «Apply» asks for a default key. `kMenu()` takes the hint away
+  from every item whose hint is that key (:72771).
+- The keys file has a section `[Blocked.N]` per context, with one line per key naming the item the block came from:
+  `F4=MenuPanelFoldersTree|Show folders tree panel|\Navigation`. A `disable` line of a file written before is read as a
+  block of its default key (:39557), and the next save writes it in the new section. The table is `kbdBlocked`, by
+  context and key.
+- «Apply» asks before it takes a blocked key, naming the item the block came from (:26385). «Disable» asks before
+  it blocks a key that another function holds as its custom key (:26464). «Restore», or «Apply» with the item's own
+  default key, lifts the block of any item whose default key it is, without a question (:26306).
+- The overview lists a row per block, «F4 {Disabled}», and its double-click opens the window of the item the block
+  came from (:61757).
+- A change of key keeps the rule of `5635f97`, as Marius chose: the old key stops only where it runs the item's own
+  function.
+
+The new batch RB ran at `48a4a1e` (the script of `7f3fc92`) and on the fix's text. T0, SA, SB, SC, SI, SR, UC, VC,
+MA, MD and RG ran on both, and differ only as the notes of findings 1 and 18, small thing e and decision 7 say. The
+notes of this pass cite lines at `b8c6a7d`.
+
 ## Terms
 
 The keys file, the table, the dead marker and the dispatch below are those of `3c52b81`; the status note above says
@@ -163,7 +186,7 @@ what replaced them in `5635f97`.
 | 15 | The shortcut window by keyboard: four invisible fields take the focus, and a letter typed while a tick box has the focus presses a button | low | run | **fixed** in part, `5635f97`: the fields are gone; the letters still press the buttons |
 | 16 | The overview: its rows of dead keys do not name the function, Enter on a row opens Quick search, and the two interface toggles forget the chosen context | low | run | **fixed** in part, `5635f97`: the rows name their function; the rest stands |
 | 17 | A write to the keys file that fails is not reported by «Apply», nor by «Disable» on a default key | low | run | **fixed**, `5635f97` |
-| 18 | New in `5635f97`: «Disable» and a change of key no longer stop the default key of 30 menu items, those whose key runs a function of another name, while the menus show no such key | medium | run | open |
+| 18 | New in `5635f97`: «Disable» and a change of key no longer stop the default key of 30 menu items, those whose key runs a function of another name, while the menus show no such key | medium | run | **fixed** in part, `b8c6a7d`: «Disable» blocks the key in its context (decision 21); a change of key still leaves the old key working, by design |
 
 ---
 
@@ -227,6 +250,10 @@ custom key (:72620-72630). Run:
   to the second. SB.3: «Delete file(s)» and «Define alpha mask» moved; Delete and M still run their default functions.
 - What remains is the hint of the other item of each pair. SB.3c: with «Erase file» moved to Ctrl+F9, Delete does
   nothing, and «Delete file(s)», whose function Delete never ran, still shows Delete (decision 2).
+
+**At `b8c6a7d`** (decision 21): «Disable» on one item of a pair blocks the key for both, and both items lose the hint
+(SB.2a, RB.6a). «Disable» on the other warns «already disabled» (SB.2b), and «Restore» on either lifts the block
+(SB.2c, RB.6c). A change of key is as at `2952295` (SB.1, SB.3).
 
 ---
 
@@ -896,6 +923,53 @@ run; for the others it follows from that index and from :2302 (read):
 
 The question «Apply» asks names such a key's function in place of an item for the same reason (small thing l).
 
+**Fixed in part in `b8c6a7d`** (decision 21). «Disable» blocks the item's default key in the context, for every function,
+and every item whose hint it is loses the hint. A change of key is left as it was, by Marius's choice: F4 still opens
+the tree after «Show folders tree panel» moves to Ctrl+F9 (RB.3), and Home still runs in the thumbnails after «First
+image in index» moves (RB.11d). Run (RB):
+
+| Action | `48a4a1e` | The fix |
+|--------|-----------|---------|
+| «Disable» on «Show folders tree panel», then F4, Shift+F4 and F3 | F4 runs `PanelFoldersTree()` (RB.1a) | F4 does nothing; Shift+F4 and F3 run; the tooltip of the toolbar's tree button loses «F4» |
+| «Disable» on «Keyboard shortcuts» and on «Select file», then F1 and Tab | `showQuickHelp()`, `mainWinTabResponse()` (RB.1c) | nothing |
+| «Disable» on «Cycle histogram modes», then G and Shift+G | both cycle (RB.2a) | G does nothing; Shift+G cycles backwards (small thing e) |
+| Thumbnails: «Disable» on «Next page image index», then Page down, Page up and Home | all three run (RB.11c) | Page down does nothing; Page up and Home run; F4, blocked in the image view only, opens the tree (RB.11b) |
+| Fill panel: «Disable» on «Align selection: Top», then Ctrl+Numpad 8 and Ctrl+Numpad 2 | both align (RB.12a) | Ctrl+Numpad 8 does nothing |
+
+The rest of RB, on the fix:
+
+- RB.4: with F4 blocked, «Apply» with F4 on «Keyboard shortcuts» asks «The shortcut F4 is currently disabled in this
+  context by: Show folders tree panel … Assign F4 to "Keyboard shortcuts" instead?». «No» changes nothing and leaves
+  the window open; «Yes» gives F4 to the item and lifts the block.
+- RB.5: with F4 a custom key of «Keyboard shortcuts», «Disable» on «Show folders tree panel» asks «… Disable F4 in
+  this context? "Keyboard shortcuts" will revert to its default shortcut (F1).». «No» changes nothing; «Yes» blocks
+  F4, and F1 is the other item's key again. At `48a4a1e` no question came, and F4 went on running the custom key.
+- RB.6 and RB.7, on the shared key I (finding 1): «Disable» on «Image information and histogram HUD» blocks I for
+  «Show viewport info-box» too, and both items lose the hint. «Disable» on the second warns «already disabled».
+  «Restore» on it, or «Apply» with I, lifts the block without a question. «Apply» with F4 on «Show folders tree panel»
+  lifts its own block in the same way.
+- RB.8: a block and a custom key of the same item stand together. After «Disable», Ctrl+F9 given to «Show folders
+  tree panel» works while F4 stays blocked; a second «Disable» removes Ctrl+F9 only, with no warning; «Restore»
+  removes both.
+- RB.9: a `disable` line of the earlier file blocks its key, and the next save writes it under `[Blocked.2]`. A block
+  whose function no longer exists still blocks its key, and the overview marks its row «{Missing}». The overview of
+  context 2 leaves out a block of context 1.
+- RB.10: the overview lists «F4 {Disabled} | Show folders tree panel | \Navigation | MenuPanelFoldersTree()». A
+  double-click opens the item's window, whose «Restore» lifts the block and empties the list.
+
+A keys file written by `5635f97` to `48a4a1e` can hold a `disable` line and another function's custom key on the
+same key: «Apply» took the key and left the line (SB.9b at `48a4a1e`). Such a file now gives a block under a custom
+key: the custom key runs (SR.2n), and the block is back once that key goes (read, :932). The fix makes no such pair
+itself.
+
+Left as before (read):
+
+- Keys handled before the default dispatcher are not blocked. Escape goes to `ProcessCriticalKeys()`, so «Disable» on
+  «Exit» takes the hint away while Escape still ends the application.
+- A blocked Alt+letter key goes to the menu bar, as a disabled one did (`forbiddenAltKeys()` :26603).
+- A wrong hint («Seen in passing») blocks the key it names: «Disable» on «Rotate by +5° (image)» under the brush
+  panel blocks 0, which sets the brush opacity there.
+
 ---
 
 ## Menu items whose hint key runs a function of another name
@@ -1055,7 +1129,9 @@ d. ✅ **`newu .= []`** opens `updateCustomUserKbds()` and `restoreDefaultCustom
 e. **A move stops the hinted key only; «Disable» stops every default key of the function.** With «Cycle
    histogram modes» on Ctrl+F9, Shift+G still cycles backwards (SA.1a); after «Disable», Shift+G is dead too
    (SA.2a), by the name test at :2303-2305 (run). **By design since `5635f97`** (decision 1 of the implementation
-   summary): the same at `2952295` (run, SA.1a, SA.2a).
+   summary): the same at `2952295` (run, SA.1a, SA.2a). **Changed in `b8c6a7d`** (decision 21): «Disable» blocks the
+   item's default key only, so Shift+G cycles backwards after «Disable» on «Cycle histogram modes» (SA.2a, RB.2a). At
+   `48a4a1e` neither G nor Shift+G stopped, as the item calls `MenuToggleImgHistogram()` since `3a9b2a4` (finding 18).
 f. ✅ **The key list has no entry for three hints**: the key of «Session events journal» (Shift with the key
    left of 1), «Esc» as the hint of «Restart» spells it, and AppsKey (run, HA). Such a key stands in the list
    only while it is the item's own key. **Fixed in `5635f97`**: the list has 90 keys, «`» and AppsKey among
@@ -1166,8 +1242,8 @@ l. **The question «Apply» asks can name a function instead of an item** (new i
 ## Decisions to make before fixing
 
 `5635f97` answered decisions 1, 3, 6, 7, 10, 12, 13, 14, 15, 16 and 19, and 8, 9, 17, 18 and 20 in part: each one says how.
-The rest, and the new decisions 21 to 23, are open. Decisions 4 and 5 were answered later on 2026-12-01, and
-decision 8 for «Restore» in a third pass.
+The rest, and the new decisions 21 to 23, are open. Decisions 4 and 5 were answered later on 2026-12-01,
+decision 8 for «Restore» in a third pass, and decision 21 in a fifth pass.
 
 1. Finding 1: should a moved or disabled item stop its key only for its own function, as the name test of
    the default dispatcher does (:2303-2305), and leave the key to the other function that shares it? Or
@@ -1188,7 +1264,9 @@ decision 8 for «Restore» in a third pass.
    now? **Answered** in `5635f97`: it asks, and the function goes back to its default key. Left open: should the
    overview ask for a context other than the current one (finding 5, VC.5e)?
 7. Finding 5, the third case: should a disabled default key stay disabled when another function has had the
-   key and has given it back? **Answered** in `5635f97`: it stays disabled (SB.9c).
+   key and has given it back? **Answered** in `5635f97`: it stays disabled (SB.9c). **Changed in `b8c6a7d`** (decision
+   21): «Apply» asks before it takes a blocked key and lifts the block on «Yes», so the key works again once the
+   other function gives it back (SB.9b, SB.9c).
 8. Finding 6: should «Apply» with the item's own default key, held by another function, be refused with a
    message and leave the item's custom key alone? Should «Disable» and «Restore» say when they change
    nothing? **Answered in part** in `5635f97`: «Apply» asks, and «No» leaves the custom key alone; «Disable» warns
@@ -1231,7 +1309,11 @@ decision 8 for «Restore» in a third pass.
     `5635f97`, and h in part. Open: the rest of h (UA.6), and k.
 21. Finding 18: should a record also stop the default keys whose function differs from the item's, such as F4 for
     «Show folders tree panel»? The default dispatcher could be asked which keys run the item, or each such item could
-    call the function its key runs.
+    call the function its key runs. **Answered** on 2026-12-01 (`b8c6a7d`): a block is bound to a context and a key, not to
+    a function or a menu item. «Disable» blocks the key, and a change of key keeps its rule. «Apply» asks before it
+    takes a blocked key, and «Disable» before it blocks another function's custom key. «Restore» on any item whose
+    default key is blocked lifts the block. Blocks have a section of their own in the keys file, and the old
+    `disable` lines are read as blocks.
 22. Small thing l: should the question name the item whose key it is, as finding 18's answer would give it?
 23. Small things i and j: should «Restore» be greyed out for an item with no record, and should the commented-out
     items, the two calls of the preferences panel and `kbdFileStamp` go?
@@ -1311,6 +1393,15 @@ decision 8 for «Restore» in a third pass.
   function, and an item of context 3; its controls have the key free. SR, SA, SB, SC, SI, UC and VC ran on `34277ac`
   (`results/<batch>-h2.txt`) and on the fix's text (`results/<batch>-fx.txt`, source `9f21e6d6f7ca048b`, the sha256 of
   the committed file).
+- **The fifth pass of 2026-12-01** (finding 18): the new batch RB (`testCrRB()` in `tests-ck2.ahk`), with T0, SA, SB,
+  SC, SI, SR, UC, VC, MA, MD and RG, on `48a4a1e` (`results/<batch>-h18.txt`) and on the fix's text
+  (`results/<batch>-f18.txt`, source `37609eeee706b0b5`, the sha256 of the committed file). The kit now answers the
+  question «Disable» may ask and logs it, adds the blocks to the overview's rows it builds, and says in its logs
+  whether a block or a record stopped a default key (`ckIsBlocked()`). It names the wrappers of `3a9b2a4` for its
+  items «H», «FX» and «CD», which it had still opened through `ToggleImgHistogram()` and the like. `patch-qs2.py` takes
+  the new header of `MenuDisableKbdShortcut()`, and the audit kit's `patch-ff.py` the new one of `RandomPicture()`. The
+  files before are in `prev-kit-rb/`, and the pass's scripts in `rb-tools/` (`mkfix18.py` builds the fix's text from
+  `48a4a1e`'s, `run-pairs18.sh <batches>` runs the pairs).
 - **The pairs of 2026-12-01** (the section after finding 18): batch FP at `9d4a1ca`, kit
   `.claude/scratch/menu-key-pairs-2026-12-01/`, which runs the recheck kit's application with `tests-fp.ahk` appended;
   the verdicts were read.
