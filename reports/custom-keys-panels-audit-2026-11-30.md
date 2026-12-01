@@ -129,6 +129,12 @@ The notes of this pass cite lines at `b8c6a7d`.
 «{Missing}» row of the overview lifts only the blocks that came from the same item, on Marius's answer. The new batch
 RM ran at `b8c6a7d` and on the fix's text; RB, SR and VC ran on the fix's text, alike their runs at `b8c6a7d`.
 
+**Status, an eighth pass on 2026-12-01.** Small thing i is fixed by `723ace0`, on Marius's answer to decision 23:
+«Restore» stays enabled and shows a short message when it changes nothing. The new batch RE ran at `6876ba5` and on the
+fix's text; SA and SB ran on the fix's text and differ from their runs at `e8b0bdb` only by that message. SR, VC and
+UC were stopped on Marius's word and did not run. Since `665aedd`, on Marius's word, the question «Apply» asks names an
+item that calls the key's function before one that only shows the key (small thing l; read).
+
 **Status, a seventh pass on 2026-12-01.** Small thing l is fixed by `405d37b` and the rest of small thing j by
 `e8b0bdb`, on Marius's answers to decisions 22 and 23. The question «Apply» asks before it takes a default key now names
 the menu item that shows the key. The same commit makes the overview ask for keys such as F4, which it took without a
@@ -1193,11 +1199,16 @@ h. **After a warning from «Disable», the main window is active while Quick sea
    UC.1d, UC.1g, UA.3). Windows check owed. **Fixed in part in `5635f97`**: the two warnings of «Disable» now
    come before the window closes, and the window stays open and active (:26411-26414; run, UC.1e, UC.1f). After
    «No» at the question, the main window is still active while Quick search is shown (run, UA.6; :26627-26634).
-i. **«Restore» is offered, and does nothing, for an item that has no custom key**; it rewrites the file all
+i. ✅ **«Restore» is offered, and does nothing, for an item that has no custom key**; it rewrites the file all
    the same (run, SA.6d). **Fixed in part in `5635f97`**: the file is written only when a record goes
    (:26284-26291; run, UC.1i, SA.7f). The button is still enabled, and says nothing. **At `d0114dd`**: an item without
    a record whose default key another function holds gets «Apply»'s question (finding 6; run, SR.3); with the key
-   free, «Restore» still says nothing (SR.5b).
+   free, «Restore» still says nothing (SR.5b). **Fixed in `723ace0`**, on Marius's answer to decision 23: the button
+   stays enabled, and when «Restore» changes nothing it says «WARNING: The keyboard shortcut is already the default
+   one» (:26334). Run (RE): at `6876ba5` the button is enabled in every state and silent where nothing changes; on the
+   fix's text the message comes for an item with nothing recorded (RE.1), with no default key (RE.6) and with a key
+   in another context only (RE.7), and not where «Restore» acts: a custom key, its own block or another item's block
+   on its default key, its default key held by another function, a missing function's row (RE.2-RE.5, RE.8a).
 j. ✅ **Dead code** (read):
    - `MenuRestoreAnyContextDefaultKBD()` (:25992) has no caller: its menu item is commented out (:27420), as
      are those of «Disable» and «Restore» (:27418-27419); `k := defineKBDcontexts(2)` in it is not used;
@@ -1385,7 +1396,7 @@ decision 8 for «Restore» in a third pass, and decision 21 in a fifth pass.
     the question is asked, with `AnyWindowOpen` at 0 under a regular panel, and so is the dispatcher's probe.
 23. Small things i and j: should «Restore» be greyed out for an item with no record, and should the commented-out
     items, the two calls of the preferences panel and `kbdFileStamp` go? **Answered in part** by Marius on 2026-12-01:
-    the dead code goes (`e8b0bdb`). Open: «Restore» for an item with no record.
+    the dead code goes (`e8b0bdb`); «Restore» is not greyed out, and says so when it changes nothing (`723ace0`).
 
 ---
 
@@ -1479,6 +1490,10 @@ decision 8 for «Restore» in a third pass, and decision 21 in a fifth pass.
   missing function's own block (RM.3). It ran at `b8c6a7d` (`results/RM-head.txt`) and on the fix's text
   (`results/RM-rm.txt`, source `acee8241197a70a6`, the sha256 of the committed file), with RB, SR and VC on the fix's
   text (`results/<batch>-rm.txt`), alike their `-f18` runs.
+- **The eighth pass of 2026-12-01** (small thing i): the new batch RE (`testCrRE()`) opens the shortcut window in eight
+  states, logs whether «Restore» is enabled, presses it and logs the keys file and any message or question. It ran at
+  `6876ba5` (`results/RE-h1.txt`) and on the fix's text (`results/RE-r0.txt`, source `0de245375b8bf112`, the sha256
+  of the file at `723ace0`), with SA and SB on the fix's text (`results/<batch>-r0.txt`).
 - **The seventh pass of 2026-12-01** (small things l and j, the overview's F4): the new batches RL (`testCrRL()`: twelve
   keys applied to «Zoom in (image)» and answered «No», two from the overview after a real menu build, Ctrl+Numpad 8
   under the fill panel), RL2 (Shift+G, Numpad *, Page Down, Shift+Escape; an item moved off G; F4 from the overview
