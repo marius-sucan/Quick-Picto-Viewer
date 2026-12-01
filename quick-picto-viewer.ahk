@@ -542,15 +542,14 @@ identifyThisWin() {
 HKifs(q:=0, simulacrum:=0, whichWin:=-1) {
    whichBitmap := (validBMP(useGdiBitmap()) && resultedFilesList[currentFileIndex, 1]) ? 1 : 0
    asz := (simulacrum>=1) ? 0 : openingPanelNow
-   noPanel := (!AnyWindowOpen || simulacrum=2 && imgEditPanelOpened!=1) ? 1 : 0
    If (q="imgEditSolo")
-      r := (noPanel && asz!=1 && !CurrentSLD && whichBitmap=1 && thumbsDisplaying!=1) ? 1 : 0
+      r := (!AnyWindowOpen && asz!=1 && !CurrentSLD && whichBitmap=1 && thumbsDisplaying!=1) ? 1 : 0
    Else If (q="imgsLoaded")
-      r := (noPanel && asz!=1 && CurrentSLD && maxFilesIndex>0) ? 1 : 0
+      r := (!AnyWindowOpen && asz!=1 && CurrentSLD && maxFilesIndex>0) ? 1 : 0
    Else If (q="liveEdit")
       r := (AnyWindowOpen && asz!=1 && imgEditPanelOpened=1 && whichBitmap=1 && thumbsDisplaying!=1) ? 1 : 0
    Else If (q="general")
-      r := (noPanel && imgEditPanelOpened!=1) ? 1 : 0
+      r := (!AnyWindowOpen && imgEditPanelOpened!=1) ? 1 : 0
 
    If (drawingShapeNow=1 || whileLoopExec=1 && !simulacrum || whichWin=AnyWindowOpen)
       r := 0
@@ -39418,33 +39417,53 @@ CustomKbdStore_IsDefaultSuppressed(ctx, funcu, givenKey) {
    Return 0
 }
 
-CustomKbdStore_MenuLabelForFunc(funcu) {
+CustomKbdStore_MenuLabelForKey(rawKey, keyFunc) {
+   buildQuickSearchMenus()
+   mustPreventMenus := 0
    objs := kMenu(0, "give", 0)
-   If IsObject(objs) && IsObject(objs[1])
+   firstShown := ""
+   byFunc := ""
+   For _, entry in objs[1]
    {
-      For _, entry in objs[1]
+      If (entry[1]="")
+         Continue
+
+      sameFunc := (("f:" entry[2])=("f:" keyFunc))
+      p := InStr(entry[3], sillySeparator)
+      If (CustomKbdKey_Eq(CustomKbdKey_FromHuman(entry[7]), rawKey) || p && CustomKbdKey_Eq(Trimmer(SubStr(entry[3], p + 1)), rawKey))
       {
-         If (("f:" entry[2])=("f:" funcu) && entry[1]!="")
+         If sameFunc
             Return Trimmer(entry[1])
-      }
+         If (firstShown="")
+            firstShown := Trimmer(entry[1])
+      } Else If (sameFunc && byFunc="")
+         byFunc := Trimmer(entry[1])
    }
-   Return funcu "()"
+
+   If (firstShown!="")
+      Return firstShown
+   Return (byFunc!="") ? byFunc : "a built-in action with no menu item (" keyFunc ")"
 }
 
 CustomKbdStore_FindDefaultConflict(ctx, rawKey, excludeFunc) {
    If (ctx!=defineKBDcontexts(0))
       Return ""
 
-   deepSim := (AnyWindowOpen=83) ? 2 : 1
-   defaultRun := processDefaultKbdCombos(rawKey, PVhwnd, 0, PVhwnd, 1, deepSim)
+   oc := A_IsCritical
+   Critical, On
+   prevWin := AnyWindowOpen
+   If (imgEditPanelOpened!=1)
+      AnyWindowOpen := 0
+
+   r := ""
+   defaultRun := processDefaultKbdCombos(rawKey, PVhwnd, 0, PVhwnd, 1, 1)
    defFunc := defaultRun[1]
-   If (defFunc="" || !IsFunc(defFunc) || ("f:" defFunc)=("f:" excludeFunc))
-      Return ""
+   If (defFunc!="" && IsFunc(defFunc) && ("f:" defFunc)!=("f:" excludeFunc) && !CustomKbdStore_IsDefaultSuppressed(ctx, defFunc, rawKey))
+      r := {func: defFunc, label: CustomKbdStore_MenuLabelForKey(rawKey, defFunc)}
 
-   If CustomKbdStore_IsDefaultSuppressed(ctx, defFunc, rawKey)
-      Return ""
-
-   Return {func: defFunc, label: CustomKbdStore_MenuLabelForFunc(defFunc)}
+   AnyWindowOpen := prevWin
+   Critical, % oc
+   Return r
 }
 
 CustomKbdStore_RebuildIndices(refreshMenuBar:=1) {
