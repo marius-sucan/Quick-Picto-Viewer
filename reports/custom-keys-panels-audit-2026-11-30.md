@@ -88,6 +88,10 @@ lists the 64 pairs of a menu item's function and the function its hint key runs 
 same (the new batch FP at `9d4a1ca`, and reading). Finding 9 now lists the seven functions it affects (read at
 `0c3ecaf`, with the runs of SD and SF).
 
+**Status, a fourth pass on 2026-12-01.** Finding 9 is fixed by Marius's `3a9b2a4`, `743453d` and `48a4a1e` (read, not
+run). They leave G calling a function of another name than «Cycle histogram modes», which makes that item a case of
+finding 18. The note of this pass cites lines at `48a4a1e`.
+
 ## Terms
 
 The keys file, the table, the dead marker and the dispatch below are those of `3c52b81`; the status note above says
@@ -150,7 +154,7 @@ what replaced them in `5635f97`.
 | 6 | «Apply» with the item's own default key does nothing and says nothing while another function holds that key, and it removes the item's custom key on the way | medium | run | **fixed**: «Apply» in `5635f97`; «Restore» in `d0114dd`, which asks as «Apply» does |
 | 7 | The overview cannot remove a disabled key: nothing acts on a «{Disabled}» row | low | run | **fixed** in part, `5635f97`: a double-click opens the shortcut window, whose «Restore» removes the row |
 | 8 | «Disable» on a custom key can leave its key dead for another function. Whether it does depends on the state the user is in, and a key that no menu item shows cannot be revived by any «Restore» | low | run | **fixed**, `5635f97` |
-| 9 | A custom key calls its function with no argument: «Cycle colour display modes» and «Cycle simulated colour depths» then cycle backwards | low | run | open |
+| 9 | A custom key calls its function with no argument: «Cycle colour display modes» and «Cycle simulated colour depths» then cycle backwards | low | run | **fixed** by Marius, `3a9b2a4`, `743453d` and `48a4a1e`; G now calls a function of another name than its item (finding 18) |
 | 10 | A custom key wins where its function is not offered: Ctrl+O, given to an image function, does nothing at the welcome screen | low | run | **fixed**, `5635f97` |
 | 11 | Shift with a digit is refused, without a message, on an item whose default key is that digit | low | run | **fixed**, `5635f97` |
 | 12 | The guard against Escape is bypassed on «Restart», and several combinations that never reach the application are accepted | low | run | **fixed**, `5635f97` |
@@ -594,6 +598,36 @@ Checked and not affected (read):
 The other 18 functions the dispatcher passes an argument to are named by no menu item, so no custom key can hold them.
 Shift+F, Shift+Q and Shift+G pass -1 to the functions of the first three rows, but no item shows them; they are not
 counted.
+
+**Status at `48a4a1e`: fixed** by Marius's `3a9b2a4`, `743453d` and `48a4a1e` (read; nothing was run). A custom key now
+does what the item's default key does:
+
+- four items and their default keys call the same new function, which takes no argument and makes the default key's
+  call: «Cycle colour display modes» and F, `MenuToggleImgFX()` :71603, which calls `ToggleImgFX(1)`; «Cycle simulated
+  colour depths» and Q, `MenuToggleImgColorDepth()` :71558; «Cycle adapt to window modes» and T,
+  `MenuToggleImageSizingMode()` :70623; the selection area's items and E, `MenuToggleEditImgSelection()` :68674 (the
+  keys: :1523, :1538, :1912, :1180, :1186);
+- «Cycle histogram modes» calls `MenuToggleImgHistogram()` :71510, which makes G's call, `ToggleImgHistogram(1, "bar")`;
+  G itself still calls `ToggleImgHistogram()` (:1387);
+- `RandomPicture()` :40304 and `PrevRandyPicture()` :40316 take no argument. Their keys, their menu items and their
+  other callers stop on an unsaved change in the image view (:40305, :40317), and never in the thumbnails. A click on
+  the items used to go on to the question about discarding the changes.
+
+The search above, repeated: the default dispatcher passes an argument to 25 functions, and menu items name 4 of them,
+the four checked and not affected.
+
+What else changed (read):
+
+- a click on «Cycle colour display modes» or «Cycle simulated colour depths» steps forwards; a click on «Cycle histogram
+  modes», «Cycle adapt to window modes» or a selection area item shows its quick-action bar, as the key does, and so
+  does a right-click on the toolbar's selection and loupe buttons (:106638, :106650);
+- as G calls a function of another name than its item, «Cycle histogram modes» is now a case of finding 18: «Disable» on
+  it, or a new key for it, leaves G working, while the menus show no G. Before `3a9b2a4`, «Disable» stopped G and
+  Shift+G, and a new key stopped G;
+- «Disable» on «Cycle colour display modes» or «Cycle simulated colour depths» stops F or Q, but no longer Shift+F or
+  Shift+Q, which call the old functions (:1527, :1531);
+- a record saved before `3a9b2a4` for one of the five items stays under the old function, which no menu item names now:
+  its custom key does nothing; F, Q, T and E work again, while G stays stopped and the menu shows it.
 
 ---
 
