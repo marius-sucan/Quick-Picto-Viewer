@@ -816,6 +816,10 @@ h) Input responses
    in the search results list. PanelDefineKbdShortcut() is the panel
    that allows users to define the new keyboard shortcut,
    via BtnApplyNewKbdShortcut().
+   The Add button of PanelCustomKeysMiniManager(), the overview of
+   the custom keys, opens PanelAddKbdShortcut(): the same window,
+   with a drop-down list of the actions buildQuickSearchMenus()
+   finds for the current context in place of the item's name.
 
    The mouse clicks on the main window and the viewport are
    handled in "module-interface.ahk": uiWM_LBUTTONDOWN(),
