@@ -74,6 +74,10 @@ as of `3c52b81`.
 
 The notes added on 2026-12-01 cite lines at `2952295`; the other line numbers stay those of `3c52b81`.
 
+**Status, later on 2026-12-01.** Finding 4 is fixed by Marius's `b3cf1ac` and `cde681d`, and finding 3 by `5e243c5`;
+both were run again (SG at `cde681d`; MA and the new batch MD on the text of `5e243c5`). Finding 18 and small thing l
+were run again at `cde681d` (RG, MA.3) and stand. The notes of this pass cite lines at `5e243c5`.
+
 ## Terms
 
 The keys file, the table, the dead marker and the dispatch below are those of `3c52b81`; the status note above says
@@ -126,12 +130,12 @@ what replaced them in `5635f97`.
 
 ## Summary
 
-| # | Finding | Harm | Checked | Status at `2952295` |
+| # | Finding | Harm | Checked | Status |
 |---|---------|------|---------|---------------------|
 | 1 | Two items that share a default key: a new key for one, or «Disable» on it, kills the key for the other. In the image view that is Delete, E, I, M and Numpad * | medium | run | **fixed**, `5635f97`; each key's two hints stay (decision 2) |
 | 2 | A line written for a function that lost its key takes that key away from the function that got it meanwhile; a later «Restore» brings a stale key back | medium | run | **fixed**, `5635f97` |
-| 3 | Under a tool panel, «Top», «Bottom», «Left» and «Right» of the «Align» menu run the outside alignment once their key hint is gone | medium | run | open |
-| 4 | While the focused file cannot be decoded, the custom keys of the image view do nothing and the default keys are back; a key made there goes to a context called «Unknown», which no list shows | medium | run | open |
+| 3 | Under a tool panel, «Top», «Bottom», «Left» and «Right» of the «Align» menu run the outside alignment once their key hint is gone | medium | run | **fixed**, `5e243c5` |
+| 4 | While the focused file cannot be decoded, the custom keys of the image view do nothing and the default keys are back; a key made there goes to a context called «Unknown», which no list shows | medium | run | **fixed** by Marius, `b3cf1ac` and `cde681d` |
 | 5 | A key in use is taken without a word. The function that had it as a custom key is left with no key at all, even after the item that took the key is restored, and a «Disable» made earlier on that key is forgotten | medium | run | **fixed**, `5635f97`, except in the overview: a default key of a context other than the current one is taken without a question |
 | 6 | «Apply» with the item's own default key does nothing and says nothing while another function holds that key, and it removes the item's custom key on the way | medium | run | **fixed** for «Apply», `5635f97`; «Restore» still leaves such an item with no key and no message |
 | 7 | The overview cannot remove a disabled key: nothing acts on a «{Disabled}» row | low | run | **fixed** in part, `5635f97`: a double-click opens the shortcut window, whose «Restore» removes the row |
@@ -281,6 +285,17 @@ away from an item with a record of its own (:72608-72619) or whose key another f
 `alignImgSelection(8, 1)`, the outside alignment (MA.2); the same after Ctrl+Numpad 8 went to «Cycle histogram modes»
 (MA.3). That «Disable» no longer stops Ctrl+Numpad 8 itself is finding 18.
 
+**Status at `5e243c5`: fixed.** When `kMenu()` takes a hint away, the label keeps its tab (:72616, :72630), and AHK
+counts the tab in the item's name, so «&Top<tab>» under «Inside» stays apart from «&Top» under «Outside». Run on the
+text of `5e243c5`: after «Disable» on «Align selection: Top» (MA.2), and after Ctrl+Numpad 8 went to «Cycle histogram
+modes» (MA.3), the menu has 15 items; the «Top» under «Inside» runs `alignImgSelection(8, 0)`, the one under «Outside»
+`alignImgSelection(8, 1)`. MD (under «How this was checked») compared 411 menu builds with their builds with no custom
+key: at `cde681d` the «Align» menu under the fill panel is the only one that loses items, from 15 to 11 with every
+hinted item disabled and to 13 with every other item on the next one's key; with the fix, none does. Of its 753 menu
+listings, 283 differ from those at `cde681d` only by the tab kept after a label, and 2 are that «Align» menu; no build
+raised an error box. Ctrl+Numpad 8 still aligns after the «Disable» (finding 18). Windows check owed: the look of an
+item whose name ends with a tab.
+
 ---
 
 ## 4. A file that cannot be decoded: the custom keys stop, and a context called «Unknown» appears
@@ -315,6 +330,13 @@ The time during which an image loads was not checked.
 decoded the context is 100, Ctrl+F9 does nothing and Page down runs `NextPicture()`; the shortcut window reads «Unknown»,
 and «Apply» with Ctrl+F8 writes a section `[Context.100]`. The overview opens with no context chosen and an empty list,
 and its list of contexts has five entries. On image 3, Ctrl+F9 works again and Ctrl+F8 does nothing.
+
+**Status at `cde681d`: fixed** by Marius's `b3cf1ac` and `cde681d`. `defineKBDcontexts()` counts as the image view an
+entry of a loaded list that has a path, while the thumbnails are off (`laxImgView`, :26498). Run again (SG): on the entry
+that cannot be decoded the context is 2; Ctrl+F9 runs `NextPicture()`, and Page down does nothing; the shortcut window
+reads «Image view / welcome screen», «Apply» with Ctrl+F8 writes into `[Context.2]`, and the overview opens on that
+context, with the row. Context 100 remains for an index with no path (read); a section `[Context.100]` written before
+stays in the keys file, and the overview never lists it (read).
 
 ---
 
@@ -910,7 +932,7 @@ l. **The question «Apply» asks can name a function instead of an item** (new i
 ## Decisions to make before fixing
 
 `5635f97` answered decisions 1, 3, 6, 7, 10, 12, 13, 14, 15, 16 and 19, and 8, 9, 17, 18 and 20 in part: each one says how.
-The rest, and the new decisions 21 to 23, are open.
+The rest, and the new decisions 21 to 23, are open. Decisions 4 and 5 were answered later on 2026-12-01.
 
 1. Finding 1: should a moved or disabled item stop its key only for its own function, as the name test of
    the default dispatcher does (:2303-2305), and leave the key to the other function that shares it? Or
@@ -922,9 +944,10 @@ The rest, and the new decisions 21 to 23, are open.
    should the line be left out? And should a key line win over a disable line on the same key, whatever
    their order? **Answered** in `5635f97`: a disable is no longer kept under a key.
 4. Finding 3: should the four outside items get labels of their own, such as «Top (outside)», so that no
-   two items of one menu differ by the hint alone? Open.
+   two items of one menu differ by the hint alone? **Answered** on 2026-12-01: no; `kMenu()` keeps the tab, so the
+   labels stay (`5e243c5`).
 5. Finding 4: should a list entry that cannot be displayed count as the image view, so that context 100 no
-   longer occurs with a list loaded? Open.
+   longer occurs with a list loaded? **Answered** by Marius's `cde681d`: yes, while the thumbnails are off.
 6. Finding 5: should «Apply» ask before it takes a key in use, naming the item that has it? And when a
    function loses its custom key to another, should it go back to its default key, or stay with none, as
    now? **Answered** in `5635f97`: it asks, and the function goes back to its default key. Left open: should the
@@ -1035,3 +1058,11 @@ The rest, and the new decisions 21 to 23, are open.
   where Space opened the help box with no answer queued; UB5 runs that step with an answer. Two batches ran on the
   audited text, through the audit's kit, for comparison: UB5x and RGx (`old-run.sh`, `src-3c52b81.ahk`). The batches
   and steps not run again are listed in the status note at the top.
+- **The later pass of 2026-12-01**: SG, RG and MA at `cde681d`; then MA, SA, SB, SC, VC, UD, RG and SG on the text of
+  `5e243c5` (the sha256 of the commit's file is the source the runs logged), each compared with its run at `cde681d`:
+  all alike but MA. The new batch MD (`testCrMD()` in `tests-ck2.ahk`) moves the audit's batches M and MC to the new
+  keys file: in four states (the image view, with a selection, under the fill panel, the thumbnails) every menu of the
+  menu bar and the two main menus is built with no custom key, with every hinted item disabled, with every one moved to
+  a key of its own, and with every other one given the next one's hint key, from which `kMenu()` takes the hint of the
+  latter by its second test (:72630); each menu is logged when its items change, and the error boxes are counted. Logs
+  `results/<batch>-cde.txt` and `results/<batch>-tab.txt`.
