@@ -39437,7 +39437,7 @@ CustomKbdStore_MenuLabelForKey(rawKey, keyFunc) {
          byFunc := Trimmer(entry[1])
    }
 
-   If (firstShown!="")
+   If (firstShown!="" && byFunc="")
       Return firstShown
    Return (byFunc!="") ? byFunc : "a built-in action with no menu item (" keyFunc ")"
 }
