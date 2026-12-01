@@ -27,14 +27,57 @@ small things f, g and k, «Seen in passing» A, C and D). Those items are not re
 Line numbers are `quick-picto-viewer.ahk` on `development` at `3c52b81`; the script there is the one of
 `a75829e`. Lines of `lib/module-interface.ahk` are marked «lib». The audit changed no code.
 
-Seventeen findings, a list of small things and a list of things seen in passing. Each one says how it was
+Seventeen findings (an eighteenth came with the recheck of 2026-12-01), a list of small things and a list of things
+seen in passing. Each one says how it was
 checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
 **read** means it follows from the code and was not run. Nothing was run on Windows; an observation that
 depends on how Windows moves the focus or handles keys in a dialog is marked «Windows check owed». Each run
 carries a tag such as SB.4 or UB.3: the letters name its batch (listed under «How this was checked»), and the
 tag marks its lines in the kit's logs.
 
+**Status, 2026-12-01.** `5635f97` («Custom keys: function-centric override store, v2 INI, and canonical key
+codec», summed up in custom-keys-pillars-1-2-impl-2026-11-30.md, on the plan of
+custom-keys-design-suggestions-2026-11-30.md) rewrote the code this audit covers, and Marius's `2952295` renamed its
+functions (`CustomKbdKey_…`, `CustomKbdStore_…`). The keys file and the table that «Terms» describes are gone:
+
+- the keys file has a section `[Format]` with `Version=2`, then a section per context, `[Context.2]`, with one line per
+  function: `ToggleImgHistogram=bind|^F9|G|Cycle histogram modes|\Interface\Show histogram`, or `…=disable||G|…`. A file
+  of the old format is ignored (read, :39445-39446; decision 4 of the implementation summary);
+- the table is `kbdOverrides`, one record per context and function, and `kbdByKey`, the custom keys only, rebuilt from it.
+  A record whose function does not exist goes to `kbdOrphans` and gives no key. Disable lines, dead-key lines and dead
+  markers no longer exist;
+- a default key stops when the function the default dispatcher finds for it has a record: «disable» stops each of its
+  default keys, «bind» only the one recorded as its default (`CustomKbdStore_IsDefaultSuppressed()` :39332, called at
+  :2302);
+- a custom key whose function is not offered falls back to the default dispatcher (:931-948);
+- «Apply» asks before it takes a key in use, and names the item that has it (:26333-26364);
+- the file is read again before each change and written through a temporary file (`CustomKbdStore_Save()` :39500);
+- the key names come from one table (`CustomKbdKey_Table()` :25990), checked after they are spelt out
+  (`CustomKbdKey_Validate()` :26141).
+
+The cases each finding and small thing rests on were run again at `2952295`, with the audit's batches moved to the new
+keys file (kit `.claude/scratch/custom-keys-recheck-2026-12-01/`, batches under «How this was checked»), except where a
+note says read. Not run again: the exploration X, batches HA, SE, SF, SH, UE, VB, M and MC, and UA except UA.6, VA
+except VA.3f, SD.3, UB.2, UB.4 and UC.2. The entries of «Checked and found correct» outside its «Run again» bullet stand
+as of `3c52b81`.
+
+- Fixed in `5635f97`: findings 1, 2, 8, 10, 11, 12, 13, 14 and 17; small things a, b, c, d, f and g.
+- Fixed in part in `5635f97`: findings 5 (except in the overview, for another context), 6 («Apply» is fixed,
+  «Restore» is not), 7, 15 and 16, and small things h, i and j. Each note says what remains.
+- Unchanged, still open: findings 3, 4 and 9, small thing k and both «Seen in passing» entries.
+- Small thing e is now by design (decision 1 of the implementation summary).
+- New: finding 18. «Disable» and a change of key no longer stop the default key of 30 menu items, those whose key runs
+  a function of another name. Its run on the audited text (RGx) shows that `3c52b81` stopped it. Also new: small
+  thing l.
+- Corrected: finding 15 said that no key opens the help of the context text. Under Wine, Space opens it, at `3c52b81`
+  too (UB5x); Windows check owed.
+
+The notes added on 2026-12-01 cite lines at `2952295`; the other line numbers stay those of `3c52b81`.
+
 ## Terms
+
+The keys file, the table, the dead marker and the dispatch below are those of `3c52b81`; the status note above says
+what replaced them in `5635f97`.
 
 - **The shortcut window**: the window `PanelDefineKbdShortcut()` builds. It shows the menu item, a list of
   keys, three tick boxes (Ctrl, Alt, Shift), the context the key will belong to, and the buttons «Apply»,
@@ -83,25 +126,26 @@ tag marks its lines in the kit's logs.
 
 ## Summary
 
-| # | Finding | Harm | Checked |
-|---|---------|------|---------|
-| 1 | Two items that share a default key: a new key for one, or «Disable» on it, kills the key for the other. In the image view that is Delete, E, I, M and Numpad * | medium | run |
-| 2 | A line written for a function that lost its key takes that key away from the function that got it meanwhile; a later «Restore» brings a stale key back | medium | run |
-| 3 | Under a tool panel, «Top», «Bottom», «Left» and «Right» of the «Align» menu run the outside alignment once their key hint is gone | medium | run |
-| 4 | While the focused file cannot be decoded, the custom keys of the image view do nothing and the default keys are back; a key made there goes to a context called «Unknown», which no list shows | medium | run |
-| 5 | A key in use is taken without a word. The function that had it as a custom key is left with no key at all, even after the item that took the key is restored, and a «Disable» made earlier on that key is forgotten | medium | run |
-| 6 | «Apply» with the item's own default key does nothing and says nothing while another function holds that key, and it removes the item's custom key on the way | medium | run |
-| 7 | The overview cannot remove a disabled key: nothing acts on a «{Disabled}» row | low | run |
-| 8 | «Disable» on a custom key can leave its key dead for another function. Whether it does depends on the state the user is in, and a key that no menu item shows cannot be revived by any «Restore» | low | run |
-| 9 | A custom key calls its function with no argument: «Cycle colour display modes» and «Cycle simulated colour depths» then cycle backwards | low | run |
-| 10 | A custom key wins where its function is not offered: Ctrl+O, given to an image function, does nothing at the welcome screen | low | run |
-| 11 | Shift with a digit is refused, without a message, on an item whose default key is that digit | low | run |
-| 12 | The guard against Escape is bypassed on «Restart», and several combinations that never reach the application are accepted | low | run |
-| 13 | A line whose function no longer exists kills its key and the default key it records | low | run |
-| 14 | The keys file changed by a second QPV: «Apply» then removes another function's key | low | run |
-| 15 | The shortcut window by keyboard: four invisible fields take the focus, and a letter typed while a tick box has the focus presses a button | low | run |
-| 16 | The overview: its rows of dead keys do not name the function, Enter on a row opens Quick search, and the two interface toggles forget the chosen context | low | run |
-| 17 | A write to the keys file that fails is not reported by «Apply», nor by «Disable» on a default key | low | run |
+| # | Finding | Harm | Checked | Status at `2952295` |
+|---|---------|------|---------|---------------------|
+| 1 | Two items that share a default key: a new key for one, or «Disable» on it, kills the key for the other. In the image view that is Delete, E, I, M and Numpad * | medium | run | **fixed**, `5635f97`; each key's two hints stay (decision 2) |
+| 2 | A line written for a function that lost its key takes that key away from the function that got it meanwhile; a later «Restore» brings a stale key back | medium | run | **fixed**, `5635f97` |
+| 3 | Under a tool panel, «Top», «Bottom», «Left» and «Right» of the «Align» menu run the outside alignment once their key hint is gone | medium | run | open |
+| 4 | While the focused file cannot be decoded, the custom keys of the image view do nothing and the default keys are back; a key made there goes to a context called «Unknown», which no list shows | medium | run | open |
+| 5 | A key in use is taken without a word. The function that had it as a custom key is left with no key at all, even after the item that took the key is restored, and a «Disable» made earlier on that key is forgotten | medium | run | **fixed**, `5635f97`, except in the overview: a default key of a context other than the current one is taken without a question |
+| 6 | «Apply» with the item's own default key does nothing and says nothing while another function holds that key, and it removes the item's custom key on the way | medium | run | **fixed** for «Apply», `5635f97`; «Restore» still leaves such an item with no key and no message |
+| 7 | The overview cannot remove a disabled key: nothing acts on a «{Disabled}» row | low | run | **fixed** in part, `5635f97`: a double-click opens the shortcut window, whose «Restore» removes the row |
+| 8 | «Disable» on a custom key can leave its key dead for another function. Whether it does depends on the state the user is in, and a key that no menu item shows cannot be revived by any «Restore» | low | run | **fixed**, `5635f97` |
+| 9 | A custom key calls its function with no argument: «Cycle colour display modes» and «Cycle simulated colour depths» then cycle backwards | low | run | open |
+| 10 | A custom key wins where its function is not offered: Ctrl+O, given to an image function, does nothing at the welcome screen | low | run | **fixed**, `5635f97` |
+| 11 | Shift with a digit is refused, without a message, on an item whose default key is that digit | low | run | **fixed**, `5635f97` |
+| 12 | The guard against Escape is bypassed on «Restart», and several combinations that never reach the application are accepted | low | run | **fixed**, `5635f97` |
+| 13 | A line whose function no longer exists kills its key and the default key it records | low | run | **fixed**, `5635f97` |
+| 14 | The keys file changed by a second QPV: «Apply» then removes another function's key | low | run | **fixed**, `5635f97` |
+| 15 | The shortcut window by keyboard: four invisible fields take the focus, and a letter typed while a tick box has the focus presses a button | low | run | **fixed** in part, `5635f97`: the fields are gone; the letters still press the buttons |
+| 16 | The overview: its rows of dead keys do not name the function, Enter on a row opens Quick search, and the two interface toggles forget the chosen context | low | run | **fixed** in part, `5635f97`: the rows name their function; the rest stands |
+| 17 | A write to the keys file that fails is not reported by «Apply», nor by «Disable» on a default key | low | run | **fixed**, `5635f97` |
+| 18 | New in `5635f97`: «Disable» and a change of key no longer stop the default key of 30 menu items, those whose key runs a function of another name, while the menus show no such key | medium | run | open |
 
 ---
 
@@ -156,6 +200,16 @@ own default key (:26230-26235); the dead marker is not a line, so there is nothi
 «Restore» removes the lines that name the function, and a dead-key line on its default key (:39306-39307);
 there is none. «Disable» finds an entry that begins with «?» on the default key (:26031-26034).
 
+**Status at `2952295`: fixed in `5635f97`.** A record stops a default key only for its own function, by name (:2302),
+and `kMenu()` takes the hint away from an item without a record only when another function holds that key as its
+custom key (:72620-72630). Run:
+
+- SB.1: «Image information and histogram HUD» on Ctrl+F9; I still runs `ToggleInfoBoxu()`, and «Show viewport
+  info-box» keeps I. Its «Disable» and a key of its own (SB.1d, SB.1e) work. SB.2: «Disable» on the first item leaves I
+  to the second. SB.3: «Delete file(s)» and «Define alpha mask» moved; Delete and M still run their default functions.
+- What remains is the hint of the other item of each pair. SB.3c: with «Erase file» moved to Ctrl+F9, Delete does
+  nothing, and «Delete file(s)», whose function Delete never ran, still shows Delete (decision 2).
+
 ---
 
 ## 2. A line written for a function that lost its key takes the key from the function that got it meanwhile
@@ -187,6 +241,12 @@ Run:
   each one by a disable line of another item that follows the key line. All 50 are three actions from the
   state with no custom key, and none of their dead key lines is in the table as the overview reads it.
 
+**Status at `2952295`: fixed in `5635f97`.** A disabled function no longer has an entry under a key, and each function
+has one record, so no line follows another. Run: SB.4c, G stays with «Zoom in (image)» after «Disable» on «Cycle
+histogram modes»; SB.4d, when «Zoom in (image)» moves on to Ctrl+F8, G does nothing, as «Cycle histogram modes» is
+disabled; SB.4e, «Restore» gives G back to it, and nothing stale returns. SB.5: the G of «Show toolbar tooltips» survives
+when «Zoom in (image)» takes Ctrl+F9 from «Cycle histogram modes».
+
 ---
 
 ## 3. Under a tool panel, four items of the «Align» menu run the outside alignment once their hint is gone
@@ -214,6 +274,12 @@ Run (MA, the fill panel open over a selection; each item run by its menu command
   the menu bar and the two main menus in four states (the image view, with a selection, under the fill panel,
   the thumbnails), with no custom key, with every hinted item disabled and with every one moved, and counted
   their items: 54 builds, 181 menus. This menu is the only one whose count changes.
+
+**Status at `2952295`: open.** `createMenuSelectionAlign()` (:68492) is unchanged, and `kMenu()` still takes the hint
+away from an item with a record of its own (:72608-72619) or whose key another function holds (:72620-72630). Run again
+(MA): after «Disable» on «Align selection: Top» the menu has 14 items, and the «Top» under «Inside» runs
+`alignImgSelection(8, 1)`, the outside alignment (MA.2); the same after Ctrl+Numpad 8 went to «Cycle histogram modes»
+(MA.3). That «Disable» no longer stops Ctrl+Numpad 8 itself is finding 18.
 
 ---
 
@@ -245,6 +311,11 @@ found or access denied» and keeps the bitmap of the image shown before it (SH.1
 entry shown was not run); an image handed to FreeImage, as a huge image is, has a valid bitmap too (SH.2).
 The time during which an image loads was not checked.
 
+**Status at `2952295`: open.** `defineKBDcontexts()` (:26472) is unchanged. Run again (SG): on the entry that cannot be
+decoded the context is 100, Ctrl+F9 does nothing and Page down runs `NextPicture()`; the shortcut window reads «Unknown»,
+and «Apply» with Ctrl+F8 writes a section `[Context.100]`. The overview opens with no context chosen and an empty list,
+and its list of contexts has five entries. On image 3, Ctrl+F9 works again and Ctrl+F8 does nothing.
+
 ---
 
 ## 5. A key in use is taken without a word
@@ -273,6 +344,23 @@ The test at :26261 that decides whether the disable line of the second case is a
 `userCustomKeysDefined["." pk, 8]`, where `pk` is an array. An array joins to nothing, so the right-hand side
 is always blank and the line is added whenever the function has a default key (read).
 
+**Status at `2952295`: fixed in `5635f97`, except in the overview for another context.** «Apply» asks before it takes a
+key in use (:26333-26364): a custom key of another function, naming the item and what becomes of it, or a default key,
+naming the item whose default key it is. «No» leaves the file and the keys as they were, and the window open. The function that loses its
+custom key goes back to its default key (design decision 2 of the implementation summary). Run (SA):
+
+- SA.4n, SA.4a: G for «Zoom in (image)» asks «The shortcut G is currently the default shortcut for: Cycle histogram
+  modes»; after «Yes», G zooms and Shift+G still cycles the histogram backwards. «Restore» gives G back (SA.4b).
+- SA.5n, SA.5b: Ctrl+F9, held by «Cycle histogram modes», asks and says it «will revert to its default shortcut (G)»;
+  after «Yes» G cycles the histogram again. SB.5: when that default key is held too, the question says so («its default
+  key G is currently used by another command»).
+- SB.9: a disabled default key given to another function, then given back, stays disabled, Shift+G included (SB.9c).
+
+The question compares the key with the default keys of the current state only (`CustomKbdStore_FindDefaultConflict()`
+:39356-39370, :39357). In the overview, for another context, nothing is asked: VC.5e, Ctrl+O given from the overview to
+«Show toolbar tooltips» in «Files list/thumbnails mode», where Ctrl+O opens files (HA), is taken without a question. For the
+current context it asks (VC.5d).
+
 ---
 
 ## 6. «Apply» with the item's own default key: nothing, and the custom key is gone
@@ -295,6 +383,15 @@ get it:
   default key another item held. Of 310 «Restore», 66 left the item without its default key, held by another
   item, with no message. The 1,855 actions showed two messages in all: «already disabled» 45 times, «No
   keyboard shortcut is associated…» 39 times.
+
+**Status at `2952295`: fixed for «Apply» in `5635f97`; «Restore» stands.** «Apply» with the item's own default key, held
+by another function, asks, naming that function (:26333-26352). «No» leaves the item's custom key and the file alone
+(SI.1n, SA.7n), and the window stays open; «Yes» gives the key back to the item and the other function its own default
+key (SI.1, SA.7b). «Disable» on the item while «Zoom in (image)» holds G records a disable (SA.7e, SA.7c). Run (SA, SI).
+
+«Restore» on an item whose default key another function holds as its custom key still leaves the item with no key, and
+says nothing: SA.6c, «Cycle histogram modes» restored from «=» while «Zoom in (image)» holds G; SA.7d, the same after a
+«Disable». A second «Restore» changes nothing and says nothing either (SA.7f).
 
 ---
 
@@ -333,6 +430,14 @@ What does remove them (run, VC.5):
   by giving the key to any item and restoring that item (VC.5c-d). For a key that no item shows, only the
   second way exists (finding 8).
 
+**Status at `2952295`: fixed in part in `5635f97`.** The overview lists two kinds of row besides a custom key: a disabled
+function, «= {Disabled} | Zoom in (image) | \Image view | MenuChangeImgZoomPlus()», and a function that does not exist,
+«Ctrl+F7 | Old item | \Old menu | NoSuchFunctionQpv() {Missing}» (VC.0). A double-click on either opens the shortcut
+window on that function and context, and «Restore» there removes the row (VC.5a, VC.5b). «Disable» works in that window
+too, also for another context than the current one (VC.5c). The rest of the table stands (VC.1-VC.4): F2, Delete,
+Backspace, Space and a right-click do nothing on a row, the Menu key shows the panels' general menu, and Enter and
+«Customize» close the overview and open Quick search with its whole list.
+
 ---
 
 ## 8. «Disable» on a custom key can leave the key dead for another function
@@ -366,6 +471,12 @@ Run:
 
 In the exploration, 62 of the 626 keys files hold a dead-key line.
 
+**Status at `2952295`: fixed in `5635f97`.** «Disable» writes no line for a key, so a key it frees goes back to its
+default function, whatever the state. Run: SB.6b, «Disable» on «Zoom in (image)», on G, gives G back to «Cycle histogram
+modes» and stops «=»; SB.8e, the same through «Show toolbar tooltips», which has no default key: its custom key is
+removed, and G cycles the histogram again; VC.6b, Right, given to «Show toolbar tooltips» and disabled there, runs
+`NextPicture()` again. SB.7d: one «Restore» suffices.
+
 ---
 
 ## 9. A custom key calls its function with no argument
@@ -392,6 +503,10 @@ Run:
   «Cycle adapt to window modes» or on «Selection area» does not ask for the bar (read: :74764, :10951,
   :85325).
 
+**Status at `2952295`: open.** The custom key still runs `%thisu%()` (:942), and `ToggleImgFX()` and
+`ToggleImgColorDepth()` are unchanged. Run again (SD): with Ctrl+F9 on «Cycle colour display modes», `imgFxMode` goes 5,
+4, 2, 1, where F gives 1, 2, 4, 5; on «Cycle simulated colour depths», 4, 3, 2, 1, where Q gives 1, 2, 3, 4.
+
 ---
 
 ## 10. A custom key wins where its function is not offered
@@ -409,6 +524,10 @@ The other contexts keep their own keys, as the text of the shortcut window says:
 image view, Page down still pages in the thumbnails and Ctrl+F9 does nothing there (SE.4); a key made under
 the brush panel works under it and not in the image view (UC.2).
 
+**Status at `2952295`: fixed in `5635f97`.** A custom key whose function is not offered falls back to the default
+dispatcher (:931-948). Run (SC.6): with Ctrl+O on «Cycle histogram modes», Ctrl+O opens the file dialog at the welcome
+screen (SC.6c), and still runs the custom key in the image view (SC.6a).
+
 ---
 
 ## 11. Shift with a digit is refused on an item whose default key is that digit
@@ -425,6 +544,10 @@ The control: Shift+G is accepted on «Cycle histogram modes», whose default key
 
 The loader makes the same comparison (:39235): a line that gives Shift+9 to the item whose default key is 9,
 written by hand, gets no dead marker, and both keys run the function (SC.1g).
+
+**Status at `2952295`: fixed in `5635f97`.** Keys are compared as text (`CustomKbdKey_Eq()` :26026). Run (SC.1): Shift+9
+and Shift+0 are accepted on the two rotations, and 9 and 0 then do nothing (SC.1a, SC.1b); the line written by hand,
+in the new format, gives Shift+9 alone (SC.1g).
 
 ---
 
@@ -455,6 +578,13 @@ the rest is read):
   the digit in the list (:26183). The item's own key stands first in the list, so an item on Ctrl+Numpad 5
   accepts Shift+Ctrl+Numpad 5 (SC.3p).
 
+**Status at `2952295`: fixed in `5635f97`.** `CustomKbdKey_Validate()` (:26141-26162) checks the key after it is spelt
+out. Run (SC.2, SC.3): «Restart» with Shift unticked is refused («Illegal shortcut defined»); so are Escape alone, with
+Ctrl, with Alt, with Alt and Shift, with Ctrl and Shift, with all three, and Alt+F4, Alt+Space, Alt+Tab; Shift with a
+numpad digit or «Numpad .» is refused with its own message, also on an item on Ctrl+Numpad 5 (SC.3p). Shift+Escape and
+Ctrl+Alt+Escape are accepted, as the validator means. Ctrl+Alt+Tab, Ctrl+Alt+F4 and Shift+Alt+F4 are accepted as well
+(SC.3s-u): `ProcessCriticalKeys()` lets them through (lib :2580); whether Windows delivers them is a Windows check owed.
+
 ---
 
 ## 13. A line whose function no longer exists kills two keys
@@ -469,6 +599,12 @@ Run (SC.4): a line `^F9▪NoSuchFunctionQpv▪Old item▪\Old menu▪2▪G▪Ctr
 nothing, and «Cycle histogram modes» shows no key. The overview lists «Ctrl+F7 | Old item | \Old menu |
 NoSuchFunctionQpv()» for such a line (VA.2). A double-click on it opens the shortcut window on «Old item»,
 where «Restore» removes the line (VA.3e); the window shows the line's key as the item's default key.
+
+**Status at `2952295`: fixed in `5635f97`.** A record whose function does not exist goes to `kbdOrphans` and gives no key
+(:39466-39470). Run: SC.4, Ctrl+F9 for `NoSuchFunctionQpv` does nothing, and G still cycles the histogram; the overview
+lists the record as «… NoSuchFunctionQpv() {Missing}», and «Restore» in the window its double-click opens removes it
+(VC.5b). «Apply» and «Disable» there refuse with «This function no longer exists. Use Restore to remove it.» (read,
+:26301-26302, :26403-26404).
 
 ---
 
@@ -485,6 +621,12 @@ keys file; once it has changed the file, the numbers of the first are those of o
 Run (SI.4): three keys, on lines 1 to 3. The first line is then removed from the file behind the application,
 as a second QPV would do it by «Restore». The first QPV still lists Ctrl+F9 beside «Cycle histogram modes»;
 «Apply» with Ctrl+F6 on it removes line 1 of the file as it now is, the Ctrl+F8 of «Zoom in (image)».
+
+**Status at `2952295`: fixed in `5635f97`.** «Apply», «Disable» and «Restore» read the file again before they change it
+(:26316-26317, :26206-26207, :26250-26251), and records are found by function, not by line. Run (SI.4, SI.5): after the
+key of «Cycle histogram modes» was removed behind the application, «Apply» with Ctrl+F6 keeps the keys of the two other
+items; after the other instance moved «Zoom in (image)» to Ctrl+F5, «Disable» on «Show toolbar tooltips» keeps that move.
+Until such an action, the first QPV still runs the keys it last read: Ctrl+F9 still cycled the histogram (SI.4).
 
 ---
 
@@ -510,6 +652,18 @@ on the context text work as expected (UB.1, UB.2, UB.4, UB.5, UA.3, UA.4). The w
 controls in large fonts and in dark mode (UD.1). A right-click on a control, or on the window's own surface,
 runs `SettingsToolTips()`, which describes the control, as in the settings panels; the window stays open and
 nothing is written (UE).
+
+**Corrected on 2026-12-01:** «no key opens its help» was read, not run. Space posted to the context text, with the focus
+on it, opens the help box, at `3c52b81` (UB5x) as at `2952295` (UB5). No step of QPV's key handling was found that runs a
+control's g-label on Space: the branch for Space in the other windows calls `highlightActiveCtrl()` (:875-876), which
+only draws a halo (read). It may come from Wine's dialog handling. Windows check owed.
+
+**Status at `2952295`: fixed in part in `5635f97`.** The item is kept in `kbdDefineState` (:26701), and the four hidden
+fields are gone: the window has 13 controls, and Tab goes from the key list through the three tick boxes, the context
+text, the four buttons and the field with the item's name (UB.0, UB.1). A letter typed while a tick box has the focus
+still presses the button of that letter (UB.3): with the focus on «Shift», «d» disabled the item, «r» removed its
+Ctrl+F9, «a» applied, «c» cancelled. The buttons still carry `&Apply`, `&Restore`, `&Disable`, `&Cancel`
+(:26719-26722). Windows check owed.
 
 ---
 
@@ -542,6 +696,18 @@ double-click on a key line after a sort, «Apply», «Restore» and Escape in th
 Escape, the title bar's «X», «Customize» and the question asked while custom keys are off work as expected
 (VA.1, VA.2, VA.3a, VA.4, VB.1-VB.3, VB.6, VB.7).
 
+**Status at `2952295`: fixed in part in `5635f97`.** Run (VC, UD, SG):
+
+- Fixed: each row names its function and item, also for a disabled function and a missing one (VC.0); no row stands
+  for a key that no function holds, and no key line is hidden by another.
+- Still so: Enter on a row closes the overview and opens Quick search with its whole list (VC.1-VC.3); the keys of
+  the context «Unknown» are never listed (SG.2, finding 4); after «Large UI fonts» and «Dark mode UI» the overview comes
+  back on «Image view / welcome screen» instead of «Paint brush tools» (UD.1; `lp := defineKBDcontexts(0)`, :61621); the
+  overview, asked for under the brush panel, closes the tool (UD.2).
+- A double-click under the last row still opens the focused row (VA.3f, run again: row 1 focused, nothing selected).
+  The handler returns when `A_EventInfo` is 0 (:61636), but for a double-click AutoHotkey sets it to the focused row,
+  so the test does not tell the empty space from a row.
+
 ---
 
 ## 17. A write that fails is not reported by «Apply», nor by «Disable» on a default key
@@ -561,42 +727,99 @@ no message (UC.3a-c). «Disable» on a custom key and «Restore» show the error
 The file is rewritten by deleting it and writing it again (:39279, :39292): a write that fails after the
 delete has succeeded loses every key (read).
 
+**Status at `2952295`: fixed in `5635f97`.** `CustomKbdStore_Save()` returns 0 for a read-only file, a file it cannot
+open, a short write or a failed rename (:39500-39560), and every caller then shows «ERROR: Failed to update the custom
+keyboard settings file» and reads the file again. Run (UC.3, the file read-only): «Apply» on an item with no custom key
+and on one with a custom key show the error and keep the shortcut window open (UC.3a, UC.3b); «Disable» on a default
+key, «Disable» on a custom key and «Restore» show it too (UC.3c-e); the file and the keys stay as they were. The new
+file is written to `quick-picto-viewer-custom-kbd.ini.tmp` and moved over the old one by `MoveFileExW` (:39551), so a
+failed write keeps the old file (read).
+
+---
+
+## 18. «Disable» and a change of key leave a default key working when it runs a function of another name
+
+Found on 2026-12-01, new in `5635f97`. `processDefaultKbdCombos()` :2302, `CustomKbdStore_IsDefaultSuppressed()`
+:39332-39341, `kMenu()` :72608-72619
+
+A record is kept under the function of the menu item, and a default key stops only when the function the default
+dispatcher finds for that key has a record (:2302). Many menu items call a function of another name than the one
+their key runs: «Show folders tree panel» calls `MenuPanelFoldersTree()`, while F4 runs `PanelFoldersTree()`. For
+them «Disable» stops nothing, and a new key leaves the old one working as well. Meanwhile `kMenu()` takes the hint away
+from the item, as it has a record (:72608-72619), and Quick search shows no key for it.
+
+Run (RG, at `2952295`; RGx, the same actions at `3c52b81`):
+
+| Action | `2952295` | `3c52b81` |
+|--------|-----------|-----------|
+| «Disable» on «Show folders tree panel», then F4 | `PanelFoldersTree()`; the item shows no key (RG.1a) | nothing |
+| Ctrl+F9 for «Show folders tree panel», then F4 | `PanelFoldersTree()`, and Ctrl+F9 runs the item (RG.1b) | nothing |
+| «Disable» on «Keyboard shortcuts», then F1 | `showQuickHelp()` (RG.2) | nothing |
+| «Disable» on «Select file», then Tab | `mainWinTabResponse()` (RG.3) | nothing |
+| Thumbnails: «Disable» on «Next page image index», then Page down | `ThumbsNavigator()` (RG.4a) | nothing |
+| Thumbnails: Ctrl+F9 for «First image in index», then Home | `ThumbsNavigator()` (RG.4b) | nothing |
+| Fill panel: «Disable» on «Align selection: Top», then Ctrl+Numpad 8 | `alignImgSelection()` (RG.5a) | nothing |
+
+The audit's index of items and hints (HA, five states) has 30 such items, leaving out the five shared keys of
+finding 1, the three items on Escape, and the hints «Seen in passing» lists as wrong. The seven of the table were
+run; for the others it follows from that index and from :2302 (read):
+
+- the six «Align selection» items under the tool panels;
+- the thumbnails' navigation: «First image in index», «Last image in index», «Next page image index», «Previous page
+  image index», «Select to first in index», «Select to last in index», «Next sibling folder», «Previous sibling
+  folder», «Open child folder», «Open parent folder», «Open file in a new QPV instance»;
+- «Show folders tree panel», «Keyboard shortcuts», «Select file», «Main menu», «Folders explorer menu for active file»,
+  «Add/remove current image to favourites», «Cycle selection types», «Lock aspect ratio to Active selection», «Rotate
+  by +1° (image)», «Rotate by -1° (image)», and the three items on Enter that switch the view.
+
+The question «Apply» asks names such a key's function in place of an item for the same reason (small thing l).
+
 ---
 
 ## Small things
 
 ✅ marks a fixed one.
 
-a. **The key 0 is shown as «00.1»** in disable lines and dead markers. `processKkbdNameToHuman()` looks the
+a. ✅ **The key 0 is shown as «00.1»** in disable lines and dead markers. `processKkbdNameToHuman()` looks the
    name up and tests the result for truth (:26161); the name of the key 0 is «0», which is false, so the
    internal name stays. «Disable» on «Rotate by +5° (image)» writes `00.1▪?MenuIncVProtation▪…▪00.1▪00.1`,
    and the overview's «Key» column reads «00.1» (run, SC.1d-f). Key lines are not affected: «Apply» builds
-   their name from the list's text («Ctrl+0», KR).
-b. **Blank lines pile up in the keys file.** `restoreDefaultCustomUserKbds()` copies every line, the empty
+   their name from the list's text («Ctrl+0», KR). **Fixed in `5635f97`**: `CustomKbdKey_ToHuman()` tests the
+   name with `HasKey()` (:26114); the overview reads «0 {Disabled}» (run, SC.1d, SC.1f).
+b. ✅ **Blank lines pile up in the keys file.** `restoreDefaultCustomUserKbds()` copies every line, the empty
    one after the last line break included (:39310), so each «Restore» adds one. «Apply» on an item that has
    a key adds two through its first rewrite (:26226, :39288); `updateCustomUserKbds()` drops them at its next
-   pass (:39275). Run: three blank lines after three restores (SA.6e).
-c. **A line written by the second case of finding 5 ends with a separator**: `…▪Ctrl+F9▪` (run, SA.5b).
+   pass (:39275). Run: three blank lines after three restores (SA.6e). **Fixed in `5635f97`**: each save writes
+   the whole file anew from the records (:39504-39535, read).
+c. ✅ **A line written by the second case of finding 5 ends with a separator**: `…▪Ctrl+F9▪` (run, SA.5b).
    `updateCustomUserKbds()` joins the array it gets with a separator after each field (:39284-39285). The
-   loader reads it as an eighth, empty field. 149 of the exploration's 626 files hold such a line.
-d. **`newu .= []`** opens `updateCustomUserKbds()` and `restoreDefaultCustomUserKbds()` (:39262, :39298): it
-   appends an object to a string, which does nothing (read).
+   loader reads it as an eighth, empty field. 149 of the exploration's 626 files hold such a line. **Fixed in
+   `5635f97`**: the new format has five fields after the function's name, and the files of the runs end none of
+   them with a separator (run, SA, SB).
+d. ✅ **`newu .= []`** opens `updateCustomUserKbds()` and `restoreDefaultCustomUserKbds()` (:39262, :39298): it
+   appends an object to a string, which does nothing (read). **Fixed in `5635f97`**: both functions are gone.
 e. **A move stops the hinted key only; «Disable» stops every default key of the function.** With «Cycle
    histogram modes» on Ctrl+F9, Shift+G still cycles backwards (SA.1a); after «Disable», Shift+G is dead too
-   (SA.2a), by the name test at :2303-2305 (run).
-f. **The key list has no entry for three hints**: the key of «Session events journal» (Shift with the key
+   (SA.2a), by the name test at :2303-2305 (run). **By design since `5635f97`** (decision 1 of the implementation
+   summary): the same at `2952295` (run, SA.1a, SA.2a).
+f. ✅ **The key list has no entry for three hints**: the key of «Session events journal» (Shift with the key
    left of 1), «Esc» as the hint of «Restart» spells it, and AppsKey (run, HA). Such a key stands in the list
-   only while it is the item's own key.
-g. **«Up » has a trailing space** in the key list (:26501), and the key reads «Ctrl+Up » in the file and in
-   the menus (run, KR).
+   only while it is the item's own key. **Fixed in `5635f97`**: the list has 90 keys, «`» and AppsKey among
+   them, and «Esc» is read as Escape (:25990-26024); the windows of the three items choose «`», «Escape» and
+   «AppsKey» (run, KR.f). Each of the 90 keys, given with Ctrl (Escape with Shift), runs the item (run, KR).
+g. ✅ **«Up » has a trailing space** in the key list (:26501), and the key reads «Ctrl+Up » in the file and in
+   the menus (run, KR). **Fixed in `5635f97`**: the list reads «Up» (run, KR).
 h. **After a warning from «Disable», the main window is active while Quick search stays shown** (run,
    UC.1e, UC.1f): «already disabled» and «No keyboard shortcut is associated…» return without going back to
    Quick search (:26025, :26034). A key pressed in the main window then hides Quick search (:739-743, read).
    The same after «No» at the question F2 asks while custom keys are off (run, UA.6). After «Apply»,
    «Cancel», Escape, «Restore» and a «Disable» that is carried out, Quick search is active (UC.1a, UC.1c,
-   UC.1d, UC.1g, UA.3). Windows check owed.
+   UC.1d, UC.1g, UA.3). Windows check owed. **Fixed in part in `5635f97`**: the two warnings of «Disable» now
+   come before the window closes, and the window stays open and active (:26411-26414; run, UC.1e, UC.1f). After
+   «No» at the question, the main window is still active while Quick search is shown (run, UA.6; :26627-26634).
 i. **«Restore» is offered, and does nothing, for an item that has no custom key**; it rewrites the file all
-   the same (run, SA.6d).
+   the same (run, SA.6d). **Fixed in part in `5635f97`**: the file is written only when a record goes
+   (:26284-26291; run, UC.1i, SA.7f). The button is still enabled, and says nothing.
 j. **Dead code** (read):
    - `MenuRestoreAnyContextDefaultKBD()` (:25992) has no caller: its menu item is commented out (:27420), as
      are those of «Disable» and «Restore» (:27418-27419); `k := defineKBDcontexts(2)` in it is not used;
@@ -608,9 +831,19 @@ j. **Dead code** (read):
      `ml` and a first `thisW` it does not use (:61351-61363);
    - the two `loadCustomUserKbds()` calls of the preferences panel (:59878, :59908): no control of that
      panel changes the custom keys.
+
+   **Fixed in part in `5635f97`**: the function, the `"?2"` branch, `pk`, the second key table and the overview's
+   unused variables are gone. Left: the three commented-out menu items (:27519-27521), one of which names the
+   removed function; the two calls of the preferences panel (:60137, :60167); and, new, the global `kbdFileStamp`
+   (:204), which nothing reads or writes.
 k. **«Restore ALL defaults» keeps the keys file.** `DeleteAllSettings()` deletes the settings file and the
    registry's panel options (:25901-25903). Custom keys go off with the settings, and the old keys return
-   when they are turned on again (read).
+   when they are turned on again (read). **Open at `2952295`**: `DeleteAllSettings()` is unchanged (:25894-25905).
+l. **The question «Apply» asks can name a function instead of an item** (new in `5635f97`). It names the function
+   the default dispatcher finds for the key, through the menu label of that function (`CustomKbdStore_MenuLabelForFunc()`
+   :39343-39354), and falls back to the function's name. Run: «…the default shortcut for: MenuIncSelAreaSize()» for
+   Shift+Numpad + (SC.3n), «ToggleThumbsMode()» for Enter (SC.3o), «alignImgSelection()» for Ctrl+Numpad 8 under the fill
+   panel (MA.3). The menu items of those keys call other functions (finding 18).
 
 ---
 
@@ -627,9 +860,12 @@ k. **«Restore ALL defaults» keeps the keys file.** `DeleteAllSettings()` delet
     everything» shows Ctrl+F4, which runs `MenuReturnIMGedit()`;
   - at the welcome screen, «New QPV instance» shows Ctrl+Shift+N, which runs nothing;
   - in the image view, the second item of each pair of finding 1.
+
+  **Open at `2952295`**: the hints in the `kMenu()` calls are unchanged (read); SB.3c shows the pair of Delete (finding 1).
 - **While a slideshow runs or an animation plays, only the keys of two fixed lists pass the keyboard
   filter** (`ProcessCriticalKeys()` lib :2571-2579): the keys of the first stop the playback, those of the
-  second go on to the dispatcher. A custom key outside both does nothing there (read).
+  second go on to the dispatcher. A custom key outside both does nothing there (read). **Open at `2952295`**:
+  `lib/module-interface.ahk` is unchanged (read).
 
 ---
 
@@ -661,56 +897,85 @@ k. **«Restore ALL defaults» keeps the keys file.** `DeleteAllSettings()` delet
   (M.control) (run).
 - **The fixes of decisions 14 and 15** of the Quick search audit stand: the script is the one they were run
   on.
+- **Run again at `2952295`**: the keys file read at start, now in the new format (T0.0); a key that arrives as a
+  real key message (T0.3); the key list, now 90 keys, each given with Ctrl (Escape with Shift) and run (KR); Alt
+  with a letter and the menu bar (SC.5); a new key, a change of key, the way back by the default key, «Disable» and
+  «Restore» on a default key and on a custom key (SA.1-SA.3), two functions exchanging their default keys (SA.6b, SA.6e);
+  the windows the shortcut window disables, enabled again on every way out (UC.1). All hold, except that the first of
+  the two exchanged functions to be restored has no key until the other is restored too (SA.6c, finding 6). The code
+  that decisions 14 and 15 of the Quick search audit fixed is gone with the old keys file.
 
 ---
 
 ## Decisions to make before fixing
 
+`5635f97` answered decisions 1, 3, 6, 7, 10, 12, 13, 14, 15, 16 and 19, and 8, 9, 17, 18 and 20 in part: each one says how.
+The rest, and the new decisions 21 to 23, are open.
+
 1. Finding 1: should a moved or disabled item stop its key only for its own function, as the name test of
    the default dispatcher does (:2303-2305), and leave the key to the other function that shares it? Or
    should the key stay dead for both, with the second item told so, and able to take the key back?
+   **Answered** in `5635f97`: the key stops for its own function only. That is also the cause of finding 18.
 2. Finding 1, the hints: should each of the five keys keep one item, the one whose function the key runs?
+   Open.
 3. Finding 2: when a disable line is written for a key that another function now holds as its custom key,
    should the line be left out? And should a key line win over a disable line on the same key, whatever
-   their order?
+   their order? **Answered** in `5635f97`: a disable is no longer kept under a key.
 4. Finding 3: should the four outside items get labels of their own, such as «Top (outside)», so that no
-   two items of one menu differ by the hint alone?
+   two items of one menu differ by the hint alone? Open.
 5. Finding 4: should a list entry that cannot be displayed count as the image view, so that context 100 no
-   longer occurs with a list loaded?
+   longer occurs with a list loaded? Open.
 6. Finding 5: should «Apply» ask before it takes a key in use, naming the item that has it? And when a
    function loses its custom key to another, should it go back to its default key, or stay with none, as
-   now?
+   now? **Answered** in `5635f97`: it asks, and the function goes back to its default key. Left open: should the
+   overview ask for a context other than the current one (finding 5, VC.5e)?
 7. Finding 5, the third case: should a disabled default key stay disabled when another function has had the
-   key and has given it back?
+   key and has given it back? **Answered** in `5635f97`: it stays disabled (SB.9c).
 8. Finding 6: should «Apply» with the item's own default key, held by another function, be refused with a
    message and leave the item's custom key alone? Should «Disable» and «Restore» say when they change
-   nothing?
+   nothing? **Answered in part** in `5635f97`: «Apply» asks, and «No» leaves the custom key alone; «Disable» warns
+   when the key is already disabled. Open: should «Restore» say when it changes nothing, or when the item's default
+   key is held by another function and the item is left with no key (SA.6c, SA.7d)?
 9. Finding 7: should the overview let a «{Disabled}» row be removed: by a double-click that opens a window
    with «Restore», by a «Remove» button for the selected row, or by the Delete key? For a disable line the
-   function is known; for a dead-key line only the key is.
+   function is known; for a dead-key line only the key is. **Answered in part** in `5635f97`: by the double-click.
+   Open: a button or the Delete key.
 10. Finding 8: should «Disable» on a custom key only remove that key, and leave the key to its default
     function, without a dead-key line? If the line stays, should it be written whatever the state, and should
-    «Restore» remove a dead-key line on the item's default key at the first press?
+    «Restore» remove a dead-key line on the item's default key at the first press? **Answered** in `5635f97`:
+    no dead-key line; the key goes back to its default function.
 11. Finding 9: should a custom key call its function with the arguments its default key passes? The default
-    dispatcher can be asked for them, as it is asked under a regular panel (:941-942).
+    dispatcher can be asked for them, as it is asked under a regular panel (:941-942). Open.
 12. Finding 10: when the function of a custom key is not offered in the current state, should the key fall
-    back to its default function?
-13. Finding 11: should the two comparisons be made as text?
+    back to its default function? **Answered** in `5635f97`: yes.
+13. Finding 11: should the two comparisons be made as text? **Answered** in `5635f97`: yes.
 14. Finding 12: which combinations should «Apply» refuse: Alt+F4, Alt+Space, Alt+Tab, Alt+Escape,
     Ctrl+Shift+Escape, Shift with «Numpad .»? And should the Escape test read the key after «Esc» is spelt
-    out?
+    out? **Answered** in `5635f97`: all of them, Shift+Alt+Tab too, and the test reads the key after it is spelt
+    out. Ctrl+Alt+Tab, Ctrl+Alt+F4 and Shift+Alt+F4 are accepted (SC.3s-u).
 15. Finding 13: should a line whose function does not exist be ignored at load, be listed in the overview as
-    such, or be removed?
+    such, or be removed? **Answered** in `5635f97`: it gives no key, is listed as «{Missing}», and «Restore»
+    removes it.
 16. Finding 14: should the table be loaded again when the shortcut window opens, and the lines be found by
-    their text instead of their number?
+    their text instead of their number? **Answered** in `5635f97`: the file is read again before each change, and
+    records are found by function.
 17. Finding 15: should the window keep its item in variables instead of hidden fields? And should «Restore»
-    and «Disable» ask first, or the letters work only with Alt?
+    and «Disable» ask first, or the letters work only with Alt? **Answered in part** in `5635f97`: a variable. Open:
+    the letters.
 18. Finding 16: should the rows of dead keys show the item or function they belong to? Should Enter on a row
     do what the double-click does? Should the overview list the keys of the context «Unknown» while that
-    context exists, and keep the chosen context through the two toggles?
+    context exists, and keep the chosen context through the two toggles? **Answered in part** in `5635f97`: the
+    rows show both. Open: the rest, and the double-click under the last row (VA.3f).
 19. Finding 17: should «Apply» and «Disable» show the error «Restore» shows, and should the file be written
-    under another name and then renamed, so that a failed write loses nothing?
-20. Small things a, b, c, f, g, h and k: fix as they stand?
+    under another name and then renamed, so that a failed write loses nothing? **Answered** in `5635f97`: yes to both.
+20. Small things a, b, c, f, g, h and k: fix as they stand? **Answered in part**: a, b, c, f and g are fixed in
+    `5635f97`, and h in part. Open: the rest of h (UA.6), and k.
+21. Finding 18: should a record also stop the default keys whose function differs from the item's, such as F4 for
+    «Show folders tree panel»? The default dispatcher could be asked which keys run the item, or each such item could
+    call the function its key runs.
+22. Small thing l: should the question name the item whose key it is, as finding 18's answer would give it?
+23. Small things i and j: should «Restore» be greyed out for an item with no record, and should the commented-out
+    items, the two calls of the preferences panel and `kbdFileStamp` go?
 
 ---
 
@@ -761,3 +1026,12 @@ k. **«Restore ALL defaults» keeps the keys file.** `DeleteAllSettings()` delet
   - X the exploration, with `analyse-x.py` for its checks.
 - **Not run**: Windows; the contexts «Live image editor tools» and «Vector shape drawing», except the fill
   panel's menus (MA, MC); key presses with real modifier keys; the time an image takes to load.
+- **The recheck of 2026-12-01**, at `2952295`, kit `.claude/scratch/custom-keys-recheck-2026-12-01/` (README.txt,
+  `runall.sh <batches>`, logs in `results/`). It runs the same application copy as the audit's kit, with its
+  hooks moved to the new code (`patch-ck2.py`, `patch-qs2.py`). Its helpers write and read the keys file in the new
+  format, build the overview's rows from `kbdOverrides` as `updateUIKeysListManager()` does, and answer the question
+  «Apply» now asks, «Yes» unless a tag ends in «n». Its batches carry the audit's tags: T0 (the kit, the keys file
+  read at start), KR, SA, SB, SC, SD, SG, SI, UB, UB5, UC, UD, VC, MA, and the new RG (finding 18). UB stopped at UB.5,
+  where Space opened the help box with no answer queued; UB5 runs that step with an answer. Two batches ran on the
+  audited text, through the audit's kit, for comparison: UB5x and RGx (`old-run.sh`, `src-3c52b81.ahk`). The batches
+  and steps not run again are listed in the status note at the top.
