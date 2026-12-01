@@ -26330,7 +26330,8 @@ MenuRestoreDefaultKBD(modus:=0, givenRow:=0, displacedFunc:="") {
          loadCustomUserKbds(0)
          msgBeepTimer("ERROR: Failed to update the custom keyboard settings file")
       }
-   }
+   } Else
+      msgBeepTimer("WARNING: The keyboard shortcut is already the default one")
 
    returnFromKbdDefinePanel(1)
 }
