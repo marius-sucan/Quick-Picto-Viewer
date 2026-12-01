@@ -26305,7 +26305,7 @@ MenuRestoreDefaultKBD(modus:=0, givenRow:=0, displacedFunc:="") {
 
    For c, keys in kbdBlocked
    {
-      If ((modus="all" || c=ctx) && keys.HasKey("k:" defKey))
+      If ((modus="all" || c=ctx) && keys.HasKey("k:" defKey) && (IsFunc(funcu) || ("f:" keys["k:" defKey].func)=("f:" funcu)))
       {
          keys.Delete("k:" defKey)
          changed := 1
