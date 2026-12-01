@@ -1225,18 +1225,19 @@ l. ✅ **The question «Apply» asks can name a function instead of an item** (n
    panel (MA.3). The menu items of those keys call other functions (finding 18). At `422cdfb` G, F4, B, Tab, F1, Enter,
    Shift+Numpad + and Ctrl+Numpad 8 were named by function (RL). **Fixed in `405d37b`**, with Marius's answers to
    decision 22: `CustomKbdStore_MenuLabelForKey()` (:39417-39443) builds the Quick search index and names
-   - among the items that show the key, or had it as their default key, the one whose function the key runs, else
-     the first in the menus;
-   - when none shows it, an item that calls the key's function;
+   - an item that shows the key, or had it as its default key, and calls the function the key runs;
+   - else, since `665aedd`, an item that calls that function;
+   - else the first item in the menus that shows the key;
    - else «a built-in action with no menu item (<function>)».
 
    Run on the fix's text (RL, RL2): G is named «Cycle histogram modes», also once the item has moved to Ctrl+F9 (RL2.2);
    F4 «Show folders tree panel», B «Add/remove current image to favourites», Tab «Select file», F1 «Keyboard shortcuts»,
    Enter «Switch to IMAGE DETAILS list view», Ctrl+Numpad 8 under the fill panel «Align selection: Top»; I, M, Delete,
    Right, Page Down and Ctrl+O keep their names; Shift+G reads «a built-in action with no menu item
-   (ToggleImgHistogram)», Shift+Numpad + the same with `MenuIncSelAreaSize`. Numpad * names «Adapt to window width
-   (image)», the first of the two items that show it, by that rule; at `422cdfb` it named «Cycle custom zoom modes», an
-   item that calls the very function Numpad * runs but does not show the key (RL2.1.2).
+   (ToggleImgHistogram)», Shift+Numpad + the same with `MenuIncSelAreaSize`. At `405d37b` Numpad * named «Adapt to
+   window width (image)», the first of the two items that show it (RL2.1.2). On Marius's word, the item that calls the
+   key's function wins since `665aedd` (:39440), so Numpad * names «Cycle custom zoom modes» again, as at `422cdfb`
+   (read; not run again, on his word).
 
 ---
 
@@ -1378,8 +1379,9 @@ decision 8 for «Restore» in a third pass, and decision 21 in a fifth pass.
     default key is blocked lifts the block. Blocks have a section of their own in the keys file, and the old
     `disable` lines are read as blocks.
 22. Small thing l: should the question name the item whose key it is, as finding 18's answer would give it?
-    **Answered** by Marius on 2026-12-01 (`405d37b`): yes. When several items show the key, the one whose function the
-    key runs, else the first; when none, «a built-in action with no menu item (<function>)». The index is built when
+    **Answered** by Marius on 2026-12-01 (`405d37b`, `665aedd`): yes. The item whose function the key runs wins, one
+    that shows the key first; else the first item that shows the key; when none, «a built-in action with no menu item
+    (<function>)». The index is built when
     the question is asked, with `AnyWindowOpen` at 0 under a regular panel, and so is the dispatcher's probe.
 23. Small things i and j: should «Restore» be greyed out for an item with no record, and should the commented-out
     items, the two calls of the preferences panel and `kbdFileStamp` go? **Answered in part** by Marius on 2026-12-01:
