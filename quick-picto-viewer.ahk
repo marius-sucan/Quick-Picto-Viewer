@@ -26193,6 +26193,19 @@ CustomKbd_ResolveDefaultKey(row, curOv:="") {
    Return (row.shortcut!="") ? CustomKbdKey_FromHuman(row.shortcut) : ""
 }
 
+CustomKbd_DefineState(row, ByRef keyParts, ByRef keysList, ByRef choiceIdx) {
+   curOv := CustomKbdStore_GetByFunc(row.ctx, row.func)
+   If IsObject(curOv)
+      displayKey := (curOv.mode="bind") ? CustomKbdKey_ToHuman(curOv.key) : ""
+   Else
+      displayKey := row.shortcut
+
+   CustomKbdKey_FromHuman(displayKey, keyParts)
+   keysList := CustomKbdKey_DropdownList(keyParts.humanBase, choiceIdx)
+   menuu := row.menu ? row.menu : "QPVmenu"
+   Return {ctx: row.ctx, func: row.func, label: row.label, menu: menuu, shortcut: row.shortcut, defaultKey: CustomKbd_ResolveDefaultKey(row, curOv), kwds: row.kwds}
+}
+
 CustomKbd_AskTakeKey(ctx, holder, keyHuman, itemLabel, funcu, disabling:=0) {
    victimName := (holder.label!="") ? holder.label : holder.func "()"
    defOwner := (holder.defaultKey!="") ? CustomKbdStore_GetByKey(ctx, holder.defaultKey) : ""
@@ -26515,6 +26528,47 @@ returnFromKbdDefinePanel(closeQuickSearchFirst:=0) {
    PanelQuickSearchMenuOptions()
 }
 
+createKbdDefinePanel(ByRef btnWid, ByRef lstWid, ByRef txtWid) {
+    lastZeitOpenWin := A_TickCount
+    setLVrowsCount()
+    mouseTurnOFFtooltip()
+    WinSet, Disable,, ahk_id %PVhwnd%
+    If AnyWindowOpen
+       WinSet, Disable,, ahk_id %hSetWinGui%
+    If VisibleQuickMenuSearchWin
+       WinSet, Disable,, ahk_id %hQuickMenuSearchWin%
+    If (ShowAdvToolbar=1 && hQPVtoolbar)
+       WinSet, Disable,, ahk_id %hQPVtoolbar%
+    If (folderTreeWinOpen=1 && hfdTreeWinGui)
+       WinSet, Disable,, ahk_id %hfdTreeWinGui%
+
+    Gui, customKbdGUIA: Destroy
+    Sleep, 110
+    Gui, customKbdGUIA: Default
+    Gui, customKbdGUIA: +Border -MaximizeBox -MinimizeBox +Owner%PVhwnd% +hwndhKbdGuia
+    Gui, customKbdGUIA: Margin, 15, 15
+    If (uiUseDarkMode=1)
+    {
+       Gui, Color, % darkWindowColor, % darkWindowColor
+       Gui, Font, c%darkControlColor%
+       setDarkWinAttribs(hKbdGuia)
+    }
+
+    btnWid := 45
+    lstWid := 105
+    txtWid := 242
+    If (PrefsLargeFonts=1)
+    {
+       btnWid +=30
+       lstWid += 70
+       txtWid += 157
+       Gui, Font, s%LargeUIfontValue%
+       Gui, Font, Bold Q4
+    }
+
+    Return (PrefsLargeFonts=1) ? 34 : 24
+}
+
 CloseKbdDefinePanel() {
     Global lastOtherWinClose := A_TickCount
     uiPanelOpenCloseEvent(1)
@@ -26708,11 +26762,8 @@ PanelDefineKbdShortcut(givenRow:=0) {
        Return
 
     menuName := row.label
-    shortcut := row.shortcut
-    menuLocation := row.menu
     funcu := row.func
     contextID := row.ctx
-    kwds := row.kwds
     If IsObject(givenRow)
     {
        contextLabels := StrSplit(defineKBDcontexts(3), "|")
@@ -26723,61 +26774,11 @@ PanelDefineKbdShortcut(givenRow:=0) {
     If (SubStr(funcu, 1, 1)="!")
        Return msgBeepTimer("WARNING: Keyboard shortcuts cannot be associated with the selected entry:`n" menuName)
 
-    lastZeitOpenWin := A_TickCount
-    thisBtnHeight := (PrefsLargeFonts=1) ? 34 : 24
-    setLVrowsCount()
-    mouseTurnOFFtooltip()
-    WinSet, Disable,, ahk_id %PVhwnd%
-    If AnyWindowOpen
-       WinSet, Disable,, ahk_id %hSetWinGui%
-    If VisibleQuickMenuSearchWin
-       WinSet, Disable,, ahk_id %hQuickMenuSearchWin%
-    If (ShowAdvToolbar=1 && hQPVtoolbar)
-       WinSet, Disable,, ahk_id %hQPVtoolbar%
-    If (folderTreeWinOpen=1 && hfdTreeWinGui)
-       WinSet, Disable,, ahk_id %hfdTreeWinGui%
-
-    Gui, customKbdGUIA: Destroy
-    Sleep, 110
-    Gui, customKbdGUIA: Default
-    Gui, customKbdGUIA: +Border -MaximizeBox -MinimizeBox +Owner%PVhwnd% +hwndhKbdGuia
-    Gui, customKbdGUIA: Margin, 15, 15
-    If (uiUseDarkMode=1)
-    {
-       Gui, Color, % darkWindowColor, % darkWindowColor
-       Gui, Font, c%darkControlColor%
-       setDarkWinAttribs(hKbdGuia)
-    }
-
-    btnWid := 45
-    lstWid := 105
-    txtWid := 242
-    If (PrefsLargeFonts=1)
-    {
-       btnWid +=30
-       lstWid += 70
-       txtWid += 157
-       Gui, Font, s%LargeUIfontValue%
-       Gui, Font, Bold Q4
-    }
-
-    If !menuLocation
-       menuLocation := "QPVmenu"
-
-    curOv := CustomKbdStore_GetByFunc(contextID, funcu)
-    defKey := CustomKbd_ResolveDefaultKey(row, curOv)
-    kbdDefineState := {ctx: contextID, func: funcu, label: menuName, menu: menuLocation, shortcut: shortcut, defaultKey: defKey, kwds: kwds}
-
-    If IsObject(curOv)
-       displayKey := (curOv.mode="bind") ? CustomKbdKey_ToHuman(curOv.key) : ""
-    Else
-       displayKey := shortcut
-
-    CustomKbdKey_FromHuman(displayKey, keyParts)
-    listu := CustomKbdKey_DropdownList(keyParts.humanBase, choiceIdx)
+    thisBtnHeight := createKbdDefinePanel(btnWid, lstWid, txtWid)
+    kbdDefineState := CustomKbd_DefineState(row, keyParts, listu, choiceIdx)
     reused := "x+0 +0x1000 w" btnWid " hp "
     Gui, Add, Text, x15 y15 w%txtWid% Section, Please configure the shortcut for:
-    GuiAddEdit("y+5 wp ReadOnly r1 -wrap -multi vtxtLine1", menuName " | " menuLocation, "Menu item selected", "customKbdGUIA")
+    GuiAddEdit("y+5 wp ReadOnly r1 -wrap -multi vtxtLine1", menuName " | " kbdDefineState.menu, "Menu item selected", "customKbdGUIA")
     GuiAddDropDownList("xs y+10 w" lstWid " Choose" choiceIdx " vtehCustomKeysThing", listu, "Key", "", "customKbdGUIA")
     Gui, Add, Checkbox, % reused " Checked" keyParts.ctrl " vBtnModsCtrl", Ctrl
     Gui, Add, Checkbox, % reused " Checked" keyParts.alt " vBtnModsAlt", Alt
@@ -26790,6 +26791,102 @@ PanelDefineKbdShortcut(givenRow:=0) {
     Gui, Add, Button, x+5 wp hp gBtnCloseKbdDefine, &Cancel
     GuiControl, Focus, tehCustomKeysThing
     repositionWindowCenter("customKbdGUIA", hKbdGuia, PVhwnd, "Set new keyboard shortcut: " appTitle)
+}
+
+PanelAddKbdShortcut() {
+    Global BtnModsCtrl, BtnModsAlt, BtnModsShift, tehCustomKeysThing
+    ctx := defineKBDcontexts(0)
+    If !isInRange(ctx, 1, defineKBDcontexts(2))
+       Return msgBeepTimer("WARNING: Keyboard shortcuts cannot be added in the current context.")
+
+    GuiControlGet, shownCtx, SettingsGUIA:, whichUIkbdContext
+    If (shownCtx!=ctx)
+    {
+       GuiControl, SettingsGUIA: Choose, whichUIkbdContext, % ctx
+       updateUIKeysListManager()
+    }
+
+    loadCustomUserKbds(0)
+    oc := A_IsCritical
+    Critical, On
+    prevWin := AnyWindowOpen
+    AnyWindowOpen := 0
+    buildQuickSearchMenus()
+    AnyWindowOpen := prevWin
+    objs := kMenu(0, "give", 0)
+    seen := new hashtable()
+    rows := []
+    sortu := ""
+    For _, e in objs[1]
+    {
+       funcu := e[2]
+       labelu := Trimmer(e[1])
+       If (!e[4] || funcu="dummy" || seen[funcu labelu])
+          Continue
+
+       seen[funcu labelu] := 1
+       menuu := quickSearchMenuPath(objs[3], e[6])
+       rows.Push({label: labelu, shortcut: e[7], menu: menuu, func: funcu, ctx: ctx, kwds: e[3], defaultKey: "", text: StrReplace(menuu "\" labelu, "|", "¦")})
+       sortu .= (sortu!="" ? "`n" : "") menuu "`t" labelu "`t" rows.Length()
+    }
+
+    Critical, % oc
+    Sort, sortu
+    actions := []
+    listu := ""
+    Loop, Parse, sortu, `n
+    {
+       r := rows[SubStr(A_LoopField, InStr(A_LoopField, "`t", 0, 0) + 1) + 0]
+       actions.Push(r)
+       listu .= (listu!="" ? "|" : "") r.text
+    }
+
+    contextLabels := StrSplit(defineKBDcontexts(3), "|")
+    contextu := contextLabels[ctx]
+    thisBtnHeight := createKbdDefinePanel(btnWid, lstWid, txtWid)
+    kbdDefineState := CustomKbd_DefineState(actions[1], keyParts, keysList, choiceIdx)
+    kbdDefineState.actions := actions
+    reused := "x+0 +0x1000 w" btnWid " hp "
+    Gui, Add, Text, x15 y15 w%txtWid% Section, Please configure the shortcut for:
+    hTemp := GuiAddDropDownList("y+5 wp AltSubmit Choose1 gupdateUIaddKbdShortcut", listu, "Menu item", "", "customKbdGUIA")
+    GuiAddDropDownList("xs y+10 w" lstWid " Choose" choiceIdx " vtehCustomKeysThing", keysList, "Key", "", "customKbdGUIA")
+    Gui, Add, Checkbox, % reused " Checked" keyParts.ctrl " vBtnModsCtrl", Ctrl
+    Gui, Add, Checkbox, % reused " Checked" keyParts.alt " vBtnModsAlt", Alt
+    Gui, Add, Checkbox, % reused " Checked" keyParts.shift " vBtnModsShift", Shift
+    Gui, Add, Text, xs y+10 w%txtWid% Section +TabStop gbtnHelpKbdContexts, The newly defined shortcut will apply only to:`n%contextu%
+
+    Gui, Add, Button, xs y+15 w80 h%thisBtnHeight% Default gBtnApplyNewKbdShortcut, &Apply
+    Gui, Add, Button, x+5 wp+5 hp gBtnCloseKbdDefine, &Cancel
+    ToolTip2ctrl(hTemp, actions[1].text)
+    SendMessage, 0x31,,,, ahk_id %hTemp%   ; WM_GETFONT
+    hFont := ErrorLevel
+    maxW := 0
+    For _, r in actions
+    {
+       Gdi_MeasureString(hFont, r.text, 0, w, h)
+       maxW := Max(maxW, w)
+    }
+
+    SysGet, scrollW, 2   ; SM_CXVSCROLL
+    SendMessage, 0x160, % maxW + scrollW + 12,,, ahk_id %hTemp%   ; CB_SETDROPPEDWIDTH
+    GuiControl, Focus, %hTemp%
+    repositionWindowCenter("customKbdGUIA", hKbdGuia, PVhwnd, "Add keyboard shortcut: " appTitle)
+}
+
+updateUIaddKbdShortcut(ctrlHwnd:=0) {
+   GuiControlGet, idx, customKbdGUIA:, %ctrlHwnd%
+   actions := kbdDefineState.actions
+   If !IsObject(actions[idx])
+      Return
+
+   kbdDefineState := CustomKbd_DefineState(actions[idx], keyParts, keysList, choiceIdx)
+   kbdDefineState.actions := actions
+   GuiControl, customKbdGUIA:, tehCustomKeysThing, % "|" keysList
+   GuiControl, customKbdGUIA: Choose, tehCustomKeysThing, % choiceIdx
+   GuiControl, customKbdGUIA:, BtnModsCtrl, % keyParts.ctrl
+   GuiControl, customKbdGUIA:, BtnModsAlt, % keyParts.alt
+   GuiControl, customKbdGUIA:, BtnModsShift, % keyParts.shift
+   ToolTip2ctrl(ctrlHwnd, actions[idx].text)
 }
 
 GuiAddEdit(options, defaultu, labelu:="", guiu:="SettingsGUIA") {
@@ -44170,38 +44267,14 @@ uiPopulateQuickMenuSearch(a:=0, b:=0, c:=0) {
       mainList := objs[1]
       groups := objs[3]
       thisList := new hashtable()
-      fzgrupu := zgrupu := accels := ""
       Gui, QuickMenuSearchGUIA: Default
       Gui, QuickMenuSearchGUIA: ListView, LVsearchMenus
 
       Loop, % mainList.Count()
       {
          score := 0
-         groupu := mainList[A_Index, 6]
+         groupu := quickSearchMenuPath(groups, mainList[A_Index, 6], fzgrupu)
          fgroupu := mainList[A_Index, 12]
-         zgrupu := Trimmer(groups[groupu, 1])
-         fzgrupu := Trimmer(groups[groupu, 3])
-         accels := groups[groupu, 4]
-         If (zgrupu && groups[groupu, 2])
-         {
-            zkl := groups[groupu, 2]
-            If (zkl && groups[zkl, 1])
-            {
-               zgrupu :=  Trimmer(groups[zkl, 1]) " \ " zgrupu
-               fzgrupu .= A_Space groups[zkl, 3]
-               accels := (accels && groups[zkl, 4]) ? accels ", " groups[zkl, 4] : ""
-               xkl := groups[zkl, 2]
-               If (xkl && groups[xkl, 2])
-               {
-                  zgrupu := Trimmer(groups[xkl, 1]) " \ " zgrupu
-                  fzgrupu .= A_Space groups[xkl, 3]
-                  accels := (accels && groups[xkl, 4]) ? accels ", " groups[xkl, 4] : ""
-               }
-            }
-         }
-
-         groupu := zgrupu ? " \ " zgrupu : " \ " groupu
-         groupu := StrReplace(groupu, " \ PVmenu")
          fgroupu := fzgrupu ? fzgrupu : fgroupu
          fgroupu := StrReplace(fgroupu, "PVmenu")
          labelu := Trimmer(mainList[A_Index, 1])
@@ -44269,7 +44342,7 @@ uiPopulateQuickMenuSearch(a:=0, b:=0, c:=0) {
                   xu := "○"
 
                thisList[funcu labelu] := 1
-               LV_Add(A_Index, labelu, xu, kbdu, StrReplace(groupu, " \ ", "\"), keywords, funcu, A_Index, Round(score*100))
+               LV_Add(A_Index, labelu, xu, kbdu, groupu, keywords, funcu, A_Index, Round(score*100))
             }
          }
       }
@@ -44306,6 +44379,29 @@ uiPopulateQuickMenuSearch(a:=0, b:=0, c:=0) {
    lastInvoked := A_TickCount
    listed := [prevEditu, zeitSillyPrevent]
    SetTimer, updateUistatusLineQuickSearch, -50
+}
+
+quickSearchMenuPath(groups, menuName, ByRef fuzzyPath:="") {
+   pathu := Trimmer(groups[menuName, 1])
+   fuzzyPath := Trimmer(groups[menuName, 3])
+   If (pathu && groups[menuName, 2])
+   {
+      zkl := groups[menuName, 2]
+      If (zkl && groups[zkl, 1])
+      {
+         pathu := Trimmer(groups[zkl, 1]) " \ " pathu
+         fuzzyPath .= A_Space groups[zkl, 3]
+         xkl := groups[zkl, 2]
+         If (xkl && groups[xkl, 2])
+         {
+            pathu := Trimmer(groups[xkl, 1]) " \ " pathu
+            fuzzyPath .= A_Space groups[xkl, 3]
+         }
+      }
+   }
+
+   pathu := pathu ? " \ " pathu : " \ " menuName
+   Return StrReplace(StrReplace(pathu, " \ PVmenu"), " \ ", "\")
 }
 
 omniBoxFindFolderRow(folderName) {
@@ -61757,11 +61853,12 @@ PanelCustomKeysMiniManager() {
     Gui, Add, Text, x+10 y+15 Section +0x200 +hwndhTemp, Application contexts:
     GuiAddDropDownList("x+10 w" btnWid " AltSubmit Choose" lp " vwhichUIkbdContext gupdateUIKeysListManager", listu, [hTemp])
     GuiAddListView("xs y+10 w" txtWid " -multi +LV0x10000 +LV0x400 r7 Grid vLViewOthers gBtnLVcustomKBDies", "Key|Menu item|Menu container|Function", "User-defined shortcuts")
-    Gui, Add, Text, xs y+10 wp, The shortcuts can be customized in the Quick Menus Search box.`nTo open it, click Customize.`n`nThis panel gives an overview of the custom keyboard shortcuts defined so far.
+    Gui, Add, Text, xs y+10 wp, The shortcuts can be customized in the Quick Menus Search box.`nTo open it, click Customize.`nTo assign one for the current context here, click Add.`n`nThis panel gives an overview of the custom keyboard shortcuts defined so far.
  
     thisW := (PrefsLargeFonts=1) ? 130 : 115
     Gui, Add, Button, xs y+20 h%thisBtnHeight% w%thisW% Default gPanelQuickSearchMenuOptions, C&ustomize
-    Gui, Add, Button, x+5 hp wp-25 gBtnCloseWindow, &Close
+    Gui, Add, Button, x+5 hp wp-25 gPanelAddKbdShortcut, &Add
+    Gui, Add, Button, x+5 hp wp gBtnCloseWindow, &Close
     Tooltip
     repositionWindowCenter("SettingsGUIA", hSetWinGui, PVhwnd, "Customized keyboard shortcuts overview: " appTitle)
     updateUIKeysListManager()
