@@ -72612,10 +72612,11 @@ kMenu(mena, actu, labelu, funcu:=0, keywords:="", altLabel:="", keepUp:=0, ownKe
          If InStr(labelu, "`t")
          {
             defu := A_Space sillySeparator CustomKbdKey_FromHuman(SubStr(labelu, InStr(labelu, "`t") + 1))
-            labelu := SubStr(labelu, 1, InStr(labelu, "`t") - 1)
+            ; the tab stays, or the name may match a hintless item of this menu
+            labelu := SubStr(labelu, 1, InStr(labelu, "`t"))
          }
          If (ov.mode="bind" && ov.key!="")
-            labelu .= "`t" CustomKbdKey_ToHuman(ov.key)
+            labelu .= (InStr(labelu, "`t") ? "" : "`t") CustomKbdKey_ToHuman(ov.key)
 
          menuCustomNames[mena "." oLabelu] := labelu
       } Else If (InStr(labelu, "`t") && InStr(actu, "Add"))
@@ -72626,7 +72627,7 @@ kMenu(mena, actu, labelu, funcu:=0, keywords:="", altLabel:="", keepUp:=0, ownKe
          {
             oLabelu := labelu
             defu := A_Space sillySeparator skeyu
-            labelu := SubStr(labelu, 1, InStr(labelu, "`t") - 1)
+            labelu := SubStr(labelu, 1, InStr(labelu, "`t"))
             menuCustomNames[mena "." oLabelu] := labelu
          }
       }
