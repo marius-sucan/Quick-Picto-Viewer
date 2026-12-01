@@ -1177,13 +1177,13 @@ processDefaultKbdCombos(givenKey, thisWin, abusive, Az, simulacrum, deepSim) {
     } Else If (givenKey="e")
     {
        If (isVarEqualTo(AnyWindowOpen, 64, 66, 12, 10) && imgEditPanelOpened=1) ; Brush, Fill and Jpeg Crop
-          func2Call := ["ToggleEditImgSelection", "key"]
+          func2Call := ["MenuToggleEditImgSelection"]
        Else If (HKifs("imgsLoaded", deepSim) && thumbsDisplaying=1)
           func2Call := ["QuickSelectFilesSameFolder"]
        Else If (HKifs("liveEdit", deepSim) && AnyWindowOpen!=10)
           func2Call := ["livePreviewsImageEditing", 1]
        Else If (HKifs("imgEditSolo", deepSim) || HKifs("imgsLoaded", deepSim))
-          func2Call := ["ToggleEditImgSelection", "key"]
+          func2Call := ["MenuToggleEditImgSelection"]
     } Else If (givenKey="+e")
     {
        If (HKifs("imgsLoaded", deepSim) && thumbsDisplaying=1 && currentFileIndex>0 && maxFilesIndex>2)
@@ -1520,7 +1520,7 @@ processDefaultKbdCombos(givenKey, thisWin, abusive, Az, simulacrum, deepSim) {
     } Else If (givenKey="f")
     {
        If (HKifs("imgEditSolo", deepSim) || HKifs("liveEdit", deepSim) || HKifs("imgsLoaded", deepSim) || drawingShapeNow=1 && isImgEditingNow())
-          func2Call := ["ToggleImgFX", 1]
+          func2Call := ["MenuToggleImgFX"]
     } Else If (givenKey="+f")
     {
        If (HKifs("imgEditSolo", deepSim) || HKifs("liveEdit", deepSim) || HKifs("imgsLoaded", deepSim) || drawingShapeNow=1 && isImgEditingNow())
@@ -1535,7 +1535,7 @@ processDefaultKbdCombos(givenKey, thisWin, abusive, Az, simulacrum, deepSim) {
        If (HKifs("liveEdit", deepSim) && (liveDrawingBrushTool=1 || AnyWindowOpen=64) && !isTransPanel)
           func2Call := ["toggleBrushTypeFX"]
        Else If (HKifs("imgEditSolo", deepSim) || HKifs("liveEdit", deepSim) || HKifs("imgsLoaded", deepSim))
-          func2Call := ["ToggleImgColorDepth", 1]
+          func2Call := ["MenuToggleImgColorDepth"]
        Else If (isImgEditingNow() && drawingShapeNow=1)
           func2Call := ["MenuCycleVectToolMode"]
     } Else If (givenKey="Delete")
@@ -1909,7 +1909,7 @@ processDefaultKbdCombos(givenKey, thisWin, abusive, Az, simulacrum, deepSim) {
        Else If (isImgEditingNow()=1 && drawingShapeNow=1)
           func2Call := ["togglePathCurveTension"]
        Else If (HKifs("imgsLoaded", deepSim) || HKifs("liveEdit", deepSim))
-          func2Call := ["ToggleImageSizingMode", "bar"]
+          func2Call := ["MenuToggleImageSizingMode"]
     } Else If (givenKey="+Space")
     {
        If HKifs("imgsLoaded", deepSim)
@@ -1937,11 +1937,11 @@ processDefaultKbdCombos(givenKey, thisWin, abusive, Az, simulacrum, deepSim) {
        Else If (HKifs("liveEdit", deepSim) && (AnyWindowOpen=31 || AnyWindowOpen=24))
          func2Call := ["toggleErasePasteInPlace"]
        Else If HKifs("imgsLoaded", deepSim)
-         func2Call := ["PrevRandyPicture", "key"]
+         func2Call := ["PrevRandyPicture"]
     } Else If (givenKey="+BackSpace")
     {
        If HKifs("imgsLoaded", deepSim)
-          func2Call := ["RandomPicture", "key"]
+          func2Call := ["RandomPicture"]
     } Else If (givenKey="^Backspace")
     {
        If HKifs("imgsLoaded", deepSim)
@@ -12671,9 +12671,8 @@ doOpenStartFolder(ByRef didSomething:=0) {
       SetTimer, TriggerMenuBarUpdate, -90
       SetTimer, createGUItoolbar, -110
    } Else
-   {
       startIndex := currentFileIndex ? currentFileIndex : 1
-   }
+
    Return startIndex
 }
 
@@ -40302,15 +40301,11 @@ eraseAllFavedIMGs() {
   SetTimer, ResetImgLoadStatus, -150
 }
 
-RandomPicture(modus:=0) {
-   ; Static inLoop := 0
-   okayu := (thumbsDisplaying=1 || undoLevelsRecorded<2 || currentImgModified!=1) || (modus!="key") ? 1 : 0
-   If (!maxFilesIndex && !CurrentSLD) || (okayu!=1)
+RandomPicture() {
+   If (!maxFilesIndex && !CurrentSLD || (thumbsDisplaying=1 && undoLevelsRecorded>0 || currentImgModified=1))
       Return
 
-   If (modus="key")
-      resetSlideshowTimer()
-
+   resetSlideshowTimer()
    If (RandyIMGnow=-1 || !RandyIMGids.Count())
       coreGenerateRandomList()
 
@@ -40318,9 +40313,8 @@ RandomPicture(modus:=0) {
    dummyTimerDelayiedImageDisplay(10)
 }
 
-PrevRandyPicture(modus:=0) {
-   okayu := (thumbsDisplaying=1 || undoLevelsRecorded<2 || currentImgModified!=1) || (modus!="key") ? 1 : 0
-   If (!maxFilesIndex && !CurrentSLD) || (okayu!=1)
+PrevRandyPicture() {
+   If (!maxFilesIndex && !CurrentSLD || (thumbsDisplaying=1 && undoLevelsRecorded>0 || currentImgModified=1))
       Return
 
    resetSlideshowTimer()
@@ -68677,6 +68671,10 @@ MenuSearchPrevIndex() {
    searchNextIndex(-1)
 }
 
+MenuToggleEditImgSelection() {
+   ToggleEditImgSelection("key")
+}
+
 testUndoImgSelections() {
    totalSelUndos := Round(undoSelLevelsArray.Count())
    isOkay := (validBMP(UserMemBMP) || viewportQPVimage.imgHandle && viewportQPVimage.actions>0) ? 1 : 0
@@ -68704,7 +68702,7 @@ createMenuSelectionArea(modus:=0) {
    If (infoImgEditingNow=1)
    {
       keyword := (editingSelectionNow=1) ? "hide" : " display"
-      kMenu("PVselv", "Add/Uncheck", "&Show selection area`tE", "ToggleEditImgSelection", keyword)
+      kMenu("PVselv", "Add/Uncheck", "&Show selection area`tE", "MenuToggleEditImgSelection", keyword)
       If (editingSelectionNow=1)
          kMenu("PVselv", "Check", "&Show selection area`tE")
    }
@@ -69356,7 +69354,7 @@ InvokeMenuBarEditorSelection(manuID:=0, justBuild:=0) {
    Menu, PVselv, Add
    If (isVarEqualTo(AnyWindowOpen, 10, 12, 64, 66) && imgEditPanelOpened=1)
    {
-      kMenu("PVselv", "Add/Uncheck", "&Show selection`tE", "ToggleEditImgSelection")
+      kMenu("PVselv", "Add/Uncheck", "&Show selection`tE", "MenuToggleEditImgSelection")
       If (editingSelectionNow=1)
          kMenu("PVselv", "Check", "&Show selection`tE")
       Else
@@ -69475,7 +69473,7 @@ InvokeMenuBarSelection(manuID:=0, justBuild:=0) {
             kMenu("pvMenuBarSelection", "Disable", "Create &selection area`tE")
       } Else
       {
-         kMenu("pvMenuBarSelection", "Add/UnCheck", "Sho&w selection area`tE", "ToggleEditImgSelection", "image editing")
+         kMenu("pvMenuBarSelection", "Add/UnCheck", "Sho&w selection area`tE", "MenuToggleEditImgSelection", "image editing")
          If (editingSelectionNow=1)
             kMenu("pvMenuBarSelection", "Check", "Sho&w selection area`tE")
          If (infoImgEditingNow!=1)
@@ -70622,9 +70620,13 @@ createMenuNavBox() {
    }
 }
 
+MenuToggleImageSizingMode() {
+   ToggleImageSizingMode("bar")
+}
+
 createMenuImgSizeAdapt(dummy:=0) {
    keyu := (drawingShapeNow=1 || liveDrawingBrushTool=1 && thumbsDisplaying!=1) ? "" : "`tT"
-   kMenu("PvImgAdapt", "Add", "C&ycle adapt to window modes" keyu, "ToggleImageSizingMode",, " (image)", 1)
+   kMenu("PvImgAdapt", "Add", "C&ycle adapt to window modes" keyu, "MenuToggleImageSizingMode",, " (image)", 1)
    kMenu("PvImgAdapt", "Add", "Cycle custom zoom modes`tCtrl+/", "toggleCustomZLmodes",,,1)
    Menu, PvImgAdapt, Add
    kMenu("PvImgAdapt", "Add/Uncheck", "&Adapt all to fit window`t/", "MenuSetImageAdaptAll",, " (image)")
@@ -70722,10 +70724,10 @@ createMenuImgSizeAdapt(dummy:=0) {
          If (showViewPortGrid=1)
             kMenu("PVview", "Check", "Show viewport &grid")
 
-         kMenu("PVview", "Add", "C&ycle histogram modes`tG", "ToggleImgHistogram",,,1)
+         kMenu("PVview", "Add", "C&ycle histogram modes`tG", "MenuToggleImgHistogram",,,1)
          keyu := (liveDrawingBrushTool=1 && thumbsDisplaying!=1 || AnyWindowOpen=63) ? "" : "`tQ"
-         kMenu("PVview", "Add", "C&ycle simulated colour depths" keyu, "ToggleImgColorDepth", "color",,1)
-         kMenu("PVview", "Add", "C&ycle colour display modes`tF", "ToggleImgFX", "colors",,1)
+         kMenu("PVview", "Add", "C&ycle simulated colour depths" keyu, "MenuToggleImgColorDepth", "color",,1)
+         kMenu("PVview", "Add", "C&ycle colour display modes`tF", "MenuToggleImgFX", "colors",,1)
 
          infoThumbsList := defineListViewModes()
          infoThumbsMode := (thumbsDisplaying=1) ? "Switch to image view" : "Switch to " infoThumbsList " list view"
@@ -71505,8 +71507,12 @@ createMenuAnnotations() {
    kMenu("PVsounds", "Disable", "Audio volume: " mediaSNDvolume "%")
 }
 
+MenuToggleImgHistogram() {
+   ToggleImgHistogram(1, "bar")
+}
+
 createMenuVPhudHisto() {
-   kMenu("PVimgHistos", "Add", "C&ycle histogram modes`tG", "ToggleImgHistogram",,,1)
+   kMenu("PVimgHistos", "Add", "C&ycle histogram modes`tG", "MenuToggleImgHistogram",,,1)
    Menu, PVimgHistos, Add 
    kMenu("PVimgHistos", "Add/Uncheck", "&None", "MenuSetVPhistoNone", "histogram", "Histogram panel: " sillySeparator)
    kMenu("PVimgHistos", "Add/Uncheck", "&Luminance", "MenuSetVPhistoLuminance", "histogram", "Histogram channel: " sillySeparator)
@@ -71549,10 +71555,14 @@ createMenuVPhudHisto() {
       kMenu("PVimgHistos", "Check", "&All mixed",,, "Histogram channel: " sillySeparator)
 }
 
+MenuToggleImgColorDepth() {
+   ToggleImgColorDepth(1)
+}
+
 createMenuColorDepth() {
    infoColorDepth := (usrColorDepth>1) ? "Original / reset" : defineColorDepth()
    keyu := (liveDrawingBrushTool=1 && thumbsDisplaying!=1 || AnyWindowOpen=64) ? "" : "`tQ"
-   kMenu("PVimgSdepth", "Add", "C&ycle simulated colour depths" keyu, "ToggleImgColorDepth", "color",,1)
+   kMenu("PVimgSdepth", "Add", "C&ycle simulated colour depths" keyu, "MenuToggleImgColorDepth", "color",,1)
    Menu, PVimgSdepth, Add
    kMenu("PVimgSdepth", "Add/Uncheck", infoColorDepth, "MenuResetImageColorDepth")
    kMenu("PVimgSdepth", "Add/Uncheck", "2 bits (4 colours)", "MenuSetImageDepth2bits", "colors color", "Colour depth: " sillySeparator)
@@ -71590,11 +71600,15 @@ createMenuColorDepth() {
       kMenu("PVimgSdepth", "Check", "&Perform dithering",,, " on colour depth changes")
 }
 
+MenuToggleImgFX() {
+   ToggleImgFX(1)
+}
+
 createMenuImgColorsFX() {
    infolumosAdjust := (imgFxMode=2 || imgFxMode=3) ? Round(lumosAdjust, 2) : Round(lumosGrayAdjust, 2)
    infoGammosAdjust := (imgFxMode=2 || imgFxMode=3) ? Round(GammosAdjust, 2) : Round(GammosGrayAdjust, 2)
    infoSatAdjust := (imgFxMode=4) ? zatAdjust : Round(satAdjust*100)
-   kMenu("PVimgColorsFX", "Add", "C&ycle colour display modes`tF", "ToggleImgFX", "colors",,1)
+   kMenu("PVimgColorsFX", "Add", "C&ycle colour display modes`tF", "MenuToggleImgFX", "colors viewport",,1)
    kMenu("PVimgColorsFX", "Add", DefineFXmodes(), "dummy")
    kMenu("PVimgColorsFX", "Disable", DefineFXmodes())
    If (imgFxMode=2 || imgFxMode=3 || imgFxMode=4)
@@ -71951,7 +71965,7 @@ BuildImgLiveEditMenu(givenCoords:=0) {
 
    If (isVarEqualTo(AnyWindowOpen, 10, 12, 64, 66) && imgEditPanelOpened=1)
    {
-      kMenu("PVmenu", "Add/Uncheck", "&Show selection`tE", "ToggleEditImgSelection")
+      kMenu("PVmenu", "Add/Uncheck", "&Show selection`tE", "MenuToggleEditImgSelection")
       If (editingSelectionNow=1)
          kMenu("PVmenu", "Check", "&Show selection`tE")
       Else
@@ -72158,7 +72172,7 @@ BuildSecondMenu(givenCoords:=0) {
 
       Menu, PVmenu, Add
       If (AnyWindowOpen=10)
-         kMenu("PVmenu", "Add", "Selection area`tE", "ToggleEditImgSelection", "image editing")
+         kMenu("PVmenu", "Add", "Selection area`tE", "MenuToggleEditImgSelection", "image editing")
       Else If (thumbsDisplaying=1)
          kMenu("PVmenu", "Add", "Select all`tCtrl+A", "selectAllFiles",, " (files)")
       Else
@@ -72217,11 +72231,10 @@ BuildSecondMenu(givenCoords:=0) {
       kMenu("PVmenu", "Add", "&Save " zt2 "`tCtrl+S", "PanelSaveImg")
       kMenu("PVmenu", "Add", "&Refresh " zt2 "`tF5", "RefreshImageFileAction", "reload revert image")
       Menu, PVmenu, Add 
-
       If (thumbsDisplaying=1)
          kMenu("PVmenu", "Add", "S&elect file`tSpace", "markThisFileNow")
       Else
-         kMenu("PVmenu", "Add", "S&election area`tE", "ToggleEditImgSelection", "create")
+         kMenu("PVmenu", "Add", "S&election area`tE", "MenuToggleEditImgSelection", "create")
 
       ; kMenu("PVmenu", "Add", "&All / none`tCtrl+A", "selectEntireImage")
       Menu, PVmenu, Add,
@@ -72384,7 +72397,7 @@ BuildMainMenu(dummy:=0, givenCoords:=0) {
       If (editingSelectionNow!=1 && imgSelX2=-1 && imgSelY2=-1 && (CurrentSLD || validBMP(UserMemBMP)))
          kMenu("PVedit", "Add", "Create &selection area`tE", "newImgSelection", "image editing")
       Else If (editingSelectionNow!=1 && infoImgEditingNow=1)
-         kMenu("PVedit", "Add", "Sho&w selection area`tE", "ToggleEditImgSelection", "image editing")
+         kMenu("PVedit", "Add", "Sho&w selection area`tE", "MenuToggleEditImgSelection", "image editing")
 
       createMenuImageEditSubMenus()
       ; Try kMenu("PVedit", ""Add", &Create", ":PVimgCreate"
@@ -72850,7 +72863,6 @@ deleteMenus() {
 MenuSetImageAdaptAll() {
    ToggleImgSizeViewModes()
    ; IMGresizingMode := 0
-   ; ToggleImageSizingMode("z")
 }
 
 MenuSetImageAdaptLarge() {
@@ -75058,6 +75070,7 @@ ToggleImgHistogram(direction:=1, dummy:=0) {
        updatePanelColorsInfo()
        updatePanelColorSliderz()
     }
+
     lastInvoked := A_TickCount
     If (dummy="bar" && showHistogram>1)
        CreateTempGuiButton("Histogram options,,invokeHistoMenu", 0)
@@ -106622,7 +106635,7 @@ processToolbarFunctions(btnID, actu, simulacrum:=0) {
          If (thumbsDisplaying=1 && maxFilesIndex>0 && CurrentSLD && !AnyWindowOpen) 
             func2Call := ["invokeFilesSelectionMenu", "tlbr"]
          Else If (isImgEditingNow()=1)
-            func2Call := ["ToggleEditImgSelection"]
+            func2Call := ["MenuToggleEditImgSelection"]
       } Else If (btnID="BTNselectFileu")
       {
          func2Call := ["dropFilesSelection"]
@@ -106634,7 +106647,7 @@ processToolbarFunctions(btnID, actu, simulacrum:=0) {
          If (thumbsDisplaying=1 && maxFilesIndex>0 && CurrentSLD)
             func2Call := ["ToggleThumbsAratio"]
          Else If (isImgEditingNow()=1)
-            func2Call := ["ToggleImageSizingMode"]
+            func2Call := ["MenuToggleImageSizingMode"]
       } Else If (btnID="BTNpreviewBox")
       {
           isWelcomeScreenu := (isImgEditingNow()=1 || (maxFilesIndex>0 && CurrentSLD)) ? 0 : 1
@@ -107024,7 +107037,7 @@ processToolbarFunctions(btnID, actu, simulacrum:=0) {
          If (thumbsDisplaying=1 && maxFilesIndex>0 && CurrentSLD && !AnyWindowOpen) 
             func2Call := ["markThisFileNow"]
          Else If (simulacrum=1 && editingSelectionNow!=1)
-            func2Call := ["ToggleEditImgSelection"]
+            func2Call := ["MenuToggleEditImgSelection"]
          Else
             func2Call := ["MenuCycleSelectionShapes"]
       } Else If (btnID="BTNselectFileu")
@@ -107185,7 +107198,7 @@ processToolbarFunctions(btnID, actu, simulacrum:=0) {
             func2Call := ["toggleListViewModeThumbs"]
       } Else If (btnID="BTNimgSizers")
       {
-         func2Call := ["ToggleImageSizingMode", "bar"]
+         func2Call := ["MenuToggleImageSizingMode"]
       } Else If (btnID="BTNzoomInIMG")
       {
          If (simulacrum=1)
