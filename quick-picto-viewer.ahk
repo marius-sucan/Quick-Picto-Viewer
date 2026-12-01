@@ -200,7 +200,7 @@ Global PVhwnd := 1, hGDIwin := 1, hGDIthumbsWin := 1, pPen4 := "", pPen5 := "", 
    , dbVersion := 0, dbExpectedVersion := 3, userPrevAlphaMaskBmpPainted := "", mainLoadedIMGdetails := []
    , clrGradientOffX := 0, clrGradientOffY := 0, userAllowClrGradientRecenter := 0, TabsPerWindow := []
    , darkWindowColor := 0x202020, darkControlColor := 0xEDedED, allowWICloader := 1, allowFIMloader := 1
-   , monitorBgrColor := darkWindowColor, lastSlidersPainted := [], kbdOverrides := {}, kbdByKey := {}, kbdOrphans := []
+   , monitorBgrColor := darkWindowColor, lastSlidersPainted := [], kbdOverrides := {}, kbdByKey := {}, kbdOrphans := [], kbdBlocked := {}
    , userCustomAltKeys := [], kbdFileStamp := "", kbdDefineState := ""
    , simulateMenusMode := 0, lastLVquickSearchSortCol := [], soloSliderWinVisible := 0, backupGdiBMP := 0
    , lastFastImgChangeHUDzeit := 1, forceProtectLoadedImg := 0, currIMGdetails := []
@@ -26194,23 +26194,26 @@ CustomKbd_ResolveDefaultKey(row, curOv:="") {
    Return (row.shortcut!="") ? CustomKbdKey_FromHuman(row.shortcut) : ""
 }
 
-CustomKbd_AskTakeKey(ctx, holder, keyHuman, itemLabel, funcu) {
+CustomKbd_AskTakeKey(ctx, holder, keyHuman, itemLabel, funcu, disabling:=0) {
    victimName := (holder.label!="") ? holder.label : holder.func "()"
    defOwner := (holder.defaultKey!="") ? CustomKbdStore_GetByKey(ctx, holder.defaultKey) : ""
    If (holder.defaultKey="")
       revertMsg := "`n`n""" victimName """ will have no shortcut."
    Else If (IsObject(defOwner) && ("f:" defOwner.func)!=("f:" funcu))
       revertMsg := "`n`n""" victimName """ will revert to default (its default key " CustomKbdKey_ToHuman(holder.defaultKey) " is currently used by another command)."
+   Else If IsObject(CustomKbdStore_GetBlock(ctx, holder.defaultKey))
+      revertMsg := "`n`n""" victimName """ will have no shortcut: its default key " CustomKbdKey_ToHuman(holder.defaultKey) " is disabled in this context."
    Else
       revertMsg := "`n`n""" victimName """ will revert to its default shortcut (" CustomKbdKey_ToHuman(holder.defaultKey) ")."
 
+   asku := (disabling=1) ? "Disable " keyHuman " in this context?" : "Assign " keyHuman " to """ itemLabel """ instead?"
    msgResult := msgBoxWrapper(appTitle ": Confirmation"
-      , "The shortcut " keyHuman " is currently assigned to:`n" victimName "`n`nAssign " keyHuman " to """ itemLabel """ instead?" revertMsg
+      , "The shortcut " keyHuman " is currently assigned to:`n" victimName "`n`n" asku revertMsg
       , 4, 2, "question")
    Return (msgResult="Yes")
 }
 
-MenuDisableKbdShortcut(givenRow:=0) {
+MenuDisableKbdShortcut(givenRow:=0, displacedFunc:="") {
    row := CustomKbd_UnpackRow(givenRow)
    If !IsObject(row) || (row.func="")
       Return
@@ -26225,7 +26228,8 @@ MenuDisableKbdShortcut(givenRow:=0) {
    funcu := row.func
    curOv := CustomKbdStore_GetByFunc(ctx, funcu)
    defKey := CustomKbd_ResolveDefaultKey(row, curOv)
-   If (IsObject(curOv) && curOv.mode="disable")
+   blocked := IsObject(CustomKbdStore_GetBlock(ctx, defKey))
+   If (!IsObject(curOv) && blocked)
    {
       msgBeepTimer("WARNING: The keyboard shortcut is already disabled")
       Return
@@ -26236,16 +26240,23 @@ MenuDisableKbdShortcut(givenRow:=0) {
       Return
    }
 
-   If (defKey="")
+   holder := CustomKbdStore_GetByKey(ctx, defKey)
+   If IsObject(kbdOverrides[ctx])
    {
-      If IsObject(kbdOverrides[ctx])
-         kbdOverrides[ctx].Delete(funcu)
-   } Else
-   {
-      If !IsObject(kbdOverrides[ctx])
-         kbdOverrides[ctx] := {}
+      kbdOverrides[ctx].Delete(funcu)
+      If (displacedFunc!="" && IsObject(holder) && ("f:" holder.func)=("f:" displacedFunc))
+      {
+         kbdOverrides[ctx].Delete(displacedFunc)
+         holder := ""
+      }
+   }
 
-      kbdOverrides[ctx][funcu] := {ctx: ctx, func: funcu, mode: "disable", key: "", defaultKey: defKey, label: row.label, menu: row.menu}
+   If (defKey!="" && !blocked && (!IsObject(holder) || ("f:" holder.func)=("f:" funcu)))
+   {
+      If !IsObject(kbdBlocked[ctx])
+         kbdBlocked[ctx] := {}
+
+      kbdBlocked[ctx]["k:" defKey] := {ctx: ctx, key: defKey, func: funcu, label: row.label, menu: row.menu}
    }
 
    If !CustomKbdStore_Save(1)
@@ -26267,6 +26278,7 @@ MenuRestoreDefaultKBD(modus:=0, givenRow:=0, displacedFunc:="") {
 
    ctx := row.ctx
    funcu := row.func
+   defKey := CustomKbd_ResolveDefaultKey(row, CustomKbdStore_GetByFunc(ctx, funcu))
    changed := 0
    If (modus="all")
    {
@@ -26284,11 +26296,20 @@ MenuRestoreDefaultKBD(modus:=0, givenRow:=0, displacedFunc:="") {
       changed := 1
    }
 
-   holder := CustomKbdStore_GetByKey(ctx, row.defaultKey)
+   holder := CustomKbdStore_GetByKey(ctx, defKey)
    If (displacedFunc!="" && IsObject(holder) && ("f:" holder.func)=("f:" displacedFunc))
    {
       kbdOverrides[ctx].Delete(displacedFunc)
       changed := 1
+   }
+
+   For c, keys in kbdBlocked
+   {
+      If ((modus="all" || c=ctx) && keys.HasKey("k:" defKey))
+      {
+         keys.Delete("k:" defKey)
+         changed := 1
+      }
    }
 
    i := kbdOrphans.Length()
@@ -26353,6 +26374,7 @@ BtnApplyNewKbdShortcut() {
    }
 
    displacedFunc := ""
+   blk := ""
    holder := CustomKbdStore_GetByKey(ctx, newKey)
    If (IsObject(holder) && ("f:" holder.func)!=("f:" funcu))
    {
@@ -26360,6 +26382,16 @@ BtnApplyNewKbdShortcut() {
          Return
 
       displacedFunc := holder.func
+   } Else If (!IsObject(holder) && IsObject(blk := CustomKbdStore_GetBlock(ctx, newKey)))
+   {
+      If !(defKey!="" && CustomKbdKey_Eq(newKey, defKey))
+      {
+         msgResult := msgBoxWrapper(appTitle ": Confirmation"
+            , "The shortcut " newHuman " is currently disabled in this context by:`n" ((blk.label!="") ? blk.label : blk.func "()") "`n`nAssign " newHuman " to """ row.label """ instead?"
+            , 4, 2, "question")
+         If (msgResult!="Yes")
+            Return
+      }
    } Else If (!IsObject(holder) && !(defKey!="" && CustomKbdKey_Eq(newKey, defKey)))
    {
       defConflict := CustomKbdStore_FindDefaultConflict(ctx, newKey, funcu)
@@ -26375,12 +26407,14 @@ BtnApplyNewKbdShortcut() {
 
    If (displacedFunc!="" && IsObject(kbdOverrides[ctx]))
       kbdOverrides[ctx].Delete(displacedFunc)
+   If IsObject(blk)
+      kbdBlocked[ctx].Delete("k:" newKey)
 
    If (defKey!="" && CustomKbdKey_Eq(newKey, defKey))
    {
       If IsObject(kbdOverrides[ctx])
          kbdOverrides[ctx].Delete(funcu)
-      If (displacedFunc="" && !IsObject(curOv))
+      If (displacedFunc="" && !IsObject(curOv) && !IsObject(blk))
       {
          CloseKbdDefinePanel()
          Sleep, 1
@@ -26418,14 +26452,24 @@ BtnDisableKbdDefine() {
 
    curOv := CustomKbdStore_GetByFunc(row.ctx, row.func)
    defKey := CustomKbd_ResolveDefaultKey(row, curOv)
-   If (IsObject(curOv) && curOv.mode="disable")
+   If (!IsObject(curOv) && IsObject(CustomKbdStore_GetBlock(row.ctx, defKey)))
       Return msgBeepTimer("WARNING: The keyboard shortcut is already disabled")
    If (!IsObject(curOv) && defKey="")
       Return msgBeepTimer("WARNING: No keyboard shortcut is associated with the selected option:`n" row.label)
 
+   displacedFunc := ""
+   holder := CustomKbdStore_GetByKey(row.ctx, defKey)
+   If (IsObject(holder) && ("f:" holder.func)!=("f:" row.func))
+   {
+      If !CustomKbd_AskTakeKey(row.ctx, holder, CustomKbdKey_ToHuman(defKey), row.label, row.func, 1)
+         Return
+
+      displacedFunc := holder.func
+   }
+
    CloseKbdDefinePanel()
    Sleep, 1
-   MenuDisableKbdShortcut(row)
+   MenuDisableKbdShortcut(row, displacedFunc)
 }
 
 BtnRestoreKbdDefine() {
@@ -39353,12 +39397,22 @@ CustomKbdStore_GetByKey(ctx, rawKey) {
    Return (IsObject(kbdByKey[c]) && kbdByKey[c].HasKey(mk)) ? kbdByKey[c][mk] : ""
 }
 
+CustomKbdStore_GetBlock(ctx, rawKey) {
+   If (ctx="" || rawKey="")
+      Return ""
+
+   c := ctx + 0
+   mk := "k:" rawKey
+   Return (IsObject(kbdBlocked[c]) && kbdBlocked[c].HasKey(mk)) ? kbdBlocked[c][mk] : ""
+}
+
 CustomKbdStore_IsDefaultSuppressed(ctx, funcu, givenKey) {
+   If IsObject(CustomKbdStore_GetBlock(ctx, givenKey))
+      Return 1
+
    ov := CustomKbdStore_GetByFunc(ctx, funcu)
    If !IsObject(ov)
       Return 0
-   If (ov.mode="disable")
-      Return 1
    If (ov.mode="bind" && ov.defaultKey!="" && CustomKbdKey_Eq(givenKey, ov.defaultKey))
       Return 1
    Return 0
@@ -39416,8 +39470,15 @@ CustomKbdStore_RebuildIndices(refreshMenuBar:=1) {
          }
          If (ov.defaultKey!="" && RegExMatch(ov.defaultKey, "i)^![a-z]$"))
             altSig .= ctx . ov.defaultKey "=s:" ov.mode "|"
-         Else If (ov.mode="disable")
-            altSig .= ctx "." funcu "=d|"
+      }
+   }
+
+   For ctx, keys in kbdBlocked
+   {
+      For _, blk in keys
+      {
+         If RegExMatch(blk.key, "i)^![a-z]$")
+            altSig .= ctx . blk.key "=b|"
       }
    }
 
@@ -39433,7 +39494,9 @@ CustomKbdStore_ParseV2(txt) {
    version := 0
    curSection := ""
    curCtx := 0
+   blkCtx := 0
    pending := []
+   pendingBlocks := []
 
    Loop, Parse, txt, `n, `r
    {
@@ -39445,8 +39508,11 @@ CustomKbdStore_ParseV2(txt) {
       {
          curSection := SubStr(line, 2, StrLen(line) - 2)
          curCtx := 0
+         blkCtx := 0
          If RegExMatch(curSection, "i)^Context\.(\d+)$", m)
             curCtx := m1 + 0
+         Else If RegExMatch(curSection, "i)^Blocked\.(\d+)$", m)
+            blkCtx := m1 + 0
          Continue
       }
 
@@ -39464,6 +39530,8 @@ CustomKbdStore_ParseV2(txt) {
 
       If (curCtx>0 && k!="")
          pending.Push([curCtx, k, v])
+      Else If (blkCtx>0 && k!="")
+         pendingBlocks.Push([blkCtx, k, v])
    }
 
    If (version!=2)
@@ -39486,6 +39554,13 @@ CustomKbdStore_ParseV2(txt) {
          Continue
 
       defKey := (Trimmer(sp[3])!="") ? CustomKbdKey_SplitRaw(Trimmer(sp[3])).raw : ""
+      If (mode="disable")
+      {
+         If (defKey!="")
+            pendingBlocks.Push([ctx, defKey, funcu "|" Trimmer(sp[4]) "|" Trimmer(sp[5])])
+         Continue
+      }
+
       rec := {ctx: ctx, func: funcu, mode: mode, key: rawKey, defaultKey: defKey, label: Trimmer(sp[4]), menu: Trimmer(sp[5])}
       If !IsFunc(funcu)
       {
@@ -39518,6 +39593,19 @@ CustomKbdStore_ParseV2(txt) {
       }
 
       kbdOverrides[ctx][funcu] := rec
+   }
+
+   For _, item in pendingBlocks
+   {
+      rawKey := CustomKbdKey_SplitRaw(item[2]).raw
+      If (rawKey="")
+         Continue
+
+      sp := StrSplit(item[3], "|", "", 3)
+      If !IsObject(kbdBlocked[item[1]])
+         kbdBlocked[item[1]] := {}
+
+      kbdBlocked[item[1]]["k:" rawKey] := {ctx: item[1], key: rawKey, func: Trimmer(sp[1]), label: Trimmer(sp[2]), menu: Trimmer(sp[3])}
    }
 }
 
@@ -39558,6 +39646,20 @@ CustomKbdStore_Save(refreshMenuBar:=1) {
       }
    }
 
+   For ctx, keys in kbdBlocked
+   {
+      If !keys.Count()
+         Continue
+
+      out .= "`r`n[Blocked." ctx "]`r`n"
+      For _, blk in keys
+      {
+         lbl := StrReplace(StrReplace(StrReplace(blk.label, "|", "/"), "`r"), "`n", " ")
+         mnu := StrReplace(StrReplace(StrReplace(blk.menu, "|", "/"), "`r"), "`n", " ")
+         out .= blk.key "=" blk.func "|" lbl "|" mnu "`r`n"
+      }
+   }
+
    tmpFile := customKbdFile ".tmp"
    f := FileOpen(tmpFile, "w", "UTF-8")
    If !IsObject(f)
@@ -39587,6 +39689,7 @@ loadCustomUserKbds(refreshMenuBar:=1) {
    kbdOverrides := {}
    kbdByKey := {}
    kbdOrphans := []
+   kbdBlocked := {}
    userCustomAltKeys := {}
    If (allowCustomKeys=1 && FileExist(customKbdFile))
    {
@@ -61658,12 +61761,21 @@ BtnLVcustomKBDies(a, b, c) {
    Gui, SettingsGUIA: Default
    GuiControlGet, whichUIkbdContext
    Gui, SettingsGUIA: ListView, LViewOthers
+   LV_GetText(keyCol, c, 1)
    LV_GetText(funcCol, c, 4)
    funcu := RegExReplace(funcCol, "\(\).*$")
+   ctx := whichUIkbdContext + 0
+   If InStr(keyCol, "{Disabled}")
+   {
+      blk := CustomKbdStore_GetBlock(ctx, CustomKbdKey_FromHuman(StrReplace(keyCol, "{Disabled}")))
+      If IsObject(blk)
+         PanelDefineKbdShortcut({ctx: ctx, func: blk.func, label: blk.label, menu: blk.menu, shortcut: "", defaultKey: blk.key, kwds: ""})
+      Return
+   }
+
    If (funcu="")
       Return
 
-   ctx := whichUIkbdContext + 0
    ov := CustomKbdStore_GetByFunc(ctx, funcu)
    If !IsObject(ov)
    {
@@ -61695,23 +61807,19 @@ updateUIKeysListManager() {
    If IsObject(kbdOverrides[ctx])
    {
       For funcu, ov in kbdOverrides[ctx]
-      {
-         If (ov.mode="bind")
-            keyCol := CustomKbdKey_ToHuman(ov.key)
-         Else
-            keyCol := (ov.defaultKey!="") ? CustomKbdKey_ToHuman(ov.defaultKey) " {Disabled}" : "{Disabled}"
+         LV_Add("", CustomKbdKey_ToHuman(ov.key), ov.label, ov.menu, funcu "()")
+   }
 
-         LV_Add("", keyCol, ov.label, ov.menu, funcu "()")
-      }
+   If IsObject(kbdBlocked[ctx])
+   {
+      For _, blk in kbdBlocked[ctx]
+         LV_Add("", CustomKbdKey_ToHuman(blk.key) " {Disabled}", blk.label, blk.menu, blk.func "()" (IsFunc(blk.func) ? "" : " {Missing}"))
    }
 
    For _, orph in kbdOrphans
    {
       If (orph.ctx=ctx)
-      {
-         keyCol := (orph.mode="bind" && orph.key!="") ? CustomKbdKey_ToHuman(orph.key) : "{Disabled}"
-         LV_Add("", keyCol, orph.label, orph.menu, orph.func "() {Missing}")
-      }
+         LV_Add("", CustomKbdKey_ToHuman(orph.key), orph.label, orph.menu, orph.func "() {Missing}")
    }
 
    Loop, 4
@@ -72660,7 +72768,7 @@ kMenu(mena, actu, labelu, funcu:=0, keywords:="", altLabel:="", keepUp:=0, ownKe
       {
          skeyu := CustomKbdKey_FromHuman(SubStr(labelu, InStr(labelu, "`t") + 1))
          holder := (skeyu!="") ? CustomKbdStore_GetByKey(c, skeyu) : ""
-         If (IsObject(holder) && ("f:" holder.func)!=("f:" funcu))
+         If (IsObject(holder) && ("f:" holder.func)!=("f:" funcu) || IsObject(CustomKbdStore_GetBlock(c, skeyu)))
          {
             oLabelu := labelu
             defu := A_Space sillySeparator skeyu
@@ -109052,10 +109160,6 @@ coreprocessTlbrTooltip(msgu, lf) {
    } Else If (IsObject(ov) && ov.mode="bind" && ov.key!="")
    {
       newKey := " [" CustomKbdKey_ToHuman(ov.key) "]"
-      remKey := 1
-   } Else If (IsObject(ov) && ov.mode="disable")
-   {
-      newKey := ""
       remKey := 1
    }
 
