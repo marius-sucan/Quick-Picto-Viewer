@@ -26195,6 +26195,22 @@ CustomKbd_ResolveDefaultKey(row, curOv:="") {
    Return (row.shortcut!="") ? CustomKbdKey_FromHuman(row.shortcut) : ""
 }
 
+CustomKbd_AskTakeKey(ctx, holder, keyHuman, itemLabel, funcu) {
+   victimName := (holder.label!="") ? holder.label : holder.func "()"
+   defOwner := (holder.defaultKey!="") ? CustomKbdStore_GetByKey(ctx, holder.defaultKey) : ""
+   If (holder.defaultKey="")
+      revertMsg := "`n`n""" victimName """ will have no shortcut."
+   Else If (IsObject(defOwner) && ("f:" defOwner.func)!=("f:" funcu))
+      revertMsg := "`n`n""" victimName """ will revert to default (its default key " CustomKbdKey_ToHuman(holder.defaultKey) " is currently used by another command)."
+   Else
+      revertMsg := "`n`n""" victimName """ will revert to its default shortcut (" CustomKbdKey_ToHuman(holder.defaultKey) ")."
+
+   msgResult := msgBoxWrapper(appTitle ": Confirmation"
+      , "The shortcut " keyHuman " is currently assigned to:`n" victimName "`n`nAssign " keyHuman " to """ itemLabel """ instead?" revertMsg
+      , 4, 2, "question")
+   Return (msgResult="Yes")
+}
+
 MenuDisableKbdShortcut(givenRow:=0) {
    row := CustomKbd_UnpackRow(givenRow)
    If !IsObject(row) || (row.func="")
@@ -26242,7 +26258,7 @@ MenuDisableKbdShortcut(givenRow:=0) {
    returnFromKbdDefinePanel(1)
 }
 
-MenuRestoreDefaultKBD(modus:=0, givenRow:=0) {
+MenuRestoreDefaultKBD(modus:=0, givenRow:=0, displacedFunc:="") {
    row := CustomKbd_UnpackRow(givenRow)
    If !IsObject(row) || (row.func="")
       Return
@@ -26266,6 +26282,13 @@ MenuRestoreDefaultKBD(modus:=0, givenRow:=0) {
    } Else If (IsObject(kbdOverrides[ctx]) && kbdOverrides[ctx].HasKey(funcu))
    {
       kbdOverrides[ctx].Delete(funcu)
+      changed := 1
+   }
+
+   holder := CustomKbdStore_GetByKey(ctx, row.defaultKey)
+   If (displacedFunc!="" && IsObject(holder) && ("f:" holder.func)=("f:" displacedFunc))
+   {
+      kbdOverrides[ctx].Delete(displacedFunc)
       changed := 1
    }
 
@@ -26334,19 +26357,7 @@ BtnApplyNewKbdShortcut() {
    holder := CustomKbdStore_GetByKey(ctx, newKey)
    If (IsObject(holder) && ("f:" holder.func)!=("f:" funcu))
    {
-      victimName := (holder.label!="") ? holder.label : holder.func "()"
-      defOwner := (holder.defaultKey!="") ? CustomKbdStore_GetByKey(ctx, holder.defaultKey) : ""
-      If (holder.defaultKey="")
-         revertMsg := "`n`n""" victimName """ will have no shortcut."
-      Else If (IsObject(defOwner) && ("f:" defOwner.func)!=("f:" funcu))
-         revertMsg := "`n`n""" victimName """ will revert to default (its default key " CustomKbdKey_ToHuman(holder.defaultKey) " is currently used by another command)."
-      Else
-         revertMsg := "`n`n""" victimName """ will revert to its default shortcut (" CustomKbdKey_ToHuman(holder.defaultKey) ")."
-
-      msgResult := msgBoxWrapper(appTitle ": Confirmation"
-         , "The shortcut " newHuman " is currently assigned to:`n" victimName "`n`nAssign " newHuman " to """ row.label """ instead?" revertMsg
-         , 4, 2, "question")
-      If (msgResult!="Yes")
+      If !CustomKbd_AskTakeKey(ctx, holder, newHuman, row.label, funcu)
          Return
 
       displacedFunc := holder.func
@@ -26423,9 +26434,22 @@ BtnRestoreKbdDefine() {
    If !IsObject(row)
       Return
 
+   If (allowCustomKeys=1)
+      loadCustomUserKbds(0)
+
+   displacedFunc := ""
+   holder := IsFunc(row.func) ? CustomKbdStore_GetByKey(row.ctx, row.defaultKey) : ""
+   If (IsObject(holder) && ("f:" holder.func)!=("f:" row.func))
+   {
+      If !CustomKbd_AskTakeKey(row.ctx, holder, CustomKbdKey_ToHuman(row.defaultKey), row.label, row.func)
+         Return
+
+      displacedFunc := holder.func
+   }
+
    CloseKbdDefinePanel()
    Sleep, 1
-   MenuRestoreDefaultKBD(0, row)
+   MenuRestoreDefaultKBD(0, row, displacedFunc)
 }
 
 BtnCloseKbdDefine() {
