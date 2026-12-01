@@ -801,11 +801,15 @@ h) Input responses
    each keyboard shortcut is actually registered, where the code
    decides what functions to call based on the keyboard input, and
    the user context, in-app conditions. QPV allows custom-defined 
-   keyboard shortcuts. These are stored as an object:
-   "userCustomKeysDefined". The object is initialized by
-   loadCustomUserKbds(). In KeyboardResponder(), if the user-pressed
-   key is not customized [or defined] in the aforementioned object,
-   the key is passed to processDefaultKbdCombos().
+   keyboard shortcuts. loadCustomUserKbds() reads them from
+   "quick-picto-viewer-custom-kbd.ini" into two objects:
+   "kbdOverrides", the custom keys by context and function, and
+   "kbdBlocked", the keys disabled in a context. In
+   KeyboardResponder(), a key that is a custom key in the current
+   context runs its function, when the menus offer it; any other
+   key is passed to processDefaultKbdCombos(), which runs nothing
+   for a key blocked in that context
+   [CustomKbdStore_IsDefaultSuppressed()].
 
    Users can define custom keyboard shortcuts through
    PanelQuickSearchMenuOptions(), by right-clicking on any item found
