@@ -78,6 +78,11 @@ The notes added on 2026-12-01 cite lines at `2952295`; the other line numbers st
 both were run again (SG at `cde681d`; MA and the new batch MD on the text of `5e243c5`). Finding 18 and small thing l
 were run again at `cde681d` (RG, MA.3) and stand. The notes of this pass cite lines at `5e243c5`.
 
+**Status, a third pass on 2026-12-01.** Finding 6 is fixed: its «Restore» part by `d0114dd`, on Marius's answer to
+decision 8. «Restore» now asks the question «Apply» asks when another function holds the item's default key. The new
+batch SR and the batches SA, SB, SC, SI, UC and VC ran on `34277ac` and on the fix's text. The notes of this pass cite
+lines at `d0114dd`.
+
 ## Terms
 
 The keys file, the table, the dead marker and the dispatch below are those of `3c52b81`; the status note above says
@@ -137,7 +142,7 @@ what replaced them in `5635f97`.
 | 3 | Under a tool panel, «Top», «Bottom», «Left» and «Right» of the «Align» menu run the outside alignment once their key hint is gone | medium | run | **fixed**, `5e243c5` |
 | 4 | While the focused file cannot be decoded, the custom keys of the image view do nothing and the default keys are back; a key made there goes to a context called «Unknown», which no list shows | medium | run | **fixed** by Marius, `b3cf1ac` and `cde681d` |
 | 5 | A key in use is taken without a word. The function that had it as a custom key is left with no key at all, even after the item that took the key is restored, and a «Disable» made earlier on that key is forgotten | medium | run | **fixed**, `5635f97`, except in the overview: a default key of a context other than the current one is taken without a question |
-| 6 | «Apply» with the item's own default key does nothing and says nothing while another function holds that key, and it removes the item's custom key on the way | medium | run | **fixed** for «Apply», `5635f97`; «Restore» still leaves such an item with no key and no message |
+| 6 | «Apply» with the item's own default key does nothing and says nothing while another function holds that key, and it removes the item's custom key on the way | medium | run | **fixed**: «Apply» in `5635f97`; «Restore» in `d0114dd`, which asks as «Apply» does |
 | 7 | The overview cannot remove a disabled key: nothing acts on a «{Disabled}» row | low | run | **fixed** in part, `5635f97`: a double-click opens the shortcut window, whose «Restore» removes the row |
 | 8 | «Disable» on a custom key can leave its key dead for another function. Whether it does depends on the state the user is in, and a key that no menu item shows cannot be revived by any «Restore» | low | run | **fixed**, `5635f97` |
 | 9 | A custom key calls its function with no argument: «Cycle colour display modes» and «Cycle simulated colour depths» then cycle backwards | low | run | open |
@@ -414,6 +419,26 @@ key (SI.1, SA.7b). «Disable» on the item while «Zoom in (image)» holds G rec
 «Restore» on an item whose default key another function holds as its custom key still leaves the item with no key, and
 says nothing: SA.6c, «Cycle histogram modes» restored from «=» while «Zoom in (image)» holds G; SA.7d, the same after a
 «Disable». A second «Restore» changes nothing and says nothing either (SA.7f).
+
+**Status at `d0114dd`: «Restore» fixed** (decision 8). When another function holds the item's default key as its
+custom key, «Restore» asks the question «Apply» asks for that key, whether the item has a record or not. «Yes» gives
+the key back to the item and the other function its own default key; «No» changes nothing and leaves the window open,
+as with «Apply». The question moved from `BtnApplyNewKbdShortcut()` into `CustomKbd_AskTakeKey()` (:26198-26212),
+which both buttons call (:26360, :26441-26448). `MenuRestoreDefaultKBD()` reads the file again and removes the other
+function's record only if it still holds the key (:26288-26293). Run (SR; on `34277ac` no step of it asks):
+
+- SR.1, SR.2 and SR.3 are the states of SA.6c, SA.7d and SA.7f: the item on «=», disabled, or without a record, while
+  «Zoom in (image)» holds G. «No» leaves the file as it was and the window open; a disabled item stays disabled,
+  Shift+G included (SR.2n). «Yes» empties the file: G cycles the histogram, Shift+G backwards, «=» zooms.
+- SR.4: a third function holds «=», the default key of «Zoom in (image)». The question says that «Zoom in (image)»
+  «will revert to default (its default key = is currently used by another command)», and after «Yes» it has no key.
+- SR.6, from the overview, the disabled row: «No» leaves the shortcut window open and active; «Yes» closes it, and the
+  overview lists no row. Where the focus goes on Windows: Windows check owed.
+- Nothing is asked for an item whose default key is free (SR.5), a missing function whose recorded default key is held
+  (SR.7), or an item of context 3 whose key is held in context 2 only (SR.8b). Held in context 3, it asks (SR.8a).
+- SA.6c and SA.7d now ask, and after the kit's «Yes» both functions are on their default keys, so SA.6d, SA.6e and
+  SA.7f, which follow them, find nothing to restore; SR.3 runs the state of SA.7f on its own. The rest of SA, and SB,
+  SC, SI, UC and VC, run as on `34277ac`.
 
 ---
 
@@ -841,7 +866,9 @@ h. **After a warning from «Disable», the main window is active while Quick sea
    «No» at the question, the main window is still active while Quick search is shown (run, UA.6; :26627-26634).
 i. **«Restore» is offered, and does nothing, for an item that has no custom key**; it rewrites the file all
    the same (run, SA.6d). **Fixed in part in `5635f97`**: the file is written only when a record goes
-   (:26284-26291; run, UC.1i, SA.7f). The button is still enabled, and says nothing.
+   (:26284-26291; run, UC.1i, SA.7f). The button is still enabled, and says nothing. **At `d0114dd`**: an item without
+   a record whose default key another function holds gets «Apply»'s question (finding 6; run, SR.3); with the key
+   free, «Restore» still says nothing (SR.5b).
 j. **Dead code** (read):
    - `MenuRestoreAnyContextDefaultKBD()` (:25992) has no caller: its menu item is commented out (:27420), as
      are those of «Disable» and «Restore» (:27418-27419); `k := defineKBDcontexts(2)` in it is not used;
@@ -932,7 +959,8 @@ l. **The question «Apply» asks can name a function instead of an item** (new i
 ## Decisions to make before fixing
 
 `5635f97` answered decisions 1, 3, 6, 7, 10, 12, 13, 14, 15, 16 and 19, and 8, 9, 17, 18 and 20 in part: each one says how.
-The rest, and the new decisions 21 to 23, are open. Decisions 4 and 5 were answered later on 2026-12-01.
+The rest, and the new decisions 21 to 23, are open. Decisions 4 and 5 were answered later on 2026-12-01, and
+decision 8 for «Restore» in a third pass.
 
 1. Finding 1: should a moved or disabled item stop its key only for its own function, as the name test of
    the default dispatcher does (:2303-2305), and leave the key to the other function that shares it? Or
@@ -957,8 +985,9 @@ The rest, and the new decisions 21 to 23, are open. Decisions 4 and 5 were answe
 8. Finding 6: should «Apply» with the item's own default key, held by another function, be refused with a
    message and leave the item's custom key alone? Should «Disable» and «Restore» say when they change
    nothing? **Answered in part** in `5635f97`: «Apply» asks, and «No» leaves the custom key alone; «Disable» warns
-   when the key is already disabled. Open: should «Restore» say when it changes nothing, or when the item's default
-   key is held by another function and the item is left with no key (SA.6c, SA.7d)?
+   when the key is already disabled. **Answered** for «Restore» on 2026-12-01 (`d0114dd`): when another function holds
+   the item's default key, «Restore» asks as «Apply» does, and «No» changes nothing. When the key is free and there is
+   nothing to restore, it still says nothing: small thing i, decision 23.
 9. Finding 7: should the overview let a «{Disabled}» row be removed: by a double-click that opens a window
    with «Restore», by a «Remove» button for the selected row, or by the Delete key? For a disable line the
    function is known; for a dead-key line only the key is. **Answered in part** in `5635f97`: by the double-click.
@@ -1066,3 +1095,12 @@ The rest, and the new decisions 21 to 23, are open. Decisions 4 and 5 were answe
   a key of its own, and with every other one given the next one's hint key, from which `kMenu()` takes the hint of the
   latter by its second test (:72630); each menu is logged when its items change, and the error boxes are counted. Logs
   `results/<batch>-cde.txt` and `results/<batch>-tab.txt`.
+- **The third pass of 2026-12-01** (finding 6's «Restore»): the kit answers the question «Restore» may now ask, as it
+  answers «Apply»'s, and logs it; `patch-qs2.py` takes the new header of `MenuRestoreDefaultKBD()` (the files before,
+  in `prev-kit-sr/`; the pass's scripts in `sr-tools/`). SA ran on `34277ac` with the kit before and after that
+  change: alike but for a «question: none» line after each «Restore». The new batch SR (`testCrSR()`) restores «Cycle
+  histogram modes» while «Zoom in (image)» holds G: with each answer, from Quick search and from the overview, with
+  the item moved, disabled and without a record; then a holder whose own default key a third function holds, a missing
+  function, and an item of context 3; its controls have the key free. SR, SA, SB, SC, SI, UC and VC ran on `34277ac`
+  (`results/<batch>-h2.txt`) and on the fix's text (`results/<batch>-fx.txt`, source `9f21e6d6f7ca048b`, the sha256 of
+  the committed file).
