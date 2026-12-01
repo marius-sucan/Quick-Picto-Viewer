@@ -111,9 +111,19 @@ finding 18. The note of this pass cites lines at `48a4a1e`.
 - A change of key keeps the rule of `5635f97`, as Marius chose: the old key stops only where it runs the item's own
   function.
 
-The new batch RB ran at `48a4a1e` (the script of `7f3fc92`) and on the fix's text. T0, SA, SB, SC, SI, SR, UC, VC,
-MA, MD and RG ran on both, and differ only as the notes of findings 1 and 18, small thing e and decision 7 say. The
-notes of this pass cite lines at `b8c6a7d`.
+The new batches RB and RK ran at `48a4a1e` (the script of `7f3fc92`) and on the fix's text. T0, SA, SB, SC, SI, SR,
+UC, VC, MA, MD and RG ran on both. Their differences are the ones the notes of findings 1, 13 and 18, small thing e
+and decisions 7 and 15 give, and three more:
+
+- the overview lists the custom keys before the blocks, so the double-click under the last row (VA.3f, decision 18)
+  opens another item;
+- an item listed in two menus with two hints is disabled by the key of the row chosen, and its other row keeps its
+  hint, whose key keeps working. MD disables each function through its first row, so «Search index» keeps F3 in the
+  second menu once Ctrl+F3 of the menu bar is blocked;
+- a `disable` line kept under the function an item called before `3a9b2a4`, which «Restore» could not remove at
+  `48a4a1e`, is now a block that «Restore» lifts (SR.2y).
+
+The notes of this pass cite lines at `b8c6a7d`.
 
 ## Terms
 
@@ -755,6 +765,13 @@ lists the record as «… NoSuchFunctionQpv() {Missing}», and «Restore» in th
 (VC.5b). «Apply» and «Disable» there refuse with «This function no longer exists. Use Restore to remove it.» (read,
 :26301-26302, :26403-26404).
 
+**At `b8c6a7d`** (decision 21): a block is not bound to a function, so a `[Blocked.N]` line whose function no longer
+exists blocks its key. F4 then does nothing, and the overview lists «F4 {Disabled} | Old item | \Old menu |
+NoSuchFunctionQpv() {Missing}» (RB.9c). An old `disable` line of such a function is read as a block likewise (read,
+:39557). «Restore» in the window that row's double-click opens lifts the block (read: `BtnRestoreKbdDefine()` asks no
+question for a missing function, :26484, and `MenuRestoreDefaultKBD()` lifts the block of the row's key, :26306). A
+custom key of a missing function still gives no key.
+
 ---
 
 ## 14. The keys file changed by a second QPV: «Apply» removes another function's key
@@ -930,7 +947,7 @@ image in index» moves (RB.11d). Run (RB):
 
 | Action | `48a4a1e` | The fix |
 |--------|-----------|---------|
-| «Disable» on «Show folders tree panel», then F4, Shift+F4 and F3 | F4 runs `PanelFoldersTree()` (RB.1a) | F4 does nothing; Shift+F4 and F3 run; the tooltip of the toolbar's tree button loses «F4» |
+| «Disable» on «Show folders tree panel», then F4, Shift+F4 and F3 | F4 runs `PanelFoldersTree()` (RB.1a), also when it arrives as a key message (RK.1), while the tooltip of the toolbar's tree button shows no «F4» | F4 does nothing, as a key message too; Shift+F4 and F3 run; the tooltip shows no «F4» |
 | «Disable» on «Keyboard shortcuts» and on «Select file», then F1 and Tab | `showQuickHelp()`, `mainWinTabResponse()` (RB.1c) | nothing |
 | «Disable» on «Cycle histogram modes», then G and Shift+G | both cycle (RB.2a) | G does nothing; Shift+G cycles backwards (small thing e) |
 | Thumbnails: «Disable» on «Next page image index», then Page down, Page up and Home | all three run (RB.11c) | Page down does nothing; Page up and Home run; F4, blocked in the image view only, opens the tree (RB.11b) |
@@ -969,6 +986,10 @@ Left as before (read):
 - A blocked Alt+letter key goes to the menu bar, as a disabled one did (`forbiddenAltKeys()` :26603).
 - A wrong hint («Seen in passing») blocks the key it names: «Disable» on «Rotate by +5° (image)» under the brush
   panel blocks 0, which sets the brush opacity there.
+
+New, read: a «{Missing}» row of a custom key whose record has no default key opens the shortcut window with that
+custom key as its default key, as `CustomKbd_ResolveDefaultKey()` falls back to the key shown. Its «Restore» would
+therefore also lift a block on that key in the context (:26306).
 
 ---
 
@@ -1292,7 +1313,8 @@ decision 8 for «Restore» in a third pass, and decision 21 in a fifth pass.
     out. Ctrl+Alt+Tab, Ctrl+Alt+F4 and Shift+Alt+F4 are accepted (SC.3s-u).
 15. Finding 13: should a line whose function does not exist be ignored at load, be listed in the overview as
     such, or be removed? **Answered** in `5635f97`: it gives no key, is listed as «{Missing}», and «Restore»
-    removes it.
+    removes it. **Changed in `b8c6a7d`** for blocks (decision 21): a block whose function no longer exists still
+    blocks its key; it is listed as «{Missing}», and «Restore» lifts it (finding 13).
 16. Finding 14: should the table be loaded again when the shortcut window opens, and the lines be found by
     their text instead of their number? **Answered** in `5635f97`: the file is read again before each change, and
     records are found by function.
@@ -1393,15 +1415,17 @@ decision 8 for «Restore» in a third pass, and decision 21 in a fifth pass.
   function, and an item of context 3; its controls have the key free. SR, SA, SB, SC, SI, UC and VC ran on `34277ac`
   (`results/<batch>-h2.txt`) and on the fix's text (`results/<batch>-fx.txt`, source `9f21e6d6f7ca048b`, the sha256 of
   the committed file).
-- **The fifth pass of 2026-12-01** (finding 18): the new batch RB (`testCrRB()` in `tests-ck2.ahk`), with T0, SA, SB,
-  SC, SI, SR, UC, VC, MA, MD and RG, on `48a4a1e` (`results/<batch>-h18.txt`) and on the fix's text
+- **The fifth pass of 2026-12-01** (finding 18): the new batches RB and RK (`testCrRB()`, `testCrRK()` in
+  `tests-ck2.ahk`), with T0, SA, SB, SC, SI, SR, UC, VC, MA, MD and RG, on `48a4a1e` (`results/<batch>-h18.txt`) and on
+  the fix's text
   (`results/<batch>-f18.txt`, source `37609eeee706b0b5`, the sha256 of the committed file). The kit now answers the
   question «Disable» may ask and logs it, adds the blocks to the overview's rows it builds, and says in its logs
   whether a block or a record stopped a default key (`ckIsBlocked()`). It names the wrappers of `3a9b2a4` for its
   items «H», «FX» and «CD», which it had still opened through `ToggleImgHistogram()` and the like. `patch-qs2.py` takes
   the new header of `MenuDisableKbdShortcut()`, and the audit kit's `patch-ff.py` the new one of `RandomPicture()`. The
   files before are in `prev-kit-rb/`, and the pass's scripts in `rb-tools/` (`mkfix18.py` builds the fix's text from
-  `48a4a1e`'s, `run-pairs18.sh <batches>` runs the pairs).
+  `48a4a1e`'s, `run-pairs18.sh <batches>` runs the pairs). RB presses its keys through `KeyboardResponder()`, as the
+  kit's other batches do; RK posts F4 and F3 to the main window as key messages (`WM_KEYDOWN`) instead.
 - **The pairs of 2026-12-01** (the section after finding 18): batch FP at `9d4a1ca`, kit
   `.claude/scratch/menu-key-pairs-2026-12-01/`, which runs the recheck kit's application with `tests-fp.ahk` appended;
   the verdicts were read.
