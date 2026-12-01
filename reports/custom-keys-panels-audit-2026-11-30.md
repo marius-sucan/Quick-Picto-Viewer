@@ -844,8 +844,7 @@ which is the one or the other by view.
 
 Finding 18's 30 items are among them. That count came from HA alone (five states, the main menu), and it left out the
 shared keys of finding 1, Escape and the hints «Seen in passing» calls wrong; this section adds those, the menu bar,
-six more states and the rows read. For decision 21, the pairs of the first two tables are those in which the key stands
-for the item.
+six more states and the rows read.
 
 How the rows were found:
 
@@ -853,7 +852,8 @@ How the rows were found:
   menu, the second menu and the menus of the menu bar of that state, as Quick search builds them, and asked the dispatcher
   what each hint's key runs: 1,361 rows of an item in a menu and a state, in 217 of which the key runs another function or
   nothing.
-- **Read**: every `kMenu()` call with a hint was scanned for functions the dispatcher never returns. That found the nine
+- **Read**: every `kMenu()` call whose label, as written in the call, holds a hint was scanned for functions the
+  dispatcher never returns (labels built in variables were not). That found the nine
   pairs marked «read» under States: eight in states the run did not build, whose rows name the state from the code that
   adds the item, and «100% (original size)», which only a menu on screen holds. A function the dispatcher returns in a
   state the run built, but not in one it skipped, is not covered.
@@ -861,9 +861,11 @@ How the rows were found:
   state of the row.
 
 The states, as the tables name them: «image» the image view; «image+sel» with a selection area; «image+files» with the
-eight files of the list selected; «thumbs» the thumbnails; «thumbs+files» with all eight selected; «welcome» the welcome
-screen; «fill», «transform» and «brush» the image with that tool panel open, over a selection area for the first two;
-«vector» the pen tool; «vector+points» with four points selected.
+eight files of the list selected; «thumbs» the thumbnails, in the view «IMAGE DETAILS» of the kit's settings
+(`thumbsListViewMode=4`); «thumbs+files» with all eight selected; «welcome» the welcome screen; «fill», «transform» and
+«brush» the image with that tool panel open, over a selection area for the first two; «vector» the pen tool;
+«vector+points» with four points selected. The dispatcher does not test the view of the thumbnails, but some menu items
+depend on it; the other views were not run.
 
 A guard against fast repeats does not count as a difference. In a row of several items the keys follow the order of the
 items, and «Key runs» shows the call of the first key of each function; the others differ from it only in an argument.
@@ -885,7 +887,7 @@ items, and «Key runs» shows the call of the first key of each function; the ot
 | «Open file in a new QPV instance» | Ctrl+Enter | `SoloNewQPVinstance()` :2937 | `OpenWithNewQPVinstance()` :2941 | thumbs | 1 | with no file selected both open the focused file; with files selected the menu offers «Open files in new QPV instances», which is the key's function |
 | «Cycle selection types» | Shift+E | `toggleEllipseSelection()` :74517 | `MenuCycleSelectionShapes()` :106283 | image+sel | 1 | with a selection area and no panel the key's function calls `toggleEllipseSelection()` |
 | «Add/remove current image to favourites» | B | `ToggleImgFavourites()` :39869 | `KbdToggleImgFavourites()` :39865 | image, image+sel, image+files, thumbs, thumbs+files | 1 | the key calls `ToggleImgFavourites(0, 0, 1)`: a 550 ms guard against a repeat on the same image |
-| «Cycle aspect ratios» | T | `ToggleThumbsAratio()` :5057 | `ToggleImageSizingMode("bar")` :10854 | thumbnails as a list (`thumbsListViewMode=1`), read | 1 | in the thumbnails `ToggleImageSizingMode()` calls `ToggleThumbsAratio()` |
+| «Cycle aspect ratios» | T | `ToggleThumbsAratio()` :5057 | `ToggleImageSizingMode("bar")` :10854 | the thumbnails as a grid, the view «THUMBNAILS» (`thumbsListViewMode=1`), read | 1 | in the thumbnails `ToggleImageSizingMode()` calls `ToggleThumbsAratio()` |
 
 **The same, with a difference (12 pairs):** the same action, except in the case the note gives.
 
@@ -908,7 +910,7 @@ items, and «Key runs» shows the call of the first key of each function; the ot
 | Menu item | Key | Item calls | Key runs | States | Pairs | Note |
 |-----------|-----|------------|----------|--------|-------|------|
 | «Close everything»; in the menu bar «Close image and files list» | Ctrl+F4 | `closeDocuments()` :68249 | `MenuReturnIMGedit()` :16821 | thumbs, thumbs+files | 1 | the key goes back to the image view |
-| «Delete file(s)» | Delete | `DeletePicture()` :41232 | `DeleteActivePicture()` :40872 | image, image+files | 1 | the key calls `DeletePicture("single")`: it deletes only the focused file, and asks first only while a selection area is shown; with several files selected the item opens the panel that deletes them, and it asks when «askDeleteFiles» is set |
+| «Delete file(s)» | Delete | `DeletePicture()` :41232 | `DeleteActivePicture()` :40872 | image, image+files | 1 | the key calls `DeletePicture("single")`, which deletes only the focused file and, with no selection area shown, never asks; with several files selected the item opens the panel that deletes them, and it asks when «askDeleteFiles» is set |
 | «Delete file» (menu bar) | Delete | `DeleteActivePicture()` :40872 | `PanelEraseSelectedArea()` :53579 | image+sel | 1 | with a selection area the key opens the erase panel |
 | «Erase or fade area» (greyed) | Delete | `PanelEraseSelectedArea()` :53579 | `DeleteActivePicture()` :40872 | image, image+files | 1 | without a selection area the key deletes the file |
 | «Define alpha mask» | M | `PanelSoloAlphaMasker()` :52792 | `PanelMoveCopyFiles()` :61250 | image, image+files | 1 | the key opens «Move file(s) to...» |
@@ -937,7 +939,8 @@ a slideshow or an animation is under way:
 | «Cancel / close panel» (main menu and menu bar) | `BtnCloseWindow()` :32716 | fill, transform, brush | same, with a difference: the item calls `CloseWindow("yes")` until no panel is left open, which skips the one-second wait after an aborted operation |
 | «Exit» (main menu and menu bar) | `exitAppu()` :68298 | image, image+sel, image+files, thumbs, thumbs+files, welcome | in the image view and at the welcome screen, same, with a difference: Escape calls `exitAppu()` only when the image or the list was changed or over 50 of more than 100 files are selected, and otherwise ends the application at once; in the thumbnails, different: Escape goes back to the image view |
 
-**Enabled items whose key runs nothing** (not counted as pairs):
+**Enabled items for whose key the dispatcher returns no function** (not counted as pairs; whether another handler takes
+the key was not checked):
 
 - «Copy to clipboard» (menu bar), Ctrl+C, under the three tool panels: the branch serves only the image view and the
   thumbnails (:1125);
@@ -946,8 +949,10 @@ a slideshow or an animation is under way:
 - «Erase or fade area» of the «Live tools» menu, Delete, under the brush panel (:1541);
 - «New QPV instance», Ctrl+Shift+N, at the welcome screen (:1001).
 
-Greyed items whose key runs nothing (Cut, Paste, Undo and Redo at the welcome screen, JPEG lossless operations on a PNG
-file) are left out, and so are hints that name a mouse action («Alt+Click», «Space/Wheel»).
+Greyed items for whose key the dispatcher returns no function (Cut, Paste, Undo and Redo at the welcome screen, JPEG
+lossless operations on a PNG file) are left out. So are «Add new point on edge», whose hint «Alt+Click» names a mouse
+action, and «Scan files in folder», whose hint «Space/Wheel» names Space and the mouse wheel: the state that shows it, a
+start folder not yet scanned, was not run, and what Space does there was not read.
 
 Kit: `.claude/scratch/menu-key-pairs-2026-12-01/` (`run.sh FP testCrFP`, `tests-fp.ahk`; `pairs.py results/FP.txt` groups
 the rows into pairs). It runs the application of the recheck kit, with its hooks.
