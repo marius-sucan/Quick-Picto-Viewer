@@ -201,7 +201,7 @@ Global PVhwnd := 1, hGDIwin := 1, hGDIthumbsWin := 1, pPen4 := "", pPen5 := "", 
    , clrGradientOffX := 0, clrGradientOffY := 0, userAllowClrGradientRecenter := 0, TabsPerWindow := []
    , darkWindowColor := 0x202020, darkControlColor := 0xEDedED, allowWICloader := 1, allowFIMloader := 1
    , monitorBgrColor := darkWindowColor, lastSlidersPainted := [], kbdOverrides := {}, kbdByKey := {}, kbdOrphans := [], kbdBlocked := {}
-   , userCustomAltKeys := [], kbdFileStamp := "", kbdDefineState := ""
+   , userCustomAltKeys := [], kbdDefineState := ""
    , simulateMenusMode := 0, lastLVquickSearchSortCol := [], soloSliderWinVisible := 0, backupGdiBMP := 0
    , lastFastImgChangeHUDzeit := 1, forceProtectLoadedImg := 0, currIMGdetails := []
 
@@ -27583,9 +27583,6 @@ invokePrefsPanelsContextMenu(modus:=0, addBonus:=0) {
        } Else
        {
           kMenu("ContextMenu", "Add", "Customize keyboard shortcut`tF2", "PanelDefineKbdShortcut")
-          ; kMenu("ContextMenu", "Add", "Disable keyboard shortcut", "MenuDisableKbdShortcut")
-          ; kMenu("ContextMenu", "Add", "Restore default keyboard shortcut", "MenuRestoreDefaultKBD")
-          ; kMenu("ContextMenu", "Add", "Restore default shortcut in all contexts", "MenuRestoreAnyContextDefaultKBD")
        }
        kMenu("ContextMenu", "Add", "&Close panel`tEscape", "QuickMenuSearchGUIAGuiClose")
     } Else
@@ -60273,10 +60270,7 @@ updateUIsettings() {
      msgDisplayTime := DisplayTimeUser*1000
      ; SetTimer, WriteSettingsUI, -90
      SetVolume(mediaSNDvolume)
-     If (CurrentPanelTab=4)
-     {
-        loadCustomUserKbds()
-     } Else If (CurrentPanelTab=1)
+     If (CurrentPanelTab=1)
      {
         If !throwErrorNoImageLoaded(1)
            dummyTimerDelayiedImageDisplay(250)
@@ -60305,7 +60299,6 @@ WriteSettingsUI() {
 BtnSavePreferencesClose() {
    updateUIsettings()
    WriteSettingsUI()
-   loadCustomUserKbds()
    updateWindowColor()
    realSystemCores := userMultiCoresLimit
    INIaction(1, "userPerformColorManagement", "General")
