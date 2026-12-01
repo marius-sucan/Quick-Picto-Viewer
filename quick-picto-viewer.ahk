@@ -40302,7 +40302,7 @@ eraseAllFavedIMGs() {
 }
 
 RandomPicture() {
-   If (!maxFilesIndex && !CurrentSLD || (thumbsDisplaying=1 && undoLevelsRecorded>0 || currentImgModified=1))
+   If (!maxFilesIndex && !CurrentSLD || (thumbsDisplaying!=1 && (undoLevelsRecorded>0 || currentImgModified=1)  )  )
       Return
 
    resetSlideshowTimer()
@@ -40314,7 +40314,7 @@ RandomPicture() {
 }
 
 PrevRandyPicture() {
-   If (!maxFilesIndex && !CurrentSLD || (thumbsDisplaying=1 && undoLevelsRecorded>0 || currentImgModified=1))
+   If (!maxFilesIndex && !CurrentSLD || (thumbsDisplaying!=1 && (undoLevelsRecorded>0 || currentImgModified=1)  )  )
       Return
 
    resetSlideshowTimer()
