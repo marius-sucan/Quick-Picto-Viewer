@@ -125,6 +125,10 @@ and decisions 7 and 15 give, and three more:
 
 The notes of this pass cite lines at `b8c6a7d`.
 
+**Status, a sixth pass on 2026-12-01.** `85c3362` closes the edge the fifth pass found under finding 18: «Restore» on a
+«{Missing}» row of the overview lifts only the blocks that came from the same item, on Marius's answer. The new batch
+RM ran at `b8c6a7d` and on the fix's text; RB, SR and VC ran on the fix's text, alike their runs at `b8c6a7d`.
+
 ## Terms
 
 The keys file, the table, the dead marker and the dispatch below are those of `3c52b81`; the status note above says
@@ -768,9 +772,9 @@ lists the record as «… NoSuchFunctionQpv() {Missing}», and «Restore» in th
 **At `b8c6a7d`** (decision 21): a block is not bound to a function, so a `[Blocked.N]` line whose function no longer
 exists blocks its key. F4 then does nothing, and the overview lists «F4 {Disabled} | Old item | \Old menu |
 NoSuchFunctionQpv() {Missing}» (RB.9c). An old `disable` line of such a function is read as a block likewise (read,
-:39557). «Restore» in the window that row's double-click opens lifts the block (read: `BtnRestoreKbdDefine()` asks no
-question for a missing function, :26484, and `MenuRestoreDefaultKBD()` lifts the block of the row's key, :26306). A
-custom key of a missing function still gives no key.
+:39557). «Restore» in the window that row's double-click opens lifts the block (RM.3). A custom key of a missing
+function still gives no key, and since `85c3362` its row's «Restore» lifts no block another item made (RM.1, RM.2, finding
+18).
 
 ---
 
@@ -987,9 +991,13 @@ Left as before (read):
 - A wrong hint («Seen in passing») blocks the key it names: «Disable» on «Rotate by +5° (image)» under the brush
   panel blocks 0, which sets the brush opacity there.
 
-New, read: a «{Missing}» row of a custom key whose record has no default key opens the shortcut window with that
-custom key as its default key, as `CustomKbd_ResolveDefaultKey()` falls back to the key shown. Its «Restore» would
-therefore also lift a block on that key in the context (:26306).
+**Fixed in `85c3362`**: «Restore» on a «{Missing}» custom-key row lifted a block that another item had made on its key. With F4
+blocked by «Disable» on «Show folders tree panel», «Restore» on the row of a missing function's custom key F4, whose
+record has no default key, lifted the block: the window takes the custom key for the default key, as
+`CustomKbd_ResolveDefaultKey()` falls back to the key shown (RM.1 at `b8c6a7d`). A missing function's record that names
+F4 as its default key lifted it too (RM.2). On Marius's answer, «Restore» for a function that no longer exists now
+lifts only a block that came from the same item (:26308): after RM.1 and RM.2, F4 stays blocked, and the row of a
+missing function's own block is still lifted (RM.3).
 
 ---
 
@@ -1314,7 +1322,8 @@ decision 8 for «Restore» in a third pass, and decision 21 in a fifth pass.
 15. Finding 13: should a line whose function does not exist be ignored at load, be listed in the overview as
     such, or be removed? **Answered** in `5635f97`: it gives no key, is listed as «{Missing}», and «Restore»
     removes it. **Changed in `b8c6a7d`** for blocks (decision 21): a block whose function no longer exists still
-    blocks its key; it is listed as «{Missing}», and «Restore» lifts it (finding 13).
+    blocks its key; it is listed as «{Missing}», and «Restore» lifts it (finding 13). Since `85c3362`, «Restore» for a
+    missing function lifts only the blocks that came from it.
 16. Finding 14: should the table be loaded again when the shortcut window opens, and the lines be found by
     their text instead of their number? **Answered** in `5635f97`: the file is read again before each change, and
     records are found by function.
@@ -1426,6 +1435,12 @@ decision 8 for «Restore» in a third pass, and decision 21 in a fifth pass.
   files before are in `prev-kit-rb/`, and the pass's scripts in `rb-tools/` (`mkfix18.py` builds the fix's text from
   `48a4a1e`'s, `run-pairs18.sh <batches>` runs the pairs). RB presses its keys through `KeyboardResponder()`, as the
   kit's other batches do; RK posts F4 and F3 to the main window as key messages (`WM_KEYDOWN`) instead.
+- **The sixth pass of 2026-12-01** (the edge of «Restore» on missing rows): the new batch RM (`testCrRM()`) restores,
+  from the overview, a missing function's custom key F4 with no default key (RM.1) and its custom key Ctrl+F7 with
+  the default key F4 (RM.2), each while F4 is blocked by «Disable» on «Show folders tree panel», and the row of a
+  missing function's own block (RM.3). It ran at `b8c6a7d` (`results/RM-head.txt`) and on the fix's text
+  (`results/RM-rm.txt`, source `acee8241197a70a6`, the sha256 of the committed file), with RB, SR and VC on the fix's
+  text (`results/<batch>-rm.txt`), alike their `-f18` runs.
 - **The pairs of 2026-12-01** (the section after finding 18): batch FP at `9d4a1ca`, kit
   `.claude/scratch/menu-key-pairs-2026-12-01/`, which runs the recheck kit's application with `tests-fp.ahk` appended;
   the verdicts were read.
