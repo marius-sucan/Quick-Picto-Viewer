@@ -83,6 +83,10 @@ decision 8. «Restore» now asks the question «Apply» asks when another functi
 batch SR and the batches SA, SB, SC, SI, UC and VC ran on `34277ac` and on the fix's text. The notes of this pass cite
 lines at `d0114dd`.
 
+**Added later on 2026-12-01.** A section after finding 18, «Menu items whose hint key runs a function of another name»,
+lists the 64 pairs of a menu item's function and the function its hint key runs by default, and says which ones do the
+same (the new batch FP at `9d4a1ca`, and reading).
+
 ## Terms
 
 The keys file, the table, the dead marker and the dispatch below are those of `3c52b81`; the status note above says
@@ -823,6 +827,133 @@ The question «Apply» asks names such a key's function in place of an item for 
 
 ---
 
+## Menu items whose hint key runs a function of another name
+
+Added on 2026-12-01, at `9d4a1ca`; the line numbers in this section are of that commit.
+
+Each row pairs a menu item of the main window with the key its hint names, where the default dispatcher returns a
+function of another name than the item's. The dispatcher is asked as the custom-key code asks it, with
+`processDefaultKbdCombos(<key>, PVhwnd, 0, PVhwnd, 1, 1)` (:971), which returns the function without calling it. A
+**pair** is one function of an item against one function of a key, with its arguments: an item listed in several menus
+or states counts once, and an item whose key runs two functions in two states counts twice («Define alpha mask»). The
+menus of the folders tree, the omnibox and the panels are left out, as custom keys never touch them.
+
+**Total: 64 pairs.** 60 have a function in the dispatcher: 27 the same, 12 the same with a difference, 21 different. The
+other 4 are on Escape, for which the dispatcher returns `dummy()`: 2 the same, 1 the same with a difference, and «Exit»,
+which is the one or the other by view.
+
+Finding 18's 30 items are among them. That count came from HA alone (five states, the main menu), and it left out the
+shared keys of finding 1, Escape and the hints «Seen in passing» calls wrong; this section adds those, the menu bar,
+six more states and the rows read. For decision 21, the pairs of the first two tables are those in which the key stands
+for the item.
+
+How the rows were found:
+
+- **Run** (batch FP, under headless Wine on the stock AutoHotkey 1.1.37.02): in eleven states the kit built the main
+  menu, the second menu and the menus of the menu bar of that state, as Quick search builds them, and asked the dispatcher
+  what each hint's key runs: 1,361 rows of an item in a menu and a state, in 217 of which the key runs another function or
+  nothing.
+- **Read**: every `kMenu()` call with a hint was scanned for functions the dispatcher never returns. That found the nine
+  pairs marked «read» under States: eight in states the run did not build, whose rows name the state from the code that
+  adds the item, and «100% (original size)», which only a menu on screen holds. A function the dispatcher returns in a
+  state the run built, but not in one it skipped, is not covered.
+- **Verdicts**: read, both functions at `9d4a1ca`, the key's function with the arguments the dispatcher gives it in the
+  state of the row.
+
+The states, as the tables name them: «image» the image view; «image+sel» with a selection area; «image+files» with the
+eight files of the list selected; «thumbs» the thumbnails; «thumbs+files» with all eight selected; «welcome» the welcome
+screen; «fill», «transform» and «brush» the image with that tool panel open, over a selection area for the first two;
+«vector» the pen tool; «vector+points» with four points selected.
+
+A guard against fast repeats does not count as a difference. In a row of several items the keys follow the order of the
+items, and «Key runs» shows the call of the first key of each function; the others differ from it only in an argument.
+
+**The same (27 pairs):**
+
+| Menu item | Key | Item calls | Key runs | States | Pairs | Note |
+|-----------|-----|------------|----------|--------|-------|------|
+| «Align selection: Top», «Bottom», «Left», «Right», «Centre horizontally», «Centre vertically» | Ctrl+Numpad 8, 2, 4, 6, 5, 0 | `alignImgSelectTop()` :85746, `alignImgSelectBottom()` :85750, `alignImgSelectLeft()` :85754, `alignImgSelectRight()` :85759, `alignImgSelectCenterH()` :85742, `alignImgSelectCenterV()` :85738 | `alignImgSelection("^Numpad8")` :85790 | image+sel, fill, transform | 6 | each item calls `alignImgSelection()` with its digit; the key passes «^Numpad» and the digit, and the function strips «^Numpad» (:85820) |
+| «Folders explorer menu for active file» | Shift+F4 | `chainInvokerFoldersListMenu()` :70403 | `invokeFoldersListerMenu()` :74201 | image, image+sel, image+files, thumbs, thumbs+files | 1 | the item runs the key's function by a timer, 60 ms later |
+| «First image in index», «Last image in index» | Home, End | `FirstPicture()` :4345, `LastPicture()` :4363 | `ThumbsNavigator("Home", "Home")` :25709 | thumbs, thumbs+files | 2 | `ThumbsNavigator()` calls the item's function; `thumbsSelector()` acts only when the second argument holds «+» |
+| «Select to first in index», «Select to last in index» | Shift+Home, Shift+End | `MenuSelectHomeFiles()` :72107, `MenuSelectEndFiles()` :72103 | `ThumbsNavigator("Home", "+Home")` :25709 | thumbs, thumbs+files | 2 | the item makes the key's call |
+| «Previous page image index», «Next page image index» | Page up, Page down | `MenuPrevThumbsPage()` :69996, `MenuNextThumbsPage()` :69992 | `ThumbsNavigator("PgUp", "PGUP")` :25709 | thumbs, thumbs+files | 2 | the item makes the key's call with «PgUp» as the second argument, which is only tested for «+» |
+| «First selected», «Last selected»; in the menu bar and the files selection menu «First», «Last» | Ctrl+Home, Ctrl+End | `jumpToFilesSelBorderFirst()` :40475, `jumpToFilesSelBorderLast()` :40479 | `jumpToFilesSelBorder(-1)` :40483 | image+files, thumbs+files | 2 | the item makes the key's call |
+| «Open child folder», «Open parent folder», «Next sibling folder», «Previous sibling folder» | Ctrl+Page down, Ctrl+Page up, Alt+Page down, Alt+Page up | `MenuFolderExplorerBreadDeeper()` :74363, `MenuFolderExplorerBreadHigher()` :74359, `MenuFolderExplorerNextSiblings()` :74367, `MenuFolderExplorerPrevSiblings()` :74371 | `FileExploreUpDownLevel(1)` :65965, `FileExploreSiblingsNav(1)` :66070 | thumbs, thumbs+files | 4 | the item makes the key's call (±1) |
+| «Rotate by +1° (image)», «Rotate by -1° (image)» | Alt+0, Alt+9 | `MenuLIncVProtation()` :70416, `MenuLDecVProtation()` :70420 | `changeLittleImgRotationInVP(1)` :12319 | image, image+sel, image+files, fill, transform, brush | 2 | both call `changeImgRotationInVP(±1, 1)` |
+| «List view», «Switch to IMAGE DETAILS list view», «Switch to image view» | Enter | `MenuDummyToggleThumbsMode()` :4565 | `ToggleThumbsMode()` :4808 | image, image+sel, image+files, thumbs, thumbs+files | 1 | the item sets `lastOtherWinClose` to 5, then makes the key's call |
+| «Select file»; in the menu bar also «Deselect file» | Tab | `markThisFileNow()` :40442 | `mainWinTabResponse()` :2710 | image, image+sel, image+files, thumbs | 1 | outside a tool panel the key calls `markThisFileNow()`, behind a 200 ms guard |
+| «Open file in a new QPV instance» | Ctrl+Enter | `SoloNewQPVinstance()` :2937 | `OpenWithNewQPVinstance()` :2941 | thumbs | 1 | with no file selected both open the focused file; with files selected the menu offers «Open files in new QPV instances», which is the key's function |
+| «Cycle selection types» | Shift+E | `toggleEllipseSelection()` :74517 | `MenuCycleSelectionShapes()` :106283 | image+sel | 1 | with a selection area and no panel the key's function calls `toggleEllipseSelection()` |
+| «Add/remove current image to favourites» | B | `ToggleImgFavourites()` :39869 | `KbdToggleImgFavourites()` :39865 | image, image+sel, image+files, thumbs, thumbs+files | 1 | the key calls `ToggleImgFavourites(0, 0, 1)`: a 550 ms guard against a repeat on the same image |
+| «Cycle aspect ratios» | T | `ToggleThumbsAratio()` :5057 | `ToggleImageSizingMode("bar")` :10854 | thumbnails as a list (`thumbsListViewMode=1`), read | 1 | in the thumbnails `ToggleImageSizingMode()` calls `ToggleThumbsAratio()` |
+
+**The same, with a difference (12 pairs):** the same action, except in the case the note gives.
+
+| Menu item | Key | Item calls | Key runs | States | Pairs | Note |
+|-----------|-----|------------|----------|--------|-------|------|
+| «Main menu» | AppsKey | `InitGuiContextForcedMenu()` :68325 | `InitGuiContextMenu("AppsKey")` :68329 | image, image+sel, image+files, thumbs, thumbs+files, welcome | 1 | both build the main menu (the item through `InitGuiContextMenu("forced")`); with the pointer on a handle of the selection area, the key opens the selection's menu instead |
+| «Show folders tree panel» | F4 | `MenuPanelFoldersTree()` :30786 | `PanelFoldersTree()` :30793 | image, image+sel, image+files, thumbs, thumbs+files, welcome | 1 | while the tree is open the item closes it, and the key shows it again |
+| «Select all points» (menu bar) | Ctrl+A | `MenuSelAllVectorPoints()` :7035 | `tlbrSelAllVectorPoints()` :106143 | vector, vector+points | 1 | while points are selected the key deselects them |
+| «Lock aspect ratio to: Active selection» | Ctrl+Shift+A | `MenuSetLockSelRatioSelu()` :72876 | `toggleImgSelectLockedRatio()` :74591 | image+sel, fill, transform | 1 | the item always sets the lock to the current ratio (2); the key switches between 2 and none (1), so on a locked ratio it unlocks |
+| «Create selection area» | E | `newImgSelection()` :86079 | `ToggleEditImgSelection("key")` :85550 | image | 1 | the item resets the position, rotation and cavity of the selection area first; the key brings back the previous selection area |
+| «Search index» | F3 | `PanelSearchIndex()` :48486 | `MenuSearchNextIndex()` :68672 | image, image+files, thumbs, thumbs+files | 1 | the key calls `searchNextIndex(1)`, which opens the item's panel only while no search text is set; after a search it goes to the next match |
+| «Display the files list map now» | W | `MenuDrawFilesListMap()` :5425 | `invokeFilesListMapNow()` :5406 | thumbs, thumbs+files; the key's function read | 1 | the item runs the key's function by a timer; the key runs nothing with 10 files or fewer (:987), as in the kit's list of 8 |
+| «Undo file action» (main menu and the menu of a file) | Ctrl+Z | `MenuFileUndoAction()` :96143, `BtnUndoSingleFileAct()` :95834 | `ImgUndoAction()` :17123 | after a file action, read | 2 | both items call `corefileUndoAction()`; the key undoes the image's edits when there are some, and opens the panel for several files when files are selected |
+| «Change dupes filter threshold» (menu bar), «Change filter threshold» | Ctrl+F | `PanelChangeHamDistThreshold()` :47713 | `PanelEnableFilesFilter()` :33284 | a list of duplicates filtered by distance, read | 1 | in that state the key shows a warning and opens the item's panel 50 ms later |
+| «Toggle colours for 2 seconds» | Shift+\ | `MenuToggleColorAdjustments()` :11536 | `toggleColorAdjustments()` :11540 | image with viewport colour effects, read | 1 | the item calls the key's function; while the selection area is rotated or hollow, the key resets it instead (:1322) |
+| «Play animation» | X | `restartGIFplayback()` :12426 | `PlayAudioFileAssociatedNow()` :78821 | an animated image, not playing, read | 1 | the key calls `restartGIFplayback()` first, then starts or stops the audio file that goes with the image, if any |
+
+**Different (21 pairs):**
+
+| Menu item | Key | Item calls | Key runs | States | Pairs | Note |
+|-----------|-----|------------|----------|--------|-------|------|
+| «Close everything»; in the menu bar «Close image and files list» | Ctrl+F4 | `closeDocuments()` :68249 | `MenuReturnIMGedit()` :16821 | thumbs, thumbs+files | 1 | the key goes back to the image view |
+| «Delete file(s)» | Delete | `DeletePicture()` :41232 | `DeleteActivePicture()` :40872 | image, image+files | 1 | the key calls `DeletePicture("single")`: it deletes only the focused file, and asks first only while a selection area is shown; with several files selected the item opens the panel that deletes them, and it asks when «askDeleteFiles» is set |
+| «Delete file» (menu bar) | Delete | `DeleteActivePicture()` :40872 | `PanelEraseSelectedArea()` :53579 | image+sel | 1 | with a selection area the key opens the erase panel |
+| «Erase or fade area» (greyed) | Delete | `PanelEraseSelectedArea()` :53579 | `DeleteActivePicture()` :40872 | image, image+files | 1 | without a selection area the key deletes the file |
+| «Define alpha mask» | M | `PanelSoloAlphaMasker()` :52792 | `PanelMoveCopyFiles()` :61250 | image, image+files | 1 | the key opens «Move file(s) to...» |
+| «Define alpha mask» | M | `PanelSoloAlphaMasker()` :52792 | `ViewAlphaMaskNow()` :3813 | image+sel | 1 | the key shows the alpha mask for a moment; a second press within 350 ms opens the item's panel |
+| «Move file(s) to...» (menu bar) | M | `PanelMoveCopyFiles()` :61250 | `ViewAlphaMaskNow()` :3813 | image+sel | 1 | the key shows the alpha mask |
+| «Image information and histogram HUD» | I | `ToggleHistoInfoBoxu()` :74088 | `ToggleInfoBoxu()` :74110 | image, image+files | 1 | the key cycles the info box alone; the item switches the histogram and the info box together |
+| «Adapt to window width (image)», «Adapt to window height (image)» | Numpad * | `toggleCustomZLadaptW()` :75323, `toggleCustomZLadaptH()` :75319 | `toggleCustomZLmodes()` :75327 | image, image+sel, image+files, fill, transform, brush, vector, vector+points | 2 | the key cycles width, height and 100%, so it matches each item at one step of three |
+| «100% (original size)» | Numpad * | `MenuSetImgZoom()` :73100 | `toggleCustomZLmodes()` :75327 | image, read: the item is added only to a menu on screen (`mustPreventMenus!=1`), so the run never listed it | 1 | as above |
+| «Keyboard shortcuts» | F1 | `PanelHelpWindow()` :91284 | `showQuickHelp()` :91200 | image, image+sel, image+files, thumbs, thumbs+files, welcome | 1 | the key draws the help map, or in the thumbnails shows the help of the context; a second press within 650 ms opens the item's panel |
+| «Open files in new QPV instances» | Ctrl+Enter | `OpenWithNewQPVinstance()` :2941 | `SoloNewQPVinstance()` :2937 | image+files | 1 | the key opens only the focused file; the item opens each selected file |
+| «Increase text size», «Decrease text size» | =, - | `MenuChangeOSDZoomPlus()` :72115, `MenuChangeOSDZoomMinus()` :72111 | `MenuChangeImgZoomPlus()` :72123, `MenuChangeImgZoomMinus()` :72119 | thumbs, thumbs+files | 2 | the key changes the size of the thumbnails |
+| «Rotate by +5° (image)», «Rotate by -5° (image)» | 0, 9 | `MenuIncVProtation()` :70408, `MenuDecVProtation()` :70412 | `changeBrushOpacity(key, 1)` :80403 | brush | 2 | the key changes the brush opacity |
+| «Paint brushes» (greyed: the panel is open) | P | `PanelBrushTool()` :46656 | `toggleBrushDeformers()` :80186 | brush | 1 | the key switches between the pinch and the bulge brush |
+| «Adjust image colours» | U | `PanelAdjustColorsSimpleWindow()` :93042 | `togglePasteInPlaceColorsFX()` :49455 | transform | 1 | the key ticks or clears the panel's option to apply the colour effects |
+| «Save files list now» (menu bar) | Ctrl+S | `BTNsaveCurrentSlideshow()` :45142 | `PanelSaveImg()` :46401 | a modified list, read | 1 | the key opens the panel that saves the image, or in the thumbnails the panel that saves the list under a name; the item writes the list to its own file |
+| «Discard as symmetry reference» | Y | `MenuSetVectorPathNoSymmetryMode()` :7179 | `toggleBrushSymmetryModes()` :79806 | vector, on the reference point of a symmetric path, read | 1 | the key cycles the symmetry modes |
+
+**Escape (4 pairs).** The dispatcher returns `dummy()` for Escape (:1078). Before the dispatcher,
+`ProcessCriticalKeys()` (lib :2582) sends the key to `byeByeRoutine()` lib :2096, unless a colour pick, a clone capture,
+a slideshow or an animation is under way:
+
+| Menu item | Item calls | States | Escape |
+|-----------|------------|--------|--------|
+| «Cancel / exit pen tool»; in the menu bar «Exit pen tool mode» | `MenuCancelDrawingShape()` :50391 | vector, vector+points | same: Escape calls `stopDrawingShape("cancel")`, as the item does |
+| «Cancel tool» | `CloseWindow()` :100531 | fill, transform, brush | same: Escape calls `CloseWindow()` |
+| «Cancel / close panel» (main menu and menu bar) | `BtnCloseWindow()` :32716 | fill, transform, brush | same, with a difference: the item calls `CloseWindow("yes")` until no panel is left open, which skips the one-second wait after an aborted operation |
+| «Exit» (main menu and menu bar) | `exitAppu()` :68298 | image, image+sel, image+files, thumbs, thumbs+files, welcome | in the image view and at the welcome screen, same, with a difference: Escape calls `exitAppu()` only when the image or the list was changed or over 50 of more than 100 files are selected, and otherwise ends the application at once; in the thumbnails, different: Escape goes back to the image view |
+
+**Enabled items whose key runs nothing** (not counted as pairs):
+
+- «Copy to clipboard» (menu bar), Ctrl+C, under the three tool panels: the branch serves only the image view and the
+  thumbnails (:1125);
+- «Blur filters», Shift+B, under the three tool panels (:1446);
+- «Desaturate colours», Ctrl+G, under the transform panel (:1441);
+- «Erase or fade area» of the «Live tools» menu, Delete, under the brush panel (:1541);
+- «New QPV instance», Ctrl+Shift+N, at the welcome screen (:1001).
+
+Greyed items whose key runs nothing (Cut, Paste, Undo and Redo at the welcome screen, JPEG lossless operations on a PNG
+file) are left out, and so are hints that name a mouse action («Alt+Click», «Space/Wheel»).
+
+Kit: `.claude/scratch/menu-key-pairs-2026-12-01/` (`run.sh FP testCrFP`, `tests-fp.ahk`; `pairs.py results/FP.txt` groups
+the rows into pairs). It runs the application of the recheck kit, with its hooks.
+
+---
+
 ## Small things
 
 ✅ marks a fixed one.
@@ -1104,3 +1235,6 @@ decision 8 for «Restore» in a third pass.
   function, and an item of context 3; its controls have the key free. SR, SA, SB, SC, SI, UC and VC ran on `34277ac`
   (`results/<batch>-h2.txt`) and on the fix's text (`results/<batch>-fx.txt`, source `9f21e6d6f7ca048b`, the sha256 of
   the committed file).
+- **The pairs of 2026-12-01** (the section after finding 18): batch FP at `9d4a1ca`, kit
+  `.claude/scratch/menu-key-pairs-2026-12-01/`, which runs the recheck kit's application with `tests-fp.ahk` appended;
+  the verdicts were read.
