@@ -30,7 +30,8 @@ and was not run. Nothing was run on Windows. Each run carries a tag such as TB.2
 **Status, 2026-12-02.** Findings 1 to 5 are fixed, on Marius's answers to decisions 1 to 5 and 9: finding 1 in `d21ddf3`,
 2 in `36a19b2`, 3 in `d2aaa65`, 4 in `5793306` and 5 in `0e4b3ea`; the code overview gives the new rules in `307b2b3`. Before the
 fixes all five were run again at `6ac4b1f` and held as written; one more run there, TH, found finding 2 wider (its
-status says how). Each of the five ends with what changed and its runs with the fix. Finding 6, the small things and
+status says how). A defect of `36a19b2`, «Apply» pressed from the «General» tab, was found by run TT and fixed in
+`14a0d94`. Each of the five ends with what changed and its runs with the fix. Finding 6, the small things and
 A are open.
 
 ## Terms
@@ -67,7 +68,7 @@ A are open.
 | # | Finding | Harm | Checked | Status |
 |---|---------|------|---------|--------|
 | 1 | The Preferences panel's «Customize toolbar» button always opens the panel «not customizable», its list controls greyed out | medium | run | **fixed**, `d21ddf3` |
-| 2 | «Apply» always writes the custom list as shown; with no list of the user's own, that is whatever toolbar was built last: the welcome screen's, or a hidden toolbar's from the other mode | medium | run | **fixed**, `36a19b2`; F8 reached the same list in a customizable panel (TH) |
+| 2 | «Apply» always writes the custom list as shown; with no list of the user's own, that is whatever toolbar was built last: the welcome screen's, or a hidden toolbar's from the other mode | medium | run | **fixed**, `36a19b2` and `14a0d94`; F8 reached the same list in a customizable panel (TH) |
 | 3 | In the thumbnails, «Search», the select button and the colours swatch of the default toolbars vanish from a custom toolbar, and cannot be added | medium | run | **fixed**, `d2aaa65`: the three serve both modes |
 | 4 | One switch serves both modes: «Apply» with fewer than two buttons turns it off without a word, for the other mode too | low | run | **fixed**, `5793306`: off only when neither mode has a list, with a message |
 | 5 | «Use customized list of toolbar icons» in the Preferences panel saves «on» with no list: the toolbar menu then hides «Viewer mode toolbar» | low | run | **fixed**, `0e4b3ea` |
@@ -105,7 +106,7 @@ toolbar» (:60609, :73789-73794), and the button is the only way in besides F8.
 
 **Status: fixed in `d21ddf3`.** The test runs after `createSettingsGUI()`, with panel 82 already open, and leaves out the
 panel being replaced. The toolbar menu keeps «Customize toolbar» disabled where the panel would open «not customizable»
-(decision 1), and the test stays inline at its two sites (decision 9). Runs with the fix: from the Preferences panel
+(decision 1). Since `14a0d94` the test is `isTlbrCustomizable()`, which «Apply» and the toolbar menu call too (decision 9). Runs with the fix: from the Preferences panel
 the panel opens «image view» (TA.2) and «thumbnails / list view» (TA.3b), and «Use custom toolbar» can be ticked; at the
 welcome screen it is still «not customizable» (TA.4); TF.1 opens it customizable right after the box above the button
 was ticked with no list (finding 5).
@@ -172,14 +173,22 @@ finding 1 opens the same case to the Preferences panel's button (TW.2).
   matches the mode and the current viewer setting; otherwise the mode's list of the viewer mode toolbar, `simpleThumbs`
   or `simpleView` (20 buttons), which moved up to the function's `Static` header. A hidden full toolbar thus starts
   from 20 buttons, not from its 35.
-- **«Apply»** reads the switch and writes the list only while the panel is customizable (its «Use custom toolbar» box
-  enabled) and the box is ticked. Edits made and then unticked before «Apply» are dropped, and the saved list stays.
+- **«Apply»** reads the switch and writes the list only while the panel is customizable and the box is ticked. Edits
+  made and then unticked before «Apply» are dropped, and the saved list stays. `36a19b2` read «customizable» from the
+  «Use custom toolbar» box being enabled, but AutoHotkey disables the controls of a tab not shown: pressed from the
+  «General» tab, «Apply» dropped a ticked box and an edited list (TT, on `0e4b3ea`'s text). Since `14a0d94`, «Apply» tests
+  the state itself, through `isTlbrCustomizable()`.
 
 Runs with the fix: TH, the custom list shows the thumbnails' 20 buttons, and ticked and applied they all stay on the
 toolbar; TW.1, at the welcome screen the greyed list shows the image view's 20 buttons, and «Apply» writes nothing;
 TW.2, the hidden toolbar's case, now customizable, starts from the thumbnails' 20 and, unticked, writes nothing; TX.2
 and TX.3, an «Apply» after a colour change only writes no list; TF.4, «Apply» in a «not customizable» panel with the
-switch on leaves the switch and both lists as they were.
+switch on leaves the switch and both lists as they were; TT, «Apply» from «General» writes the ticked switch and the
+edited list.
+
+A limit: a click on a toolbar box of the Preferences panel rebuilds the toolbar with that panel open (its second button
+turns into «go back»), which blanks the record, and the panel then opened by the «Customize toolbar» button starts from
+the 20 buttons while the toolbar shows 35 (TP.2). From an untouched Preferences panel it starts from the 35 (TP.1).
 
 ---
 
@@ -399,7 +408,7 @@ i. **Two dead assignments** in `PanelCustomizeToolbar()` (read): `thisW := 200` 
 8. Small thing c: should the slider's default be the script's, 1?
 9. Asked on 2026-12-02 with the fixes: a helper for the test «the list has two buttons or more», used at five sites, and
    one for the «customizable» test, used at two? **Answered** in `5793306`: a helper for the first, `isTlbrListDefined()`;
-   the second stays inline. And a line when the switch is on but the mode shown has no list of its own? **Answered** in
+   the second stayed inline, then, asked again once «Apply» needed it too, became `isTlbrCustomizable()` in `14a0d94`. And a line when the switch is on but the mode shown has no list of its own? **Answered** in
    `5793306`: yes.
 
 ---
@@ -443,8 +452,9 @@ The batches, in `tests-tb.ahk`:
 
 **The fixes of 2026-12-02.** `run.sh` also appends `tests-fix.ahk`, and `loadcheck.sh <source>` loads a text on the
 stock AutoHotkey 1.1.37.02, with `/iLib`, then in full. The tags of that day carry a prefix: **H-** for the runs at
-`6ac4b1f`, before the fixes (H-TA, H-TW, H-TB, H-TD, H-TE, H-TX, H-TH); **F-** for the runs of the fixed text, `0e4b3ea`'s
-(sha256 `f6632406c3b769e4…`), all twelve batches. `66fcc7d`, the fixes' base, differs from `6ac4b1f` only in the
+`6ac4b1f`, before the fixes (H-TA, H-TW, H-TB, H-TD, H-TE, H-TX, H-TH); **F5-** for the runs of `0e4b3ea`'s text
+(sha256 `f6632406c3b769e4…`), where TT found the «General» tab defect; **F-** for the runs of the final text, `14a0d94`'s
+(sha256 `f616313f0cc9ebcd…`), all fourteen batches. `66fcc7d`, the fixes' base, differs from `6ac4b1f` only in the
 find-duplicates code. `commits/stage.py` builds the five commits' texts from `66fcc7d`'s; each loads on its own. The
 batches added, in `tests-fix.ahk`:
 
@@ -453,6 +463,10 @@ batches added, in `tests-fix.ahk`:
 - **TF**: the Preferences panel's box ticked with no list, then its «Customize toolbar» button; only the image view's
   list, «Use customized toolbar» in the thumbnails, the toolbar menu and the image menu read in both modes; the
   thumbnails' available list; «Apply» at the welcome screen with the switch on.
+- **TT**: «Use custom toolbar» ticked and a button added, then the «General» tab selected (`GuiControl, Choose` with
+  its g-label) and «Apply»; the box unticked, then the same.
+- **TP**: the full toolbar shown, the panel from an untouched Preferences panel, then after its «Image viewer toolbar
+  (simplified mode)» box was ticked and unticked.
 
 What the kit stood in for: buttons were pressed by a `WM_COMMAND` posted to the panel (BN_CLICKED, or LBN_DBLCLK for the
 double-clicks); list selections were set with `GuiControl, Choose` and `ChooseString`; boxes with BM_SETCHECK, then
