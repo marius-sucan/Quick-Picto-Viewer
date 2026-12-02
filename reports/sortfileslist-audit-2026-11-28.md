@@ -30,7 +30,9 @@ marks and keeps the other values in `backedListDetails`; `f68f71b` reads the fil
 abort's unmarking, which that commit had dropped (read and load-checked only). Then `701b2ee` fixes findings 6, 7 and
 8 as he chose (decisions 5 and 6), with seen in passing H and I; sections 6 to 8 end with that fix and its runs, which
 cite lines at `701b2ee`, and «Speed before and after the fix» times it. On his word that QPV supports no UNC paths,
-`99d2da3` cuts the paths of the name sorts at their last «\» instead of calling `zPlitPath()` (section 7).
+`99d2da3` cuts the paths of the name sorts at their last «\» instead of calling `zPlitPath()` (section 7). On
+2026-12-02 `6f313c9` fixes seen in passing E, as he chose; E ends with the runs of the new batch K before and after
+that fix.
 
 Nine findings, a list of small things (row 10 of the summary) and seven things seen in passing. Each one says how it
 was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
@@ -511,7 +513,7 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
   `OnSortdoFilesCheck`. Decision 9. **Fixed in `c91d5e4`**, as Marius chose: the menu disables it on a duplicates
   list too (:70846). Run **G4**, new, «Use cached data» off: on a duplicates list by file size the item is enabled
   at `fb55413` and disabled with the fix; on a plain `.SLDB` list it stays enabled.
-- **E. «Collect image details» under a filter gives files the size and dates of other files.** Given `isFilter=1`,
+- ✅ **E. «Collect image details» under a filter gives files the size and dates of other files.** Given `isFilter=1`,
   `recordFilesListImgProps()` writes the image's properties into the main list, but reads the size and dates through
   `getIDimage()` (:86172), which reads the list on screen (:90127): the file at the same place in the filtered list,
   or none past its end, where `GetFileAttributesEx("")` answers `""` and the three fields are emptied.
@@ -520,8 +522,25 @@ after «File size» the mark is on «p3»; «Move marked entry to focused index�
   image properties applied while another filter is on (:33807; the list on screen is still the old filtered list,
   :33707-33714). With no filter on before, the list on screen is the main list and the places agree. The size and
   date sorts then take the wrong values from the entries (`QPV_FileGetSizeTime()`, :29222). The histogram
-  collection is spared: it reads the size and dates itself (:29369-29372). Read; Marius chose to record it only.
-  Lines at `f76aa55`.
+  collection is spared: it reads the size and dates itself (:29369-29372). Read; on 2026-11-29 Marius chose to record
+  it only. Lines at `f76aa55`.
+
+  Runs at `b65f932`, the new batch K: twelve files, «cat01» to «cat05», «dog01» to «dog03» and «eel01» to «eel04»,
+  each modified in a year of its own (2001 to 2012), opened as a folder list, whose scan fills every entry's size and
+  dates:
+
+  - **K1**: under the «dog» filter, «Collect image details» gives «cat01» to «cat03» the sizes and years of «dog01»
+    to «dog03», and empties the other nine entries, «dog01» to «dog03» among them.
+  - **K2**: the filter off, «Modified date» puts «cat02» and «cat03» among the dogs, at 2007 and 2008; «cat01» had
+    its own values back, read again when it was shown.
+  - **K3**: a filter «modified in 2007» shows «cat02» and «dog02».
+  - **K4**: the list saved as an `.SLDB` keeps «cat02» as 361 bytes of 2007 and «cat03» as 861 bytes of 2008 (861
+    bytes of 2002 and 361 bytes of 2003 on the disk).
+  - **K5**: a filter by image width applied over the «dog» filter does as K1.
+
+  **Fixed in `6f313c9`**, as Marius chose: `recordFilesListImgProps()` reads the path from the list it writes
+  (:86919-86920, lines at `6f313c9`). Runs with the fix, over `b65f932`: K1 and K5 leave every entry its own size
+  and year; K2 orders «cat01» to «eel04»; K3 shows «dog02» only; K4 writes every record right.
 - ✅ **F. `retrieveSQLdbEntryImgInfos()` always answers `""`**: `yay` is never set (:34569, :34607). The five sites that
   try it before a decode (:32603, :76902, :86337, :98332, :103101) decode every time, :76902 only when `isOkay`
   allows it. Where the decode fails and the record held a width, fields 9 and 13 stay filled from the record, and
@@ -741,7 +760,10 @@ the text of `3602e72`, the fix over Marius's `060620d` without its two comments,
 its text over `f68f71b`, the text of `701b2ee`: A to E with C6 and C8, F, F2, G, G3, G5, H and the new J, J3 to J7;
 the same set ran at `f68f71b` for comparison. `701b2ee` loads under stock AutoHotkey, with `/iLib` and in full.
 `99d2da3` ran A, B, G, G5, J, J3 and J4, whose test lines match those of `701b2ee` line for line, and J6 and J7; it
-loads as well.
+loads as well. On 2026-12-02 the new batch K ran at `b65f932` and on the text of `6f313c9` over it, with C and I3 at
+both for comparison: the same test lines, but for the image I3 shows, which `RandomPicture()` picks (i1, i5 and i6
+in three runs at `b65f932`). `6f313c9` loads under stock AutoHotkey, with `/iLib` and in full. For `b65f932` the
+kit's `patch-ff.py` accepts `RandomPicture()` without its parameter.
 
 - **A** the name sorts: a tree with «Photos» (twelve files), «Photos\2020», «Photos 2», «Photos-old», «Photos2» and
   «Photosx»; eleven «same.png» in eleven folders; reversed.
@@ -785,6 +807,12 @@ loads as well.
   width», a file deleted and its size cleared, «File size» plain and reversed, «Histogram average», the keys logged; J5
   200,000 entries built in memory, five sorts timed once; J6 200,000 sparse files opened as a folder list, six sorts
   timed three times; J7 the same files as a plain-text `.SLD` list.
+- **K** seen in passing E: twelve files, «cat01» to «cat05», «dog01» to «dog03» and «eel01» to «eel04», each
+  modified in a year of its own (`FileSetTime`), a folder list sorted by name. K1 a «dog» filter, then
+  `collectImageInfosNow(0, 9, 1)`, called as `BtnCollectImageInfos()` calls it, with fields 9 and 13 of every entry
+  cleared first so that each is collected; K2 the filter off, «Modified date»; K3 a filter «modified in 2007»; K4 the
+  list saved as an `.SLDB`, its records read; K5 a filter by image width applied over a «dog» filter. Each step
+  compares the entries with `GetFileAttributesEx()` of their own paths.
 
 Read, not run: finding 1's routes other than E0-E6, «Import into currently loaded image» among them, and its huge-image
 edits; the cost of finding 3 beyond the records; the `.SLD` prompt of 10.2; 10.3 to 10.7; and the ORDER BY of
