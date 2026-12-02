@@ -61769,10 +61769,10 @@ iniSaveJPGquality() {
 }
 
 PanelCustomizeToolbar() {
-    pp := ((thumbsDisplaying=1 && maxFilesIndex>1 || isImgEditingNow()=1) && !AnyWindowOpen && drawingShapeNow!=1) ? "" : "disabled"
     If !(thisBtnHeight := createSettingsGUI(82, A_ThisFunc, 1))
        Return
 
+    pp := ((thumbsDisplaying=1 && maxFilesIndex>1 || isImgEditingNow()=1) && drawingShapeNow!=1) ? "" : "disabled"
     btnWid := 195
     EditWid := 60
     If (PrefsLargeFonts=1)
