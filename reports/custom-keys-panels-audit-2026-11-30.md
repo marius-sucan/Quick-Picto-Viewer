@@ -1166,31 +1166,38 @@ a. ✅ **The key 0 is shown as «00.1»** in disable lines and dead markers. `pr
    and the overview's «Key» column reads «00.1» (run, SC.1d-f). Key lines are not affected: «Apply» builds
    their name from the list's text («Ctrl+0», KR). **Fixed in `5635f97`**: `CustomKbdKey_ToHuman()` tests the
    name with `HasKey()` (:26114); the overview reads «0 {Disabled}» (run, SC.1d, SC.1f).
+
 b. ✅ **Blank lines pile up in the keys file.** `restoreDefaultCustomUserKbds()` copies every line, the empty
    one after the last line break included (:39310), so each «Restore» adds one. «Apply» on an item that has
    a key adds two through its first rewrite (:26226, :39288); `updateCustomUserKbds()` drops them at its next
    pass (:39275). Run: three blank lines after three restores (SA.6e). **Fixed in `5635f97`**: each save writes
    the whole file anew from the records (:39504-39535, read).
+
 c. ✅ **A line written by the second case of finding 5 ends with a separator**: `…▪Ctrl+F9▪` (run, SA.5b).
    `updateCustomUserKbds()` joins the array it gets with a separator after each field (:39284-39285). The
    loader reads it as an eighth, empty field. 149 of the exploration's 626 files hold such a line. **Fixed in
    `5635f97`**: the new format has five fields after the function's name, and the files of the runs end none of
    them with a separator (run, SA, SB).
+
 d. ✅ **`newu .= []`** opens `updateCustomUserKbds()` and `restoreDefaultCustomUserKbds()` (:39262, :39298): it
    appends an object to a string, which does nothing (read). **Fixed in `5635f97`**: both functions are gone.
+
 e. **A move stops the hinted key only; «Disable» stops every default key of the function.** With «Cycle
    histogram modes» on Ctrl+F9, Shift+G still cycles backwards (SA.1a); after «Disable», Shift+G is dead too
    (SA.2a), by the name test at :2303-2305 (run). **By design since `5635f97`** (decision 1 of the implementation
    summary): the same at `2952295` (run, SA.1a, SA.2a). **Changed in `b8c6a7d`** (decision 21): «Disable» blocks the
    item's default key only, so Shift+G cycles backwards after «Disable» on «Cycle histogram modes» (SA.2a, RB.2a). At
    `48a4a1e` neither G nor Shift+G stopped, as the item calls `MenuToggleImgHistogram()` since `3a9b2a4` (finding 18).
+
 f. ✅ **The key list has no entry for three hints**: the key of «Session events journal» (Shift with the key
    left of 1), «Esc» as the hint of «Restart» spells it, and AppsKey (run, HA). Such a key stands in the list
    only while it is the item's own key. **Fixed in `5635f97`**: the list has 90 keys, «`» and AppsKey among
    them, and «Esc» is read as Escape (:25990-26024); the windows of the three items choose «`», «Escape» and
    «AppsKey» (run, KR.f). Each of the 90 keys, given with Ctrl (Escape with Shift), runs the item (run, KR).
+
 g. ✅ **«Up » has a trailing space** in the key list (:26501), and the key reads «Ctrl+Up » in the file and in
    the menus (run, KR). **Fixed in `5635f97`**: the list reads «Up» (run, KR).
+
 h. **After a warning from «Disable», the main window is active while Quick search stays shown** (run,
    UC.1e, UC.1f): «already disabled» and «No keyboard shortcut is associated…» return without going back to
    Quick search (:26025, :26034). A key pressed in the main window then hides Quick search (:739-743, read).
@@ -1199,6 +1206,7 @@ h. **After a warning from «Disable», the main window is active while Quick sea
    UC.1d, UC.1g, UA.3). Windows check owed. **Fixed in part in `5635f97`**: the two warnings of «Disable» now
    come before the window closes, and the window stays open and active (:26411-26414; run, UC.1e, UC.1f). After
    «No» at the question, the main window is still active while Quick search is shown (run, UA.6; :26627-26634).
+
 i. ✅ **«Restore» is offered, and does nothing, for an item that has no custom key**; it rewrites the file all
    the same (run, SA.6d). **Fixed in part in `5635f97`**: the file is written only when a record goes
    (:26284-26291; run, UC.1i, SA.7f). The button is still enabled, and says nothing. **At `d0114dd`**: an item without
@@ -1209,6 +1217,7 @@ i. ✅ **«Restore» is offered, and does nothing, for an item that has no custo
    fix's text the message comes for an item with nothing recorded (RE.1), with no default key (RE.6) and with a key
    in another context only (RE.7), and not where «Restore» acts: a custom key, its own block or another item's block
    on its default key, its default key held by another function, a missing function's row (RE.2-RE.5, RE.8a).
+
 j. ✅ **Dead code** (read):
    - `MenuRestoreAnyContextDefaultKBD()` (:25992) has no caller: its menu item is commented out (:27420), as
      are those of «Disable» and «Restore» (:27418-27419); `k := defineKBDcontexts(2)` in it is not used;
@@ -1226,9 +1235,11 @@ j. ✅ **Dead code** (read):
    removed function; the two calls of the preferences panel (:60137, :60167); and, new, the global `kbdFileStamp`
    (:204), which nothing reads or writes. **Fixed in `e8b0bdb`**, on Marius's answer to decision 23: the three are
    gone. «Save and close» of the preferences panel keeps the custom keys loaded, as at `422cdfb` (run, RL2.4).
+
 k. **«Restore ALL defaults» keeps the keys file.** `DeleteAllSettings()` deletes the settings file and the
    registry's panel options (:25901-25903). Custom keys go off with the settings, and the old keys return
    when they are turned on again (read). **Open at `2952295`**: `DeleteAllSettings()` is unchanged (:25894-25905).
+
 l. ✅ **The question «Apply» asks can name a function instead of an item** (new in `5635f97`). It names the function
    the default dispatcher finds for the key, through the menu label of that function (`CustomKbdStore_MenuLabelForFunc()`
    :39343-39354), and falls back to the function's name. Run: «…the default shortcut for: MenuIncSelAreaSize()» for

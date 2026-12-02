@@ -559,22 +559,28 @@ becomes `^(zoom|)`. Lines at `b71d39c`.
 a. **«Show viewport grid» from Quick search shows no «Grid options» bar.** `toggleViewPortGridu()` shows the
    quick-action bar only when it gets an argument, «turned on from a menu or the toolbar» (:52609-52611). A4:
    the menu's call logs `quickBarLater(<Grid options,,PanelConfigVPgrid>)`, Quick search's does not (run).
+
 b. **«Manage the favourites list» from Quick search stays in the image view.** `retrieveFavesAsList(dummy)`
    switches to the thumbnails when `dummy` is not a number (:39853): the menu's label is not one, and Quick
    search's default 0 is (read).
+
 c. **«Add new point on edge» adds the point where the viewport was last right-clicked**
    (`MenuAddUnorderedVectorPoint()` :7654). The item is in the index while a vector shape is drawn, and from
    Quick search that right-click can be any earlier one (read).
+
 d. **Shift, Ctrl or Alt held at Enter or a double-click runs nothing in menu mode.** `BTNquickSearchHidden()`
    hands those keys to the folder actions (:43053-43056), which find no folder row. D2: nothing ran with each
    key held, and the row ran with none. A menu item that reads Shift itself cannot get it from Quick search
    (run).
+
 e. **The «>» button on a folder row shows only the folder menu** (:26865-26871). The panel's own items,
    «Close panel», «Help» and the two toggles, cannot be reached until another row is selected (run, D3a; D3b
    on «Open folder» shows the panel's menu).
+
 f. **With no results, the menu still offers «Customize keyboard shortcut».** The empty list's row 0 gives the
    column header «Function» (:26881-26883). Picked, it asks to turn custom keys on when they are off, then
    does nothing: «[PanelDefineKbdShortcut() returns: row=0 func=<Function>]» (run, D3c).
+
 g. ✅ **«Restore» and «Disable» act on Quick search's selected row, not on the item the window shows.**
    `MenuRestoreDefaultKBD()` and `MenuDisableKbdShortcut()` read the list again (:26056-26063, :25995-26005),
    while «Apply» uses the window's own record (`txtLine2`). The overview's route rebuilds the list under the
@@ -584,35 +590,48 @@ g. ✅ **«Restore» and «Disable» act on Quick search's selected row, not on 
    item in a hidden field, and «Restore» and «Disable» take it from there (`BtnDisableKbdDefine()`,
    `BtnRestoreKbdDefine()` :26279-26291). Run with the fix (E5, E8.6, E8.7): with the list's selection moved,
    «Restore» removed the Ctrl+F9 of «Cycle histogram modes», and «Disable» disabled its default key G.
+
 h. **«Open image» records the image among the recent ones before it asks**: `RecordImagesOpenedManager()`
    comes before `MenuOpenLastImg()` (:43221-43222). F3: answered «Cancel», the image was not opened, yet it
    heads the recent images (run).
+
 i. **«...\» at the root of a drive empties the field** (:43164-43165), and Quick search lists every menu item
    again, «New image» on top (run, D5, on C:\).
+
 j. **The status line of a folder row reads «0 | Change folder | !OmniNavigateFolder()»** (:43083-43091). The 0
    is not a count, and the function name is internal (run, D4).
+
 k. **The Keywords column shows a moved default key in QPV's notation, such as «▪^Z»** (:72193, :72273) (read).
+
 l. **Up and Down in the field are ignored within 250 ms of a rebuild** (`changeOptionQuickSearch()` :43096)
    (read).
+
 m. **A click on «Score» records the opposite of the order it shows.** The list starts sorted by score,
    descending (:42772, :43746). The first click on that header records «SortDesc» again (:42796-42801), while
    the list control sorts it ascending, so the next rebuild undoes the click (read; the kit's posted click on
    the header did not reach the list under Wine, D6).
+
 n. **Backspace in the list, in menu mode, moves the focus to the field and is lost** (:42988-42995) (read).
+
 o. **The help text (F1) names none of the keys** (F2, F3, F5, F7, F8, F12, Insert, Ctrl+X, Ctrl+C, Alt+Up,
    Backspace), nor «;», «;o», «;f» or «#» (:27391) (read).
+
 p. **The comment «GuiControl does not trigger the edit field g-label» (:42785) is wrong.** A GuiControl on a
    single-line Edit runs its g-label (run: probe, and E4.1's second rebuild in the application).
+
 q. **Dead code** (read):
    - `accels` is computed (:43645-43659) and never shown;
    - `StrReplace(kbdu, "○", "Accelerator: ")` (:43082) can never match, as the «○» prefix it looks for is
      commented out (:43723-43724);
    - `lastInvoked` in `QuickMenuSearchGUIAGuiContextMenu()` is set (:26886) and never read.
+
 r. **With a panel open, a typed drive root says «No results found matching the provided query.»** instead of
    «You cannot navigate through folders while a panel is open.». The test reads the field after its trailing
    «\» was cut (:43070) (read).
+
 s. **The default row for a typed folder is «Open folder recursively»** (score 9, :43523), a drive root
    included: Enter on «C:\» opens the whole drive with its sub-folders (run: row 1 in D5 and B6). Decision 11.
+
 t. ✅ **A function's name gets a row of the kind «Variable»**, new in `b71d39c`. The row for «>name» tests
    `IsFunc()` on the variable's value, not on the name (:43557), so a function reads «name=», «Variable», and
    Enter calls it (RB7: «>qsProbeFn» ran the kit's function). «Function», meant for one that needs arguments,
@@ -625,6 +644,7 @@ t. ✅ **A function's name gets a row of the kind «Variable»**, new in `b71d39
    «>moveMarkedEntryNow» and «>StrLen» read «Function», and Enter shows the warning. The status line still
    names `!GoVaradium()`, as small thing j's folder rows name theirs. Lines at `d4689fa`. Since `cb7029f` (finding 6),
    «>moveMarkedEntryNow» reads «Call function», and Enter runs it (RB8).
+
 u. ✅ **A name that begins with a digit is refused**, new in `b71d39c`: the check (:43031) leaves out QPV's four
    super-globals `2NDglPG`, `2NDglHDC`, `2NDglHbitmap` and `2NDglOBM`. «>2NDglPG» lists nothing, and Enter does
    nothing (run, RB11). **Fixed in `d4689fa`**, as Marius chose: a name may begin with a digit but not be digits

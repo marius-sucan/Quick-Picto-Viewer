@@ -101,6 +101,7 @@ a. **«Return to image editing»** (the Edit menu and the context menu in the th
    since its path differs, `terminateIMGediting()` ends the edit without a question. Run **E1**: «p2» edited with two undo levels at place 2; «File size» asks nothing and moves it to 5, and
    the title still reads «IMAGE EDITING | 5/6 […] | p2.png»; `imgIndexEditing` is still 2, which is now «p3». Thumbnails,
    then «Return to image editing»: «p3» opens and the edit is gone (`UserMemBMP=none`).
+
 b. **Leaving the thumbnails for another image** asks about the edit through `imgIndexEditing` (`ToggleThumbsMode()`,
    :4835-4846; `askAboutFileSave()` names `getIDimage(imgIndexEditing)`, :66072), so the question names the wrong
    file, and «Save» sets `currentFileIndex := imgIndexEditing` before the save panel comes up. The display of that
@@ -108,6 +109,7 @@ b. **Leaving the thumbnails for another image** asks about the edit through `img
    modified image is about to be discarded and another image will be loaded. Would you like to save the current
    image? p3.png»; «Save»: `terminateIMGediting()` runs at place 2, the edit is gone, and `PanelSaveImg()`, which
    names `getIDimage(currentFileIndex)` (:45972), would open for «p3».
+
 c. **«Discard» at the sort's own question discards nothing.** Run **E2**: five undo levels; the sort asks «The
    currently modified image is about to be discarded and the files list will be sorted. Would you like to save the
    current image? p2.png»; after «Discard» the edit is still there (`UserMemBMP=valid`, five levels, the title
