@@ -95809,7 +95809,7 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
 
   abandonAll := 0
   EM_SETCUEBANNER(hEditField, "Preparing keywords list - please wait", 1)
-  keywordsListArray := GenerateKeywordsListNow(regenList=1 ? 0 : "cached", abandonAll)
+  keywordsList := GenerateKeywordsListNow(regenList=1 ? 0 : "cached", abandonAll)
   If (abandonAll=1)
   {
      LV_Delete()
@@ -95827,11 +95827,7 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
      dictionary := new hashtable()
      prevLang := LangKeywordsFilter
      FileRead, dictum, % mainExecPath "\resources\dict-eng.txt"
-     Loop, Parse, dictum, `n,`r
-     {
-        If A_LoopField
-           dictionary[A_LoopField] := 1
-     }
+     dictionary.splitAdd(RTrim(StrReplace(dictum, "`r"), "`n"), 1, "`n", 1)
   }
 
   whileLoopExec := 0
@@ -95854,96 +95850,79 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
   doStartLongOpDance()
   startOperation := A_TickCount
   prevMSGdisplay := A_TickCount
-  thisMaxCount := keywordsListArray.Count()
-  For Key, Value in keywordsListArray
+  keys := keywordsList[1]
+  counts := keywordsList[2]
+  thisMaxCount := keys.Length()
+  Loop, % thisMaxCount
   {
-     If (determineTerminateOperation()=1)
+     If !(A_Index & 1023)
      {
-        abandonAll := 1
-        Break
+        If (determineTerminateOperation()=1)
+        {
+           abandonAll := 1
+           Break
+        }
+
+        If (A_TickCount - prevMSGdisplay>500)
+        {
+           etaTime := ETAinfos(A_Index, thisMaxCount, startOperation)
+           showTOOLtip("Filtering the keywords list, please wait" etaTime, 0, 0, A_Index/thisMaxCount)
+           prevMSGdisplay := A_TickCount
+        }
      }
- 
-     If (A_TickCount - prevMSGdisplay>500)
-     {
-        etaTime := ETAinfos(A_Index, thisMaxCount, startOperation)
-        showTOOLtip("Filtering the keywords list, please wait" etaTime, 0, 0, A_Index/thisMaxCount)
-        prevMSGdisplay := A_TickCount
-     }
 
-     Sleep, -1
-     If (Value>=thresholdKeywords && !isInRange(Value, maxFilesIndex - 1, maxFilesIndex) && StrLen(Key)>=minKeywordLength)
-     {
-        If (isStrFilter=1 && FilterSimple=1)
-        {
-           If !inStr(Key, thisString)
-           {
-              wordSkipped++
-              skippedFiles += Value
-              Continue
-           }
-        } Else If (isStrFilter=1)
-        {
-           If !RegExMatch(Key, thisFilter)
-           {
-              wordSkipped++
-              skippedFiles += Value
-              Continue
-           }
-        }
-
-        If (LangKeywordsFilter=1)
-        {
-           doXtra := StrLen(key)
-           If !dictionary[Key]
-           {
-              If (doXtra>4)
-              {
-                 isOkay := 1
-                 a := SubStr(key, 1, doXtra - 1)
-                 b := SubStr(key, 2, doXtra - 1)
-                 c := SubStr(key, 2)
-                 If (!dictionary[a] && !dictionary[b] && !dictionary[c])
-                    isOkay := 0
-
-                 If (doXtra>7 && isOkay=1)
-                 {
-                    a := SubStr(key, doXtra//2)
-                    b := SubStr(key, 1, doXtra//2)
-                    If (!dictionary[a] && !dictionary[b])
-                       isOkay := 0
-                 } Else isOkay := 0
-              } Else isOkay := 0
-
-              If !isOkay
-              {
-                 wordSkipped++
-                 skippedFiles += Value
-                 Continue
-              }
-           }
-        }
-
-        counter++
-        thisKey := (userPrivateMode=1) ? "*****" : Key
-        perc := Value ? Round((Round(Value)/maxu)*100, 1) : 0
-        If (!rowsByCount[Value, 1] || rowsByCount[Value, 2]>5)
-        {
-           ; a new row for this files count; up to six keywords share one row
-           rowsCounter++
-           rowsByCount[Value] := [rowsCounter, 1]
-           rowsList[rowsCounter] := [thisKey, Value, perc, A_Index]
-        } Else
-        {
-           ; append the keyword to the row this files count is still filling
-           thisRowIndex := rowsByCount[Value, 1]
-           thisRow := rowsList[thisRowIndex]
-           thisRow[1] := thisRow[1] A_Space thisKey
-           rowsByCount[Value, 2] := rowsByCount[Value, 2] + 1
-        }
-     } Else
+     Key := keys[A_Index]
+     Value := counts[A_Index]
+     If (Value<thresholdKeywords || Value>=maxFilesIndex - 1 && Value<=maxFilesIndex || StrLen(Key)<minKeywordLength)
      {
         wordSkipped++
         skippedFiles += Value
+        Continue
+     }
+
+     If (isStrFilter=1 && FilterSimple=1)
+     {
+        If !inStr(Key, thisString)
+        {
+           wordSkipped++
+           skippedFiles += Value
+           Continue
+        }
+     } Else If (isStrFilter=1)
+     {
+        If !RegExMatch(Key, thisFilter)
+        {
+           wordSkipped++
+           skippedFiles += Value
+           Continue
+        }
+     }
+
+     If (LangKeywordsFilter=1 && !dictionary[Key])
+     {
+        doXtra := StrLen(Key)
+        If (doXtra<8 || !dictionary[SubStr(Key, 1, doXtra - 1)] && !dictionary[SubStr(Key, 2)] || !dictionary[SubStr(Key, doXtra//2)] && !dictionary[SubStr(Key, 1, doXtra//2)])
+        {
+           wordSkipped++
+           skippedFiles += Value
+           Continue
+        }
+     }
+
+     counter++
+     thisKey := (userPrivateMode=1) ? "*****" : Key
+     If (!rowsByCount[Value, 1] || rowsByCount[Value, 2]>5)
+     {
+        ; a new row for this files count; up to six keywords share one row
+        rowsCounter++
+        rowsByCount[Value] := [rowsCounter, 1]
+        rowsList[rowsCounter] := [thisKey, Value, Round((Value/maxu)*100, 1), A_Index]
+     } Else
+     {
+        ; append the keyword to the row this files count is still filling
+        thisRow := rowsList[rowsByCount[Value, 1]]
+        thisRow[1] := thisRow[1] A_Space thisKey
+        rowsByCount[Value, 2] := rowsByCount[Value, 2] + 1
      }
   }
 
@@ -95966,7 +95945,7 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
   LV_ModifyCol(2, "SortDesc")
 
   fperc := Round((skippedFiles/maxu)*100, 1)
-  wperc := Round((wordSkipped/keywordsListArray.Count())*100, 1)
+  wperc := Round((wordSkipped/thisMaxCount)*100, 1)
   GuiControl, SettingsGUIA:, txtLine1, % "Keywords omitted: " groupDigits(wordSkipped) " ( " wperc "% )"
   EM_SETCUEBANNER(hEditField, "Type a string here to filter the keywords list. " groupDigits(counter) " keywords are listed", 1)
   GuiControl, +Redraw, LViewOthers
@@ -95975,57 +95954,201 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
 }
 
 GenerateKeywordsListNow(modus, ByRef abandonAll) {
-   Static lastIDu := "", keywordsListArray := ""
+   Static lastIDu := "", keywordsList := ""
    thisIDu := "a0" CurrentSLD SLDtypeLoaded maxFilesIndex filesFilter
    If (modus="cached" && thisIDu=lastIDu)
-      Return keywordsListArray
+      Return keywordsList
 
    abandonAll := 0
-   keywordsListArray := new hashtable()
-   prevMSGdisplay := A_TickCount
-   startOperation := A_TickCount
    doStartLongOpDance()
-   Loop, % maxFilesIndex + 1
-   {
-        thisIndexu := A_Index
-        imgPath := resultedFilesList[A_Index, 1]
-        If (InStr(imgPath, "||") || !imgPath)
-           Continue
+   keywordsList := countFilesListKeywords(abandonAll)
+   If (abandonAll=1)
+      SoundBeep 300, 100
 
-        If (A_TickCount - prevMSGdisplay>500)
-        {
-           etaTime := ETAinfos(A_Index, maxFilesIndex, startOperation)
-           showTOOLtip("Generating folders list based on the indexed files" etaTime, 0, 0, A_Index/maxFilesIndex)
-           prevMSGdisplay := A_TickCount
-        }
-
-        OutDir := Format("{:L}", SubStr(imgPath, 1, InStr(imgPath, ".", 0, -1) - 1))
-        OutDir := RegExReplace(OutDir, "[[:digit:]]", A_Space)
-        OutDir := RegExReplace(OutDir, "[[:punct:]]", A_Space)
-        OutDir := RegExReplace(OutDir, "[[:blank:]]", A_Space)
-        OutDir := StrReplace(OutDir, "  ", A_Space)
-        thisArray := StrSplit(OutDir, A_Space)
-        Loop, % thisArray.Count()
-        {
-           thisu := thisArray[A_Index]
-           If (StrLen(thisu)<3)
-              Continue
-
-           keywordsListArray[thisu] := Round(keywordsListArray[thisu]) + 1
-        }
-
-        If (determineTerminateOperation()=1)
-        {
-           SoundBeep 300, 100
-           abandonAll := 1
-           Break
-        }
-   }
-
-   lastIDu := "a" abandonAll CurrentSLD SLDtypeLoaded maxFilesIndex
+   lastIDu := "a" abandonAll CurrentSLD SLDtypeLoaded maxFilesIndex filesFilter
    ResetImgLoadStatus()
    RemoveTooltip()
-   Return keywordsListArray
+   Return keywordsList
+}
+
+countFilesListKeywords(ByRef abandonAll) {
+; returns [keywords, counts], sorted by keyword; the words of each folder are counted once, weighted by its files
+   nameChunks := []
+   dirChunks := []
+   names := dirs := prevDir := ""
+   runCount := 0
+   prevMSGdisplay := startOperation := A_TickCount
+   Loop, % maxFilesIndex
+   {
+      imgPath := resultedFilesList[A_Index, 1]
+      If (InStr(imgPath, "||") || !imgPath)
+         Continue
+
+      p := InStr(imgPath, "\", 0, -1)
+      thisDir := SubStr(imgPath, 1, p)
+      If (thisDir!=prevDir)
+      {
+         If runCount
+         {
+            dirs .= prevDir "`t" runCount "`n"
+            If (StrLen(dirs)>32000)
+            {
+               dirChunks.Push(dirs)
+               dirs := ""
+            }
+         }
+
+         prevDir := thisDir
+         runCount := 0
+      }
+
+      runCount++
+      names .= SubStr(imgPath, p + 1) "`n"
+      If (StrLen(names)>32000)
+      {
+         nameChunks.Push(names)
+         names := ""
+      }
+
+      If !(A_Index & 1023)
+      {
+         If (determineTerminateOperation()=1)
+         {
+            abandonAll := 1
+            Return
+         }
+
+         If (A_TickCount - prevMSGdisplay>500)
+         {
+            etaTime := ETAinfos(A_Index, maxFilesIndex, startOperation)
+            showTOOLtip("Generating the keywords list" etaTime, 0, 0, A_Index/maxFilesIndex)
+            prevMSGdisplay := A_TickCount
+         }
+      }
+   }
+
+   If runCount
+      dirs .= prevDir "`t" runCount "`n"
+
+   showTOOLtip("Generating the keywords list, please wait")
+   dirs := joinStrChunks(dirChunks, dirs)
+   dirChunks := ""
+   fixLoneSurrogates(dirs)
+   dirs := Format("{:L}", dirs)
+   Sort, dirs, C
+   wordChunks := []
+   words := prevDir := ""
+   ; the empty field after the last line flushes the last folder
+   Loop, Parse, dirs, `n
+   {
+      If (!(A_Index & 1023) && determineTerminateOperation()=1)
+      {
+         abandonAll := 1
+         Return
+      }
+
+      t := InStr(A_LoopField, "`t", 0, -1)
+      thisDir := SubStr(A_LoopField, 1, t - 1)
+      If (thisDir==prevDir)
+      {
+         runCount += SubStr(A_LoopField, t + 1)
+         Continue
+      }
+
+      If (prevDir!="")
+      {
+         dirWords := RegExReplace(prevDir, "[[:digit:][:punct:][:blank:]]+", "`n")
+         Loop, Parse, dirWords, `n
+         {
+            If (StrLen(A_LoopField)>2)
+               words .= A_LoopField "`t" runCount "`n"
+         }
+
+         If (StrLen(words)>32000)
+         {
+            wordChunks.Push(words)
+            words := ""
+         }
+      }
+
+      prevDir := thisDir
+      runCount := SubStr(A_LoopField, t + 1)
+   }
+
+   dirs := ""
+   names := joinStrChunks(nameChunks, names)
+   nameChunks := ""
+   fixLoneSurrogates(names)
+   names := Format("{:L}", names)
+   names := RegExReplace(names, "\.[^.\n]*\n", "`n")
+   names := RegExReplace(names, "[[:digit:][:punct:][:blank:]\n]+", "`n")
+   ; words under 3 UTF-16 units, as StrLen counts them: one character, or two outside the astral planes
+   names := RegExReplace("`n" names, "\n(?:[^\n]|[^\n\x{10000}-\x{10FFFF}]{2})(?=\n)")
+   wordChunks.InsertAt(1, names)
+   names := joinStrChunks(wordChunks, words)
+   wordChunks := words := ""
+   Sort, names, C
+   keys := []
+   counts := []
+   prev := ""
+   n := d := 0
+   ; the empty field after the last line flushes the last keyword
+   Loop, Parse, names, `n
+   {
+      If (!(A_Index & 1023) && determineTerminateOperation()=1)
+      {
+         abandonAll := 1
+         Return
+      }
+
+      If (t := InStr(A_LoopField, "`t"))
+      {
+         k := SubStr(A_LoopField, 1, t - 1)
+         w := SubStr(A_LoopField, t + 1)
+      } Else
+      {
+         k := A_LoopField
+         w := 1
+      }
+
+      If (k==prev)
+      {
+         n += w
+         Continue
+      }
+
+      If (prev!="")
+      {
+         d++
+         keys[d] := prev
+         counts[d] := n
+      }
+
+      prev := k
+      n := w
+   }
+   Return [keys, counts]
+}
+
+joinStrChunks(chunks, lastChunk) {
+; the joined string is allocated once: appending to a long string copies it again and again
+   totalLen := StrLen(lastChunk)
+   For i, chunk in chunks
+      totalLen += StrLen(chunk)
+
+   VarSetCapacity(joined, totalLen*2 + 2)
+   For i, chunk in chunks
+      joined .= chunk
+
+   joined .= lastChunk
+   Return joined
+}
+
+fixLoneSurrogates(ByRef s) {
+; a UTF-8 round trip turns lone surrogates into U+FFFD; PCRE misbehaves on them in long strings
+   VarSetCapacity(u8, StrPut(s, "UTF-8"))
+   StrPut(s, &u8, "UTF-8")
+   s := StrGet(&u8, "UTF-8")
 }
 
 PanelStaticFolderzManager() {
