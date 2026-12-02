@@ -60583,7 +60583,7 @@ invokeTlbrContextMenu(givenCoords:=0) {
          kMenu("PvUItoolbarMenu", "Check", "Show &menu bar`tF10")
    }
 
-   If (userCustomizedToolbar!=1)
+   If (userCustomizedToolbar!=1 || !isTlbrListDefined(thumbsDisplaying))
    {
       kMenu("PvUItoolbarMenu", "Add/Uncheck", "&Viewer mode toolbar", "ToggleToolBarViewModa", "advanced")
       If (toolbarViewerMode=1)
@@ -69846,7 +69846,7 @@ InvokeMenuBarImage(manuID:=0, justBuild:=0) {
         If (!RegExMatch(imgPath, "i)(.\.(jpg|jpeg))$") && !markedSelectFile)
            kMenu("pvMenuBarImage", "Disable", "&JPEG lossless operations`tShift+J")
 
-        If (ShowAdvToolbar=1 && userCustomizedToolbar!=1)
+        If (ShowAdvToolbar=1 && (userCustomizedToolbar!=1 || !isTlbrListDefined(thumbsDisplaying)))
         {
            Menu, pvMenuBarImage, Add
            kMenu("pvMenuBarImage", "Add/Uncheck", "&Image editor toolbar", "ToggleToolBarViewModa")
@@ -69889,7 +69889,7 @@ InvokeMenuBarImage(manuID:=0, justBuild:=0) {
         kMenu("pvMenuBarImage", "Add", "&Create a thumbnails sheet", "PanelCreateIMGthumbsSheet", "generate")
      }
 
-     If (ShowAdvToolbar=1 && userCustomizedToolbar!=1)
+     If (ShowAdvToolbar=1 && (userCustomizedToolbar!=1 || !isTlbrListDefined(thumbsDisplaying)))
      {
         Menu, pvMenuBarImage, Add
         kMenu("pvMenuBarImage", "Add/Uncheck", "&Image editor toolbar", "ToggleToolBarViewModa")
@@ -75521,15 +75521,18 @@ toggleCustomaToolbara() {
     {
        f := "WARNING: No custom toolbar was defined.`n"
        userCustomizedToolbar := 0
+       If (AnyWindowOpen=14)
+          GuiControl, SettingsGUIA:, userCustomizedToolbar, 0
     }
 
     If (ShowAdvToolbar=1)
        createGUItoolbar("forced")
 
-    If (AnyWindowOpen=14)
+    If (AnyWindowOpen!=14)
+       INIaction(1, "userCustomizedToolbar", "General")
+    Else If !f
        Return
 
-    INIaction(1, "userCustomizedToolbar", "General")
     friendly := (userCustomizedToolbar=1) ? "ACTIVATED" : "DEACTIVATED"
     If (userCustomizedToolbar=1 && !isTlbrListDefined(thumbsDisplaying))
        friendly .= "`nNo custom list for the " ((thumbsDisplaying=1) ? "thumbnails" : "image view") ": the default toolbar remains."
