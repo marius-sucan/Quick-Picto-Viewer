@@ -35602,6 +35602,7 @@ SaveDBfilesList(enforceFile:=0) {
       FileCopy, % CurrentSLD, % file2save, 1
       Sleep, 5
       activeSQLdb := new SQLiteDB
+      ensureSQLHashColumns("reset")
       If !activeSQLdb.OpenDB(file2save)
       {
          msgBeepTimer("ERROR: Failed to save the slideshow database")
@@ -76904,6 +76905,7 @@ SLDBinitSQLdb(fileNamu, deferIndexes:=0) {
    activeSQLdb.CloseDB()
    Sleep, 5
    activeSQLdb := new SQLiteDB
+   ensureSQLHashColumns("reset")
    activeSQLdb.OpenDB(fileNamu)
       ; Return -1
 
@@ -76952,22 +76954,41 @@ SQLtableColumnsMap(dbObj:="") {
 ensureSQLHashColumns(dbObj:="") {
 ; Non-destructively adds wHash/HwHash (Haar 32x32, replacing legacy lHash) and d2Hash/Hd2Hash
 ; (2D double-gradient 32x32) to existing schema v3 databases without requiring a full rebuild.
-   Static reqCols := ["wHash", "HwHash", "d2Hash", "Hd2Hash"]
+; Caches the verified handle+path so repeated callers (e.g. per-file purge loops) pay O(1)
+; instead of re-running PRAGMA table_info(images) on every row.
+   Static reqCols := ["wHash", "HwHash", "d2Hash", "Hd2Hash"], lastDoneKey := ""
+   If (dbObj="reset")
+   {
+      lastDoneKey := ""
+      Return 1
+   }
+
    If !IsObject(dbObj)
       dbObj := activeSQLdb
    If (!IsObject(dbObj) || !dbObj._Handle)
       Return 0
 
+   dbKey := dbObj._Handle "|" dbObj._Path
+   If (dbKey=lastDoneKey)
+      Return 1
+
    have := SQLtableColumnsMap(dbObj)
    If !have.Count()
       Return 0
 
+   allOk := 1
    For _, col in reqCols
    {
       If !have.HasKey(col)
-         dbObj.Exec("ALTER TABLE images ADD COLUMN " col " TEXT;")
+      {
+         If !dbObj.Exec("ALTER TABLE images ADD COLUMN " col " TEXT;")
+            allOk := 0
+      }
    }
-   Return 1
+
+   If (allOk=1)
+      lastDoneKey := dbKey
+   Return allOk
 }
 
 SQLpixelsColumn(colu) {
@@ -89116,6 +89137,7 @@ OpenSLDBdataBase(fileNamu, importMode:=0) {
   uiPopulateCachesOverview("kill")
   PopulateIndexFilesStatsInfos("kill")
   activeSQLdb := new SQLiteDB
+  ensureSQLHashColumns("reset")
   If !activeSQLdb.OpenDB(fileNamu)
   {
      throwSQLqueryDBerror(A_ThisFunc)
@@ -92625,6 +92647,7 @@ PurgeCachedDataModifiedFiles() {
    startOperation := A_TickCount
    prevMSGdisplay := A_TickCount
    prevSaveData := A_TickCount
+   ensureSQLHashColumns()
    activeSQLdb.Exec("BEGIN TRANSACTION;")
    remFiles := countFiles := failedFiles := countTFiles := 0
    Loop, % totalFiles
@@ -92713,6 +92736,7 @@ PurgeCachedDataSelectedFiles() {
    backCurrentSLD := CurrentSLD
    CurrentSLD := ""
    doStartLongOpDance()
+   ensureSQLHashColumns()
    activeSQLdb.Exec("BEGIN TRANSACTION;")
    prevMSGdisplay := A_TickCount
    startOperation := A_TickCount
