@@ -71,7 +71,7 @@ struct DupePairRec {      // 16 bytes; AHK NumGet()s the fields at 0/4/8/12
 };
 
 std::vector<DupePairRec>    dupesPairsList;
-int                         dupesPairsMSD = 0;   // 1 when the sweep that filled dupesPairsList computed MSD scores
+int                         dupesPairsMSD = 0;   // 0 off, 1 MSD, 2 ZNCC (pixel verifier used by the last sweep)
 UINT                        dupesPairsMaxId = 0;
 size_t                      dupesPairsMaxIdCount = 0;
 std::vector<DupePairRec>    dupesSavedPairs;
@@ -109,9 +109,11 @@ struct DupesScanState {
 // [dupesScanGroupStart[g], dupesScanGroupStart[g+1]) and the last entry is the row
 // count - the same shape a CSR sparse matrix uses for its rows.
 std::vector<UINT64>         dupesScanHashes;
-std::vector<UINT64>         dupesScanFlipped;   // empty unless findFlippedDupes=1
-std::vector<UINT64>         dupesScanInverted;  // colour negatives' hashes; empty unless findInvertedDupes=1
-std::vector<UINT>           dupesScanIDs;       // resultedFilesList row indexes
+std::vector<UINT64>         dupesScanFlipped;      // empty unless findFlippedDupes=1
+std::vector<UINT64>         dupesScanInverted;     // colour negatives' hashes; empty unless findInvertedDupes=1
+std::vector<UINT64>         dupesScanDihedral;     // 7*rows hashes (orientations 1..7); empty unless dihedral=1
+std::vector<UINT64>         dupesScanInvDihedral;  // 7*rows hashes of negative (1..7); empty unless dihedral=1 && inverted=1
+std::vector<UINT>           dupesScanIDs;          // resultedFilesList row indexes
 std::vector<UINT>           dupesScanGroupStart;
 DupesScanState              dupesScanState = {};
 UINT                        dupesScanRows = 0;
@@ -301,6 +303,222 @@ static int dupesMsdScoreFlipped(const unsigned char *a, const unsigned char *b, 
     return (int)floor(sqrt((double)sum / ((double)count / 2.0)) + 0.5);
 }
 
+// Applies one of the 8 dihedral transforms (D4) to a 32x32 grayscale fingerprint:
+//   0 Id, 1 FlipX, 2 FlipY, 3 Rot180, 4 Transpose, 5 Rot90 CW, 6 Rot270 CW, 7 Anti-transpose.
+// Matches the exact DCT sign-flip / transpose order in calcPHashDihedral().
+static void dupesTransform32(const unsigned char *src, unsigned char *dst, int orient) {
+    switch (orient)
+    {
+    case 1: // FlipX
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 32; x++)
+                dst[y * 32 + x] = src[y * 32 + (31 - x)];
+        return;
+    case 2: // FlipY
+        for (int y = 0; y < 32; y++)
+            memcpy(dst + y * 32, src + (31 - y) * 32, 32);
+        return;
+    case 3: // Rot180
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 32; x++)
+                dst[y * 32 + x] = src[(31 - y) * 32 + (31 - x)];
+        return;
+    case 4: // Transpose
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 32; x++)
+                dst[y * 32 + x] = src[x * 32 + y];
+        return;
+    case 5: // Rot90 CW
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 32; x++)
+                dst[y * 32 + x] = src[(31 - x) * 32 + y];
+        return;
+    case 6: // Rot270 CW
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 32; x++)
+                dst[y * 32 + x] = src[x * 32 + (31 - y)];
+        return;
+    case 7: // Anti-transpose
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 32; x++)
+                dst[y * 32 + x] = src[(31 - x) * 32 + (31 - y)];
+        return;
+    default:
+        memcpy(dst, src, 1024);
+        return;
+    }
+}
+
+// Zero-mean Normalized Cross-Correlation (ZNCC) mapped to the [0..400] distance scale:
+//   dist = round((1 - zncc) * 200)
+// so 0 = identical (or linear brightness/contrast transform, zncc = +1.0), 50 = zncc 0.75,
+// 200 = uncorrelated (zncc = 0.0), 400 = opposite (zncc = -1.0).
+// Exact single-pass INT64 arithmetic; graylevelCompressor scale cancels out identically.
+QPV_FORCEINLINE int znccScore(const unsigned char *a, const unsigned char *b, const int count, const int scale, const bool inverted = false) {
+    if (a==NULL || b==NULL || count < 1)
+       return QPV_MSD_NONE;
+
+    INT64 sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+    int i = 0;
+    if (count <= 65536)
+    {
+       __m128i vSumA  = _mm_setzero_si128();
+       __m128i vSumB  = _mm_setzero_si128();
+       __m128i vSumAA = _mm_setzero_si128();
+       __m128i vSumBB = _mm_setzero_si128();
+       __m128i vSumAB = _mm_setzero_si128();
+       const __m128i zero = _mm_setzero_si128();
+       for ( ; i + 16 <= count ; i += 16)
+       {
+           const __m128i va = _mm_loadu_si128((const __m128i*)(a + i));
+           const __m128i vb = _mm_loadu_si128((const __m128i*)(b + i));
+           vSumA = _mm_add_epi64(vSumA, _mm_sad_epu8(va, zero));
+           vSumB = _mm_add_epi64(vSumB, _mm_sad_epu8(vb, zero));
+           const __m128i alo = _mm_unpacklo_epi8(va, zero);
+           const __m128i ahi = _mm_unpackhi_epi8(va, zero);
+           const __m128i blo = _mm_unpacklo_epi8(vb, zero);
+           const __m128i bhi = _mm_unpackhi_epi8(vb, zero);
+           vSumAA = _mm_add_epi32(vSumAA, _mm_madd_epi16(alo, alo));
+           vSumAA = _mm_add_epi32(vSumAA, _mm_madd_epi16(ahi, ahi));
+           vSumBB = _mm_add_epi32(vSumBB, _mm_madd_epi16(blo, blo));
+           vSumBB = _mm_add_epi32(vSumBB, _mm_madd_epi16(bhi, bhi));
+           vSumAB = _mm_add_epi32(vSumAB, _mm_madd_epi16(alo, blo));
+           vSumAB = _mm_add_epi32(vSumAB, _mm_madd_epi16(ahi, bhi));
+       }
+
+       sa = (INT64)_mm_cvtsi128_si32(vSumA) + (INT64)_mm_cvtsi128_si32(_mm_srli_si128(vSumA, 8));
+       sb = (INT64)_mm_cvtsi128_si32(vSumB) + (INT64)_mm_cvtsi128_si32(_mm_srli_si128(vSumB, 8));
+
+       vSumAA = _mm_add_epi32(vSumAA, _mm_shuffle_epi32(vSumAA, _MM_SHUFFLE(1, 0, 3, 2)));
+       vSumAA = _mm_add_epi32(vSumAA, _mm_shuffle_epi32(vSumAA, _MM_SHUFFLE(2, 3, 0, 1)));
+       saa = (INT64)_mm_cvtsi128_si32(vSumAA);
+
+       vSumBB = _mm_add_epi32(vSumBB, _mm_shuffle_epi32(vSumBB, _MM_SHUFFLE(1, 0, 3, 2)));
+       vSumBB = _mm_add_epi32(vSumBB, _mm_shuffle_epi32(vSumBB, _MM_SHUFFLE(2, 3, 0, 1)));
+       sbb = (INT64)_mm_cvtsi128_si32(vSumBB);
+
+       vSumAB = _mm_add_epi32(vSumAB, _mm_shuffle_epi32(vSumAB, _MM_SHUFFLE(1, 0, 3, 2)));
+       vSumAB = _mm_add_epi32(vSumAB, _mm_shuffle_epi32(vSumAB, _MM_SHUFFLE(2, 3, 0, 1)));
+       sab = (INT64)_mm_cvtsi128_si32(vSumAB);
+    }
+
+    for ( ; i < count ; i++)
+    {
+        const INT64 va = (INT64)a[i];
+        const INT64 vb = (INT64)b[i];
+        sa  += va;
+        sb  += vb;
+        saa += va * va;
+        sbb += vb * vb;
+        sab += va * vb;
+    }
+
+    const INT64 n = (INT64)count;
+    const INT64 varA = n * saa - sa * sa;
+    const INT64 varB = n * sbb - sb * sb;
+    double zncc;
+    if (varA <= 0 || varB <= 0)
+    {
+       if (varA <= 0 && varB <= 0)
+       {
+          if (inverted)
+          {
+             const int invMax = (scale > 1) ? (int)floor(255.0 / (double)scale + 0.5) : 255;
+             zncc = ((int)a[0] == invMax - (int)b[0]) ? 1.0 : 0.0;
+          }
+          else
+             zncc = (a[0] == b[0]) ? 1.0 : 0.0;
+       }
+       else
+          zncc = 0.0;
+    }
+    else
+    {
+       INT64 num = n * sab - sa * sb;
+       if (inverted)
+          num = -num;
+       zncc = (double)num / sqrt((double)varA * (double)varB);
+       if (zncc > 1.0) zncc = 1.0;
+       else if (zncc < -1.0) zncc = -1.0;
+    }
+
+    return (int)floor((1.0 - zncc) * 200.0 + 0.5);
+}
+
+DLL_API int DLL_CALLCONV dupesZnccScore(const unsigned char *a, const unsigned char *b, int count, int scale, int inverted) {
+    return znccScore(a, b, count, scale, inverted!=0);
+}
+
+static int dupesMsdScoreOrient(const unsigned char *a, const unsigned char *b, const int count, const int scale, const int orient, const bool inverted) {
+    if (orient==0 || count!=1024)
+       return inverted ? dupesMsdScoreInverted(a, b, count, scale) : msdScore(a, b, count, scale);
+
+    if (orient==1 && !inverted)
+       return dupesMsdScoreFlipped(a, b, count, scale);
+
+    unsigned char bt[1024];
+    dupesTransform32(b, bt, orient);
+    return inverted ? dupesMsdScoreInverted(a, bt, 1024, scale) : msdScore(a, bt, 1024, scale);
+}
+
+static int dupesZnccScoreOrient(const unsigned char *a, const unsigned char *b, const int count, const int scale, const int orient, const bool inverted) {
+    if (orient==0 || count!=1024)
+       return znccScore(a, b, count, scale, inverted);
+
+    unsigned char bt[1024];
+    dupesTransform32(b, bt, orient);
+    return znccScore(a, bt, 1024, scale, inverted);
+}
+
+// PDQ-calibrated gradient quality score (0..100) computed from a 32x32 grayscale fingerprint.
+// Downsamples 32x32 to 16x16 via exact 2x2 sums (0..1020), sums integer-quantized horizontal
+// and vertical gradients (|a - b| * 25 / 255, dead-zoning +/-2 noise to 0), and scales to
+// 0..100 via min(100, gradSum / 90). Strictly invariant under all 8 dihedral orientations
+// and colour inversion (255 - p).
+static int dupesGradientQuality(const unsigned char *img32) {
+    if (img32==NULL)
+       return 0;
+
+    int block[16][16];
+    for (int r = 0; r < 16; r++)
+    {
+        const unsigned char *row0 = img32 + (r * 2) * 32;
+        const unsigned char *row1 = row0 + 32;
+        for (int c = 0; c < 16; c++)
+        {
+            const int x = c * 2;
+            block[r][c] = (int)row0[x] + (int)row0[x + 1] + (int)row1[x] + (int)row1[x + 1];
+        }
+    }
+
+    int gradSum = 0;
+    for (int r = 0; r < 16; r++)
+    {
+        for (int c = 0; c < 15; c++)
+        {
+            const int d = block[r][c] - block[r][c + 1];
+            gradSum += ((d < 0 ? -d : d) * 25) / 255;
+        }
+    }
+    for (int r = 0; r < 15; r++)
+    {
+        for (int c = 0; c < 16; c++)
+        {
+            const int d = block[r][c] - block[r + 1][c];
+            gradSum += ((d < 0 ? -d : d) * 25) / 255;
+        }
+    }
+
+    const int q = gradSum / 90;
+    return (q > 100) ? 100 : q;
+}
+
+DLL_API int DLL_CALLCONV dupesCalcGradientQuality(const unsigned char *img32, UINT size) {
+    if (img32==NULL || size!=1024)
+       return -1;
+    return dupesGradientQuality(img32);
+}
+
 // The fingerprints live in the database as Chr(gray + 161), so the AHK string holding
 // them is one UTF-16 code unit per pixel in U+00A1..U+01A0 and needs no conversion on
 // the way in - AHK hands over the pointer and this walks it.
@@ -417,6 +635,8 @@ DLL_API UINT DLL_CALLCONV dupesClearPairs() {
     dupesScanHashes.clear();     dupesScanHashes.shrink_to_fit();
     dupesScanFlipped.clear();    dupesScanFlipped.shrink_to_fit();
     dupesScanInverted.clear();   dupesScanInverted.shrink_to_fit();
+    dupesScanDihedral.clear();   dupesScanDihedral.shrink_to_fit();
+    dupesScanInvDihedral.clear(); dupesScanInvDihedral.shrink_to_fit();
     dupesScanIDs.clear();        dupesScanIDs.shrink_to_fit();
     dupesScanGroupStart.clear(); dupesScanGroupStart.shrink_to_fit();
     dupesScanRowEnd.clear();     dupesScanRowEnd.shrink_to_fit();
@@ -472,16 +692,18 @@ struct DupesMIHIndex;
 
 struct DupesSweepCtx {
     const UINT64 *hashes;
-    const UINT64 *flipped;    // may alias hashes when flipped detection is off
-    const UINT64 *inverted;   // colour negatives' hashes; NULL when inverted detection is off
+    const UINT64 *flipped;     // may alias hashes when flipped detection is off
+    const UINT64 *inverted;    // colour negatives' hashes; NULL when inverted detection is off
+    const UINT64 *dihedral;    // 7*rows hashes (orientations 1..7); NULL unless checkFlipped == 2
+    const UINT64 *invDihedral; // 7*rows hashes of negative (1..7); NULL unless checkFlipped == 2 && checkInverted == 1
     const UINT   *ids;
-    const UINT   *rowEnd;     // NULL: every row's group ends at flatEnd (the one-group entry point)
+    const UINT   *rowEnd;      // NULL: every row's group ends at flatEnd (the one-group entry point)
     UINT   flatEnd;
     UINT64 hamMask;
     int    threshold;
     int    checkInverted;
-    int    checkFlipped;
-    bool   wantMSD;
+    int    checkFlipped;       // 0 off, 1 H-flip, 2 8-way dihedral
+    int    pixMetric;          // 0 off, 1 MSD, 2 ZNCC
     const DupesMIHIndex *mih;
 };
 
@@ -516,6 +738,7 @@ struct DupesMIHIndex {
     int    threshold = -1;
     int    checkInverted = 0;
     int    checkFlipped = 0;
+    bool   hasInvDihedral = false;
     bool   attempted = false;
     bool   active = false;
     int    m = 0;
@@ -546,13 +769,16 @@ struct DupesMIHIndex {
         threshold = -1;
         checkInverted = 0;
         checkFlipped = 0;
+        hasInvDihedral = false;
         attempted = false;
     }
 
     bool matches(UINT r, const DupesSweepCtx &C) const {
+        const bool wantInvDih = (C.checkInverted == 1 && C.checkFlipped == 2 && C.invDihedral != NULL);
         return attempted && groupEnd > groupStart && r >= groupStart && r < groupEnd
             && hamMask == C.hamMask && threshold == C.threshold
-            && checkInverted == C.checkInverted && checkFlipped == C.checkFlipped;
+            && checkInverted == C.checkInverted && checkFlipped == C.checkFlipped
+            && hasInvDihedral == wantInvDih;
     }
 };
 
@@ -690,6 +916,12 @@ static void dupesParallelFor(const int count, F body, const bool worthATeam = tr
 // And never plan more items than this in one block, whatever the arithmetic says.
 #define QPV_SWEEP_MAX_ITEMS  4096
 
+QPV_FORCEINLINE UINT dupesScorePixOrient(const int metric, const unsigned char *pa, const unsigned char *pb, const int stride, const int scale, const int orient, const bool inverted) {
+    return (metric==2)
+         ? (UINT)dupesZnccScoreOrient(pa, pb, stride, scale, orient, inverted)
+         : (UINT)dupesMsdScoreOrient(pa, pb, stride, scale, orient, inverted);
+}
+
 QPV_FORCEINLINE void dupesCheckAndEmitPair(
     const DupesSweepCtx &C, const UINT secondIndex, const UINT mainIndex,
     const UINT64 hashSecond, const UINT64 invert2ndindex, const UINT64 flipped2ndindex,
@@ -697,38 +929,85 @@ QPV_FORCEINLINE void dupesCheckAndEmitPair(
     const UINT64 hMain = C.hashes[mainIndex];
     const UINT64 hamMask = C.hamMask;
     const int threshold = C.threshold;
-    const int diff  = hammingDistance(hMain, hashSecond, hamMask);
-    const int diff2 = (C.checkInverted==1) ? hammingDistance(hMain, invert2ndindex, hamMask) : 900;
-    const int diff3 = (C.checkFlipped==1)  ? hammingDistance(hMain, flipped2ndindex, hamMask) : 900;
 
-    int bestDiff = diff;
-    if (diff2 < bestDiff) bestDiff = diff2;
-    if (diff3 < bestDiff) bestDiff = diff3;
+    int bestDiff;
+    unsigned int normMask = 0, invMask = 0;
 
-    if (bestDiff >= threshold)
-       return;
+    if (C.checkFlipped==2 && C.dihedral!=NULL)
+    {
+       bestDiff = hammingDistance(hMain, hashSecond, hamMask);
+       if (bestDiff < threshold)
+          normMask |= 1u;
+
+       const UINT64 *dih = C.dihedral + (size_t)secondIndex * 7;
+       for (int k = 0; k < 7; k++)
+       {
+           const int d = hammingDistance(hMain, dih[k], hamMask);
+           if (d < bestDiff) bestDiff = d;
+           if (d < threshold) normMask |= (1u << (k + 1));
+       }
+
+       if (C.checkInverted==1)
+       {
+          const int di0 = hammingDistance(hMain, invert2ndindex, hamMask);
+          if (di0 < bestDiff) bestDiff = di0;
+          if (di0 < threshold) invMask |= 1u;
+
+          if (C.invDihedral!=NULL)
+          {
+             const UINT64 *invDih = C.invDihedral + (size_t)secondIndex * 7;
+             for (int k = 0; k < 7; k++)
+             {
+                 const int d = hammingDistance(hMain, invDih[k], hamMask);
+                 if (d < bestDiff) bestDiff = d;
+                 if (d < threshold) invMask |= (1u << (k + 1));
+             }
+          }
+       }
+
+       if (bestDiff >= threshold)
+          return;
+    }
+    else
+    {
+       const int diff  = hammingDistance(hMain, hashSecond, hamMask);
+       const int diff2 = (C.checkInverted==1) ? hammingDistance(hMain, invert2ndindex, hamMask) : 900;
+       const int diff3 = (C.checkFlipped==1)  ? hammingDistance(hMain, flipped2ndindex, hamMask) : 900;
+
+       bestDiff = diff;
+       if (diff2 < bestDiff) bestDiff = diff2;
+       if (diff3 < bestDiff) bestDiff = diff3;
+
+       if (bestDiff >= threshold)
+          return;
+
+       if (diff  < threshold) normMask |= 1u;
+       if (diff3 < threshold) normMask |= 2u;   // orient 1 = FlipX
+       if (diff2 < threshold) invMask  |= 1u;
+    }
 
     UINT mse = QPV_MSD_NONE;
-    if (C.wantMSD && dupesPixOK[mainIndex] && dupesPixOK[secondIndex])
+    if (C.pixMetric > 0 && dupesPixOK[mainIndex] && dupesPixOK[secondIndex])
     {
        const unsigned char *pa = &dupesPixData[(size_t)mainIndex * dupesPixStride];
        const unsigned char *pb = &dupesPixData[(size_t)secondIndex * dupesPixStride];
        const int stride = (int)dupesPixStride;
        bool haveMse = false;
-       if (diff < threshold)
+       for (unsigned int m = normMask; m != 0; m &= m - 1)
        {
-          mse = (UINT)msdScore(pa, pb, stride, dupesPixScale);
-          haveMse = true;
+           int t = 0;
+           unsigned int bit = m & (~m + 1u);
+           while ((bit >>= 1) != 0) t++;
+           const UINT s = dupesScorePixOrient(C.pixMetric, pa, pb, stride, dupesPixScale, t, false);
+           if (!haveMse || s < mse) { mse = s; haveMse = true; }
        }
-       if (diff2 < threshold)
+       for (unsigned int m = invMask; m != 0; m &= m - 1)
        {
-          const UINT m2 = (UINT)dupesMsdScoreInverted(pa, pb, stride, dupesPixScale);
-          if (!haveMse || m2 < mse) { mse = m2; haveMse = true; }
-       }
-       if (diff3 < threshold)
-       {
-          const UINT m3 = (UINT)dupesMsdScoreFlipped(pa, pb, stride, dupesPixScale);
-          if (!haveMse || m3 < mse) { mse = m3; haveMse = true; }
+           int t = 0;
+           unsigned int bit = m & (~m + 1u);
+           while ((bit >>= 1) != 0) t++;
+           const UINT s = dupesScorePixOrient(C.pixMetric, pa, pb, stride, dupesPixScale, t, true);
+           if (!haveMse || s < mse) { mse = s; haveMse = true; }
        }
     }
 
@@ -780,6 +1059,7 @@ static bool dupesMIHBuild(const DupesSweepCtx &C, const UINT gStart, const UINT 
     dupesMIH.threshold = C.threshold;
     dupesMIH.checkInverted = C.checkInverted;
     dupesMIH.checkFlipped = C.checkFlipped;
+    dupesMIH.hasInvDihedral = (C.checkInverted == 1 && C.checkFlipped == 2 && C.invDihedral != NULL);
     dupesMIH.attempted = true;
 
     const UINT M = dupesMIH.M;
@@ -892,13 +1172,16 @@ static bool dupesMIHBuild(const DupesSweepCtx &C, const UINT gStart, const UINT 
     }, parBuild);
 
     const double bfPairs = (double)M * (double)(M - 1) * 0.5;
-    const int mult = 1 + (C.checkInverted==1 ? 1 : 0) + (C.checkFlipped==1 ? 1 : 0);
+    const int orientMult = (C.checkFlipped==2 && C.dihedral!=NULL) ? 8 : (C.checkFlipped==1 ? 2 : 1);
+    const int invMult = (C.checkInverted==1) ? ((C.checkFlipped==2 && C.invDihedral!=NULL) ? 8 : 1) : 0;
+    const int mult = orientMult + invMult;
     const double probeOps = (double)M * (double)bestM * (double)(1 + bestFlip * bestW) * (double)mult;
     double candEntries = 0.0;
     for (int k = 0; k < bestM; k++)
     {
         const UINT *cnt = dupesMIH.head[k].data() + 1;
         double sameAndFlip = 0.0;
+        double invPairs = 0.0;
         for (UINT b = 0; b < nbuckets; b++)
         {
             const double c = (double)cnt[b];
@@ -907,7 +1190,7 @@ static bool dupesMIHBuild(const DupesSweepCtx &C, const UINT gStart, const UINT 
 
             sameAndFlip += c * (c - 1.0) * 0.5;
             if (C.checkInverted==1)
-               candEntries += c * (double)cnt[b ^ maskKey] * 0.5;
+               invPairs += c * (double)cnt[b ^ maskKey] * 0.5;
 
             if (bestFlip == 1)
             {
@@ -916,13 +1199,13 @@ static bool dupesMIHBuild(const DupesSweepCtx &C, const UINT gStart, const UINT 
                    const UINT nb = b ^ (1u << bit);
                    sameAndFlip += c * (double)cnt[nb] * 0.5;
                    if (C.checkInverted==1)
-                      candEntries += c * (double)cnt[(b ^ maskKey) ^ (1u << bit)] * 0.5;
+                      invPairs += c * (double)cnt[(b ^ maskKey) ^ (1u << bit)] * 0.5;
                }
             }
         }
-        candEntries += sameAndFlip;
-        if (C.checkFlipped==1)
-           candEntries += sameAndFlip;
+        candEntries += sameAndFlip * (double)orientMult;
+        if (invMult > 0)
+           candEntries += invPairs * (double)invMult;
     }
 
     if (candEntries > bfPairs * 0.25 || candEntries * 6.0 + probeOps * 2.0 > bfPairs * 0.70)
@@ -993,12 +1276,35 @@ static void mihSweepRowsInto(const DupesSweepCtx &C, const DupesMIHIndex &MIH, c
         const UINT64 hashSecond = givenHashesArray[secondIndex];
         const UINT64 invert2ndindex = (checkInverted==1) ? givenInvertedHashesArray[secondIndex] : 0;
         const UINT64 flipped2ndindex = (checkFlipped==1) ? givenFlippedHashesArray[secondIndex] : 0;
-        const bool probeFlip = (checkFlipped==1)
-            && (((flipped2ndindex ^ hashSecond) & hamMask) != 0)
-            && (checkInverted!=1 || (((flipped2ndindex ^ invert2ndindex) & hamMask) != 0));
+
+        UINT64 probes[16];
+        int nProbes = 0;
+        auto addProbe = [&](const UINT64 h) {
+            for (int p = 0; p < nProbes; p++)
+                if (((probes[p] ^ h) & hamMask) == 0)
+                   return;
+            probes[nProbes++] = h;
+        };
+        addProbe(hashSecond);
+        if (checkInverted==1)
+           addProbe(invert2ndindex);
+        if (checkFlipped==1)
+           addProbe(flipped2ndindex);
+        else if (checkFlipped==2 && C.dihedral!=NULL)
+        {
+           const UINT64 *dih = C.dihedral + (size_t)secondIndex * 7;
+           for (int d = 0; d < 7; d++)
+               addProbe(dih[d]);
+           if (checkInverted==1 && C.invDihedral!=NULL)
+           {
+              const UINT64 *invDih = C.invDihedral + (size_t)secondIndex * 7;
+              for (int d = 0; d < 7; d++)
+                  addProbe(invDih[d]);
+           }
+        }
 
         // Single-bucket exact lookup: vals[0] is already unique and ascending.
-        if (m == 1 && maxFlip == 0 && checkInverted!=1 && !probeFlip)
+        if (m == 1 && maxFlip == 0 && nProbes == 1)
         {
            const UINT key = mihExtractKey(MIH.byteLut[0], hashSecond);
            const UINT *hd = MIH.head[0].data();
@@ -1055,12 +1361,17 @@ static void mihSweepRowsInto(const DupesSweepCtx &C, const DupesMIHIndex &MIH, c
                    continue;
 
                 const UINT64 hMain = givenHashesArray[gStart + cand];
-                if (hammingDistance(hMain, hashSecond, hamMask) >= threshold)
+                bool matched = false;
+                for (int p = 0; p < nProbes; p++)
                 {
-                   if (checkInverted!=1 || hammingDistance(hMain, invert2ndindex, hamMask) >= threshold)
-                      if (checkFlipped!=1 || hammingDistance(hMain, flipped2ndindex, hamMask) >= threshold)
-                         continue;
+                    if (hammingDistance(hMain, probes[p], hamMask) < threshold)
+                    {
+                       matched = true;
+                       break;
+                    }
                 }
+                if (!matched)
+                   continue;
 
                 if (!denseBits)
                 {
@@ -1087,12 +1398,8 @@ static void mihSweepRowsInto(const DupesSweepCtx &C, const DupesMIHIndex &MIH, c
 
         for (int k = 0; k < m; k++)
         {
-            const UINT key = mihExtractKey(MIH.byteLut[k], hashSecond);
-            probeKey(k, key);
-            if (checkInverted==1)
-               probeKey(k, mihExtractKey(MIH.byteLut[k], invert2ndindex));
-            if (probeFlip)
-               probeKey(k, mihExtractKey(MIH.byteLut[k], flipped2ndindex));
+            for (int p = 0; p < nProbes; p++)
+                probeKey(k, mihExtractKey(MIH.byteLut[k], probes[p]));
         }
 
         if (hitCount == 0)
@@ -1510,7 +1817,7 @@ DLL_API UINT DLL_CALLCONV dupesSweepPairs(UINT64 *givenHashesArray, UINT64 *give
     // than reading past its end.
     if (offsetu==0)
     {
-       if (doMSD==1 && pixelBlob!=NULL && pixStride > 0)
+       if ((doMSD==1 || doMSD==2) && pixelBlob!=NULL && pixStride > 0)
           decodeFingerprintBlob(pixelBlob, arraySize, (UINT)pixStride, grayCompressor);
        else
        {
@@ -1521,25 +1828,85 @@ DLL_API UINT DLL_CALLCONV dupesSweepPairs(UINT64 *givenHashesArray, UINT64 *give
     }
 
     DupesSweepCtx C;
-    C.hashes   = givenHashesArray;
-    C.flipped  = (givenFlippedHashesArray!=NULL) ? givenFlippedHashesArray : givenHashesArray;
-    C.inverted = givenInvertedHashesArray;
-    C.ids      = givenIDs;
-    C.rowEnd   = NULL;
-    C.flatEnd  = n;
-    C.hamMask  = buildHamMask(hamDistLBorderCrop, hamDistRBorderCrop);
-    C.threshold = threshold;
+    C.hashes      = givenHashesArray;
+    C.flipped     = (givenFlippedHashesArray!=NULL) ? givenFlippedHashesArray : givenHashesArray;
+    C.inverted    = givenInvertedHashesArray;
+    C.dihedral    = NULL;
+    C.invDihedral = NULL;
+    C.ids         = givenIDs;
+    C.rowEnd      = NULL;
+    C.flatEnd     = n;
+    C.hamMask     = buildHamMask(hamDistLBorderCrop, hamDistRBorderCrop);
+    C.threshold   = threshold;
     C.checkInverted = (givenInvertedHashesArray!=NULL) ? checkInverted : 0;
     C.checkFlipped  = (givenFlippedHashesArray!=NULL) ? checkFlipped : 0;
-    C.wantMSD  = (doMSD==1 && dupesPixStride > 0 && dupesPixOK.size() >= (size_t)arraySize);
-    C.mih      = NULL;
-    if (C.wantMSD)
-       dupesPairsMSD = 1;
+    C.pixMetric   = ((doMSD==1 || doMSD==2) && dupesPixStride > 0 && dupesPixOK.size() >= (size_t)arraySize) ? doMSD : 0;
+    C.mih         = NULL;
+    if (C.pixMetric > 0)
+       dupesPairsMSD = C.pixMetric;
 
     // The caller walks the outer index in batches of "stepping" so it can show
     // progress and stay interruptible; the old code covered offsetu ..
     // offsetu+stepping inclusive, which is preserved here. Arithmetic stays in
     // INT64 so large stepping values cannot overflow signed 32-bit INT.
+    const INT64 firstIndex = (INT64)offsetu;
+    INT64 lastIndex = firstIndex + (INT64)stepping;
+    if (lastIndex > (INT64)n - 1)
+       lastIndex = (INT64)n - 1;
+
+    if (lastIndex - firstIndex >= (INT64)0x7FFFFFFF)
+       lastIndex = firstIndex + (INT64)0x7FFFFFFF - 1;
+
+    if (firstIndex > lastIndex)
+       return 0;
+
+    const UINT results = sweepOuterRange(C, 0, n, (UINT)firstIndex, (UINT)lastIndex);
+    *hoffset = (int)(lastIndex - firstIndex + 1);
+    return results;
+}
+
+// Single-group reference sweep for 8-way dihedral orientation matching (checkFlipped=2).
+// Stays exported alongside dupesSweepPairs() so tests/sweep_smoke.cpp can hold the
+// whole-scan dihedral sweep (brute force + MIH, across thread counts) byte-identical.
+DLL_API UINT DLL_CALLCONV dupesSweepPairsDihedral(UINT64 *givenHashesArray, UINT64 *givenDihedral7, UINT64 *givenInvertedHashesArray, UINT64 *givenInvDihedral7, UINT *givenIDs, const wchar_t *pixelBlob, UINT arraySize, int threshold, UINT hamDistLBorderCrop, UINT hamDistRBorderCrop, int checkInverted, int doMSD, int grayCompressor, int pixStride, int stepping, int offsetu, int* hoffset) {
+    if (hoffset==NULL)
+       return 0;
+
+    *hoffset = 0;
+    const UINT n = arraySize;
+    if (givenHashesArray==NULL || givenIDs==NULL || n < 2 || offsetu < 0 || (UINT)offsetu >= n || stepping < 0)
+       return 0;
+
+    if (offsetu==0)
+    {
+       if ((doMSD==1 || doMSD==2) && pixelBlob!=NULL && pixStride > 0)
+          decodeFingerprintBlob(pixelBlob, arraySize, (UINT)pixStride, grayCompressor);
+       else
+       {
+          dupesPixData.clear();
+          dupesPixOK.clear();
+          dupesPixStride = 0;
+       }
+    }
+
+    DupesSweepCtx C;
+    C.hashes      = givenHashesArray;
+    C.flipped     = givenHashesArray;
+    C.inverted    = givenInvertedHashesArray;
+    C.dihedral    = givenDihedral7;
+    C.invDihedral = (givenInvertedHashesArray!=NULL) ? givenInvDihedral7 : NULL;
+    C.ids         = givenIDs;
+    C.rowEnd      = NULL;
+    C.flatEnd     = n;
+    C.hamMask     = buildHamMask(hamDistLBorderCrop, hamDistRBorderCrop);
+    C.threshold   = threshold;
+    C.checkInverted = (givenInvertedHashesArray!=NULL) ? checkInverted : 0;
+    C.checkFlipped  = (givenDihedral7!=NULL) ? 2 : 0;
+    C.pixMetric   = ((doMSD==1 || doMSD==2) && dupesPixStride > 0 && dupesPixOK.size() >= (size_t)arraySize) ? doMSD : 0;
+    C.mih         = NULL;
+    if (C.pixMetric > 0)
+       dupesPairsMSD = C.pixMetric;
+
     const INT64 firstIndex = (INT64)offsetu;
     INT64 lastIndex = firstIndex + (INT64)stepping;
     if (lastIndex > (INT64)n - 1)
@@ -1583,6 +1950,8 @@ DLL_API int DLL_CALLCONV dupesScanBegin(UINT rows, UINT groups, int pixStride, i
     dupesScanHashes.clear();
     dupesScanFlipped.clear();
     dupesScanInverted.clear();
+    dupesScanDihedral.clear();
+    dupesScanInvDihedral.clear();
     dupesScanIDs.clear();
     dupesScanGroupStart.clear();
     dupesScanRowEnd.clear();
@@ -1615,7 +1984,7 @@ DLL_API int DLL_CALLCONV dupesScanBegin(UINT rows, UINT groups, int pixStride, i
         dupesScanIDs.assign(rows, 0);
         if (groups < 0xFFFFFFFFu)
            dupesScanGroupStart.reserve((size_t)groups + 1);
-        if (doMSD==1 && pixStride > 0)
+        if ((doMSD==1 || doMSD==2) && pixStride > 0)
         {
            if ((size_t)rows > ((size_t)-1) / (size_t)pixStride)
               throw std::bad_alloc();
@@ -1623,7 +1992,7 @@ DLL_API int DLL_CALLCONV dupesScanBegin(UINT rows, UINT groups, int pixStride, i
            dupesPixScale = (grayCompressor > 1) ? grayCompressor : 1;
            dupesPixData.assign((size_t)rows * (size_t)pixStride, 0);
            dupesPixOK.assign(rows, 0);
-           dupesScanWantMSD = 1;
+           dupesScanWantMSD = doMSD;
         }
     }
     catch (...)
@@ -1691,8 +2060,46 @@ DLL_API int DLL_CALLCONV dupesScanFeed(UINT firstIndex, UINT count, const UINT64
     if (!dupesScanFeedOptional(dupesScanInverted, firstIndex, count, inverted))
        return 0;
 
-    if (dupesScanWantMSD==1 && pixelBlob!=NULL)
+    if ((dupesScanWantMSD==1 || dupesScanWantMSD==2) && pixelBlob!=NULL)
        decodeFingerprintChunk(pixelBlob, firstIndex, count);
+
+    return 1;
+}
+
+// Copies count * 7 dihedral hashes (orientations 1..7) into the optional dihedral array.
+static bool dupesScanFeedOptional7(std::vector<UINT64> &dst, UINT firstIndex, UINT count, const UINT64 *src) {
+    if (src==NULL)
+       return true;
+
+    const size_t total7 = (size_t)dupesScanRows * 7;
+    if (dst.size() < total7)
+    {
+       try
+       {
+          dst.assign(total7, 0);
+       }
+       catch (...)
+       {
+          dst.clear();
+          dupesScanState.lastError = 1;
+          dupesScanState.phase = -1;
+          return false;
+       }
+    }
+
+    memcpy(&dst[(size_t)firstIndex * 7], src, (size_t)count * 7 * sizeof(UINT64));
+    return true;
+}
+
+DLL_API int DLL_CALLCONV dupesScanFeedDihedral(UINT firstIndex, UINT count, const UINT64 *dihedral7, const UINT64 *invDihedral7) {
+    if (count==0 || firstIndex > dupesScanRows || count > dupesScanRows - firstIndex)
+       return 0;
+
+    if (!dupesScanFeedOptional7(dupesScanDihedral, firstIndex, count, dihedral7))
+       return 0;
+
+    if (!dupesScanFeedOptional7(dupesScanInvDihedral, firstIndex, count, invDihedral7))
+       return 0;
 
     return 1;
 }
@@ -1817,20 +2224,27 @@ DLL_API int DLL_CALLCONV dupesScanStep(int threshold, UINT hamDistLBorderCrop, U
     }
 
     DupesSweepCtx C;
-    C.hashes   = dupesScanHashes.data();
-    C.flipped  = (dupesScanFlipped.size() >= dupesScanRows) ? dupesScanFlipped.data() : dupesScanHashes.data();
-    C.inverted = (dupesScanInverted.size() >= dupesScanRows) ? dupesScanInverted.data() : NULL;
-    C.ids      = dupesScanIDs.data();
-    C.rowEnd   = dupesScanRowEnd.data();
-    C.flatEnd  = dupesScanRows;
-    C.hamMask  = buildHamMask(hamDistLBorderCrop, hamDistRBorderCrop);
-    C.threshold = threshold;
+    C.hashes      = dupesScanHashes.data();
+    C.flipped     = (dupesScanFlipped.size() >= dupesScanRows) ? dupesScanFlipped.data() : dupesScanHashes.data();
+    C.inverted    = (dupesScanInverted.size() >= dupesScanRows) ? dupesScanInverted.data() : NULL;
+    C.dihedral    = (dupesScanDihedral.size() >= (size_t)dupesScanRows * 7) ? dupesScanDihedral.data() : NULL;
+    C.invDihedral = (dupesScanInvDihedral.size() >= (size_t)dupesScanRows * 7) ? dupesScanInvDihedral.data() : NULL;
+    C.ids         = dupesScanIDs.data();
+    C.rowEnd      = dupesScanRowEnd.data();
+    C.flatEnd     = dupesScanRows;
+    C.hamMask     = buildHamMask(hamDistLBorderCrop, hamDistRBorderCrop);
+    C.threshold   = threshold;
     C.checkInverted = (C.inverted!=NULL) ? checkInverted : 0;
-    C.checkFlipped  = (dupesScanFlipped.size() >= dupesScanRows) ? checkFlipped : 0;
-    C.wantMSD  = (dupesScanWantMSD==1 && dupesPixStride > 0 && dupesPixOK.size() >= dupesScanRows);
-    C.mih      = NULL;
-    if (C.wantMSD)
-       dupesPairsMSD = 1;
+    if (checkFlipped==2 && C.dihedral!=NULL)
+       C.checkFlipped = 2;
+    else if (checkFlipped==1 && dupesScanFlipped.size() >= dupesScanRows)
+       C.checkFlipped = 1;
+    else
+       C.checkFlipped = 0;
+    C.pixMetric   = ((dupesScanWantMSD==1 || dupesScanWantMSD==2) && dupesPixStride > 0 && dupesPixOK.size() >= dupesScanRows) ? dupesScanWantMSD : 0;
+    C.mih         = NULL;
+    if (C.pixMetric > 0)
+       dupesPairsMSD = C.pixMetric;
 
     if (msBudget < 1)
        msBudget = 1;
@@ -1985,6 +2399,8 @@ DLL_API int DLL_CALLCONV dupesScanEnd() {
     dupesScanHashes.clear();     dupesScanHashes.shrink_to_fit();
     dupesScanFlipped.clear();    dupesScanFlipped.shrink_to_fit();
     dupesScanInverted.clear();   dupesScanInverted.shrink_to_fit();
+    dupesScanDihedral.clear();   dupesScanDihedral.shrink_to_fit();
+    dupesScanInvDihedral.clear(); dupesScanInvDihedral.shrink_to_fit();
     dupesScanIDs.clear();        dupesScanIDs.shrink_to_fit();
     dupesScanGroupStart.clear(); dupesScanGroupStart.shrink_to_fit();
     dupesScanRowEnd.clear();     dupesScanRowEnd.shrink_to_fit();
@@ -2119,7 +2535,7 @@ DLL_API UINT DLL_CALLCONV dupesApplyFilter(int hamLo, int hamHi, int mseLo, int 
     if (mseLo > mseHi)
        std::swap(mseLo, mseHi);
 
-    const bool allowMSE = (dupesHaveMSD()==1);
+    const bool allowMSE = (dupesHaveMSD() > 0);
     const UINT NONE = 0xFFFFFFFFu;
     const UINT minMembers = (UINT)((remSingles > 0) ? remSingles : 0);
     const size_t hintSlots = (dupesPairsMaxIdCount == n && dupesPairsMaxId < NONE)
@@ -2505,18 +2921,24 @@ struct DupesQueryCfg {
     UINT nocaseMask = 0;      // bit k set when key column k is COLLATE NOCASE
     int  hasHash = 0;
     int  hasFlip = 0;
-    int  hasPix = 0;
+    int  hasPix = 0;          // 0 none, 1 MSD (store), 2 ZNCC (store), 3 transient p.big (dihedral/quality only)
     int  pixStride = 0;
     int  grayCompressor = 1;
     int  negKind = 0;         // 2 dHash, 3 pHash, 4 lHash: the negatives' fingerprint column is present
     int  pHashMode = 1;
+    int  dihedral = 0;        // 1: compute 7 dihedral orientations from p.big (pHash only)
+    int  minQuality = 0;      // 0: off, 1..100: drop rows with dupesGradientQuality(p.big) < minQuality
     int  negLUT[256] = {};
+    unsigned char posByteLUT[256] = {};
+    unsigned char negByteLUT[256] = {};
 };
 static DupesQueryCfg dupesQCfg;
 
-// defined with the hash generation below
+// defined with the hash generation / DCT below
 static void   dupesNegativeLUT(int *lut, int level);
+static void   dupesBuildPHashByteLUTs(unsigned char *posLUT, unsigned char *negLUT, int level);
 static UINT64 dupesNegativeHash(const unsigned char *fp, const int *lut, int kind, int mode);
+DLL_API int DLL_CALLCONV calcPHashDihedral(const unsigned char *givenArray, UINT size, int compareMethod, UINT64 *out8);
 
 // scan cursor: where the current run of equal-key rows began in the output arrays
 static size_t dupesRunStart = 0;
@@ -2803,6 +3225,8 @@ static void dupesQueryReset() {
     dupesScanHashes.clear();
     dupesScanFlipped.clear();
     dupesScanInverted.clear();
+    dupesScanDihedral.clear();
+    dupesScanInvDihedral.clear();
     dupesScanIDs.clear();
     dupesScanGroupStart.clear();
     dupesScanRowEnd.clear();
@@ -2882,7 +3306,13 @@ static void dupesCloseRun() {
        if (!dupesScanInverted.empty())
           dupesScanInverted.resize(dupesRunStart);
 
-       if (dupesQCfg.hasPix==1 && dupesPixStride > 0)
+       if (!dupesScanDihedral.empty())
+          dupesScanDihedral.resize(dupesRunStart * 7);
+
+       if (!dupesScanInvDihedral.empty())
+          dupesScanInvDihedral.resize(dupesRunStart * 7);
+
+       if ((dupesQCfg.hasPix==1 || dupesQCfg.hasPix==2) && dupesPixStride > 0)
        {
           dupesPixData.resize(dupesRunStart * dupesPixStride);
           dupesPixOK.resize(dupesRunStart);
@@ -2898,10 +3328,15 @@ static void dupesCloseRun() {
 // and must ORDER BY those key expressions followed by imgmegapix, fsize - the sort is
 // what makes a group a run of consecutive rows, and the tail keeps the within-group order
 // the old query produced.
+// hasPix: 0 none, 1 MSD (stored in dupesPixData), 2 ZNCC (stored in dupesPixData),
+//         3 transient p.big only (for dihedral hashes / quality filter, zero pixel RAM).
 // negFingerprint is present when negKind names the hash (2 dHash, 3 pHash, 4 lHash): the
 // fingerprint that hash is made from, so the inverted check can compare against the hash
 // of each image's colour negative.
-DLL_API int DLL_CALLCONV dupesQueryBegin(const wchar_t *sql, int keyCount, UINT nocaseMask, int hasHash, int hasFlip, int hasPix, int pixStride, int grayCompressor, int negKind, int pHashMode) {
+// dihedral: 1 computes all 7 non-identity 8-way DCT pHash orientations from p.big
+//           (and 7 inverted orientations when negKind==3).
+// minQuality: 1..100 drops candidate rows whose dupesGradientQuality(p.big) < minQuality.
+DLL_API int DLL_CALLCONV dupesQueryBeginEx(const wchar_t *sql, int keyCount, UINT nocaseMask, int hasHash, int hasFlip, int hasPix, int pixStride, int grayCompressor, int negKind, int pHashMode, int dihedral, int minQuality) {
     bindSQLiteOnce();
     dupesEngineError.clear();
     if (!SQ.ok || dupesDB==NULL || sql==NULL || keyCount < 1)
@@ -2915,19 +3350,24 @@ DLL_API int DLL_CALLCONV dupesQueryBegin(const wchar_t *sql, int keyCount, UINT 
     dupesQCfg.nocaseMask = nocaseMask;
     dupesQCfg.hasHash = (hasHash==1) ? 1 : 0;
     dupesQCfg.hasFlip = (hasFlip==1) ? 1 : 0;
-    dupesQCfg.hasPix  = (hasPix==1 && pixStride > 0) ? 1 : 0;
+    dupesQCfg.hasPix  = (hasPix >= 1 && hasPix <= 3 && pixStride > 0) ? hasPix : 0;
     dupesQCfg.pixStride = pixStride;
     dupesQCfg.grayCompressor = (grayCompressor > 1) ? grayCompressor : 1;
     dupesQCfg.negKind = (dupesQCfg.hasHash==1 && (negKind==2 || negKind==3 || negKind==4)) ? negKind : 0;
     dupesQCfg.pHashMode = pHashMode;
+    const int hasPixCol = (dupesQCfg.hasPix > 0) ? 1 : 0;
+    dupesQCfg.dihedral   = (dupesQCfg.hasHash==1 && dihedral==1 && hasPixCol==1 && pixStride==1024) ? 1 : 0;
+    dupesQCfg.minQuality = (minQuality > 0 && hasPixCol==1 && pixStride==1024) ? ((minQuality > 100) ? 100 : minQuality) : 0;
     if (dupesQCfg.negKind!=0)
        dupesNegativeLUT(dupesQCfg.negLUT, dupesQCfg.grayCompressor);
+    if (dupesQCfg.dihedral==1)
+       dupesBuildPHashByteLUTs(dupesQCfg.posByteLUT, dupesQCfg.negByteLUT, dupesQCfg.grayCompressor);
 
-    if (dupesQCfg.hasPix==1)
+    if (dupesQCfg.hasPix==1 || dupesQCfg.hasPix==2)
     {
        dupesPixStride = (UINT)pixStride;
        dupesPixScale = dupesQCfg.grayCompressor;
-       dupesScanWantMSD = 1;
+       dupesScanWantMSD = dupesQCfg.hasPix;
     } else
     {
        dupesPixStride = 0;
@@ -2947,7 +3387,7 @@ DLL_API int DLL_CALLCONV dupesQueryBegin(const wchar_t *sql, int keyCount, UINT 
 
     // the column count is fixed by the layout above; a mismatch means the caller and the
     // DLL disagree about the SELECT, which would silently read the wrong columns
-    const int want = 4 + dupesQCfg.hasHash + dupesQCfg.hasFlip + dupesQCfg.hasPix + (dupesQCfg.negKind!=0 ? 1 : 0) + keyCount;
+    const int want = 4 + dupesQCfg.hasHash + dupesQCfg.hasFlip + hasPixCol + (dupesQCfg.negKind!=0 ? 1 : 0) + keyCount;
     if (SQ.column_count!=NULL && SQ.column_count(dupesStmt)!=want)
     {
        dupesSetError(L"the duplicates query does not have the expected column layout", dupesDB);
@@ -2962,6 +3402,10 @@ DLL_API int DLL_CALLCONV dupesQueryBegin(const wchar_t *sql, int keyCount, UINT 
     return 1;
 }
 
+DLL_API int DLL_CALLCONV dupesQueryBegin(const wchar_t *sql, int keyCount, UINT nocaseMask, int hasHash, int hasFlip, int hasPix, int pixStride, int grayCompressor, int negKind, int pHashMode) {
+    return dupesQueryBeginEx(sql, keyCount, nocaseMask, hasHash, hasFlip, hasPix, pixStride, grayCompressor, negKind, pHashMode, 0, 0);
+}
+
 // Steps the query for up to msBudget milliseconds. Returns 1 while rows remain, 0 when
 // the whole result set has been consumed and the groups are closed, -1 on error or when
 // the user cancelled.
@@ -2972,13 +3416,17 @@ DLL_API int DLL_CALLCONV dupesQueryStep(int msBudget) {
     if (msBudget < 1)
        msBudget = 1;
 
+    const int hasPixCol = (dupesQCfg.hasPix > 0) ? 1 : 0;
+    const bool storePix = (dupesQCfg.hasPix==1 || dupesQCfg.hasPix==2);
     const int hasNeg  = (dupesQCfg.negKind!=0) ? 1 : 0;
-    const int base = 4 + dupesQCfg.hasHash + dupesQCfg.hasFlip + dupesQCfg.hasPix + hasNeg;
+    const int base = 4 + dupesQCfg.hasHash + dupesQCfg.hasFlip + hasPixCol + hasNeg;
     const int colHash = dupesQCfg.hasHash ? 4 : -1;
     const int colFlip = dupesQCfg.hasFlip ? (4 + dupesQCfg.hasHash) : -1;
-    const int colPix  = dupesQCfg.hasPix  ? (4 + dupesQCfg.hasHash + dupesQCfg.hasFlip) : -1;
-    const int colNeg  = hasNeg ? (4 + dupesQCfg.hasHash + dupesQCfg.hasFlip + dupesQCfg.hasPix) : -1;
+    const int colPix  = hasPixCol ? (4 + dupesQCfg.hasHash + dupesQCfg.hasFlip) : -1;
+    const int colNeg  = hasNeg ? (4 + dupesQCfg.hasHash + dupesQCfg.hasFlip + hasPixCol) : -1;
     const int negLen  = (dupesQCfg.negKind==3) ? 1024 : 72;
+    const bool wantDih = (dupesQCfg.dihedral==1);
+    const bool wantInvDih = (wantDih && colNeg >= 0 && dupesQCfg.negKind==3);
     const UINT stride = (UINT)dupesQCfg.pixStride;
     const std::chrono::steady_clock::time_point tStart = std::chrono::steady_clock::now();
     int sinceClock = 0;
@@ -2990,7 +3438,7 @@ DLL_API int DLL_CALLCONV dupesQueryStep(int msBudget) {
         {
            dupesScanState.scanned++;
            bool appending = false;
-           size_t nPath = 0, nRows = 0, nHash = 0, nFlip = 0, nNeg = 0, nPixData = 0, nPixOK = 0;
+           size_t nPath = 0, nRows = 0, nHash = 0, nFlip = 0, nNeg = 0, nDih = 0, nInvDih = 0, nPixData = 0, nPixOK = 0;
            try
            {
               if (!buildRowKey(dupesStmt, base, dupesQCfg.keyCount, dupesQCfg.nocaseMask, dupesKeyCur))
@@ -3003,8 +3451,24 @@ DLL_API int DLL_CALLCONV dupesQueryStep(int msBudget) {
               else
               {
                  UINT64 hash = 0, flip = 0, neg = 0;
+                 UINT64 dih7[7] = {}, invDih7[7] = {};
                  bool usable = true;
-                 if (colHash >= 0)
+                 const unsigned char *px = NULL;
+                 bool hasValidPix = false;
+
+                 if (colPix >= 0)
+                 {
+                    px = (const unsigned char*)SQ.column_blob(dupesStmt, colPix);
+                    const int pxlen = (px!=NULL) ? SQ.column_bytes(dupesStmt, colPix) : 0;
+                    hasValidPix = (px!=NULL && pxlen==(int)stride);
+                    if (dupesQCfg.minQuality > 0 && hasValidPix && stride==1024)
+                    {
+                       if (dupesGradientQuality(px) < dupesQCfg.minQuality)
+                          usable = false;
+                    }
+                 }
+
+                 if (usable && colHash >= 0)
                  {
                     const wchar_t *h = (const wchar_t*)SQ.column_text16(dupesStmt, colHash);
                     usable = parseHexHash(h, (h!=NULL) ? SQ.column_bytes16(dupesStmt, colHash) / (int)sizeof(wchar_t) : 0, hash);
@@ -3019,20 +3483,55 @@ DLL_API int DLL_CALLCONV dupesQueryStep(int msBudget) {
                           flip = hash;
                     }
 
+                    if (usable && wantDih)
+                    {
+                       for (int d = 0; d < 7; d++) dih7[d] = hash;
+                       if (hasValidPix)
+                       {
+                          UINT64 all8[8];
+                          if (dupesQCfg.grayCompressor > 1)
+                          {
+                             unsigned char tmp[1024];
+                             for (int k = 0; k < 1024; k++) tmp[k] = dupesQCfg.posByteLUT[px[k]];
+                             calcPHashDihedral(tmp, 32, dupesQCfg.pHashMode, all8);
+                          }
+                          else
+                             calcPHashDihedral(px, 32, dupesQCfg.pHashMode, all8);
+
+                          for (int d = 0; d < 7; d++) dih7[d] = all8[d + 1];
+                       }
+                    }
+
                     // no usable fingerprint: its own hash, as harmless as the flipped fallback
                     neg = hash;
                     if (usable && colNeg >= 0)
                     {
                        const unsigned char *fp = (const unsigned char*)SQ.column_blob(dupesStmt, colNeg);
                        if (fp!=NULL && SQ.column_bytes(dupesStmt, colNeg)==negLen)
-                          neg = dupesNegativeHash(fp, dupesQCfg.negLUT, dupesQCfg.negKind, dupesQCfg.pHashMode);
+                       {
+                          if (wantInvDih)
+                          {
+                             unsigned char tmp[1024];
+                             for (int k = 0; k < 1024; k++) tmp[k] = dupesQCfg.negByteLUT[fp[k]];
+                             UINT64 negAll8[8];
+                             calcPHashDihedral(tmp, 32, dupesQCfg.pHashMode, negAll8);
+                             neg = negAll8[0];
+                             for (int d = 0; d < 7; d++) invDih7[d] = negAll8[d + 1];
+                          }
+                          else
+                             neg = dupesNegativeHash(fp, dupesQCfg.negLUT, dupesQCfg.negKind, dupesQCfg.pHashMode);
+                       }
+                       else if (wantInvDih)
+                       {
+                          for (int d = 0; d < 7; d++) invDih7[d] = neg;
+                       }
                     }
                  }
 
-                 // Hashes are not in ORDER BY, so an unparseable hash can sit in the middle
-                 // of an equal-key run. Skipping it without closing the run keeps the group
-                 // intact; if the row belonged to a new key, the next usable row (or EOF)
-                 // will close the previous run cleanly.
+                 // Hashes and quality checks are not in ORDER BY, so a skipped row can sit in
+                 // the middle of an equal-key run. Skipping it without closing the run keeps
+                 // the group intact; if the row belonged to a new key, the next usable row
+                 // (or EOF) will close the previous run cleanly.
                  if (usable)
                  {
                     if (!dupesRunOpen || dupesKeyPrev!=dupesKeyCur)
@@ -3056,6 +3555,7 @@ DLL_API int DLL_CALLCONV dupesQueryStep(int msBudget) {
                     // all: dupesScanBuildFromQuery() indexes them in step
                     nPath = dupesPathBuf.size(); nRows = dupesCandRows.size(); nHash = dupesScanHashes.size();
                     nFlip = dupesScanFlipped.size(); nNeg = dupesScanInverted.size();
+                    nDih = dupesScanDihedral.size(); nInvDih = dupesScanInvDihedral.size();
                     nPixData = dupesPixData.size(); nPixOK = dupesPixOK.size();
                     appending = true;
 
@@ -3071,16 +3571,20 @@ DLL_API int DLL_CALLCONV dupesQueryStep(int msBudget) {
                     if (colNeg >= 0)
                        dupesScanInverted.push_back(neg);
 
-                    if (colPix >= 0)
+                    if (wantDih)
+                       dupesScanDihedral.insert(dupesScanDihedral.end(), dih7, dih7 + 7);
+
+                    if (wantInvDih)
+                       dupesScanInvDihedral.insert(dupesScanInvDihedral.end(), invDih7, invDih7 + 7);
+
+                    if (storePix)
                     {
                        const size_t slot = dupesCandRows.size() - 1;
                        dupesPixData.resize((slot + 1) * stride, 0);
                        dupesPixOK.resize(slot + 1, 0);
-                       const unsigned char *px = (const unsigned char*)SQ.column_blob(dupesStmt, colPix);
-                       const int pxlen = (px!=NULL) ? SQ.column_bytes(dupesStmt, colPix) : 0;
                        // a fingerprint of the wrong length is treated as absent rather than
                        // decoded short: a partial one would score as a near-perfect match
-                       if (px!=NULL && pxlen==(int)stride)
+                       if (hasValidPix)
                           decodeFingerprintBytes(px, (UINT)slot, 1);
                     }
                  }
@@ -3095,6 +3599,8 @@ DLL_API int DLL_CALLCONV dupesQueryStep(int msBudget) {
                  dupesScanHashes.resize(nHash);
                  dupesScanFlipped.resize(nFlip);
                  dupesScanInverted.resize(nNeg);
+                 dupesScanDihedral.resize(nDih);
+                 dupesScanInvDihedral.resize(nInvDih);
                  dupesPixData.resize(nPixData);
                  dupesPixOK.resize(nPixOK);
                  if (dupesRunOpen && dupesRunStart==nRows)
@@ -3188,9 +3694,11 @@ DLL_API int DLL_CALLCONV dupesScanBuildFromQuery(const unsigned char *keepMask, 
     if (keepMask!=NULL && maskCount < total)
        return 0;
 
-    const bool wantPix = (dupesScanWantMSD==1 && dupesPixStride > 0 && dupesPixData.size() >= (size_t)total * dupesPixStride);
+    const bool wantPix = ((dupesScanWantMSD==1 || dupesScanWantMSD==2) && dupesPixStride > 0 && dupesPixData.size() >= (size_t)total * dupesPixStride);
     const bool wantFlip = (dupesScanFlipped.size() >= total);
     const bool wantNeg  = (dupesScanInverted.size() >= total);
+    const bool wantDih  = (dupesScanDihedral.size() >= (size_t)total * 7);
+    const bool wantInvDih = (dupesScanInvDihedral.size() >= (size_t)total * 7);
     UINT kept = 0;
     UINT prevGroup = 0;
     dupesScanGroupStart.clear();
@@ -3223,6 +3731,12 @@ DLL_API int DLL_CALLCONV dupesScanBuildFromQuery(const unsigned char *keepMask, 
             if (wantNeg)
                dupesScanInverted[kept] = dupesScanInverted[i];
 
+            if (wantDih && kept!=i)
+               memmove(&dupesScanDihedral[(size_t)kept * 7], &dupesScanDihedral[(size_t)i * 7], 7 * sizeof(UINT64));
+
+            if (wantInvDih && kept!=i)
+               memmove(&dupesScanInvDihedral[(size_t)kept * 7], &dupesScanInvDihedral[(size_t)i * 7], 7 * sizeof(UINT64));
+
             if (wantPix)
             {
                if (kept!=i)
@@ -3241,6 +3755,12 @@ DLL_API int DLL_CALLCONV dupesScanBuildFromQuery(const unsigned char *keepMask, 
 
         if (wantNeg)
            dupesScanInverted.resize(kept);
+
+        if (wantDih)
+           dupesScanDihedral.resize((size_t)kept * 7);
+
+        if (wantInvDih)
+           dupesScanInvDihedral.resize((size_t)kept * 7);
 
         if (wantPix)
         {
@@ -3442,6 +3962,16 @@ static UINT64 dupesPHash(const int *p, int mode) {
 static void dupesNegativeLUT(int *lut, int level) {
     for ( int v = 0 ; v < 256 ; v++)
         lut[v] = dupesDiscretize(255 - v, level);
+}
+
+static void dupesBuildPHashByteLUTs(unsigned char *posLUT, unsigned char *negLUT, int level) {
+    for ( int v = 0 ; v < 256 ; v++)
+    {
+        const int dp = dupesDiscretize(v, level);
+        const int dn = dupesDiscretize(255 - v, level);
+        posLUT[v] = (unsigned char)((dp > 255) ? 255 : dp);
+        negLUT[v] = (unsigned char)((dn > 255) ? 255 : dn);
+    }
 }
 
 static UINT64 dupesNegativeHash(const unsigned char *fp, const int *lut, int kind, int mode) {
@@ -3827,10 +4357,9 @@ DLL_API int DLL_CALLCONV calculateDCTcoeffs(int size) {
     return 1;
 }
 
-DLL_API INT64 DLL_CALLCONV calcPHashAlgo(unsigned char *givenArray, UINT size, int compareMethod) {
-    if (givenArray == NULL || size != 32)
-       return 0;
-
+// Computes the 8x8 pure-AC 2D DCT-II block F(u, v) for u, v in 1..8 from a 32x32 byte image.
+// fpexels[i * 8 + j] stores F(u = i + 1, v = j + 1).
+static void dupesDCTBlock18(const unsigned char *givenArray, std::array<double, 64> &fpexels) {
     const DupesDCT8x16 &T = dupesDCT8x16();
     alignas(16) double rows[32][8];
 
@@ -3861,7 +4390,6 @@ DLL_API INT64 DLL_CALLCONV calcPHashAlgo(unsigned char *givenArray, UINT size, i
     }
 
     // Pass 2: 8 columns x 8 vertical AC frequencies v=1..8 -> 8x8 AC DCT block (1..8, 1..8)
-    std::array<double, 64> fpexels;
     for (int u = 0; u < 8; u++)
     {
         __m128d o13 = _mm_setzero_pd();
@@ -3885,6 +4413,14 @@ DLL_API INT64 DLL_CALLCONV calcPHashAlgo(unsigned char *givenArray, UINT size, i
         _mm_storeu_pd(dst + 4, _mm_unpacklo_pd(o57, e68));
         _mm_storeu_pd(dst + 6, _mm_unpackhi_pd(o57, e68));
     }
+}
+
+DLL_API INT64 DLL_CALLCONV calcPHashAlgo(unsigned char *givenArray, UINT size, int compareMethod) {
+    if (givenArray == NULL || size != 32)
+       return 0;
+
+    std::array<double, 64> fpexels;
+    dupesDCTBlock18(givenArray, fpexels);
 
     UINT64 hash = 0;
     const double compareTerm = calcArrayAvgMedian(fpexels, compareMethod);
@@ -3895,6 +4431,61 @@ DLL_API INT64 DLL_CALLCONV calcPHashAlgo(unsigned char *givenArray, UINT size, i
     }
 
     return (INT64)hash;
+}
+
+// Computes all 8 dihedral (D4) pHashes from one 32x32 DCT block directly in frequency space:
+//   out8[0] Id, [1] FlipX, [2] FlipY, [3] Rot180,
+//   out8[4] Transpose, [5] Rot90 CW, [6] Rot270 CW, [7] Anti-transpose.
+// Uses s(k) = (-1)^(k+1) and shares medians/means across transpose pairs (0,4), (1,6), (2,5), (3,7),
+// so all 8 orientations cost 1 DCT + 4 threshold calls and match calcPHashAlgo(dupesTransform32())
+// bit-for-bit.
+DLL_API int DLL_CALLCONV calcPHashDihedral(const unsigned char *givenArray, UINT size, int compareMethod, UINT64 *out8) {
+    if (givenArray == NULL || size != 32 || out8 == NULL)
+       return 0;
+
+    std::array<double, 64> f0, f1, f2, f3;
+    dupesDCTBlock18(givenArray, f0);
+
+    for (int i = 0; i < 8; i++)
+    {
+        const double si = (i & 1) ? 1.0 : -1.0;
+        for (int j = 0; j < 8; j++)
+        {
+            const double sj = (j & 1) ? 1.0 : -1.0;
+            const double v = f0[i * 8 + j];
+            f1[i * 8 + j] = si * v;         // FlipX:  G1[i,j] = s(i)*F[i,j]
+            f2[i * 8 + j] = sj * v;         // FlipY:  G2[i,j] = s(j)*F[i,j]
+            f3[i * 8 + j] = si * sj * v;    // Rot180: G3[i,j] = s(i)*s(j)*F[i,j]
+        }
+    }
+
+    const double t0 = calcArrayAvgMedian(f0, compareMethod); // also T(Transpose)
+    const double t1 = calcArrayAvgMedian(f1, compareMethod); // also T(Rot270 CW)
+    const double t2 = calcArrayAvgMedian(f2, compareMethod); // also T(Rot90 CW)
+    const double t3 = calcArrayAvgMedian(f3, compareMethod); // also T(Anti-transpose)
+
+    UINT64 h0 = 0, h1 = 0, h2 = 0, h3 = 0, h4 = 0, h5 = 0, h6 = 0, h7 = 0;
+    for (int i = 0; i < 8; i++)
+    {
+        for (int j = 0; j < 8; j++)
+        {
+            const int idx  = i * 8 + j;
+            const int tidx = j * 8 + i;
+            const UINT64 bit = 1ULL << idx;
+            if (f0[idx]  > t0) h0 |= bit;
+            if (f1[idx]  > t1) h1 |= bit;
+            if (f2[idx]  > t2) h2 |= bit;
+            if (f3[idx]  > t3) h3 |= bit;
+            if (f0[tidx] > t0) h4 |= bit;   // Transpose:      F[j,i]
+            if (f2[tidx] > t2) h5 |= bit;   // Rot90 CW:       s(i)*F[j,i] == f2[j,i]
+            if (f1[tidx] > t1) h6 |= bit;   // Rot270 CW:      s(j)*F[j,i] == f1[j,i]
+            if (f3[tidx] > t3) h7 |= bit;   // Anti-transpose: s(i)*s(j)*F[j,i] == f3[j,i]
+        }
+    }
+
+    out8[0] = h0; out8[1] = h1; out8[2] = h2; out8[3] = h3;
+    out8[4] = h4; out8[5] = h5; out8[6] = h6; out8[7] = h7;
+    return 1;
 }
 // qpv-dct-block-end - tests/run-tests.sh slices calcArrayAvgMedian .. calcPHashAlgo out
 // of here for the hash oracle. Leave the marker in place.

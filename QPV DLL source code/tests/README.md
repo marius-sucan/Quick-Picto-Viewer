@@ -31,12 +31,13 @@ skipped rather than failed. Exits non-zero if anything fails.
 
 ## What is covered
 
-**`msd_oracle.cpp`** — the shipped `msdScore()` / `decodeFingerprintBlob()` against a
-reimplementation of the AHK they replaced (`calcMSDvalues()` and
-`processPixArrayCharsAsSTR()`). ~3 600 randomised fingerprint pairs per seed across all nine
-`graylevelCompressor` levels, over five distributions, plus explicit boundary cases. Every
-value must match exactly — MSD scores are compared against user thresholds that were
-calibrated on the old numbers.
+**`msd_oracle.cpp`** — the shipped `msdScore()`, `znccScore()`, and `decodeFingerprintBlob()`
+against independent references: a reimplementation of the retired AHK MSD (`calcMSDvalues()` and
+`processPixArrayCharsAsSTR()`) and a two-pass float64 Pearson ZNCC mapped onto `[0..400]`
+(`round((1 - zncc) * 200)`). ~3 600 randomised fingerprint pairs per seed across all nine
+`graylevelCompressor` levels, over five distributions, plus explicit boundary, linear
+brightness/contrast invariance, colour-negative, and degenerate flat cases. Every value must
+match exactly — MSD/ZNCC scores are compared against user thresholds on the `[0..400]` scale.
 
 Three details that are easy to get wrong and that this pins down:
 
@@ -125,9 +126,12 @@ pHash compare modes, plus an independent naive 2D DCT-II `(1..8 × 1..8)` AC ora
 
 - `pHash` uses pure AC frequencies `(1..8 × 1..8)` (matching `pHash.org` / Meta PDQ): bit 0 has
   balanced entropy rather than being pinned to `1` by DC `(0,0)`, mean mode averages all 64 AC
-  terms, and the hash is strictly invariant to constant brightness offsets and 1D ramps. Two
-  mutation checks in `run-tests.sh` verify that leaking `u=0` back into the table or skipping
-  index `0` in mean mode both fail.
+  terms, and the hash is strictly invariant to constant brightness offsets and 1D ramps.
+  `calcPHashDihedral()` is checked bit-for-bit against all 8 spatial D4 transforms
+  (`dupesTransform32()`) in both median and mean modes, and `dupesCalcGradientQuality()` is
+  checked across flat, noisy-flat, ramp, checkerboard, dihedral, and colour-inverted inputs.
+  Three mutation checks in `run-tests.sh` catch `u=0` leakage, skipped index `0` in mean mode,
+  and swapped Rot90/Rot270 dihedral orientations.
 - `discretizeValue()` returns `Round(v/L)*L` — the **product**, unlike the MSD path — so a
   near-white grey can reach 256 or 258. pHash clamps it to 255 on the way into its byte;
   wrapped, white would hash as black, which a 2D white/black quadrant image checks at levels 2

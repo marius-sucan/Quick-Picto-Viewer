@@ -324,7 +324,8 @@ Global PasteInPlaceGamma := 0, PasteInPlaceSaturation := 0, PasteInPlaceHue := 0
    , customZoomAdaptMode := 0, allowFreeIMGpanning := 0, lockToolbar2Win := 1, showFilesListMap := 0
    , showFolderTreeDetails := 0, userSaveBitsDepth := 1, uiUseDarkMode := 0, uiPreferedFileStats := 1
    , hamDistLBorderCrop := 0, hamDistRBorderCrop := 0, userpHashMode := 0, graylevelCompressor := 1
-   , findInvertedDupes := 1, PerformMSDonDupes := 0, userFindDupesMSElvl := 50, FloodFillColor := "aa0099"
+   , findInvertedDupes := 1, findRotatedDupes := 0, dupesMinQuality := 0, dupesUseZNCC := 0
+   , PerformMSDonDupes := 0, userFindDupesMSElvl := 50, FloodFillColor := "aa0099"
    , dupesApplyBlur := 0, BreakDupesGroups := 0, fadeOtherDupeGroups := 1, bezierSplineCustomShape := 0
    , keepUserPaintAlphaMask := 0, alphaMaskColorReversed := 0, alphaMaskGradientScale := 100
    , alphaMaskGradientPosA := 0, alphaMaskGradientPosB := 100, alphaMaskGradientWrapped := 5
@@ -47971,7 +47972,9 @@ PanelChangeHamDistThreshold() {
     Gui, Add, UpDown, vhamUppLim Range0-%maxHamLvl%, % hamUppLim
 
     sml := (PrefsLargeFonts=1) ? 35 : 25
-    Gui, Add, Text, xs y+%sml% vtxtLine1, Mean-Squared Difference threshold:
+    havePixMetric := DllCall("qpvmain.dll\dupesHaveMSD", "int")
+    pixMetricTitle := (havePixMetric=2) ? "ZNCC distance threshold (0 = identical, 400 = opposite):" : "Mean-Squared Difference threshold:"
+    Gui, Add, Text, xs y+%sml% vtxtLine1, %pixMetricTitle%
     Gui, Add, Text, y+15 w%btnWid% vtxtLine2, Lower limit:
     Gui, Add, Text, x+15 wp vtxtLine3, Upper limit:
     GuiAddEdit("xs y+5 wp number -multi limit3 vEditFa", mseLowLim, "Lower limit")
@@ -47987,7 +47990,7 @@ PanelChangeHamDistThreshold() {
     GuiAddDropDownList("x+2 w" btnWid " gupdateUIFiltersPanel AltSubmit Choose" userHamDistStringFilterWhat " vuserHamDistStringFilterWhat", "Full path|Folder path|File name", "Apply filter based on")
     Gui, Add, Checkbox, xs y+25 Checked%UserHamDistCacheFilterMonoGroups%  vUserHamDistCacheFilterMonoGroups, &Filter out matches without pairs
     Gui, Add, Checkbox, xs y+7 Checked%BreakDupesGroups%  vBreakDupesGroups, &Break the groups based on the similarity index
-    If (DllCall("qpvmain.dll\dupesHaveMSD", "int")!=1)
+    If (havePixMetric<1)
     {
        GuiControl, SettingsGUIA: Disable, mseUppLim 
        GuiControl, SettingsGUIA: Disable, mseLowLim 
@@ -89325,9 +89328,10 @@ filterDupeResultsByHdist(threshold, candList, candCount, hadPriorPairs, ByRef gr
    ; dupes-search.h for the offsets - so a tooltip refresh costs no DllCall of its own.
    startuZ := A_TickCount
    doStartLongOpDance()
+   sweepFlipMode := (findRotatedDupes=1 && userFindDupesFilterHamDist=3) ? 2 : findFlippedDupes
    Loop
    {
-      more := DllCall("qpvmain.dll\dupesScanStep", "int", threshold + 1, "uint", hamDistLBorderCrop, "uint", hamDistRBorderCrop, "int", findInvertedDupes, "int", findFlippedDupes, "int", msBudget, "int")
+      more := DllCall("qpvmain.dll\dupesScanStep", "int", threshold + 1, "uint", hamDistLBorderCrop, "uint", hamDistRBorderCrop, "int", findInvertedDupes, "int", sweepFlipMode, "int", msBudget, "int")
       If (statePtr && A_TickCount - prevMSGdisplay>1000)
       {
          doneWork := NumGet(statePtr + 0, 8, "Int64") // 100
@@ -89626,10 +89630,12 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
    Else
       thisNOTnullCol := "imgfile"
 
+   wantDihedral := (findRotatedDupes=1 && userFindDupesFilterHamDist=3) ? 1 : 0
+   wantFlipped := (findFlippedDupes=1 && wantDihedral!=1) ? 1 : 0
    showTOOLtip("Identifying image duplicates, please wait")
    scu := ""
    If (InStr(thisNOTnullCol, "hash") || mustForceHashes>1 || userFindDupesFilterHamDist>1)
-      scu := (findFlippedDupes=1) ? "HpixelzFsmall" : "pixelzFsmall"
+      scu := (wantFlipped=1) ? "HpixelzFsmall" : "pixelzFsmall"
    Else If (thisNOTnullCol!="imgfile")
       scu := thisNOTnullCol
 
@@ -89650,7 +89656,7 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
       If (rr!=0)
          Return
 
-      If (findFlippedDupes=1)
+      If (wantFlipped=1)
       {
          rr := generateSQLimageFingerPrintHash(userFindDupesFilterHamDist, 1, dupesStringFilter, dupesFilterStringIsNot, dupesFilterStringPos, dupesFilterWhat)
          If (rr!=0)
@@ -89677,7 +89683,7 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
    Else If (userFindDupesFilterHamDist=4)
       includeHash := ", lHash"
 
-   If (findFlippedDupes=1 && includeHash)
+   If (wantFlipped=1 && includeHash)
    {
       hashA := thisNOTnullCol
       hashB := thisNOTnullCol := StrReplace(includeHash, ", ", "h")
@@ -89688,12 +89694,13 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
    If !thisNOTnullCol
       thisNOTnullCol := "imgfile"
 
-   ; The 32x32 fingerprint the MSD filter compares. It lives in imagesPixels, a table that
-   ; a database written before SLDB schema v3 does not have at all - so the join for it can
-   ; fail to prepare, and the query below is retried once without it rather than losing the
-   ; whole search over a filter the user can also switch off.
+   ; The 32x32 fingerprint used by MSD/ZNCC, 8-way dihedral DCT matching, and the
+   ; gradient detail quality filter. It lives in imagesPixels (SLDB schema v3+); on an
+   ; older database the query is retried once without it.
+   engDihedral := (wantDihedral=1 && includeHash) ? 1 : 0
+   engMinQuality := (dupesMinQuality>0 && includeHash) ? clampInRange(dupesMinQuality, 0, 100) : 0
    includePixels := ""
-   If (PerformMSDonDupes=1 && includeHash)
+   If ((PerformMSDonDupes=1 || engDihedral=1 || engMinQuality>0) && includeHash)
       includePixels := ", p.big"
 
    includeNegatives := ""
@@ -89737,7 +89744,12 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
       ; imgmegapix by the schema, the histogram statistics by the collection pool, kbfsize
       ; at one), so 5 leaves every value as it is and only 2 and 1 widen the buckets - the
       ; panel offers exactly those three as Exact / Close / Loose.
-      engExpr := !RegExMatch(A_LoopField, notFloatsRegEX) ? "Round(" A_LoopField "," usePrecision ")" : A_LoopField
+      ; With 8-way dihedral orientation matching active, fold portrait/landscape aspect
+      ; ratios onto max(w/h, h/w) so 90/270-degree rotated copies land in the same group.
+      If (engDihedral=1 && RegExMatch(A_LoopField, "i)^\s*imgwhratio\s*$"))
+         engExpr := "Round(CASE WHEN imgwhratio>0 AND imgwhratio<1 THEN 1.0/imgwhratio ELSE imgwhratio END," usePrecision ")"
+      Else
+         engExpr := !RegExMatch(A_LoopField, notFloatsRegEX) ? "Round(" A_LoopField "," usePrecision ")" : A_LoopField
       engSelKeys .= ", " engExpr " AS k" engKeyCount
       engOrderKeys .= (engKeyCount ? ", " : "") "k" engKeyCount
       ; imgfile and imgpixfmt are declared COLLATE NOCASE, so SQLite groups and
@@ -89763,7 +89775,7 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
    ; entries marked ignored (isDeleted=1) or rows caught mid-rescan (isDeleted=2) are not
    ; offered as duplicates.
    engWhere := " WHERE images.isDeleted=0 AND ifnull(" thisNOTnullCol ", '')!=''"
-   If (findFlippedDupes=1 && hashA)
+   If (wantFlipped=1 && hashA)
       engWhere .= " AND ifnull(" hashA ", '')!=''"
 
    ; The requested sort only ever shaped the order INSIDE a group: sortDupeGroups()
@@ -89771,29 +89783,30 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
    ; columns keeps that meaning and keeps each group contiguous.
    engOrder := StrLen(SortCriterion)>1 ? engOrderKeys ", " SortCriterion : engOrderKeys ", imgmegapix, fsize"
    engHasHash := includeHash ? 1 : 0
-   engHasFlip := (findFlippedDupes=1 && hashB) ? 1 : 0
-   engHasPix := includePixels ? 1 : 0
+   engHasFlip := (wantFlipped=1 && hashB) ? 1 : 0
+   ; 0 none, 1 MSD (stored), 2 ZNCC (stored), 3 transient p.big (dihedral/quality only)
+   engHasPix := !includePixels ? 0 : (PerformMSDonDupes=1 ? (dupesUseZNCC=1 ? 2 : 1) : 3)
    engNegKind := includeNegatives ? userFindDupesFilterHamDist : 0
    engineSQL := dupesCandidateSQL(includeHash, includePixels includeNegatives, engSelKeys, engWhere, engOrder)
-   If !DllCall("qpvmain.dll\dupesQueryBegin", "WStr", engineSQL, "int", engKeyCount, "uint", engNocaseMask, "int", engHasHash, "int", engHasFlip, "int", engHasPix, "int", 1024, "int", graylevelCompressor, "int", engNegKind, "int", userpHashMode + 1, "int")
+   If !DllCall("qpvmain.dll\dupesQueryBeginEx", "WStr", engineSQL, "int", engKeyCount, "uint", engNocaseMask, "int", engHasHash, "int", engHasFlip, "int", engHasPix, "int", 1024, "int", graylevelCompressor, "int", engNegKind, "int", userpHashMode + 1, "int", engDihedral, "int", engMinQuality, "int")
    {
       addJournalEntry(A_ThisFunc "(): qpvmain.dll rejected the candidate query:`n" engineSQL "`n" readDupesEngineError())
       ; A database written before SLDB schema v3 has no imagesPixels table at all, so the
-      ; join that fetches the fingerprints cannot prepare against it. Only the MSD filter
-      ; and the inverted check need them - the Hamming sweep does not - so the query is
-      ; worth exactly one retry without them before the search is given up on. Anything
-      ; else that makes dupesQueryBegin() refuse is this SELECT disagreeing with the layout
-      ; the DLL expects, and that must not be papered over by trying again.
+      ; join that fetches the fingerprints cannot prepare against it. Only MSD/ZNCC,
+      ; dihedral matching, quality filtering and the inverted check need them - the plain
+      ; Hamming sweep does not - so retry once without them before giving up.
       gotQuery := 0
       If (includePixels || includeNegatives)
       {
-         addJournalEntry(A_ThisFunc "(): retrying the query without the pixel fingerprints - the MSD filter and the colour inverted check will not be applied.")
+         addJournalEntry(A_ThisFunc "(): retrying the query without the pixel fingerprints - MSD/ZNCC, dihedral orientation, quality filter and colour inverted check will not be applied.")
          includePixels := ""
          includeNegatives := ""
          engHasPix := 0
          engNegKind := 0
+         engDihedral := 0
+         engMinQuality := 0
          engineSQL := dupesCandidateSQL(includeHash, includePixels, engSelKeys, engWhere, engOrder)
-         gotQuery := DllCall("qpvmain.dll\dupesQueryBegin", "WStr", engineSQL, "int", engKeyCount, "uint", engNocaseMask, "int", engHasHash, "int", engHasFlip, "int", engHasPix, "int", 1024, "int", graylevelCompressor, "int", engNegKind, "int", userpHashMode + 1, "int") ? 1 : 0
+         gotQuery := DllCall("qpvmain.dll\dupesQueryBeginEx", "WStr", engineSQL, "int", engKeyCount, "uint", engNocaseMask, "int", engHasHash, "int", engHasFlip, "int", engHasPix, "int", 1024, "int", graylevelCompressor, "int", engNegKind, "int", userpHashMode + 1, "int", 0, "int", 0, "int") ? 1 : 0
          If (gotQuery!=1)
             addJournalEntry(A_ThisFunc "(): the retry was refused as well:`n" engineSQL "`n" readDupesEngineError())
       }
@@ -91719,8 +91732,8 @@ InitialFindDupesSettingsPanel(modus) {
          , UIcheckimghmode, UIcheckimghminu
     Static hasSnap := 0, o_userFindDupePresets, o_findDupesPrecision, o_UIfindDupePrecision
          , o_userFindDupesFilterHamDist, o_hamDistLBorderCrop, o_hamDistRBorderCrop
-         , o_userFindDupesHamDistLvl, o_findFlippedDupes, o_findInvertedDupes
-         , o_BreakDupesGroups, o_PerformMSDonDupes, o_userFindDupesMSElvl
+         , o_userFindDupesHamDistLvl, o_findFlippedDupes, o_findRotatedDupes, o_findInvertedDupes
+         , o_BreakDupesGroups, o_PerformMSDonDupes, o_dupesUseZNCC, o_userFindDupesMSElvl, o_dupesMinQuality
          , o_hamDistInterpolation, o_dupesApplyBlur, o_userpHashMode, o_graylevelCompressor
          , o_dupesStringFilter, o_dupesFilterStringPos, o_dupesFilterWhat
          , o_dupesFilterStringIsNot, o_excludePreviousDupesFromList
@@ -91741,10 +91754,13 @@ InitialFindDupesSettingsPanel(modus) {
        o_hamDistRBorderCrop := hamDistRBorderCrop
        o_userFindDupesHamDistLvl := userFindDupesHamDistLvl
        o_findFlippedDupes := findFlippedDupes
+       o_findRotatedDupes := findRotatedDupes
        o_findInvertedDupes := findInvertedDupes
        o_BreakDupesGroups := BreakDupesGroups
        o_PerformMSDonDupes := PerformMSDonDupes
+       o_dupesUseZNCC := dupesUseZNCC
        o_userFindDupesMSElvl := userFindDupesMSElvl
+       o_dupesMinQuality := dupesMinQuality
        o_hamDistInterpolation := hamDistInterpolation
        o_dupesApplyBlur := dupesApplyBlur
        o_userpHashMode := userpHashMode
@@ -91783,10 +91799,13 @@ InitialFindDupesSettingsPanel(modus) {
        hamDistRBorderCrop := o_hamDistRBorderCrop
        userFindDupesHamDistLvl := o_userFindDupesHamDistLvl
        findFlippedDupes := o_findFlippedDupes
+       findRotatedDupes := o_findRotatedDupes
        findInvertedDupes := o_findInvertedDupes
        BreakDupesGroups := o_BreakDupesGroups
        PerformMSDonDupes := o_PerformMSDonDupes
+       dupesUseZNCC := o_dupesUseZNCC
        userFindDupesMSElvl := o_userFindDupesMSElvl
+       dupesMinQuality := o_dupesMinQuality
        hamDistInterpolation := o_hamDistInterpolation
        dupesApplyBlur := o_dupesApplyBlur
        userpHashMode := o_userpHashMode
@@ -91819,7 +91838,7 @@ InitialFindDupesSettingsPanel(modus) {
 }
 
 PanelFindDupes(dummy:=0) {
-    Global userFindDupesSelectAllDummy := 0, txtLine1, editFc, editFr
+    Global userFindDupesSelectAllDummy := 0, txtLine1, txtDupesMinQ, editFc, editFr, editFq
     Static userWasWarned := 0, hasOpened := 0
 
     userFindDupesSelectAllDummy := 0
@@ -91938,12 +91957,17 @@ PanelFindDupes(dummy:=0) {
     GuiAddEdit("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit2 veditF7", userFindDupesHamDistLvl, "Image hash difference threshold")
     Gui, Add, UpDown, vuserFindDupesHamDistLvl gupdateUIdupesPanel Range0-15, % userFindDupesHamDistLvl
     GuiAddButton("x+5 w" sml " hp gBtnHelpDupesHashes", " ?", "Help")
-    Gui, Add, Checkbox, xs y+15 Checked%findFlippedDupes% vfindFlippedDupes, Identify horizontally flipped images
-    Gui, Add, Checkbox, xp y+15 Checked%findInvertedDupes% vfindInvertedDupes, Identify colour inverted images
-    Gui, Add, Checkbox, xs y+15 Checked%BreakDupesGroups%  vBreakDupesGroups, Break the groups based on Hamming distance [similarity]
-    Gui, Add, Checkbox, xp y+15 Checked%PerformMSDonDupes% gupdateUIdupesPanel vPerformMSDonDupes, Filter results using Mean-Squared Difference [32x32]
-    GuiAddEdit("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit3 veditFr", userFindDupesMSElvl, "MSD hash threshold")
+    Gui, Add, Checkbox, xs y+12 Checked%findFlippedDupes% vfindFlippedDupes, Identify horizontally flipped images
+    Gui, Add, Checkbox, xp y+8 Checked%findRotatedDupes% gupdateUIdupesPanel vfindRotatedDupes, Identify rotated && flipped images (8-way DCT, pHash only)
+    Gui, Add, Checkbox, xp y+8 Checked%findInvertedDupes% vfindInvertedDupes, Identify colour inverted images
+    Gui, Add, Checkbox, xs y+10 Checked%BreakDupesGroups%  vBreakDupesGroups, Break the groups based on Hamming distance [similarity]
+    Gui, Add, Checkbox, xp y+10 Checked%PerformMSDonDupes% gupdateUIdupesPanel vPerformMSDonDupes, Filter results using pixel similarity [32x32]
+    GuiAddEdit("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit3 veditFr", userFindDupesMSElvl, "MSD / ZNCC distance threshold (0-400)")
     Gui, Add, UpDown, vuserFindDupesMSElvl gupdateUIdupesPanel Range0-400, % userFindDupesMSElvl
+    Gui, Add, Checkbox, xs+15 y+6 Checked%dupesUseZNCC% vdupesUseZNCC, Use ZNCC instead of MSD (brightness && contrast invariant)
+    Gui, Add, Text, xs y+10 hp +0x200 vtxtDupesMinQ, Min. image detail quality (0 = off):
+    GuiAddEdit("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit3 veditFq", dupesMinQuality, "Minimum gradient quality (0-100) to exclude flat/blank images")
+    Gui, Add, UpDown, vdupesMinQuality gupdateUIdupesPanel Range0-100, % dupesMinQuality
 
     Gui, Tab, 3
     Gui, Add, Text, x+15 y+15 w%txtWid% Section, These options allow altering how image data is collected. For best results, these settings should be altered only once, before any data is collected. All processes can be interrupted and resumed at any time.
@@ -92142,6 +92166,7 @@ UIfindDupesCheckboxes(hactu, v:="") {
 
    GuiControlGet, thisPreset, SettingsGUIA:, userFindDupePresets
    GuiControlGet, doMSD, SettingsGUIA:, PerformMSDonDupes
+   GuiControlGet, rotOn, SettingsGUIA:, findRotatedDupes
    GuiControlGet, hamType, SettingsGUIA:, userFindDupesFilterHamDist
    If (A_PtrSize!=8)
       hamType := 1
@@ -92158,15 +92183,20 @@ UIfindDupesCheckboxes(hactu, v:="") {
    GuiControl, % actu, txtLine1
    GuiControl, % actu, PerformMSDonDupes
    GuiControl, % actu, BreakDupesGroups
-   actu := (hamType>1 && doMSD!=1 && thisPreset=7) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
    GuiControl, % actu, findInvertedDupes
-   ; flipped detection needs the H-prefixed hash columns, which only exist once
-   ; a hash type is picked: retrieveDupesByProperties() cannot build its query without one
-   actu := (hamType>1 && doMSD!=1 && thisPreset=7) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
-   GuiControl, % actu, findFlippedDupes
+   GuiControl, % actu, txtDupesMinQ
+   GuiControl, % actu, editFq
+   GuiControl, % actu, dupesMinQuality
+   ; 8-way dihedral orientation matching is computed in DCT space for pHash and already
+   ; subsumes horizontal flipping; disable the separate H-flip checkbox while it is active.
+   actuRot := (hamType=3 && thisPreset=7) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
+   GuiControl, % actuRot, findRotatedDupes
+   actuFlip := (hamType>1 && !(hamType=3 && rotOn=1) && thisPreset=7) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
+   GuiControl, % actuFlip, findFlippedDupes
    actu := (hamType>1 && doMSD=1 && thisPreset=7) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
    GuiControl, % actu, editFr
    GuiControl, % actu, userFindDupesMSElvl
+   GuiControl, % actu, dupesUseZNCC
 }
 
 BTNfindDupesNow() {
@@ -92191,15 +92221,19 @@ BTNfindDupesNow() {
    GuiControlGet, graylevelCompressor
    GuiControlGet, findInvertedDupes
    GuiControlGet, findFlippedDupes
+   GuiControlGet, findRotatedDupes
    GuiControlGet, userpHashMode
    GuiControlGet, hamDistInterpolation
    GuiControlGet, PerformMSDonDupes
+   GuiControlGet, dupesUseZNCC
    GuiControlGet, userFindDupesMSElvl
+   GuiControlGet, dupesMinQuality
    GuiControlGet, dupesApplyBlur
    GuiControlGet, BreakDupesGroups
    findDupesPrecision := dupesPrecisionFromUI(UIfindDupePrecision)
-   If (PerformMSDonDupes=1)
-      findFlippedDupes := findInvertedDupes := 0
+   dupesMinQuality := clampInRange(dupesMinQuality, 0, 100)
+   If (userFindDupesFilterHamDist!=3)
+      findRotatedDupes := 0
 
    If GuiCtrlGet("UIcheckimgfile")
       columnus .= "imgfile,"
@@ -92272,7 +92306,7 @@ BTNfindDupesNow() {
    {
       findFlippedDupes := hamDistLBorderCrop := hamDistRBorderCrop := findInvertedDupes := 1
       userFindDupesHamDistLvl := userFindDupesFilterHamDist := 2
-      BreakDupesGroups := PerformMSDonDupes := 0
+      BreakDupesGroups := PerformMSDonDupes := findRotatedDupes := dupesUseZNCC := dupesMinQuality := 0
       columnus := "imgframes,imgwhratio"
    } Else If (userFindDupePresets=2)
       columnus := "imgavg,imghpeak,imgmedian,imghlow,imghrange,imghmode,imgframes,imgwhratio"
@@ -92358,7 +92392,7 @@ BtnHelpDupesPrecision() {
 }
 
 BtnHelpDupesHashes() {
-   msgBoxWrapper(appTitle ": HELP", "Each image is reduced to a greyscale fingerprint of 9x8 and 32x32 pixels, optionally blurred, and a hash packs 64 yes/no answers about it into a 64-bit value:`n`n- dHash 8x8: from the 9x8 fingerprint; each bit tells whether a pixel is darker than its right-hand neighbour, i.e. the sign of the horizontal gradient. Robust to brightness and contrast changes.`n`n- pHash DCT 32x32: a two-dimensional discrete cosine transform of the 32x32 fingerprint; the 8x8 lowest non-DC AC frequencies (1..8 x 1..8) are kept and each bit tells whether that coefficient is above the median (or the average, see the «Collect data» tab) of the 64. Excluding DC makes it invariant to overall brightness shifts and captures the coarse 2D structure cleanly; it is the most robust to rescaling, compression and mild edits.`n`n- lHash 8x8: from the left 8x8 block of the 9x8 fingerprint; each bit tells whether a pixel is brighter than the mean of its row average and its column average. The cheapest and the loosest of the three.`n`nTwo hashes are compared by their Hamming distance: the number of bits that differ, out of 64 (an XOR followed by a bit count). Zero means identical hashes; the threshold is the largest distance still accepted as a match, so higher values yield more matches and more false positives. The left and right crops discard that many bits at either end of the hash before counting; the blue dots in the preview show what remains: image areas for dHash and lHash, DCT frequencies for pHash, from the lowest at the top-left.`n`nFlipped images are matched through a second hash computed on the mirrored fingerprint, inverted images through the hash of each fingerprint's negative, computed during the search.", -1, 0, 0)
+   msgBoxWrapper(appTitle ": HELP", "Each image is reduced to a greyscale fingerprint of 9x8 and 32x32 pixels, optionally blurred, and a hash packs 64 yes/no answers about it into a 64-bit value:`n`n- dHash 8x8: from the 9x8 fingerprint; each bit tells whether a pixel is darker than its right-hand neighbour, i.e. the sign of the horizontal gradient. Robust to brightness and contrast changes.`n`n- pHash DCT 32x32: a two-dimensional discrete cosine transform of the 32x32 fingerprint; the 8x8 lowest non-DC AC frequencies (1..8 x 1..8) are kept and each bit tells whether that coefficient is above the median (or the average, see the «Collect data» tab) of the 64. Excluding DC makes it invariant to overall brightness shifts and captures the coarse 2D structure cleanly; it is the most robust to rescaling, compression and mild edits.`n`n- lHash 8x8: from the left 8x8 block of the 9x8 fingerprint; each bit tells whether a pixel is brighter than the mean of its row average and its column average. The cheapest and the loosest of the three.`n`nTwo hashes are compared by their Hamming distance: the number of bits that differ, out of 64 (an XOR followed by a bit count). Zero means identical hashes; the threshold is the largest distance still accepted as a match, so higher values yield more matches and more false positives. The left and right crops discard that many bits at either end of the hash before counting; the blue dots in the preview show what remains: image areas for dHash and lHash, DCT frequencies for pHash, from the lowest at the top-left.`n`nOrientation & colour matching: horizontal flips use a second hash on the mirrored fingerprint; for pHash, 8-way DCT dihedral matching checks all four 90-degree rotations and all four flips directly in DCT space (and folds portrait/landscape aspect ratios automatically); inverted images use the negative fingerprint computed during the search.`n`nPixel similarity filter (32x32): refines hash matches using either Mean-Squared Difference (MSD) or Zero-mean Normalized Cross-Correlation (ZNCC, invariant to brightness and contrast shifts), both mapped onto 0..400 (0 = identical, 50 = default threshold).`n`nMinimum detail quality (0..100): computes a PDQ-calibrated gradient score from the 32x32 fingerprint and excludes flat, blank or near-featureless images (e.g. set 20-50) before candidate grouping so they cannot collapse into false duplicate groups.", -1, 0, 0)
 }
 
 BTNhelpFindDupes() {

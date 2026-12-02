@@ -20,6 +20,7 @@
 typedef unsigned int UINT;
 typedef long long INT64;
 #define QPV_FORCEINLINE inline __attribute__((always_inline))
+#define QPV_MSD_NONE 2500
 
 // ---- globals the shipped decoder writes into -------------------------------------
 std::vector<unsigned char> dupesPixData;
@@ -28,6 +29,7 @@ UINT                       dupesPixStride = 0;
 int                        dupesPixScale = 1;
 
 #include "msd_extract.cpp"
+#include "zncc_extract.cpp"
 #include "decode_extract.cpp"
 
 // ---- reference: the AHK that was replaced -----------------------------------------
@@ -60,6 +62,34 @@ static int refMSD(const std::vector<double> &a, const std::vector<double> &b, in
     return (int)ahkRound(std::sqrt(sumB / ((double)size / 2.0)));
 }
 
+// Independent double-precision two-pass Pearson ZNCC mapped to [0..400].
+static int refZNCC(const std::vector<double> &a, const std::vector<double> &b, int size, int scale, bool inverted) {
+    double ma = 0.0, mb = 0.0;
+    for (int i = 0; i < size; i++) { ma += a[i]; mb += b[i]; }
+    ma /= (double)size;
+    mb /= (double)size;
+    double num = 0.0, va = 0.0, vb = 0.0;
+    for (int i = 0; i < size; i++) {
+        const double da = a[i] - ma, db = b[i] - mb;
+        num += da * db;
+        va  += da * da;
+        vb  += db * db;
+    }
+    double z = 0.0;
+    if (va <= 1e-9 || vb <= 1e-9) {
+        if (va <= 1e-9 && vb <= 1e-9) {
+            const double invMax = (scale > 1) ? ahkRound(255.0 / (double)scale) * (double)scale : 255.0;
+            if (inverted) z = (std::fabs(a[0] - (invMax - b[0])) < 1e-9) ? 1.0 : 0.0;
+            else          z = (std::fabs(a[0] - b[0]) < 1e-9) ? 1.0 : 0.0;
+        }
+    } else {
+        if (inverted) num = -num;
+        z = num / std::sqrt(va * vb);
+        if (z > 1.0) z = 1.0; else if (z < -1.0) z = -1.0;
+    }
+    return (int)std::floor((1.0 - z) * 200.0 + 0.5);
+}
+
 // -----------------------------------------------------------------------------------
 
 int main(int argc, char **argv) {
@@ -67,7 +97,7 @@ int main(int argc, char **argv) {
     unsigned long seed = (argc > 1) ? strtoul(argv[1], NULL, 10) : 20260807UL;
     std::mt19937 rng(seed);
 
-    long long cases = 0, mismatchMSD = 0, mismatchDecode = 0;
+    long long cases = 0, mismatchMSD = 0, mismatchZNCC = 0, mismatchDecode = 0;
     int worstDelta = 0;
 
     // A mix of distributions: uniform noise finds rounding disagreements, near-identical
@@ -126,6 +156,46 @@ int main(int argc, char **argv) {
                 if (mismatchMSD <= 5)
                     printf("  MSD mismatch level=%d kind=%d want=%d got=%d\n", level, kind, want, got);
             }
+
+            // ZNCC oracle: normal and inverted, across all compressor levels
+            for (int inv = 0; inv <= 1; inv++) {
+                const int wantZ = refZNCC(ra, rb, stride, level, inv != 0);
+                const int gotZ  = znccScore(&dupesPixData[0], &dupesPixData[stride], stride, dupesPixScale, inv != 0);
+                cases++;
+                if (wantZ != gotZ) {
+                    mismatchZNCC++;
+                    if (mismatchZNCC <= 5)
+                        printf("  ZNCC mismatch level=%d kind=%d inv=%d want=%d got=%d\n", level, kind, inv, wantZ, gotZ);
+                }
+            }
+        }
+    }
+
+    // ZNCC semantic properties: exact invariance to linear brightness/contrast edits,
+    // exact colour-negative scoring, and degenerate flat handling.
+    {
+        unsigned char base[1024], brightContrast[1024], neg[1024], flat0[1024], flat255[1024];
+        for (int i = 0; i < 1024; i++) {
+            const int v = 10 + (int)(rng() % 100);          // [10..109] so 2*v + 30 never clips
+            base[i]           = (unsigned char)v;
+            brightContrast[i] = (unsigned char)(2 * v + 30);
+            neg[i]            = (unsigned char)(255 - v);
+            flat0[i]          = 0;
+            flat255[i]        = 255;
+        }
+        const int zBC  = znccScore(base, brightContrast, 1024, 1, false);
+        const int mBC  = msdScore(base, brightContrast, 1024, 1);
+        const int zNeg0 = znccScore(base, neg, 1024, 1, false);
+        const int zNeg1 = znccScore(base, neg, 1024, 1, true);
+        const int zSameFlat = znccScore(flat0, flat0, 1024, 1, false);
+        const int zDiffFlat = znccScore(flat0, flat255, 1024, 1, false);
+        const int zInvFlat  = znccScore(flat0, flat255, 1024, 1, true);
+        const int zFlatTex  = znccScore(flat0, base, 1024, 1, false);
+        if (zBC != 0 || mBC < 30 || zNeg0 != 400 || zNeg1 != 0 ||
+            zSameFlat != 0 || zDiffFlat != 200 || zInvFlat != 0 || zFlatTex != 200) {
+            printf("  ZNCC property FAILED: zBC=%d mBC=%d zNeg0=%d zNeg1=%d flat=(%d,%d,%d,%d)\n",
+                   zBC, mBC, zNeg0, zNeg1, zSameFlat, zDiffFlat, zInvFlat, zFlatTex);
+            mismatchZNCC++;
         }
     }
 
@@ -170,7 +240,7 @@ int main(int argc, char **argv) {
     printf("  worst-case accumulator: %lld (INT32 max %lld)\n",
            (long long)stride * 255 * 255, (long long)2147483647);
 
-    printf("\n  cases=%lld  MSD mismatches=%lld  decode mismatches=%lld  worst delta=%d\n",
-           cases, mismatchMSD, mismatchDecode, worstDelta);
-    return (mismatchMSD || mismatchDecode) ? 1 : 0;
+    printf("\n  cases=%lld  MSD mismatches=%lld  ZNCC mismatches=%lld  decode mismatches=%lld  worst delta=%d\n",
+           cases, mismatchMSD, mismatchZNCC, mismatchDecode, worstDelta);
+    return (mismatchMSD || mismatchZNCC || mismatchDecode) ? 1 : 0;
 }

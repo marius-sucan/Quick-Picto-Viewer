@@ -47,6 +47,7 @@ echo "== slicing the shipped sources =="
 slice msd_extract.cpp    "$SRC" '^QPV_FORCEINLINE INT64 msdSumSquares' '^}' 20 || exit 1
 slice msd_score.part     "$SRC" '^QPV_FORCEINLINE int msdScore'        '^}' 3  || exit 1
 cat msd_score.part >> msd_extract.cpp && rm -f msd_score.part
+slice zncc_extract.cpp   "$SRC" '^QPV_FORCEINLINE int znccScore'       '^}' 40 || exit 1
 slice decode_extract.cpp "$SRC" '^static void decodeFingerprintChunk'  '^}' 20 || exit 1
 slice decode_blob.part   "$SRC" '^static void decodeFingerprintBlob'   '^}' 5  || exit 1
 cat decode_blob.part >> decode_extract.cpp && rm -f decode_blob.part
@@ -100,6 +101,21 @@ else
     echo "  ERROR: the mutation did not apply - update the sed pattern"; fail=1
 fi
 mv msd_extract.orig msd_extract.cpp
+
+cp zncc_extract.cpp zncc_extract.orig
+sed -i 's|INT64 num = n \* sab - sa \* sb;|INT64 num = n * sab;|' zncc_extract.cpp
+if ! cmp -s zncc_extract.cpp zncc_extract.orig; then
+    g++ $CXXFLAGS -o zncc_mutant msd_oracle.cpp 2>/dev/null
+    if ./zncc_mutant 20260807 > /dev/null 2>&1; then
+        echo "  ERROR: the ZNCC mutant passed - ZNCC zero-mean is not being tested"; fail=1
+    else
+        echo "   ok - the ZNCC mutant is caught (missing zero-mean subtraction)"
+    fi
+    rm -f zncc_mutant
+else
+    echo "  ERROR: the ZNCC mutation did not apply - update the sed pattern"; fail=1
+fi
+mv zncc_extract.orig zncc_extract.cpp
 
 echo
 echo "== sweep: compiles under -Wall -fopenmp, and the result contract holds =="
@@ -206,6 +222,8 @@ hashMutant 's|const int ue = k \* 2 + 2;|const int ue = k * 2;|' \
     "DC frequency u=0 leaked back into the pHash DCT table"
 hashMutant 's|for (int i = 0; i < n; i++)|for (int i = 1; i < n; i++)|' \
     "mean mode skipped the first AC coefficient (1,1)"
+hashMutant 's#if (f2\[tidx\] > t2) h5 |= bit;#if (f1[tidx] > t1) h5 |= bit;#' \
+    "dihedral Rot90 CW swapped with Rot270 CW"
 
 echo
 echo "== fingerprint collector: compiles, and its statistics match the AHK =="
@@ -567,7 +585,7 @@ else
     #   D - the stall backstop never firing, which is the plain-LIMIT fallback re-reading
     #       the same batch for ever in front of a user who can only press cancel.
     cp query_extract.cpp query_extract.orig
-    for mutant in A B C D; do
+    for mutant in A B C D E F; do
         cp query_extract.orig query_extract.cpp
         case $mutant in
           A) sed -i 's|return sawRow ? dupesHashStillMoving(cursorWas, wroteWas, skippedWas) : 0;|return 0;|' query_extract.cpp
@@ -578,6 +596,10 @@ else
              label="the keyset cursor never advances" ;;
           D) sed -i 's|if (++dupesHashStall < QPV_HASH_STALL_BATCHES)|if (1)|' query_extract.cpp
              label="a loop that moves nothing is never stopped" ;;
+          E) sed -i 's|if (dupesGradientQuality(px) < dupesQCfg.minQuality)|if (0)|' query_extract.cpp
+             label="gradient quality filter stops dropping flat images" ;;
+          F) sed -i 's|if (wantDih && kept!=i)|if (0)|' query_extract.cpp
+             label="keepMask skips compacting dupesScanDihedral" ;;
         esac
 
         if cmp -s query_extract.cpp query_extract.orig; then

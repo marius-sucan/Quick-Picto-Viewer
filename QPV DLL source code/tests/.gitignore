@@ -1,6 +1,7 @@
 # regenerated from the shipped sources on every run
 pdf_writer_mutant.h
 msd_extract.cpp
+zncc_extract.cpp
 decode_extract.cpp
 header_extract.h
 block_extract.cpp
@@ -19,6 +20,7 @@ pixels_gdip.sldb
 msd_oracle
 msd_bench
 msd_mutant
+zncc_mutant
 sweep_smoke
 sweep_serial
 sweep_mutant
@@ -26,6 +28,7 @@ sweep_bench
 sweep_asan
 filter_oracle
 hash_oracle
+hash_mutant
 query_engine
 pixels_smoke
 pixels_mutant

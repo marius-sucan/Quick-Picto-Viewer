@@ -1249,6 +1249,150 @@ static void auditRegressions(const char *dbPath) {
     dupesEngineInit(wmain.c_str());
 }
 
+// End-to-end check against real SQLite for Commit 3 features:
+//   - orientation-invariant aspect ratio SQL folding (4:3 portrait vs 3:4 landscape),
+//   - minQuality filtering via dupesGradientQuality() dropping flat/blank images,
+//   - hasPix=3 (transient p.big) keeping dupesPixData empty while computing dihedral hashes,
+//   - keepMask compaction of dupesScanDihedral & dupesScanInvDihedral in dupesScanBuildFromQuery(),
+//   - hasPix=2 (ZNCC) scoring rotated+brightness-shifted and rotated+inverted copies at 0.
+static void dihedralQualityAndZnccEndToEnd(const char *dbPath) {
+    const std::string scratch = std::string(dbPath) + ".dih";
+    remove(scratch.c_str());
+    sqlite3 *db = NULL;
+    if (SQ.open_v2(scratch.c_str(), &db, SQLITE_OPEN_READWRITE | 0x00000004, NULL)!=SQLITE_OK || db==NULL)
+    {
+        printf("    could not create the dihedral/ZNCC scratch database\n");
+        failures++;
+        return;
+    }
+
+    // Build a textured 32x32 image A (values in [20..120] so 2*v+15 never clips),
+    // B = Rot90 CW(A) with linear brightness+contrast shift, C = Rot270 CW(A) inverted,
+    // D = another distinct textured image (to verify keepMask drops row 0 and shifts indices),
+    // F1, F2 = flat grey images (gradient quality 0).
+    std::vector<unsigned char> imgD(1024), imgA(1024), imgB(1024), imgC(1024), flat1(1024, 128), flat2(1024, 130);
+    for (int y = 0; y < 32; y++)
+    {
+        for (int x = 0; x < 32; x++)
+        {
+            const int idx = y * 32 + x;
+            const double a = 70.0 + 45.0 * sin(0.31 * x + 0.19 * y) * cos(0.23 * y - 0.11 * x)
+                           + 15.0 * (((x / 4 + y / 4) & 1) ? 1.0 : -1.0);
+            int av = (int)(a + 0.5);
+            if (av < 20) av = 20; else if (av > 110) av = 110;
+            imgA[idx] = (unsigned char)av;
+
+            const double d = 128.0 + 90.0 * cos(0.47 * x - 0.37 * y + 1.2);
+            int dv = (int)(d + 0.5);
+            if (dv < 0) dv = 0; else if (dv > 255) dv = 255;
+            imgD[idx] = (unsigned char)dv;
+        }
+    }
+    unsigned char tmp[1024];
+    dupesTransform32(imgA.data(), tmp, 5); // Rot90 CW
+    for (int i = 0; i < 1024; i++) imgB[i] = (unsigned char)(2 * tmp[i] + 15);
+    dupesTransform32(imgA.data(), tmp, 6); // Rot270 CW
+    for (int i = 0; i < 1024; i++) imgC[i] = (unsigned char)(255 - tmp[i]);
+
+    std::string setup =
+        "CREATE TABLE images (imgidu INTEGER PRIMARY KEY, fullPath TEXT, imgmegapix REAL, fsize INT,"
+        " imgwhratio REAL, isDeleted INT, pHash TEXT);"
+        "CREATE TABLE imagesPixels (imgidu INTEGER PRIMARY KEY, big BLOB);";
+    auto addRow = [&](int id, const char *name, double ratio, int fsz, const std::vector<unsigned char> &big) {
+        char sql[256];
+        snprintf(sql, sizeof(sql),
+                 "INSERT INTO images VALUES (%d, '%s', 12.0, %d, %.5f, 0, NULL);",
+                 id, name, fsz, ratio);
+        setup += sql;
+        setup += "INSERT INTO imagesPixels VALUES (" + std::to_string(id) + ", X'" + qeHex(big) + "');";
+    };
+    // Row 1 (D, portrait 0.75) sorts first in group so dropping it via keepMask forces
+    // compaction of dupesScanDihedral / dupesScanInvDihedral for rows A, B, C!
+    addRow(1, "drop_me.jpg", 0.75000, 1000, imgD);
+    addRow(2, "orig_land.jpg", 1.33333, 2000, imgA);
+    addRow(3, "rot90_bright.jpg", 0.75000, 3000, imgB);
+    addRow(4, "rot270_inv.jpg", 0.75000, 4000, imgC);
+    addRow(5, "flat1.jpg", 1.33333, 5000, flat1);
+    addRow(6, "flat2.jpg", 1.33333, 6000, flat2);
+
+    check(SQ.exec!=NULL && SQ.exec(db, setup.c_str(), NULL, NULL, NULL)==SQLITE_OK,
+          "dihedral/ZNCC: populate scratch database");
+
+    // Generate pHashes through dupesHashBegin/Step
+    const std::wstring psel = widen("SELECT images.imgidu, p.big FROM images INNER JOIN imagesPixels p ON p.imgidu=images.imgidu WHERE images.isDeleted=0 AND p.big IS NOT NULL AND pHash IS NULL AND images.imgidu>?2 ORDER BY images.imgidu LIMIT ?1;");
+    const std::wstring pupd = widen("UPDATE images SET pHash=?1 WHERE imgidu=?2;");
+    check(dupesHashBegin(db, psel.c_str(), pupd.c_str(), 3, 1024, 1, 1)==1, "dihedral/ZNCC: dupesHashBegin");
+    while (dupesHashStep(64)==1) {}
+    dupesHashEnd();
+
+    const std::wstring wScratch = widen(scratch);
+    check(dupesEngineInit(wScratch.c_str())==1, "dihedral/ZNCC: open scratch database");
+
+    // Orientation-invariant aspect ratio grouping folds 0.75 -> 1.33 to match 1.33333 -> 1.33!
+    const std::wstring sql = widen(
+        "SELECT images.imgidu, fullPath, imgmegapix, fsize, pHash, p.big, p.big,"
+        " Round(CASE WHEN imgwhratio>0 AND imgwhratio<1 THEN 1.0/imgwhratio ELSE imgwhratio END, 2) AS k0"
+        " FROM images INNER JOIN imagesPixels p ON p.imgidu=images.imgidu"
+        " WHERE images.isDeleted=0 AND ifnull(pHash, '')!=''"
+        " ORDER BY k0, imgmegapix, fsize;");
+
+    // Pass 1: hasPix=3 (transient p.big), dihedral=1, minQuality=20, negKind=3
+    check(dupesQueryBeginEx(sql.c_str(), 1, 0, 1, 0, /*hasPix=transient*/ 3, 1024, 1, /*negKind*/ 3, 1, /*dihedral*/ 1, /*minQuality*/ 20)==1,
+          "dihedral/ZNCC: dupesQueryBeginEx(hasPix=3, dihedral=1, minQuality=20)");
+    while (dupesQueryStep(100)==1) {}
+    check(dupesQueryRowCount()==4, "minQuality=20 drops both flat images while folding 4:3 & 3:4 into 1 group");
+    check(dupesPixData.empty(), "hasPix=3 allocates zero pixel RAM in dupesPixData");
+    check(dupesScanDihedral.size()==4*7 && dupesScanInvDihedral.size()==4*7,
+          "dupesQueryStep populates dihedral and invDihedral for all 4 kept rows");
+
+    // Drop row 0 ("drop_me.jpg") via keepMask -> forces in-place compaction of dihedral arrays
+    const unsigned char keep[4] = {0, 1, 1, 1};
+    check(dupesScanBuildFromQuery(keep, 4, 100)==1, "dupesScanBuildFromQuery compacts dihedral arrays under keepMask");
+    check(dupesScanDihedral.size()==3*7 && dupesScanInvDihedral.size()==3*7,
+          "compacted dihedral and invDihedral match surviving row count");
+    while (dupesScanStep(/*thr*/ 2, 0, 0, /*inv*/ 1, /*dihedral*/ 2, 100)) {}
+    check(dupesHaveMSD()==0, "transient hasPix=3 leaves dupesHaveMSD() == 0");
+    bool hitAB = false, hitAC = false;
+    for (size_t i = 0; i < dupesPairsList.size(); i++) {
+        const DupePairRec &p = dupesPairsList[i];
+        // Surviving rows are A (id 101), B (id 102), C (id 103)
+        if (((p.idA==102 && p.idB==101) || (p.idA==101 && p.idB==102)) && p.hamDist==0) hitAB = true;
+        if (((p.idA==103 && p.idB==101) || (p.idA==101 && p.idB==103)) && p.hamDist==0) hitAC = true;
+    }
+    check(hitAB && hitAC, "compacted dihedral+invDihedral sweep matches Rot90+bright and Rot270+inv at Hamming 0");
+    dupesScanEnd();
+
+    // Pass 2: hasPix=2 (ZNCC stored), dihedral=1, minQuality=20, negKind=3
+    check(dupesQueryBeginEx(sql.c_str(), 1, 0, 1, 0, /*hasPix=ZNCC*/ 2, 1024, 1, /*negKind*/ 3, 1, /*dihedral*/ 1, /*minQuality*/ 20)==1,
+          "dihedral/ZNCC: dupesQueryBeginEx(hasPix=2 ZNCC, dihedral=1, minQuality=20)");
+    while (dupesQueryStep(100)==1) {}
+    check(dupesScanBuildFromQuery(keep, 4, 100)==1, "dupesScanBuildFromQuery compacts ZNCC pixels + dihedral arrays");
+    while (dupesScanStep(/*thr*/ 2, 0, 0, /*inv*/ 1, /*dihedral*/ 2, 100)) {}
+    check(dupesHaveMSD()==2, "hasPix=2 sweep reports dupesHaveMSD() == 2 (ZNCC)");
+    bool znccAB = false, znccAC = false;
+    for (size_t i = 0; i < dupesPairsList.size(); i++) {
+        const DupePairRec &p = dupesPairsList[i];
+        if (((p.idA==102 && p.idB==101) || (p.idA==101 && p.idB==102)) && p.hamDist==0 && p.mse==0) znccAB = true;
+        if (((p.idA==103 && p.idB==101) || (p.idA==101 && p.idB==103)) && p.hamDist==0 && p.mse==0) znccAC = true;
+    }
+    check(znccAB && znccAC, "ZNCC scores Rot90+brightness/contrast and Rot270+inverted pairs at distance 0");
+    check(dupesApplyFilter(0, 1, 0, 10, 0, 0, NULL, 0)==3, "dupesApplyFilter keeps all 3 images under ZNCC threshold 10");
+    dupesClearPairs();
+
+    // Pass 3: minQuality=0 keeps the flat images too (proves minQuality actually filtered them)
+    check(dupesQueryBeginEx(sql.c_str(), 1, 0, 1, 0, 3, 1024, 1, 3, 1, 1, /*minQuality*/ 0)==1,
+          "dihedral/ZNCC: minQuality=0 prepares cleanly");
+    while (dupesQueryStep(100)==1) {}
+    check(dupesQueryRowCount()==6, "minQuality=0 keeps all 6 rows including the two flat images");
+
+    dupesEngineRelease();
+    SQ.close_v2(db);
+    remove(scratch.c_str());
+
+    const std::wstring wmain = widen(dbPath);
+    dupesEngineInit(wmain.c_str());
+}
+
 int main(int argc, char **argv) {
     const char *dbPath = (argc > 1) ? argv[1] : "testdb.sldb";
 
@@ -1284,6 +1428,8 @@ int main(int argc, char **argv) {
     auditRegressions(dbPath);
     printf("  colour negatives\n");
     negativesMeetTheirOriginals(dbPath);
+    printf("  dihedral orientation, gradient quality, and ZNCC\n");
+    dihedralQualityAndZnccEndToEnd(dbPath);
     // both query shapes, every time: the keyset cursor the interpreter sends this build,
     // and the plain LIMIT it falls back to for a qpvmain.dll without dupesHashHasKeyset()
     for ( int pass = 0 ; pass < 2 ; pass++)

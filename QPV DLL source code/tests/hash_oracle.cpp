@@ -335,6 +335,64 @@ int main() {
         check(bit0Ones >= 60 && bit0Ones <= 140, "pHash bit 0 has balanced entropy (DC is not pinned to 1)");
     }
 
+    // 8-way dihedral DCT pHash oracle: calcPHashDihedral() must match calcPHashAlgo()
+    // run on each spatially transformed 32x32 image, bit for bit, in both median and mean modes.
+    {
+        rngSeed(3141592653ull);
+        int badDihMed = 0, badDihMean = 0;
+        for (int t = 0; t < 150; t++) {
+            unsigned char img[1024], tr[1024];
+            for (int i = 0; i < 1024; i++)
+                img[i] = (unsigned char)rndBelow(256);
+
+            UINT64 med8[8] = {}, mean8[8] = {};
+            if (calcPHashDihedral(img, 32, 1, med8) != 1 || calcPHashDihedral(img, 32, 2, mean8) != 1) {
+                badDihMed++;
+                continue;
+            }
+            for (int o = 0; o < 8; o++) {
+                dupesTransform32(img, tr, o);
+                if (med8[o]  != (UINT64)calcPHashAlgo(tr, 32, 1)) badDihMed++;
+                if (mean8[o] != (UINT64)calcPHashAlgo(tr, 32, 2)) badDihMean++;
+            }
+        }
+        check(calcPHashDihedral(NULL, 32, 1, NULL) == 0, "calcPHashDihedral rejects NULL arguments safely");
+        check(badDihMed == 0,  "calcPHashDihedral matches spatial D4 transforms bit-for-bit (median)");
+        check(badDihMean == 0, "calcPHashDihedral matches spatial D4 transforms bit-for-bit (mean)");
+    }
+
+    // PDQ-calibrated gradient quality score (0..100) on 32x32 fingerprints.
+    {
+        unsigned char flat[1024], noisyFlat[1024], ramp[1024], check2[1024], rich[1024], tr[1024], inv[1024];
+        memset(flat, 128, 1024);
+        rngSeed(77777ull);
+        for (int y = 0; y < 32; y++) {
+            for (int x = 0; x < 32; x++) {
+                const int idx = y * 32 + x;
+                noisyFlat[idx] = (unsigned char)(128 + ((int)rndBelow(5) - 2)); // +/-2 dead-zoned noise
+                ramp[idx]      = (unsigned char)(x * 8);                        // smooth linear ramp
+                check2[idx]    = (((x >> 1) ^ (y >> 1)) & 1) ? 255 : 0;         // 2x2 high-contrast checker
+                rich[idx]      = (unsigned char)rndBelow(256);
+                inv[idx]       = (unsigned char)(255 - rich[idx]);
+            }
+        }
+        check(dupesCalcGradientQuality(NULL, 1024) == -1 && dupesCalcGradientQuality(flat, 72) == -1,
+              "dupesCalcGradientQuality rejects NULL or wrong size");
+        check(dupesCalcGradientQuality(flat, 1024) == 0, "flat image scores gradient quality 0");
+        check(dupesCalcGradientQuality(noisyFlat, 1024) == 0, "flat image with +/-2 noise dead-zones to quality 0");
+        const int qRamp = dupesCalcGradientQuality(ramp, 1024);
+        check(qRamp >= 10 && qRamp <= 25, "smooth linear ramp scores low quality (~16)");
+        check(dupesCalcGradientQuality(check2, 1024) == 100, "high-contrast 2x2 checkerboard scores quality 100");
+        const int qRich = dupesCalcGradientQuality(rich, 1024);
+        int badSym = 0;
+        for (int o = 0; o < 8; o++) {
+            dupesTransform32(rich, tr, o);
+            if (dupesCalcGradientQuality(tr, 1024) != qRich) badSym++;
+        }
+        check(qRich >= 50 && badSym == 0, "gradient quality is strictly invariant across all 8 dihedral transforms");
+        check(dupesCalcGradientQuality(inv, 1024) == qRich, "gradient quality is strictly invariant under colour inversion");
+    }
+
     // The hex format: ConvertBase produces lowercase, unsigned, no padding, and "0" for 0.
     check(shippedHex(0) == "0", "a zero hash is stored as \"0\", not as an empty string");
     check(shippedHex(0xFFFFFFFFFFFFFFFFull) == "ffffffffffffffff", "the top bit does not become a minus sign");

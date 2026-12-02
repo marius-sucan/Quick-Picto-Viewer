@@ -1006,6 +1006,134 @@ static void invertedUsesTheGivenNegatives() {
     dupesClearPairs();
 }
 
+// Exercises 8-way dihedral orientation matching (checkFlipped=2, brute force + MIH, across
+// thread counts) and ZNCC pixel verification (doMSD=2, dupesHaveMSD()==2, orient-aware
+// scoring, and dupesApplyFilter() acceptance).
+static void dihedralAndZnccContract() {
+    printf("  8-way dihedral sweep (brute force + MIH) and ZNCC verification\n");
+
+    // 1. Small orientation-aware ZNCC vs MSD check: row 1 is Rot90 CW (orient 5) + linear
+    //    brightness/contrast shift of row 0; row 2 is Rot270 CW (orient 6) + colour inverted.
+    {
+        const int stride = 1024;
+        std::vector<unsigned char> img0(1024), img1(1024), img2(1024);
+        rngSeed(99112233ull);
+        for (int i = 0; i < 1024; i++)
+            img0[i] = (unsigned char)(10 + rndBelow(90)); // [10..99] so 2*v+40 never clips
+        // row 1 = Rot90 CW(img0) with brightness+contrast shift
+        unsigned char tmp[1024];
+        dupesTransform32(img0.data(), tmp, 5);
+        for (int i = 0; i < 1024; i++) img1[i] = (unsigned char)(2 * tmp[i] + 40);
+        // row 2 = Rot270 CW(img0) inverted
+        dupesTransform32(img0.data(), tmp, 6);
+        for (int i = 0; i < 1024; i++) img2[i] = (unsigned char)(255 - tmp[i]);
+
+        // Pack into Chr(v+161) blob
+        std::vector<wchar_t> blob(3 * stride);
+        for (int i = 0; i < stride; i++) {
+            blob[0 * stride + i] = (wchar_t)(img0[i] + 161);
+            blob[1 * stride + i] = (wchar_t)(img1[i] + 161);
+            blob[2 * stride + i] = (wchar_t)(img2[i] + 161);
+        }
+
+        // Row 0's dihedral slot 5 (index 4 in dih7) matches row 1's hash;
+        // Row 0's invDihedral slot 6 (index 5 in invDih7) matches row 2's hash.
+        const UINT64 h0 = 0x1111222233334444ULL;
+        const UINT64 h1 = 0x5555666677778888ULL;
+        const UINT64 h2 = 0x9999AAAABBBBCCCCULL;
+        UINT64 hashes[3] = {h0, h1, h2};
+        UINT64 inv[3]    = {0xDEADBEEFCAFEBABEULL, 0xCAFEBABEDEADBEEFULL, 0x0123456789ABCDEFULL};
+        UINT64 dih[21];    for (int i = 0; i < 21; i++) dih[i] = 0xF0F0F0F0F0F0F0F0ULL ^ (UINT64)(i + 1) * 0x0101010101010101ULL;
+        UINT64 invDih[21]; for (int i = 0; i < 21; i++) invDih[i] = 0x0F0F0F0F0F0F0F0FULL ^ (UINT64)(i + 1) * 0x0202020202020202ULL;
+        // Note: in dupesCheckAndEmitPair, mainIndex (1 or 2) is compared against g_orient(secondIndex=0).
+        // img1 = g_5(img0), so dupesScorePixOrient(pa=img1, pb=img0, orient=5) aligns g_5(img0) == img1!
+        dih[0 * 7 + (5 - 1)]    = h1;
+        invDih[0 * 7 + (6 - 1)] = h2;
+
+        UINT ids[3] = {10, 20, 30};
+        UINT gs[2]  = {0, 3};
+
+        dupesClearPairs();
+        check(dupesScanBegin(3, 1, stride, 1, /*doMSD=ZNCC*/ 2) == 1, "dupesScanBegin(doMSD=2) enables ZNCC mode");
+        check(dupesScanFeed(0, 3, hashes, NULL, inv, ids, blob.data()) == 1, "dupesScanFeed loads ZNCC fingerprints");
+        check(dupesScanFeedDihedral(0, 3, dih, invDih) == 1, "dupesScanFeedDihedral loads dihedral + invDihedral");
+        check(dupesScanSetGroups(gs, 1) == 1, "dupesScanSetGroups succeeds for dihedral/ZNCC");
+        while (dupesScanStep(/*thr*/ 2, 0, 0, /*inv*/ 1, /*dihedral*/ 2, 100)) {}
+
+        check(dupesHaveMSD() == 2, "dupesHaveMSD() reports 2 when sweep ran in ZNCC mode");
+        check(dupesPairsList.size() == 2, "dihedral+inverted sweep finds both Rot90 and Rot270+inv pairs");
+        bool rot90ZnccZero = false, rot270InvZnccZero = false;
+        for (size_t i = 0; i < dupesPairsList.size(); i++) {
+            const DupePairRec &p = dupesPairsList[i];
+            if (p.idA == 20 && p.idB == 10 && p.hamDist == 0 && p.mse == 0) rot90ZnccZero = true;
+            if (p.idA == 30 && p.idB == 10 && p.hamDist == 0 && p.mse == 0) rot270InvZnccZero = true;
+        }
+        check(rot90ZnccZero,     "Rot90 CW + brightness/contrast shift gets ZNCC distance 0");
+        check(rot270InvZnccZero, "Rot270 CW + colour inversion gets ZNCC distance 0");
+
+        // dupesApplyFilter must apply [mseLo..mseHi] when dupesHaveMSD() == 2
+        const UINT kept = dupesApplyFilter(0, 1, 0, 10, 0, 0, NULL, 0);
+        check(kept == 3, "dupesApplyFilter keeps ZNCC pairs within [0..10]");
+        const UINT dropped = dupesApplyFilter(0, 1, 1, 10, 0, 0, NULL, 0);
+        check(dropped == 0, "dupesApplyFilter filters out ZNCC=0 pairs when mseLo=1");
+    }
+
+    // 2. Large MIH-eligible group (M = 4300 >= QPV_MIH_MIN_GROUP) with 8-way dihedral +
+    //    inverted dihedral: whole-scan (MIH) across teams 1/2/4 must be byte-identical to
+    //    single-group brute-force dupesSweepPairsDihedral().
+    {
+        const UINT M = 4300;
+        rngSeed(55667788ull);
+        std::vector<UINT64> hashes(M), inv(M), dih((size_t)M * 7), invDih((size_t)M * 7);
+        std::vector<UINT> ids(M);
+        for (UINT i = 0; i < M; i++) {
+            hashes[i] = rnd64();
+            inv[i]    = rnd64();
+            for (int d = 0; d < 7; d++) {
+                dih[(size_t)i * 7 + d]    = rnd64();
+                invDih[(size_t)i * 7 + d] = rnd64();
+            }
+            ids[i] = i + 1;
+        }
+        // Plant matches across all 7 dihedral orientations and inverted dihedral orientations
+        for (UINT i = 0; i < 70; i++) {
+            const UINT a = i * 50 + 3;
+            const UINT b = a + 17 + (i % 9);
+            const int d = (int)(i % 7);
+            if (i & 1)
+                invDih[(size_t)a * 7 + d] = hashes[b] ^ (1ULL << (i % 64)); // distance 1
+            else
+                dih[(size_t)a * 7 + d] = hashes[b] ^ ((1ULL << (i % 32)) | (1ULL << (32 + (i % 32)))); // distance 2
+        }
+
+        // Brute-force reference via dupesSweepPairsDihedral
+        dupesClearPairs();
+        int hoff = 0;
+        dupesSweepPairsDihedral(hashes.data(), dih.data(), inv.data(), invDih.data(), ids.data(),
+                                NULL, M, /*thr*/ 4, 0, 0, /*inv*/ 1, /*doMSD*/ 0, 1, 0, (int)M, 0, &hoff);
+        const std::vector<DupePairRec> ref = dupesPairsList;
+
+        const UINT gs[2] = {0, M};
+        int badTeams = 0;
+        const int teams[3] = {1, 2, 4};
+        for (int t = 0; t < 3; t++) {
+            dupesSweepSetThreads(teams[t]);
+            dupesClearPairs();
+            dupesScanBegin(M, 1, 1024, 1, 0);
+            dupesScanFeed(0, M, hashes.data(), NULL, inv.data(), ids.data(), NULL);
+            dupesScanFeedDihedral(0, M, dih.data(), invDih.data());
+            dupesScanSetGroups(gs, 1);
+            while (dupesScanStep(/*thr*/ 4, 0, 0, /*inv*/ 1, /*dihedral*/ 2, 200)) {}
+            if (!samePairs(ref, dupesPairsList)) badTeams++;
+        }
+        dupesSweepSetThreads(0);
+        check(badTeams == 0 && ref.size() >= 70,
+              "large-group dihedral+invDihedral MIH matches brute force byte-for-byte across teams 1/2/4");
+    }
+
+    dupesClearPairs();
+}
+
 int main() {
     resultContract();
     scanMatchesPerGroupSweep();
@@ -1017,6 +1145,7 @@ int main() {
     auditRegressions();
     mihSweepVerification();
     invertedUsesTheGivenNegatives();
+    dihedralAndZnccContract();
 
     printf("\n  %s\n", failures ? "SWEEP SMOKE TEST FAILED" : "sweep smoke test passed");
     return failures ? 1 : 0;
