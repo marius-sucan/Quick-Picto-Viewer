@@ -61977,6 +61977,7 @@ BtnSaveCustomToolbar() {
       TLBRverticalAlign := 1   ; two columns only exists as a vertical layout; see ToggleToolBarValign()
 
    GuiControlGet, lockToolbar2Win
+   msgu := ""
    If (canCustomize && userCustomizedToolbar=1)
    {
       GuiControlGet, hwnd, hwnd, UIuserTlbrList
@@ -61997,14 +61998,25 @@ BtnSaveCustomToolbar() {
       Else
          userImgViewToolbarList := listu
 
-      If !InStr(listu, ",")
+      If !isTlbrListDefined()
+      {
          userCustomizedToolbar := 0
+         msgu := "WARNING: No custom toolbar was defined.`nCustom defined toolbar: DEACTIVATED"
+      } Else If !isTlbrListDefined(thumbsDisplaying)
+      {
+         msgu := "No custom list for the " ((thumbsDisplaying=1) ? "thumbnails" : "image view") ": the default toolbar remains."
+      }
    }
 
    readSettingsToolbar(1)
    Sleep, 25
    BtnCloseWindow()
    createGUItoolbar("forced")
+   If msgu
+   {
+      showTOOLtip(msgu, A_ThisFunc, 1)
+      SetTimer, RemoveTooltip, % -msgDisplayTime
+   }
 }
 
 BTNaddCustomTlbrIcon() {
@@ -75505,9 +75517,7 @@ toggleCustomaToolbara() {
     Else
        userCustomizedToolbar := !userCustomizedToolbar
 
-    listuIcons := (thumbsDisplaying=1) ? Trim(userThumbsToolbarList, ",") : Trim(userImgViewToolbarList, ",")
-    listu := StrSplit(listuIcons, ",")
-    If (!InStr(listuIcons, ",") || listu.Count()<2)
+    If (userCustomizedToolbar=1 && !isTlbrListDefined())
     {
        f := "WARNING: No custom toolbar was defined.`n"
        userCustomizedToolbar := 0
@@ -75521,6 +75531,8 @@ toggleCustomaToolbara() {
 
     INIaction(1, "userCustomizedToolbar", "General")
     friendly := (userCustomizedToolbar=1) ? "ACTIVATED" : "DEACTIVATED"
+    If (userCustomizedToolbar=1 && !isTlbrListDefined(thumbsDisplaying))
+       friendly .= "`nNo custom list for the " ((thumbsDisplaying=1) ? "thumbnails" : "image view") ": the default toolbar remains."
     showTOOLtip(f "Custom defined toolbar: " friendly, A_ThisFunc, 1)
     SetTimer, RemoveTooltip, % -msgDisplayTime
 }
@@ -106849,6 +106861,14 @@ isTlbrViewModus(p:=0) {
       r := 0
 
    Return r
+}
+
+isTlbrListDefined(whichList:="any") {
+   If (whichList="any")
+      Return (isTlbrListDefined(0) || isTlbrListDefined(1))
+
+   listu := Trim((whichList=1) ? userThumbsToolbarList : userImgViewToolbarList, ",")
+   Return InStr(listu, ",") ? 1 : 0
 }
 
 processToolbarFunctions(btnID, actu, simulacrum:=0) {
