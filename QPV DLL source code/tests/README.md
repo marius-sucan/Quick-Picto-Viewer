@@ -67,6 +67,12 @@ that it must produce, **byte for byte**, what the simple one-group-per-call
 `dupesSweepPairs()` produces. That is why `dupesSweepPairs()` is still exported even though
 AHK no longer calls it.
 
+The inverted check compares against the hashes of the images' colour negatives that the
+caller hands over, the way the flipped hashes are handed over.
+`invertedUsesTheGivenNegatives()` pins that both entry points use them and that the check is
+off without them, and the large-group cases give negatives that are not plain complements, so
+the multi-index probe is held to brute force for them as well.
+
 Two more stages belong to the parallel sweep, which fans a block of candidate rows out
 across every core on `std::thread` — not OpenMP; the note above `DupesSweepCtx` says why,
 and the short version is that both worker pools of the DLL call `omp_set_num_threads(1)`
@@ -379,6 +385,12 @@ the right rows and the batch loop terminates. Cancellation is covered both ways:
 `dupesEngineCancel()`, and through the Escape key that `dupesProgressCB()` polls while
 SQLite sorts (the shim's `GetAsyncKeyState` answers its `qpvT_escapeDown` flag), checking
 the phase -1 / lastError 0 pair the interpreter uses to tell that stop from a failure.
+
+The colour negatives run end to end as well: images and their exact negatives, hashed by the
+generation loop, must meet at distance 0 through the engine's negatives column and the sweep,
+for dHash, pHash and lHash at compressor levels 1 and 4, and once more with the flipped hash
+and the MSD fingerprint in the same query; a keep mask has to close the negatives' hashes up
+with the rows it keeps.
 
 Every hash case runs **twice**, once per query shape, because one `qpvmain.dll` has to serve
 both. `generateSQLimageFingerPrintHash()` sends a keyset cursor — `AND images.imgidu>?2

@@ -215,7 +215,7 @@ static void feedCase(const BenchCase &K) {
                blob[i] = (wchar_t)(161 + src[i]);
         }
 
-        dupesScanFeed(first, count, &K.hashes[first], NULL, &K.ids[first],
+        dupesScanFeed(first, count, &K.hashes[first], NULL, NULL, &K.ids[first],
                       K.doMSD ? blob.data() : NULL);
     }
 }

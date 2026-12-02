@@ -128,7 +128,7 @@ static void resultContract() {
     printf("  one group, one batch\n");
     dupesClearPairs();
     int hoff = 0;
-    const UINT got = dupesSweepPairs(h, fh, ids, blob.data(), n, /*threshold*/ 4,
+    const UINT got = dupesSweepPairs(h, fh, NULL, ids, blob.data(), n, /*threshold*/ 4,
                                      0, 0, /*inverted*/ 0, /*flipped*/ 0,
                                      /*doMSD*/ 1, /*grayCompressor*/ 1, stride,
                                      /*stepping*/ 100, /*offsetu*/ 0, &hoff);
@@ -164,7 +164,7 @@ static void resultContract() {
     int callOffset = 0;
     for (;;) {
         hoff = 0;
-        const UINT rz = dupesSweepPairs(h, fh, ids, blob.data(), n, 4, 0, 0, 0, 0, 1, 1,
+        const UINT rz = dupesSweepPairs(h, fh, NULL, ids, blob.data(), n, 4, 0, 0, 0, 0, 1, 1,
                                         stride, /*stepping*/ 0, callOffset, &hoff);
         callOffset += hoff;
         total += rz;
@@ -181,7 +181,7 @@ static void resultContract() {
     printf("  MSD disabled\n");
     dupesClearPairs();
     hoff = 0;
-    const UINT noMsd = dupesSweepPairs(h, fh, ids, NULL, n, 4, 0, 0, 0, 0,
+    const UINT noMsd = dupesSweepPairs(h, fh, NULL, ids, NULL, n, 4, 0, 0, 0, 0,
                                        /*doMSD*/ 0, 1, stride, 100, 0, &hoff);
     check(noMsd == got, "the same pairs are found without fingerprints");
     const std::vector<DupePairRec> nomsd = drainPairs();
@@ -208,7 +208,7 @@ static void resultContract() {
 // Stage 2: the whole-scan cursor has to reproduce the per-group sweep exactly.
 
 struct ScanCase {
-    std::vector<UINT64>  hashes, flipped;
+    std::vector<UINT64>  hashes, flipped, inverted;   // inverted may be empty
     std::vector<UINT>    ids;
     std::vector<UINT>    groupStart;    // groups+1 entries
     std::vector<wchar_t> pix;
@@ -217,6 +217,24 @@ struct ScanCase {
     int  checkInverted, checkFlipped, doMSD, grayCompressor;
     UINT lCrop, rCrop;
 };
+
+// Stands in for the hash of row r's colour negative, derived from the hashes alone so no
+// case draws from the RNG for it: usually the complement with a bit or two off, as ties
+// and the median make a real one, and every 7th row a near copy of a row just after it,
+// so the inverted comparison has matches to find that no complement would give.
+static void fillNegatives(ScanCase &K) {
+    const size_t n = K.hashes.size();
+    K.inverted.resize(n);
+    for (size_t r = 0; r < n; r++)
+    {
+        const UINT64 h = K.hashes[r];
+        const UINT64 mix = h * 0x9E3779B97F4A7C15ULL;
+        if (r % 7 == 3 && r + 1 < n)
+           K.inverted[r] = K.hashes[r + 1 + (size_t)(mix >> 60) % (n - r - 1)] ^ (1ULL << ((mix >> 32) & 63));
+        else
+           K.inverted[r] = ~h ^ (1ULL << ((mix >> 8) & 63)) ^ ((mix & 1) ? (1ULL << ((mix >> 16) & 63)) : 0ULL);
+    }
+}
 
 // Builds a candidate set with a realistic group-size distribution: mostly pairs and
 // triples, occasionally one large group, plus the odd group of one that the sweep has to
@@ -256,6 +274,7 @@ static ScanCase makeCase(UINT64 seed, UINT groups, int stride) {
         K.groupStart.push_back((UINT)K.hashes.size());
     }
 
+    fillNegatives(K);
     const size_t rows = K.hashes.size();
     K.pix.assign(rows * stride, 0);
     for (size_t r = 0; r < rows; r++)
@@ -292,6 +311,9 @@ static std::vector<DupePairRec> perGroupSweep(const ScanCase &K) {
 
         std::vector<UINT64> h(K.hashes.begin() + a, K.hashes.begin() + b);
         std::vector<UINT64> fh(K.flipped.begin() + a, K.flipped.begin() + b);
+        std::vector<UINT64> ih;
+        if (!K.inverted.empty())
+           ih.assign(K.inverted.begin() + a, K.inverted.begin() + b);
         std::vector<UINT>   id(K.ids.begin() + a, K.ids.begin() + b);
         std::vector<wchar_t> px;
         if (K.doMSD)
@@ -301,7 +323,7 @@ static std::vector<DupePairRec> perGroupSweep(const ScanCase &K) {
         for (;;)
         {
             int hoff = 0;
-            dupesSweepPairs(h.data(), fh.data(), id.data(), K.doMSD ? px.data() : NULL, m,
+            dupesSweepPairs(h.data(), fh.data(), ih.empty() ? NULL : ih.data(), id.data(), K.doMSD ? px.data() : NULL, m,
                             K.threshold, K.lCrop, K.rCrop, K.checkInverted, K.checkFlipped,
                             K.doMSD, K.grayCompressor, K.stride, /*stepping*/ 7, callOffset, &hoff);
             callOffset += hoff;
@@ -323,7 +345,8 @@ static std::vector<DupePairRec> wholeScanSweep(const ScanCase &K, UINT feedChunk
     {
         const UINT count = (first + feedChunk <= rows) ? feedChunk : rows - first;
         dupesScanFeed(first, count, &K.hashes[first],
-                      K.checkFlipped ? &K.flipped[first] : NULL, &K.ids[first],
+                      K.checkFlipped ? &K.flipped[first] : NULL,
+                      (K.checkInverted && !K.inverted.empty()) ? &K.inverted[first] : NULL, &K.ids[first],
                       K.doMSD ? &K.pix[(size_t)first * K.stride] : NULL);
     }
 
@@ -432,7 +455,7 @@ static void scanTimeBudget() {
 
     dupesClearPairs();
     dupesScanBegin(m, 1, K.stride, 1, 0);
-    dupesScanFeed(0, m, K.hashes.data(), NULL, K.ids.data(), NULL);
+    dupesScanFeed(0, m, K.hashes.data(), NULL, NULL, K.ids.data(), NULL);
     dupesScanSetGroups(K.groupStart.data(), 1);
 
     int steps = 0;
@@ -470,6 +493,7 @@ static void scanEdgeCases() {
     ScanCase K = makeCase(99, 1, 1024);
     K.hashes.assign(5, 12345);
     K.flipped.assign(5, 12345);
+    K.inverted.clear();
     K.ids.clear();
     for (UINT i = 0; i < 5; i++) K.ids.push_back(i + 1);
     K.groupStart.clear();
@@ -526,7 +550,7 @@ static void scanIsThreadCountIndependent() {
     // big groups on purpose: a candidate set of nothing but pairs would be swept by one
     // thread whatever the team size, and prove nothing
     ScanCase K = makeCase(90210, 12, 1024);
-    K.hashes.clear(); K.flipped.clear(); K.ids.clear(); K.groupStart.clear();
+    K.hashes.clear(); K.flipped.clear(); K.inverted.clear(); K.ids.clear(); K.groupStart.clear();
     rngSeed(5150);
     K.groupStart.push_back(0);
     for (int g = 0; g < 6; g++)
@@ -567,7 +591,7 @@ static void scanIsThreadCountIndependent() {
         const UINT groups = (UINT)K.groupStart.size() - 1;
         dupesClearPairs();
         dupesScanBegin(rows, groups, K.stride, K.grayCompressor, K.doMSD);
-        dupesScanFeed(0, rows, K.hashes.data(), NULL, K.ids.data(), NULL);
+        dupesScanFeed(0, rows, K.hashes.data(), NULL, NULL, K.ids.data(), NULL);
         dupesScanSetGroups(K.groupStart.data(), groups);
         int guard = 0;
         while (dupesScanStep(K.threshold, K.lCrop, K.rCrop, K.checkInverted, K.checkFlipped, 1))
@@ -633,7 +657,7 @@ static void sweepReallocatesRarely() {
     for (;;)
     {
         int hoff = 0;
-        dupesSweepPairs(h.data(), h.data(), ids.data(), NULL, n, /*threshold*/ 1, 0, 0,
+        dupesSweepPairs(h.data(), h.data(), NULL, ids.data(), NULL, n, /*threshold*/ 1, 0, 0,
                         0, 0, /*doMSD*/ 0, 1, 0, /*stepping*/ 0, offset, &hoff);
         offset += hoff;
         calls++;
@@ -664,28 +688,28 @@ static void auditRegressions() {
         UINT ids[4] = {1, 2, 3, 4};
         int hoff = 99;
         dupesClearPairs();
-        check(dupesSweepPairs(h, NULL, ids, NULL, 4, 4, 0, 0, 0, 0, 0, 1, 0, 10, 0, NULL) == 0,
+        check(dupesSweepPairs(h, NULL, NULL, ids, NULL, 4, 4, 0, 0, 0, 0, 0, 1, 0, 10, 0, NULL) == 0,
               "S8: hoffset==NULL returns 0 safely");
-        check(dupesSweepPairs(NULL, NULL, ids, NULL, 4, 4, 0, 0, 0, 0, 0, 1, 0, 10, 0, &hoff) == 0 && hoff == 0,
+        check(dupesSweepPairs(NULL, NULL, NULL, ids, NULL, 4, 4, 0, 0, 0, 0, 0, 1, 0, 10, 0, &hoff) == 0 && hoff == 0,
               "S8: hashes==NULL sets hoffset=0 and returns 0");
         hoff = 99;
-        check(dupesSweepPairs(h, NULL, NULL, NULL, 4, 4, 0, 0, 0, 0, 0, 1, 0, 10, 0, &hoff) == 0 && hoff == 0,
+        check(dupesSweepPairs(h, NULL, NULL, NULL, NULL, 4, 4, 0, 0, 0, 0, 0, 1, 0, 10, 0, &hoff) == 0 && hoff == 0,
               "S8: ids==NULL sets hoffset=0 and returns 0");
         hoff = 99;
-        check(dupesSweepPairs(h, NULL, ids, NULL, 4, 4, 0, 0, 0, 0, 0, 1, 0, -5, 0, &hoff) == 0 && hoff == 0,
+        check(dupesSweepPairs(h, NULL, NULL, ids, NULL, 4, 4, 0, 0, 0, 0, 0, 1, 0, -5, 0, &hoff) == 0 && hoff == 0,
               "S8: negative stepping sets hoffset=0 and returns 0");
 
         // offsetu=1, stepping=INT_MAX used to overflow signed INT and return 0 pairs
         dupesClearPairs();
         hoff = 0;
-        const UINT gotOvf = dupesSweepPairs(h, NULL, ids, NULL, 4, 4, 0, 0, 0, 0, 0, 1, 0, 0x7FFFFFFF, 1, &hoff);
+        const UINT gotOvf = dupesSweepPairs(h, NULL, NULL, ids, NULL, 4, 4, 0, 0, 0, 0, 0, 1, 0, 0x7FFFFFFF, 1, &hoff);
         check(gotOvf == 3 && hoff == 3,
               "S8: offsetu=1, stepping=INT_MAX does not overflow signed INT");
 
         // checkFlipped=1 with flipped==NULL must not emit every pair twice
         dupesClearPairs();
         hoff = 0;
-        const UINT gotNullFlip = dupesSweepPairs(h, NULL, ids, NULL, 2, 4, 0, 0, 0, 1, 0, 1, 0, 10, 0, &hoff);
+        const UINT gotNullFlip = dupesSweepPairs(h, NULL, NULL, ids, NULL, 2, 4, 0, 0, 0, 1, 0, 1, 0, 10, 0, &hoff);
         check(gotNullFlip == 1 && dupesPairCount() == 1,
               "S8: checkFlipped=1 with flipped==NULL emits each pair once");
     }
@@ -700,7 +724,7 @@ static void auditRegressions() {
               "S9: decodeFingerprintChunk rejects UINT wraparound");
         UINT64 h1[1] = {1};
         UINT id1[1] = {1};
-        check(dupesScanFeed(0xFFFFFFFFu, 1, h1, NULL, id1, NULL) == 0,
+        check(dupesScanFeed(0xFFFFFFFFu, 1, h1, NULL, NULL, id1, NULL) == 0,
               "S9: dupesScanFeed rejects UINT wraparound");
         UINT dummy[2] = {0, 4};
         check(dupesScanSetGroups(dummy, 0xFFFFFFFFu) == 0 &&
@@ -716,7 +740,7 @@ static void auditRegressions() {
         UINT ids[2]  = {1, 2};
         dupesClearPairs();
         int hoff = 0;
-        const UINT got = dupesSweepPairs(h, fh, ids, NULL, 2, 5, 0, 0, 0, 1, 0, 1, 0, 10, 0, &hoff);
+        const UINT got = dupesSweepPairs(h, fh, NULL, ids, NULL, 2, 5, 0, 0, 0, 1, 0, 1, 0, 10, 0, &hoff);
         check(got == 1 && dupesPairsList.size() == 1 && dupesPairsList[0].hamDist == 0,
               "S10: colliding normal+flipped match emits 1 pair with min distance");
 
@@ -728,6 +752,7 @@ static void auditRegressions() {
         // Color-inverted pair with wantMSD=1 scores mse==0
         const int stride = 1024;
         UINT64 hi[2] = {0x0F0F0F0F0F0F0F0FULL, ~0x0F0F0F0F0F0F0F0FULL};
+        UINT64 hiNeg[2] = {hi[1], hi[0]};   // each one's negative hashes as the other
         std::vector<wchar_t> invBlob((size_t)2 * stride);
         for (int i = 0; i < stride; i++)
         {
@@ -737,7 +762,7 @@ static void auditRegressions() {
         }
         dupesClearPairs();
         hoff = 0;
-        const UINT gotInv = dupesSweepPairs(hi, NULL, ids, invBlob.data(), 2, 3, 0, 0,
+        const UINT gotInv = dupesSweepPairs(hi, NULL, hiNeg, ids, invBlob.data(), 2, 3, 0, 0,
                                             /*inverted*/ 1, /*flipped*/ 0, /*doMSD*/ 1, 1, stride, 10, 0, &hoff);
         check(gotInv == 1 && dupesPairsList[0].hamDist == 0 && dupesPairsList[0].mse == 0,
               "S10: wantMSD + checkInverted scores exact color negative as mse=0");
@@ -755,7 +780,7 @@ static void auditRegressions() {
             }
         dupesClearPairs();
         hoff = 0;
-        const UINT gotFlp = dupesSweepPairs(hf, hff, ids, flpBlob.data(), 2, 3, 0, 0,
+        const UINT gotFlp = dupesSweepPairs(hf, hff, NULL, ids, flpBlob.data(), 2, 3, 0, 0,
                                             /*inverted*/ 0, /*flipped*/ 1, /*doMSD*/ 1, 1, stride, 10, 0, &hoff);
         check(gotFlp == 1 && dupesPairsList[0].hamDist == 0 && dupesPairsList[0].mse == 0,
               "S10: wantMSD + checkFlipped scores exact horizontal mirror as mse=0");
@@ -774,7 +799,7 @@ static void auditRegressions() {
         UINT ids[2] = {1, 2};
         UINT gs[2] = {0, 2};
         dupesScanBegin(2, 1, 1024, 1, 0);
-        dupesScanFeed(0, 2, h, NULL, ids, NULL);
+        dupesScanFeed(0, 2, h, NULL, NULL, ids, NULL);
         dupesScanSetGroups(gs, 1);
         dupesScanOuter = dupesScanRows;
         check(dupesScanStep(4, 0, 0, 0, 0, 10) == 0 &&
@@ -788,7 +813,7 @@ static void auditRegressions() {
 
 static void mihSweepVerification() {
     printf("  MIH large-group sweep vs per-group brute force (O1)\n");
-    int mismatches = 0;
+    int mismatches = 0, mihInverted = 0;
     size_t totalPairs = 0;
 
     // Cover r=0..10 (exact pigeonhole, 1-bit probe, and brute-force > QPV_MIH_MAX_R)
@@ -826,6 +851,7 @@ static void mihSweepVerification() {
             K.ids.push_back(i + 1);
         }
         K.groupStart.push_back(M);
+        fillNegatives(K);
 
         if (K.doMSD)
         {
@@ -848,6 +874,10 @@ static void mihSweepVerification() {
         if (!samePairs(ref, got) || S->phase != 5 || S->done != S->total)
            mismatches++;
 
+        // dupesScanMihBlock is only ever set by a block the multi-index path swept
+        if (K.checkInverted && dupesScanMihBlock > 0)
+           mihInverted++;
+
         const std::vector<DupePairRec> got1ms = wholeScanSweep(K, M, 1, NULL);
         if (!samePairs(ref, got1ms))
            mismatches++;
@@ -855,6 +885,8 @@ static void mihSweepVerification() {
     char msg[160];
     snprintf(msg, sizeof(msg), "r=0..10 (M=4300, %zu pairs): byte-identical to brute force", totalPairs);
     check(mismatches == 0 && totalPairs > 500, msg);
+    snprintf(msg, sizeof(msg), "%d of the inverted cases swept through the multi-index probe", mihInverted);
+    check(mihInverted > 0, msg);
 
     // Mixed layout: small groups + MIH group with dense >300-member cluster (bitset scan)
     // + singleton + skewed all-identical group (skew fallback) + second MIH group.
@@ -936,6 +968,44 @@ static void mihSweepVerification() {
     dupesClearPairs();
 }
 
+// The inverted check compares against the negatives' hashes it is given. Row 0's negative
+// hashes exactly like row 1 here, while the complement of row 0's hash is 32 bits from
+// row 1, so only the given hash pairs them; with none given, the check is off.
+static void invertedUsesTheGivenNegatives() {
+    printf("  the inverted check uses the negatives it is given\n");
+    UINT64 h[2]   = {0x0F0F0F0F0F0F0F0FULL, 0x5555555555555555ULL};
+    UINT64 neg[2] = {h[1], ~h[1]};
+    UINT   ids[2] = {1, 2};
+    UINT   gs[2]  = {0, 2};
+    int hoff = 0;
+    dupesClearPairs();
+    const UINT got = dupesSweepPairs(h, NULL, neg, ids, NULL, 2, /*threshold*/ 1, 0, 0,
+                                     /*inverted*/ 1, /*flipped*/ 0, /*doMSD*/ 0, 1, 0, 10, 0, &hoff);
+    check(got == 1 && dupesPairsList.size() == 1 && dupesPairsList[0].hamDist == 0,
+          "dupesSweepPairs pairs a row with its given negative at 0");
+
+    dupesClearPairs();
+    hoff = 0;
+    check(dupesSweepPairs(h, NULL, NULL, ids, NULL, 2, 1, 0, 0, 1, 0, 0, 1, 0, 10, 0, &hoff) == 0,
+          "... and with no negatives given, finds nothing");
+
+    dupesClearPairs();
+    dupesScanBegin(2, 1, 1024, 1, 0);
+    dupesScanFeed(0, 2, h, NULL, neg, ids, NULL);
+    dupesScanSetGroups(gs, 1);
+    while (dupesScanStep(1, 0, 0, 1, 0, 100)) {}
+    check(dupesPairsList.size() == 1 && dupesPairsList[0].hamDist == 0,
+          "the whole-scan path takes the fed negatives too");
+
+    dupesClearPairs();
+    dupesScanBegin(2, 1, 1024, 1, 0);
+    dupesScanFeed(0, 2, h, NULL, NULL, ids, NULL);
+    dupesScanSetGroups(gs, 1);
+    while (dupesScanStep(1, 0, 0, 1, 0, 100)) {}
+    check(dupesPairsList.empty(), "... and without them, finds nothing");
+    dupesClearPairs();
+}
+
 int main() {
     resultContract();
     scanMatchesPerGroupSweep();
@@ -946,6 +1016,7 @@ int main() {
     sweepReallocatesRarely();
     auditRegressions();
     mihSweepVerification();
+    invertedUsesTheGivenNegatives();
 
     printf("\n  %s\n", failures ? "SWEEP SMOKE TEST FAILED" : "sweep smoke test passed");
     return failures ? 1 : 0;

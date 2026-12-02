@@ -89695,6 +89695,10 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
    If (PerformMSDonDupes=1 && includeHash)
       includePixels := ", p.big"
 
+   includeNegatives := ""
+   If (findInvertedDupes=1 && includeHash)
+      includeNegatives := (userFindDupesFilterHamDist=3) ? ", p.big" : ", p.small"
+
    If (dupesPixInitGood!=1)
       initDupesPixelsPool()
 
@@ -89768,24 +89772,27 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
    engHasHash := includeHash ? 1 : 0
    engHasFlip := (findFlippedDupes=1 && hashB) ? 1 : 0
    engHasPix := includePixels ? 1 : 0
-   engineSQL := dupesCandidateSQL(includeHash, includePixels, engSelKeys, engWhere, engOrder)
-   If !DllCall("qpvmain.dll\dupesQueryBegin", "WStr", engineSQL, "int", engKeyCount, "uint", engNocaseMask, "int", engHasHash, "int", engHasFlip, "int", engHasPix, "int", 1024, "int", graylevelCompressor, "int")
+   engNegKind := includeNegatives ? userFindDupesFilterHamDist : 0
+   engineSQL := dupesCandidateSQL(includeHash, includePixels includeNegatives, engSelKeys, engWhere, engOrder)
+   If !DllCall("qpvmain.dll\dupesQueryBegin", "WStr", engineSQL, "int", engKeyCount, "uint", engNocaseMask, "int", engHasHash, "int", engHasFlip, "int", engHasPix, "int", 1024, "int", graylevelCompressor, "int", engNegKind, "int", userpHashMode + 1, "int")
    {
       addJournalEntry(A_ThisFunc "(): qpvmain.dll rejected the candidate query:`n" engineSQL "`n" readDupesEngineError())
       ; A database written before SLDB schema v3 has no imagesPixels table at all, so the
       ; join that fetches the fingerprints cannot prepare against it. Only the MSD filter
-      ; needs them - the Hamming sweep does not - so the query is worth exactly one retry
-      ; without them before the search is given up on. Anything else that makes
-      ; dupesQueryBegin() refuse is this SELECT disagreeing with the layout the DLL expects,
-      ; and that must not be papered over by trying again.
+      ; and the inverted check need them - the Hamming sweep does not - so the query is
+      ; worth exactly one retry without them before the search is given up on. Anything
+      ; else that makes dupesQueryBegin() refuse is this SELECT disagreeing with the layout
+      ; the DLL expects, and that must not be papered over by trying again.
       gotQuery := 0
-      If includePixels
+      If (includePixels || includeNegatives)
       {
-         addJournalEntry(A_ThisFunc "(): retrying the query without the pixel fingerprints - the MSD filter will not be applied.")
+         addJournalEntry(A_ThisFunc "(): retrying the query without the pixel fingerprints - the MSD filter and the colour inverted check will not be applied.")
          includePixels := ""
+         includeNegatives := ""
          engHasPix := 0
+         engNegKind := 0
          engineSQL := dupesCandidateSQL(includeHash, includePixels, engSelKeys, engWhere, engOrder)
-         gotQuery := DllCall("qpvmain.dll\dupesQueryBegin", "WStr", engineSQL, "int", engKeyCount, "uint", engNocaseMask, "int", engHasHash, "int", engHasFlip, "int", engHasPix, "int", 1024, "int", graylevelCompressor, "int") ? 1 : 0
+         gotQuery := DllCall("qpvmain.dll\dupesQueryBegin", "WStr", engineSQL, "int", engKeyCount, "uint", engNocaseMask, "int", engHasHash, "int", engHasFlip, "int", engHasPix, "int", 1024, "int", graylevelCompressor, "int", engNegKind, "int", userpHashMode + 1, "int") ? 1 : 0
          If (gotQuery!=1)
             addJournalEntry(A_ThisFunc "(): the retry was refused as well:`n" engineSQL "`n" readDupesEngineError())
       }
@@ -92348,7 +92355,7 @@ BtnHelpDupesPrecision() {
 }
 
 BtnHelpDupesHashes() {
-   msgBoxWrapper(appTitle ": HELP", "Each image is reduced to a greyscale fingerprint of 9x8 and 32x32 pixels, optionally blurred, and a hash packs 64 yes/no answers about it into a 64-bit value:`n`n- dHash 8x8: from the 9x8 fingerprint; each bit tells whether a pixel is darker than its right-hand neighbour, i.e. the sign of the horizontal gradient. Robust to brightness and contrast changes.`n`n- pHash DCT 32x32: a two-dimensional discrete cosine transform of the 32x32 fingerprint; only the 8x8 lowest frequencies are kept and each bit tells whether that coefficient is above the median (or the average, see the «Collect data» tab) of the 64. It captures the coarse structure of the image and is the most robust to rescaling, compression and mild edits.`n`n- lHash 8x8: from the left 8x8 block of the 9x8 fingerprint; each bit tells whether a pixel is brighter than the mean of its row average and its column average. The cheapest and the loosest of the three.`n`nTwo hashes are compared by their Hamming distance: the number of bits that differ, out of 64 (an XOR followed by a bit count). Zero means identical hashes; the threshold is the largest distance still accepted as a match, so higher values yield more matches and more false positives. The left and right crops discard that many bits at either end of the hash before counting; the blue dots in the preview show what remains: image areas for dHash and lHash, DCT frequencies for pHash, from the lowest at the top-left.`n`nFlipped images are matched through a second hash computed on the mirrored fingerprint, inverted images by comparing against the bitwise complement of the hash.", -1, 0, 0)
+   msgBoxWrapper(appTitle ": HELP", "Each image is reduced to a greyscale fingerprint of 9x8 and 32x32 pixels, optionally blurred, and a hash packs 64 yes/no answers about it into a 64-bit value:`n`n- dHash 8x8: from the 9x8 fingerprint; each bit tells whether a pixel is darker than its right-hand neighbour, i.e. the sign of the horizontal gradient. Robust to brightness and contrast changes.`n`n- pHash DCT 32x32: a two-dimensional discrete cosine transform of the 32x32 fingerprint; only the 8x8 lowest frequencies are kept and each bit tells whether that coefficient is above the median (or the average, see the «Collect data» tab) of the 64. It captures the coarse structure of the image and is the most robust to rescaling, compression and mild edits.`n`n- lHash 8x8: from the left 8x8 block of the 9x8 fingerprint; each bit tells whether a pixel is brighter than the mean of its row average and its column average. The cheapest and the loosest of the three.`n`nTwo hashes are compared by their Hamming distance: the number of bits that differ, out of 64 (an XOR followed by a bit count). Zero means identical hashes; the threshold is the largest distance still accepted as a match, so higher values yield more matches and more false positives. The left and right crops discard that many bits at either end of the hash before counting; the blue dots in the preview show what remains: image areas for dHash and lHash, DCT frequencies for pHash, from the lowest at the top-left.`n`nFlipped images are matched through a second hash computed on the mirrored fingerprint, inverted images through the hash of each fingerprint's negative, computed during the search.", -1, 0, 0)
 }
 
 BTNhelpFindDupes() {

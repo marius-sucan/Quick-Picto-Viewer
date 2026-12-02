@@ -248,7 +248,7 @@ static void groupingMatchesSelfJoin(const char *dbPath) {
         const std::wstring sql = widen(newSQL(cols, sets[s].prec, sets[s].notnull,
                                               sets[s].wantHash!=0, false, sets[s].wantPix!=0));
         if (!dupesQueryBegin(sql.c_str(), (int)cols.size(), nocaseMaskFor(cols),
-                             sets[s].wantHash, 0, sets[s].wantPix, 1024, 1))
+                             sets[s].wantHash, 0, sets[s].wantPix, 1024, 1, 0, 1))
         {
             printf("    dupesQueryBegin failed for %s\n", sets[s].cols);
             failures++;
@@ -287,7 +287,7 @@ static void groupingMatchesSelfJoin(const char *dbPath) {
 static void rowsMatchTheDatabase() {
     const std::vector<std::string> cols = split("imgpixfmt,imgwidth,imgheight", ',');
     const std::wstring sql = widen(newSQL(cols, 1, "dHash", true, true, true));
-    check(dupesQueryBegin(sql.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 1, 1, 1024, 1)==1,
+    check(dupesQueryBegin(sql.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 1, 1, 1024, 1, 0, 1)==1,
           "dupesQueryBegin accepts the flipped-hash + fingerprint layout");
     while (dupesQueryStep(150) > 0) {}
 
@@ -365,7 +365,7 @@ static void rowsMatchTheDatabase() {
 static void keepMaskRecutsGroups() {
     const std::vector<std::string> cols = split("imgwhratio,imgframes", ',');
     const std::wstring sql = widen(newSQL(cols, 1, "dHash", true, false, true));
-    dupesQueryBegin(sql.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 1, 1024, 1);
+    dupesQueryBegin(sql.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 1, 1024, 1, 0, 1);
     while (dupesQueryStep(150) > 0) {}
 
     const UINT n = dupesQueryRowCount();
@@ -422,7 +422,7 @@ static void keepMaskRecutsGroups() {
           "the sweep runs to completion on a masked candidate set");
 
     // a mask that keeps nothing must not leave a half-built candidate set behind
-    dupesQueryBegin(sql.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 1, 1024, 1);
+    dupesQueryBegin(sql.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 1, 1024, 1, 0, 1);
     while (dupesQueryStep(150) > 0) {}
     std::vector<unsigned char> none(dupesQueryRowCount(), 0);
     check(dupesScanBuildFromQuery(none.data(), (UINT)none.size(), 0)==0, "an empty keep mask builds nothing");
@@ -434,7 +434,7 @@ static void keepMaskRecutsGroups() {
 static void cancelStopsTheQuery() {
     const std::vector<std::string> cols = split("imgwhratio,imgframes", ',');
     const std::wstring sql = widen(newSQL(cols, 1, "dHash", true, false, true));
-    dupesQueryBegin(sql.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 1, 1024, 1);
+    dupesQueryBegin(sql.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 1, 1024, 1, 0, 1);
     dupesEngineCancel();
     const int r = dupesQueryStep(150);
     check(r==-1, "a cancelled query reports failure rather than an empty result");
@@ -445,16 +445,16 @@ static void cancelStopsTheQuery() {
     if (getenv("QPV_TEST_VERBOSE")) { std::string s; for (int i = 0; i < len; i++) s.push_back((char)err[i]); printf("    [dbg] %s\n", s.c_str()); }
 
     // and the engine recovers: the next query runs normally
-    dupesQueryBegin(sql.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 1, 1024, 1);
+    dupesQueryBegin(sql.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 1, 1024, 1, 0, 1);
     while (dupesQueryStep(150) > 0) {}
     check(dupesQueryRowCount() > 0, "the engine recovers for the next scan");
 }
 
 static void rejectsBadInput() {
     const std::wstring bad = L"SELECT imgidu FROM images";
-    check(dupesQueryBegin(bad.c_str(), 2, 0, 0, 0, 0, 0, 1)==0, "a SELECT with the wrong column count is rejected");
+    check(dupesQueryBegin(bad.c_str(), 2, 0, 0, 0, 0, 0, 1, 0, 1)==0, "a SELECT with the wrong column count is rejected");
     const std::wstring nonsense = L"SELECT nope FROM nothing";
-    check(dupesQueryBegin(nonsense.c_str(), 1, 0, 0, 0, 0, 0, 1)==0, "an unpreparable statement is rejected");
+    check(dupesQueryBegin(nonsense.c_str(), 1, 0, 0, 0, 0, 0, 1, 0, 1)==0, "an unpreparable statement is rejected");
     check(dupesQueryStep(10)==-1, "... and stepping it reports an error");
 
     // 2, 3 and 4 are the hashes. The step loop reads anything that is not dHash or lHash
@@ -787,7 +787,7 @@ static void pairsCacheSurvivesFailedSearch() {
     const std::wstring sqlNoMSD = widen(newSQL(cols, 1, "dHash", true, false, false));
 
     dupesClearPairs();
-    dupesQueryBegin(sqlMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 1, 1024, 1);
+    dupesQueryBegin(sqlMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 1, 1024, 1, 0, 1);
     while (dupesQueryStep(150) > 0) {}
     check(dupesScanBuildFromQuery(NULL, 0, 0)==1, "initial MSD search builds candidates");
     while (dupesScanStep(12, 0, 0, 0, 0, 50)) {}
@@ -799,17 +799,17 @@ static void pairsCacheSurvivesFailedSearch() {
     check(initialRows >= 2 && basePairs > 0 && baseMSD==1, "initial search leaves a live MSD pair cache");
 
     // 1. Bad SQL in dupesQueryBegin() keeps existing pairs intact.
-    check(dupesQueryBegin(L"SELECT nope FROM nothing", 1, 0, 0, 0, 0, 0, 1)==0, "bad SQL is rejected");
+    check(dupesQueryBegin(L"SELECT nope FROM nothing", 1, 0, 0, 0, 0, 0, 1, 0, 1)==0, "bad SQL is rejected");
     check(dupesPairCount()==basePairs && dupesHaveMSD()==baseMSD, "bad query preserves cached pairs and MSD flag");
 
     // 2. Cancelled dupesQueryStep() keeps existing pairs intact.
-    dupesQueryBegin(sqlNoMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 0, 1024, 1);
+    dupesQueryBegin(sqlNoMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 0, 1024, 1, 0, 1);
     dupesEngineCancel();
     check(dupesQueryStep(150)==-1, "cancelled query fails");
     check(dupesPairCount()==basePairs && dupesHaveMSD()==baseMSD, "cancelled query preserves cached pairs");
 
     // 3. Empty keep mask (dupesScanBuildFromQuery returns 0) keeps existing pairs intact.
-    dupesQueryBegin(sqlNoMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 0, 1024, 1);
+    dupesQueryBegin(sqlNoMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 0, 1024, 1, 0, 1);
     while (dupesQueryStep(150) > 0) {}
     std::vector<unsigned char> none(dupesQueryRowCount(), 0);
     check(dupesScanBuildFromQuery(none.data(), (UINT)none.size(), 0)==0, "empty keep mask refuses build");
@@ -817,7 +817,7 @@ static void pairsCacheSurvivesFailedSearch() {
     check(dupesPairCount()==basePairs && dupesHaveMSD()==baseMSD, "empty keep mask + dupesScanEnd preserves cached pairs");
 
     // 4. Sweep that finds 0 pairs restores the previous cache on dupesScanEnd().
-    dupesQueryBegin(sqlNoMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 0, 1024, 1);
+    dupesQueryBegin(sqlNoMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 0, 1024, 1, 0, 1);
     while (dupesQueryStep(150) > 0) {}
     check(dupesScanBuildFromQuery(NULL, 0, 0)==1, "zero-match sweep builds candidates");
     while (dupesScanStep(0, 0, 0, 0, 0, 50)) {}
@@ -827,7 +827,7 @@ static void pairsCacheSurvivesFailedSearch() {
           "zero-match sweep restores cached pairs on dupesScanEnd");
 
     // 5. Mid-sweep abort (phase != 5 at dupesScanEnd) restores the previous cache.
-    dupesQueryBegin(sqlNoMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 0, 1024, 1);
+    dupesQueryBegin(sqlNoMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 0, 1024, 1, 0, 1);
     while (dupesQueryStep(150) > 0) {}
     check(dupesScanBuildFromQuery(NULL, 0, 0)==1, "aborted sweep builds candidates");
     dupesScanState.phase = 3;
@@ -836,7 +836,7 @@ static void pairsCacheSurvivesFailedSearch() {
           "aborted sweep restores cached pairs on dupesScanEnd");
 
     // 6. Sweep with pairs that all fail dupesApplyFilter() restores the previous cache.
-    dupesQueryBegin(sqlNoMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 0, 1024, 1);
+    dupesQueryBegin(sqlNoMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 0, 1024, 1, 0, 1);
     while (dupesQueryStep(150) > 0) {}
     check(dupesScanBuildFromQuery(NULL, 0, 0)==1, "post-sweep empty-filter search builds candidates");
     while (dupesScanStep(12, 0, 0, 0, 0, 50)) {}
@@ -851,7 +851,7 @@ static void pairsCacheSurvivesFailedSearch() {
     check(dupesPairCount()==basePairs && dupesHaveMSD()==baseMSD, "failed Ctrl+F filter keeps live cache");
 
     // 8. A successful second search commits the new pairs and drops the saved backup.
-    dupesQueryBegin(sqlNoMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 0, 1024, 1);
+    dupesQueryBegin(sqlNoMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 0, 1024, 1, 0, 1);
     while (dupesQueryStep(150) > 0) {}
     check(dupesScanBuildFromQuery(NULL, 0, 0)==1, "second search builds candidates");
     while (dupesScanStep(12, 0, 0, 0, 0, 50)) {}
@@ -862,7 +862,7 @@ static void pairsCacheSurvivesFailedSearch() {
 
     // 9. Aborted first search with no prior cache clears partial pairs on dupesScanEnd().
     dupesClearPairs();
-    dupesQueryBegin(sqlNoMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 0, 1024, 1);
+    dupesQueryBegin(sqlNoMSD.c_str(), (int)cols.size(), nocaseMaskFor(cols), 1, 0, 0, 1024, 1, 0, 1);
     while (dupesQueryStep(150) > 0) {}
     check(dupesScanBuildFromQuery(NULL, 0, 0)==1, "fresh aborted search builds candidates");
     dupesPairsList.push_back({1, 2, 0, QPV_MSD_NONE});
@@ -871,6 +871,203 @@ static void pairsCacheSurvivesFailedSearch() {
     check(dupesPairCount()==0 && dupesHaveMSD()==0, "aborted fresh sweep discards partial pairs");
 
     dupesClearPairs();
+}
+
+static std::string qeHex(const std::vector<unsigned char> &b) {
+    static const char *digits = "0123456789abcdef";
+    std::string s;
+    for (size_t i = 0; i < b.size(); i++)
+    {
+        s += digits[b[i] >> 4];
+        s += digits[b[i] & 15];
+    }
+    return s;
+}
+
+// The inverted check compares each image with the hash of its colour negative. Images and
+// their exact negatives (fingerprint 255 - v), hashed by dupesHashStep() as a library is,
+// must meet at distance 0 for every hash at compressor levels 1 and 4. The flat bands make
+// ties, where the complement of a hash is not the negative's hash; the near-white band of
+// the 32x32 fingerprint is what a discretised 256 has to stay white in.
+static void negativesMeetTheirOriginals(const char *dbPath) {
+    const std::string scratch = std::string(dbPath) + ".neg";
+    remove(scratch.c_str());
+    sqlite3 *db = NULL;
+    if (SQ.open_v2(scratch.c_str(), &db, SQLITE_OPEN_READWRITE | 0x00000004 /*CREATE*/, NULL)!=SQLITE_OK || db==NULL)
+    {
+        printf("    could not create the negatives scratch database\n");
+        failures++;
+        return;
+    }
+
+    const int pairs = 12;
+    std::string setup =
+        "CREATE TABLE images (imgidu INTEGER PRIMARY KEY, fullPath TEXT, imgmegapix REAL, fsize INT,"
+        " isDeleted INT, dHash TEXT, pHash TEXT, lHash TEXT, grp INT);"
+        "CREATE TABLE imagesPixels (imgidu INTEGER PRIMARY KEY, small BLOB, big BLOB);";
+    for (int k = 0; k < pairs; k++)
+    {
+        std::vector<unsigned char> small(72), big(1024);
+        for (int i = 0; i < 72; i++)
+        {
+            const int x = i % 9, y = i / 9;
+            small[i] = (unsigned char)((x < 5) ? 30 + 19 * x + 11 * y + 5 * k : 190 + 4 * k);
+        }
+        for (int i = 0; i < 1024; i++)
+        {
+            const int x = i % 32, y = i / 32;
+            big[i] = (unsigned char)((x < 20) ? (int)(127.5 + 100.0 * sin(0.23 * x + 0.17 * y + k)) : 251 + k % 5);
+        }
+        for (int neg = 0; neg <= 1; neg++)
+        {
+            if (neg)
+            {
+               for (size_t i = 0; i < small.size(); i++) small[i] = (unsigned char)(255 - small[i]);
+               for (size_t i = 0; i < big.size(); i++) big[i] = (unsigned char)(255 - big[i]);
+            }
+            const int id = 2 * k + 1 + neg;
+            char row[160];
+            snprintf(row, sizeof(row), "INSERT INTO images VALUES (%d, 'n%d.png', 1.0, %d, 0, NULL, NULL, NULL, 1);", id, id, 1000 + id);
+            setup += row;
+            setup += "INSERT INTO imagesPixels VALUES (" + std::to_string(id) + ", X'" + qeHex(small) + "', X'" + qeHex(big) + "');";
+        }
+    }
+    check(SQ.exec!=NULL && SQ.exec(db, setup.c_str(), NULL, NULL, NULL)==SQLITE_OK, "negatives: populate scratch database");
+    const std::wstring wScratch = widen(scratch);
+    check(dupesEngineInit(wScratch.c_str())==1, "negatives: open scratch database");
+
+    const int   kinds[3] = {2, 3, 4};
+    const char *cols[3]  = {"dHash", "pHash", "lHash"};
+    const char *pixs[3]  = {"small", "big", "small"};
+    int runs = 0, partnered = 0, met = 0, compacted = 0, complementMisses = 0, layoutGuarded = 0;
+    for (int t = 0; t < 3; t++)
+    {
+        for (int level = 1; level <= 4; level += 3)
+        {
+            runs++;
+            qeExec(db, (std::string("UPDATE images SET ") + cols[t] + "=NULL").c_str());
+            const std::wstring sel = hashSelectSQL(pixs[t], cols[t], true);
+            const std::wstring upd = widen(std::string("UPDATE images SET ") + cols[t] + "=?1 WHERE imgidu=?2");
+            if (dupesHashBegin(db, sel.c_str(), upd.c_str(), kinds[t], (kinds[t]==3) ? 1024 : 72, level, 1)==1)
+            {
+               while (dupesHashStep(64) > 0) {}
+            }
+            dupesHashEnd();
+
+            const std::wstring q = widen(std::string("SELECT images.imgidu, fullPath, imgmegapix, fsize, ") + cols[t]
+                                 + ", p." + pixs[t] + ", grp AS k0 FROM images LEFT JOIN imagesPixels AS p"
+                                 + " ON p.imgidu=images.imgidu ORDER BY k0, imgmegapix, fsize");
+            if (dupesQueryBegin(q.c_str(), 1, 0, 1, 0, 0, 0, level, 0, 1)==0)
+               layoutGuarded++;
+
+            // ordered by fsize, so rows 2k and 2k+1 are an image and its negative
+            dupesClearPairs();
+            bool ok = dupesQueryBegin(q.c_str(), 1, 0, 1, 0, 0, 0, level, kinds[t], 1)==1;
+            while (ok && dupesQueryStep(100) > 0) {}
+            const UINT rows = dupesQueryRowCount();
+            ok = ok && rows==(UINT)(2 * pairs) && dupesScanInverted.size()==rows && dupesScanHashes.size()==rows;
+            bool partners = ok;
+            for (UINT r = 0; ok && r + 1 < rows; r += 2)
+            {
+                if (dupesScanInverted[r]!=dupesScanHashes[r + 1] || dupesScanInverted[r + 1]!=dupesScanHashes[r])
+                   partners = false;
+                if (dupesScanHashes[r]==dupesScanHashes[r + 1])
+                   partners = false;
+                if (~dupesScanHashes[r]!=dupesScanHashes[r + 1])
+                   complementMisses++;
+            }
+            if (partners)
+               partnered++;
+
+            if (ok && dupesScanBuildFromQuery(NULL, 0, 0)!=0)
+            {
+               while (dupesScanStep(1, 0, 0, 1, 0, 100) > 0) {}
+               std::set<std::pair<UINT, UINT> > found;
+               for (size_t i = 0; i < dupesPairsList.size(); i++)
+                   if (dupesPairsList[i].hamDist==0)
+                      found.insert(std::make_pair(std::min(dupesPairsList[i].idA, dupesPairsList[i].idB),
+                                                  std::max(dupesPairsList[i].idA, dupesPairsList[i].idB)));
+               int meetings = 0;
+               for (UINT r = 0; r + 1 < rows; r += 2)
+                   if (found.count(std::make_pair(r + 1, r + 2)))
+                      meetings++;
+               if (meetings==pairs)
+                  met++;
+            }
+
+            // a keep mask drops rows 0 and 5: the negatives' hashes must close up with them
+            dupesClearPairs();
+            ok = dupesQueryBegin(q.c_str(), 1, 0, 1, 0, 0, 0, level, kinds[t], 1)==1;
+            while (ok && dupesQueryStep(100) > 0) {}
+            const std::vector<UINT64> before = dupesScanInverted;
+            std::vector<unsigned char> keep(dupesQueryRowCount(), 1);
+            if (ok && keep.size()==(size_t)(2 * pairs))
+            {
+               keep[0] = 0;
+               keep[5] = 0;
+               std::vector<UINT64> want;
+               for (size_t i = 0; i < keep.size(); i++)
+                   if (keep[i])
+                      want.push_back(before[i]);
+               if (dupesScanBuildFromQuery(keep.data(), (UINT)keep.size(), 0)!=0 && dupesScanInverted==want)
+                  compacted++;
+            }
+            dupesClearPairs();
+        }
+    }
+    check(layoutGuarded==runs, "negatives: an undeclared fingerprint column is rejected");
+    check(partnered==runs, "negatives: each image's negative hash is its partner's hash");
+    check(met==runs, "negatives: the sweep pairs every image with its negative at 0");
+    check(complementMisses > 0, "... where the complement of a hash misses some of them");
+    check(compacted==runs, "negatives: a keep mask closes their hashes up with the rows");
+
+    // every option on, as the panel can send it: hash, flipped hash, the MSD fingerprint
+    // and the negatives' one, which for pHash is p.big a second time
+    {
+        qeExec(db, "UPDATE images SET pHash=NULL");
+        const std::wstring sel = hashSelectSQL("big", "pHash", true);
+        const std::wstring upd = widen("UPDATE images SET pHash=?1 WHERE imgidu=?2");
+        if (dupesHashBegin(db, sel.c_str(), upd.c_str(), 3, 1024, 1, 1)==1)
+        {
+           while (dupesHashStep(64) > 0) {}
+        }
+        dupesHashEnd();
+
+        const std::wstring full = widen("SELECT images.imgidu, fullPath, imgmegapix, fsize, pHash, pHash, p.big, p.big,"
+                                        " grp AS k0 FROM images LEFT JOIN imagesPixels AS p ON p.imgidu=images.imgidu"
+                                        " ORDER BY k0, imgmegapix, fsize");
+        dupesClearPairs();
+        bool ok = dupesQueryBegin(full.c_str(), 1, 0, 1, 1, 1, 1024, 1, 3, 1)==1;
+        while (ok && dupesQueryStep(100) > 0) {}
+        const UINT rows = dupesQueryRowCount();
+        ok = ok && rows==(UINT)(2 * pairs) && dupesScanInverted.size()==rows && dupesScanFlipped==dupesScanHashes
+                && dupesPixOK.size()==rows && std::count(dupesPixOK.begin(), dupesPixOK.end(), 1)==(long)rows;
+        for (UINT r = 0; ok && r + 1 < rows; r += 2)
+            if (dupesScanInverted[r]!=dupesScanHashes[r + 1] || dupesScanInverted[r + 1]!=dupesScanHashes[r])
+               ok = false;
+
+        int meetings = 0;
+        if (ok && dupesScanBuildFromQuery(NULL, 0, 0)!=0)
+        {
+           while (dupesScanStep(1, 0, 0, 1, 1, 100) > 0) {}
+           for (size_t i = 0; i < dupesPairsList.size(); i++)
+           {
+               const DupePairRec &p = dupesPairsList[i];
+               const UINT lo = std::min(p.idA, p.idB), hi = std::max(p.idA, p.idB);
+               if (hi==lo + 1 && (lo % 2)==1 && p.hamDist==0 && p.mse==0)
+                  meetings++;
+           }
+        }
+        check(ok && meetings==pairs, "negatives: with flipped hashes and MSD too, they meet at 0, MSD 0");
+        dupesClearPairs();
+    }
+
+    dupesEngineRelease();
+    SQ.close_v2(db);
+    remove(scratch.c_str());
+
+    const std::wstring wmain = widen(dbPath);
+    dupesEngineInit(wmain.c_str());
 }
 
 static int __cdecl qeInterruptNow(void*) { return 1; }
@@ -920,7 +1117,7 @@ static void auditRegressions(const char *dbPath) {
         const std::wstring sql =
             L"SELECT imgidu, fullPath, imgmegapix, fsize, dHash, grp AS k0"
             L" FROM images ORDER BY k0, imgmegapix, fsize";
-        check(dupesQueryBegin(sql.c_str(), 1, 0, 1, 0, 0, 0, 1)==1, "S1: query begins");
+        check(dupesQueryBegin(sql.c_str(), 1, 0, 1, 0, 0, 0, 1, 0, 1)==1, "S1: query begins");
         while (dupesQueryStep(100) > 0) {}
         check(dupesQueryRowCount()==10 && dupesQueryGroupCount()==4,
               "S1: bad hashes inside runs keep 2-row and 4-row groups intact (10 rows, 4 groups)");
@@ -940,7 +1137,7 @@ static void auditRegressions(const char *dbPath) {
         dupesClearPairs();
         dupesPairsList.push_back({9, 8, 0, QPV_MSD_NONE});
         dupesPairsMSD = 1;
-        check(dupesQueryBegin(sql.c_str(), 1, 0, 1, 0, 0, 0, 1)==1, "S12: query restarts");
+        check(dupesQueryBegin(sql.c_str(), 1, 0, 1, 0, 0, 0, 1, 0, 1)==1, "S12: query restarts");
         while (dupesQueryStep(100) > 0) {}
         std::vector<unsigned char> onlySingles(dupesQueryRowCount(), 0);
         if (onlySingles.size() >= 3)
@@ -962,7 +1159,7 @@ static void auditRegressions(const char *dbPath) {
         const std::wstring sqlInt =
             L"SELECT imgidu, fullPath, imgmegapix, fsize, bigkey AS k0"
             L" FROM images WHERE imgidu IN (1,2,3,10,11,13,14) ORDER BY k0, imgmegapix, fsize";
-        check(dupesQueryBegin(sqlInt.c_str(), 1, 0, 0, 0, 0, 0, 1)==1, "S7: INT64_MAX query begins");
+        check(dupesQueryBegin(sqlInt.c_str(), 1, 0, 0, 0, 0, 0, 1, 0, 1)==1, "S7: INT64_MAX query begins");
         while (dupesQueryStep(100) > 0) {}
         check(dupesQueryRowCount()==6 && dupesQueryGroupCount()==3,
               "S7: INT64_MAX, INT64_MIN, and 2^54 group accurately (INT64_MAX-1 stays distinct)");
@@ -977,7 +1174,7 @@ static void auditRegressions(const char *dbPath) {
         }
         sel34 += ", txt AS k32, 1 AS k33 FROM images WHERE imgidu IN (13, 14) ORDER BY " + ord34 + ", k32, k33";
         const std::wstring wSel34 = widen(sel34);
-        check(dupesQueryBegin(wSel34.c_str(), 34, 1u, 0, 0, 0, 0, 1)==1, "S7: 34-key query begins");
+        check(dupesQueryBegin(wSel34.c_str(), 34, 1u, 0, 0, 0, 0, 1, 0, 1)==1, "S7: 34-key query begins");
         while (dupesQueryStep(100) > 0) {}
         check(dupesQueryRowCount()==0 && dupesQueryGroupCount()==0,
               "S7: keyCount>=32 does not wrap nocaseMask shift onto column 32");
@@ -1085,6 +1282,8 @@ int main(int argc, char **argv) {
     pairsCacheSurvivesFailedSearch();
     printf("  audit regressions (S1, S3, S5, S6, S7, S9, S12)\n");
     auditRegressions(dbPath);
+    printf("  colour negatives\n");
+    negativesMeetTheirOriginals(dbPath);
     // both query shapes, every time: the keyset cursor the interpreter sends this build,
     // and the plain LIMIT it falls back to for a qpvmain.dll without dupesHashHasKeyset()
     for ( int pass = 0 ; pass < 2 ; pass++)

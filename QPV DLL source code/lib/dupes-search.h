@@ -17,7 +17,8 @@
 //   - the threshold filter and the union-find grouping behind the similarity sliders
 //     (dupesApplyFilter), plus the fetches AHK drains the results through;
 //   - the candidate query engine, which steps the grouping SELECT itself and keeps only
-//     the images that landed in a group of two or more (dupesEngineInit, dupesQuery*);
+//     the images that landed in a group of two or more, hashing each one's colour negative
+//     for the inverted check (dupesEngineInit, dupesQuery*);
 //   - hash generation - dHash, lHash and pHash over the stored pixel fingerprints,
 //     written back through the database handle AHK owns (dupesHashBegin/Step/End);
 //   - the discrete cosine transform pHash is built on (calculateDCTcoeffs, calcPHashAlgo).
@@ -109,6 +110,7 @@ struct DupesScanState {
 // count - the same shape a CSR sparse matrix uses for its rows.
 std::vector<UINT64>         dupesScanHashes;
 std::vector<UINT64>         dupesScanFlipped;   // empty unless findFlippedDupes=1
+std::vector<UINT64>         dupesScanInverted;  // colour negatives' hashes; empty unless findInvertedDupes=1
 std::vector<UINT>           dupesScanIDs;       // resultedFilesList row indexes
 std::vector<UINT>           dupesScanGroupStart;
 DupesScanState              dupesScanState = {};
@@ -414,6 +416,7 @@ DLL_API UINT DLL_CALLCONV dupesClearPairs() {
     dupesPixOK.shrink_to_fit();
     dupesScanHashes.clear();     dupesScanHashes.shrink_to_fit();
     dupesScanFlipped.clear();    dupesScanFlipped.shrink_to_fit();
+    dupesScanInverted.clear();   dupesScanInverted.shrink_to_fit();
     dupesScanIDs.clear();        dupesScanIDs.shrink_to_fit();
     dupesScanGroupStart.clear(); dupesScanGroupStart.shrink_to_fit();
     dupesScanRowEnd.clear();     dupesScanRowEnd.shrink_to_fit();
@@ -470,6 +473,7 @@ struct DupesMIHIndex;
 struct DupesSweepCtx {
     const UINT64 *hashes;
     const UINT64 *flipped;    // may alias hashes when flipped detection is off
+    const UINT64 *inverted;   // colour negatives' hashes; NULL when inverted detection is off
     const UINT   *ids;
     const UINT   *rowEnd;     // NULL: every row's group ends at flatEnd (the one-group entry point)
     UINT   flatEnd;
@@ -517,7 +521,6 @@ struct DupesMIHIndex {
     int    m = 0;
     int    maxFlip = 0;
     int    w = 0;
-    UINT   maskKey = 0;
     UINT   byteLut[QPV_MIH_MAX_TABLES][8][256];
     std::vector<UINT> head[QPV_MIH_MAX_TABLES];
     std::vector<UINT> vals[QPV_MIH_MAX_TABLES];
@@ -532,7 +535,6 @@ struct DupesMIHIndex {
         m = 0;
         maxFlip = 0;
         w = 0;
-        maskKey = 0;
     }
 
     void release() {
@@ -955,7 +957,6 @@ static bool dupesMIHBuild(const DupesSweepCtx &C, const UINT gStart, const UINT 
     dupesMIH.m = bestM;
     dupesMIH.maxFlip = bestFlip;
     dupesMIH.w = bestW;
-    dupesMIH.maskKey = maskKey;
     dupesMIH.active = true;
     return true;
 }
@@ -966,13 +967,13 @@ static void mihSweepRowsInto(const DupesSweepCtx &C, const DupesMIHIndex &MIH, c
     const int m = MIH.m;
     const int maxFlip = MIH.maxFlip;
     const int w = MIH.w;
-    const UINT maskKey = MIH.maskKey;
     const UINT64 hamMask = C.hamMask;
     const int threshold = C.threshold;
     const int checkInverted = C.checkInverted;
     const int checkFlipped = C.checkFlipped;
     const UINT64 *givenHashesArray = C.hashes;
     const UINT64 *givenFlippedHashesArray = C.flipped;
+    const UINT64 *givenInvertedHashesArray = C.inverted;
     std::vector<DupePairRec> &out = buf.v;
     std::vector<UINT> &hits = buf.mihHits;
 
@@ -990,7 +991,7 @@ static void mihSweepRowsInto(const DupesSweepCtx &C, const DupesMIHIndex &MIH, c
            continue;
 
         const UINT64 hashSecond = givenHashesArray[secondIndex];
-        const UINT64 invert2ndindex = (checkInverted==1) ? ~hashSecond : 0;
+        const UINT64 invert2ndindex = (checkInverted==1) ? givenInvertedHashesArray[secondIndex] : 0;
         const UINT64 flipped2ndindex = (checkFlipped==1) ? givenFlippedHashesArray[secondIndex] : 0;
         const bool probeFlip = (checkFlipped==1)
             && (((flipped2ndindex ^ hashSecond) & hamMask) != 0)
@@ -1089,7 +1090,7 @@ static void mihSweepRowsInto(const DupesSweepCtx &C, const DupesMIHIndex &MIH, c
             const UINT key = mihExtractKey(MIH.byteLut[k], hashSecond);
             probeKey(k, key);
             if (checkInverted==1)
-               probeKey(k, key ^ maskKey);
+               probeKey(k, mihExtractKey(MIH.byteLut[k], invert2ndindex));
             if (probeFlip)
                probeKey(k, mihExtractKey(MIH.byteLut[k], flipped2ndindex));
         }
@@ -1133,6 +1134,7 @@ static void mihSweepRowsInto(const DupesSweepCtx &C, const DupesMIHIndex &MIH, c
 static void sweepRowsInto(const DupesSweepCtx &C, const UINT firstRow, const UINT lastRow, std::vector<DupePairRec> &out, UINT &maxId) {
     const UINT64 *givenHashesArray = C.hashes;
     const UINT64 *givenFlippedHashesArray = C.flipped;
+    const UINT64 *givenInvertedHashesArray = C.inverted;
     const UINT   *rowEnd   = C.rowEnd;
     const int  checkInverted = C.checkInverted;
     const int  checkFlipped  = C.checkFlipped;
@@ -1144,7 +1146,7 @@ static void sweepRowsInto(const DupesSweepCtx &C, const UINT firstRow, const UIN
            continue;
 
         const UINT64 hashSecond = givenHashesArray[secondIndex];
-        const UINT64 invert2ndindex = (checkInverted==1) ? ~hashSecond : 0;
+        const UINT64 invert2ndindex = (checkInverted==1) ? givenInvertedHashesArray[secondIndex] : 0;
         const UINT64 flipped2ndindex = (checkFlipped==1) ? givenFlippedHashesArray[secondIndex] : 0;
 
         for ( UINT mainIndex = secondIndex + 1 ; mainIndex < n ; mainIndex++)
@@ -1494,7 +1496,7 @@ static UINT sweepOuterRange(const DupesSweepCtx &C, const UINT groupFirst, const
 // time budget - but this stays exported and stays the simplest statement of what the
 // sweep means. tests/sweep_smoke.cpp asserts the two agree record for record, which is
 // the only guard there is against the cursor arithmetic in dupesScanStep() drifting.
-DLL_API UINT DLL_CALLCONV dupesSweepPairs(UINT64 *givenHashesArray, UINT64 *givenFlippedHashesArray, UINT *givenIDs, const wchar_t *pixelBlob, UINT arraySize, int threshold, UINT hamDistLBorderCrop, UINT hamDistRBorderCrop, int checkInverted, int checkFlipped, int doMSD, int grayCompressor, int pixStride, int stepping, int offsetu, int* hoffset) {
+DLL_API UINT DLL_CALLCONV dupesSweepPairs(UINT64 *givenHashesArray, UINT64 *givenFlippedHashesArray, UINT64 *givenInvertedHashesArray, UINT *givenIDs, const wchar_t *pixelBlob, UINT arraySize, int threshold, UINT hamDistLBorderCrop, UINT hamDistRBorderCrop, int checkInverted, int checkFlipped, int doMSD, int grayCompressor, int pixStride, int stepping, int offsetu, int* hoffset) {
     if (hoffset==NULL)
        return 0;
 
@@ -1521,12 +1523,13 @@ DLL_API UINT DLL_CALLCONV dupesSweepPairs(UINT64 *givenHashesArray, UINT64 *give
     DupesSweepCtx C;
     C.hashes   = givenHashesArray;
     C.flipped  = (givenFlippedHashesArray!=NULL) ? givenFlippedHashesArray : givenHashesArray;
+    C.inverted = givenInvertedHashesArray;
     C.ids      = givenIDs;
     C.rowEnd   = NULL;
     C.flatEnd  = n;
     C.hamMask  = buildHamMask(hamDistLBorderCrop, hamDistRBorderCrop);
     C.threshold = threshold;
-    C.checkInverted = checkInverted;
+    C.checkInverted = (givenInvertedHashesArray!=NULL) ? checkInverted : 0;
     C.checkFlipped  = (givenFlippedHashesArray!=NULL) ? checkFlipped : 0;
     C.wantMSD  = (doMSD==1 && dupesPixStride > 0 && dupesPixOK.size() >= (size_t)arraySize);
     C.mih      = NULL;
@@ -1579,6 +1582,7 @@ DLL_API int DLL_CALLCONV dupesScanBegin(UINT rows, UINT groups, int pixStride, i
     dupesMIH.release();
     dupesScanHashes.clear();
     dupesScanFlipped.clear();
+    dupesScanInverted.clear();
     dupesScanIDs.clear();
     dupesScanGroupStart.clear();
     dupesScanRowEnd.clear();
@@ -1643,10 +1647,35 @@ DLL_API int DLL_CALLCONV dupesScanBegin(UINT rows, UINT groups, int pixStride, i
     return 1;
 }
 
-// Fills rows [firstIndex, firstIndex+count) from AHK-side buffers. flipped may be NULL
-// when findFlippedDupes=0, pixelBlob when MSD is off; pixelBlob holds count records of
-// pixStride UTF-16 code units, the same Chr(gray+161) encoding the database stores.
-DLL_API int DLL_CALLCONV dupesScanFeed(UINT firstIndex, UINT count, const UINT64 *hashes, const UINT64 *flipped, const UINT *ids, const wchar_t *pixelBlob) {
+// Copies count hashes into one of the optional per-row arrays, sizing it on first use.
+static bool dupesScanFeedOptional(std::vector<UINT64> &dst, UINT firstIndex, UINT count, const UINT64 *src) {
+    if (src==NULL)
+       return true;
+
+    if (dst.size() < dupesScanRows)
+    {
+       try
+       {
+          dst.assign(dupesScanRows, 0);
+       }
+       catch (...)
+       {
+          dst.clear();
+          dupesScanState.lastError = 1;
+          dupesScanState.phase = -1;
+          return false;
+       }
+    }
+
+    memcpy(&dst[firstIndex], src, (size_t)count * sizeof(UINT64));
+    return true;
+}
+
+// Fills rows [firstIndex, firstIndex+count) from AHK-side buffers. flipped and inverted
+// may be NULL when their detection is off, pixelBlob when MSD is off; pixelBlob holds
+// count records of pixStride UTF-16 code units, the same Chr(gray+161) encoding the
+// database stores.
+DLL_API int DLL_CALLCONV dupesScanFeed(UINT firstIndex, UINT count, const UINT64 *hashes, const UINT64 *flipped, const UINT64 *inverted, const UINT *ids, const wchar_t *pixelBlob) {
     if (count==0 || firstIndex > dupesScanRows || count > dupesScanRows - firstIndex)
        return 0;
 
@@ -1656,25 +1685,11 @@ DLL_API int DLL_CALLCONV dupesScanFeed(UINT firstIndex, UINT count, const UINT64
     if (ids!=NULL)
        memcpy(&dupesScanIDs[firstIndex], ids, (size_t)count * sizeof(UINT));
 
-    if (flipped!=NULL)
-    {
-       if (dupesScanFlipped.size() < dupesScanRows)
-       {
-          try
-          {
-             dupesScanFlipped.assign(dupesScanRows, 0);
-          }
-          catch (...)
-          {
-             dupesScanFlipped.clear();
-             dupesScanState.lastError = 1;
-             dupesScanState.phase = -1;
-             return 0;
-          }
-       }
+    if (!dupesScanFeedOptional(dupesScanFlipped, firstIndex, count, flipped))
+       return 0;
 
-       memcpy(&dupesScanFlipped[firstIndex], flipped, (size_t)count * sizeof(UINT64));
-    }
+    if (!dupesScanFeedOptional(dupesScanInverted, firstIndex, count, inverted))
+       return 0;
 
     if (dupesScanWantMSD==1 && pixelBlob!=NULL)
        decodeFingerprintChunk(pixelBlob, firstIndex, count);
@@ -1804,12 +1819,13 @@ DLL_API int DLL_CALLCONV dupesScanStep(int threshold, UINT hamDistLBorderCrop, U
     DupesSweepCtx C;
     C.hashes   = dupesScanHashes.data();
     C.flipped  = (dupesScanFlipped.size() >= dupesScanRows) ? dupesScanFlipped.data() : dupesScanHashes.data();
+    C.inverted = (dupesScanInverted.size() >= dupesScanRows) ? dupesScanInverted.data() : NULL;
     C.ids      = dupesScanIDs.data();
     C.rowEnd   = dupesScanRowEnd.data();
     C.flatEnd  = dupesScanRows;
     C.hamMask  = buildHamMask(hamDistLBorderCrop, hamDistRBorderCrop);
     C.threshold = threshold;
-    C.checkInverted = checkInverted;
+    C.checkInverted = (C.inverted!=NULL) ? checkInverted : 0;
     C.checkFlipped  = (dupesScanFlipped.size() >= dupesScanRows) ? checkFlipped : 0;
     C.wantMSD  = (dupesScanWantMSD==1 && dupesPixStride > 0 && dupesPixOK.size() >= dupesScanRows);
     C.mih      = NULL;
@@ -1968,6 +1984,7 @@ DLL_API int DLL_CALLCONV dupesScanEnd() {
     dupesSweepReleaseScratch();
     dupesScanHashes.clear();     dupesScanHashes.shrink_to_fit();
     dupesScanFlipped.clear();    dupesScanFlipped.shrink_to_fit();
+    dupesScanInverted.clear();   dupesScanInverted.shrink_to_fit();
     dupesScanIDs.clear();        dupesScanIDs.shrink_to_fit();
     dupesScanGroupStart.clear(); dupesScanGroupStart.shrink_to_fit();
     dupesScanRowEnd.clear();     dupesScanRowEnd.shrink_to_fit();
@@ -2491,8 +2508,15 @@ struct DupesQueryCfg {
     int  hasPix = 0;
     int  pixStride = 0;
     int  grayCompressor = 1;
+    int  negKind = 0;         // 2 dHash, 3 pHash, 4 lHash: the negatives' fingerprint column is present
+    int  pHashMode = 1;
+    int  negLUT[256] = {};
 };
 static DupesQueryCfg dupesQCfg;
+
+// defined with the hash generation below
+static void   dupesNegativeLUT(int *lut, int level);
+static UINT64 dupesNegativeHash(const unsigned char *fp, const int *lut, int kind, int mode);
 
 // scan cursor: where the current run of equal-key rows began in the output arrays
 static size_t dupesRunStart = 0;
@@ -2778,6 +2802,7 @@ static void dupesQueryReset() {
     dupesPathBuf.clear();
     dupesScanHashes.clear();
     dupesScanFlipped.clear();
+    dupesScanInverted.clear();
     dupesScanIDs.clear();
     dupesScanGroupStart.clear();
     dupesScanRowEnd.clear();
@@ -2854,6 +2879,9 @@ static void dupesCloseRun() {
        if (!dupesScanFlipped.empty())
           dupesScanFlipped.resize(dupesRunStart);
 
+       if (!dupesScanInverted.empty())
+          dupesScanInverted.resize(dupesRunStart);
+
        if (dupesQCfg.hasPix==1 && dupesPixStride > 0)
        {
           dupesPixData.resize(dupesRunStart * dupesPixStride);
@@ -2865,12 +2893,15 @@ static void dupesCloseRun() {
 }
 
 // Prepares the candidate query. The SELECT must list, in this exact order:
-//   imgidu, fullPath, imgmegapix, fsize [, hash] [, flippedHash] [, fingerprint],
-//   then keyCount grouping key expressions,
+//   imgidu, fullPath, imgmegapix, fsize [, hash] [, flippedHash] [, fingerprint]
+//   [, negFingerprint], then keyCount grouping key expressions,
 // and must ORDER BY those key expressions followed by imgmegapix, fsize - the sort is
 // what makes a group a run of consecutive rows, and the tail keeps the within-group order
 // the old query produced.
-DLL_API int DLL_CALLCONV dupesQueryBegin(const wchar_t *sql, int keyCount, UINT nocaseMask, int hasHash, int hasFlip, int hasPix, int pixStride, int grayCompressor) {
+// negFingerprint is present when negKind names the hash (2 dHash, 3 pHash, 4 lHash): the
+// fingerprint that hash is made from, so the inverted check can compare against the hash
+// of each image's colour negative.
+DLL_API int DLL_CALLCONV dupesQueryBegin(const wchar_t *sql, int keyCount, UINT nocaseMask, int hasHash, int hasFlip, int hasPix, int pixStride, int grayCompressor, int negKind, int pHashMode) {
     bindSQLiteOnce();
     dupesEngineError.clear();
     if (!SQ.ok || dupesDB==NULL || sql==NULL || keyCount < 1)
@@ -2887,6 +2918,11 @@ DLL_API int DLL_CALLCONV dupesQueryBegin(const wchar_t *sql, int keyCount, UINT 
     dupesQCfg.hasPix  = (hasPix==1 && pixStride > 0) ? 1 : 0;
     dupesQCfg.pixStride = pixStride;
     dupesQCfg.grayCompressor = (grayCompressor > 1) ? grayCompressor : 1;
+    dupesQCfg.negKind = (dupesQCfg.hasHash==1 && (negKind==2 || negKind==3 || negKind==4)) ? negKind : 0;
+    dupesQCfg.pHashMode = pHashMode;
+    if (dupesQCfg.negKind!=0)
+       dupesNegativeLUT(dupesQCfg.negLUT, dupesQCfg.grayCompressor);
+
     if (dupesQCfg.hasPix==1)
     {
        dupesPixStride = (UINT)pixStride;
@@ -2911,7 +2947,7 @@ DLL_API int DLL_CALLCONV dupesQueryBegin(const wchar_t *sql, int keyCount, UINT 
 
     // the column count is fixed by the layout above; a mismatch means the caller and the
     // DLL disagree about the SELECT, which would silently read the wrong columns
-    const int want = 4 + dupesQCfg.hasHash + dupesQCfg.hasFlip + dupesQCfg.hasPix + keyCount;
+    const int want = 4 + dupesQCfg.hasHash + dupesQCfg.hasFlip + dupesQCfg.hasPix + (dupesQCfg.negKind!=0 ? 1 : 0) + keyCount;
     if (SQ.column_count!=NULL && SQ.column_count(dupesStmt)!=want)
     {
        dupesSetError(L"the duplicates query does not have the expected column layout", dupesDB);
@@ -2936,10 +2972,13 @@ DLL_API int DLL_CALLCONV dupesQueryStep(int msBudget) {
     if (msBudget < 1)
        msBudget = 1;
 
-    const int base = 4 + dupesQCfg.hasHash + dupesQCfg.hasFlip + dupesQCfg.hasPix;
+    const int hasNeg  = (dupesQCfg.negKind!=0) ? 1 : 0;
+    const int base = 4 + dupesQCfg.hasHash + dupesQCfg.hasFlip + dupesQCfg.hasPix + hasNeg;
     const int colHash = dupesQCfg.hasHash ? 4 : -1;
     const int colFlip = dupesQCfg.hasFlip ? (4 + dupesQCfg.hasHash) : -1;
     const int colPix  = dupesQCfg.hasPix  ? (4 + dupesQCfg.hasHash + dupesQCfg.hasFlip) : -1;
+    const int colNeg  = hasNeg ? (4 + dupesQCfg.hasHash + dupesQCfg.hasFlip + dupesQCfg.hasPix) : -1;
+    const int negLen  = (dupesQCfg.negKind==3) ? 1024 : 72;
     const UINT stride = (UINT)dupesQCfg.pixStride;
     const std::chrono::steady_clock::time_point tStart = std::chrono::steady_clock::now();
     int sinceClock = 0;
@@ -2951,7 +2990,7 @@ DLL_API int DLL_CALLCONV dupesQueryStep(int msBudget) {
         {
            dupesScanState.scanned++;
            bool appending = false;
-           size_t nPath = 0, nRows = 0, nHash = 0, nFlip = 0, nPixData = 0, nPixOK = 0;
+           size_t nPath = 0, nRows = 0, nHash = 0, nFlip = 0, nNeg = 0, nPixData = 0, nPixOK = 0;
            try
            {
               if (!buildRowKey(dupesStmt, base, dupesQCfg.keyCount, dupesQCfg.nocaseMask, dupesKeyCur))
@@ -2963,7 +3002,7 @@ DLL_API int DLL_CALLCONV dupesQueryStep(int msBudget) {
               }
               else
               {
-                 UINT64 hash = 0, flip = 0;
+                 UINT64 hash = 0, flip = 0, neg = 0;
                  bool usable = true;
                  if (colHash >= 0)
                  {
@@ -2978,6 +3017,15 @@ DLL_API int DLL_CALLCONV dupesQueryStep(int msBudget) {
                        // would have matched every sparse hash in the group.
                        if (!parseHexHash(f, (f!=NULL) ? SQ.column_bytes16(dupesStmt, colFlip) / (int)sizeof(wchar_t) : 0, flip))
                           flip = hash;
+                    }
+
+                    // no usable fingerprint: its own hash, as harmless as the flipped fallback
+                    neg = hash;
+                    if (usable && colNeg >= 0)
+                    {
+                       const unsigned char *fp = (const unsigned char*)SQ.column_blob(dupesStmt, colNeg);
+                       if (fp!=NULL && SQ.column_bytes(dupesStmt, colNeg)==negLen)
+                          neg = dupesNegativeHash(fp, dupesQCfg.negLUT, dupesQCfg.negKind, dupesQCfg.pHashMode);
                     }
                  }
 
@@ -3007,7 +3055,8 @@ DLL_API int DLL_CALLCONV dupesQueryStep(int msBudget) {
                     // the parallel arrays must stay the same length, so a row goes in whole or not at
                     // all: dupesScanBuildFromQuery() indexes them in step
                     nPath = dupesPathBuf.size(); nRows = dupesCandRows.size(); nHash = dupesScanHashes.size();
-                    nFlip = dupesScanFlipped.size(); nPixData = dupesPixData.size(); nPixOK = dupesPixOK.size();
+                    nFlip = dupesScanFlipped.size(); nNeg = dupesScanInverted.size();
+                    nPixData = dupesPixData.size(); nPixOK = dupesPixOK.size();
                     appending = true;
 
                     if (plen > 0)
@@ -3018,6 +3067,9 @@ DLL_API int DLL_CALLCONV dupesQueryStep(int msBudget) {
                     dupesScanHashes.push_back(hash);
                     if (colFlip >= 0)
                        dupesScanFlipped.push_back(flip);
+
+                    if (colNeg >= 0)
+                       dupesScanInverted.push_back(neg);
 
                     if (colPix >= 0)
                     {
@@ -3042,6 +3094,7 @@ DLL_API int DLL_CALLCONV dupesQueryStep(int msBudget) {
                  dupesCandRows.resize(nRows);
                  dupesScanHashes.resize(nHash);
                  dupesScanFlipped.resize(nFlip);
+                 dupesScanInverted.resize(nNeg);
                  dupesPixData.resize(nPixData);
                  dupesPixOK.resize(nPixOK);
                  if (dupesRunOpen && dupesRunStart==nRows)
@@ -3137,6 +3190,7 @@ DLL_API int DLL_CALLCONV dupesScanBuildFromQuery(const unsigned char *keepMask, 
 
     const bool wantPix = (dupesScanWantMSD==1 && dupesPixStride > 0 && dupesPixData.size() >= (size_t)total * dupesPixStride);
     const bool wantFlip = (dupesScanFlipped.size() >= total);
+    const bool wantNeg  = (dupesScanInverted.size() >= total);
     UINT kept = 0;
     UINT prevGroup = 0;
     dupesScanGroupStart.clear();
@@ -3166,6 +3220,9 @@ DLL_API int DLL_CALLCONV dupesScanBuildFromQuery(const unsigned char *keepMask, 
             if (wantFlip)
                dupesScanFlipped[kept] = dupesScanFlipped[i];
 
+            if (wantNeg)
+               dupesScanInverted[kept] = dupesScanInverted[i];
+
             if (wantPix)
             {
                if (kept!=i)
@@ -3181,6 +3238,9 @@ DLL_API int DLL_CALLCONV dupesScanBuildFromQuery(const unsigned char *keepMask, 
         dupesScanHashes.resize(kept);
         if (wantFlip)
            dupesScanFlipped.resize(kept);
+
+        if (wantNeg)
+           dupesScanInverted.resize(kept);
 
         if (wantPix)
         {
@@ -3375,6 +3435,25 @@ static UINT64 dupesPHash(const int *p, int mode) {
         buf[i] = (unsigned char)((p[i] > 255) ? 255 : p[i]);
 
     return (UINT64)calcPHashAlgo(buf, 32, mode);
+}
+
+// The hash a colour-inverted copy gets: its fingerprint is 255 - v, discretised and hashed
+// as a stored one is. kind is dupesHashBegin()'s: 2 dHash, 3 pHash, 4 lHash.
+static void dupesNegativeLUT(int *lut, int level) {
+    for ( int v = 0 ; v < 256 ; v++)
+        lut[v] = dupesDiscretize(255 - v, level);
+}
+
+static UINT64 dupesNegativeHash(const unsigned char *fp, const int *lut, int kind, int mode) {
+    int p[1024];
+    const int n = (kind==3) ? 1024 : 72;
+    for ( int i = 0 ; i < n ; i++)
+        p[i] = lut[fp[i]];
+
+    if (kind==3)
+       return dupesPHash(p, mode);
+
+    return (kind==2) ? dupesDHash(p) : dupesLHash(p);
 }
 
 static int dupesHexHashLen(UINT64 v, wchar_t *out, int cap) {
