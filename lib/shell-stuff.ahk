@@ -718,6 +718,7 @@ CreateOpenWithMenu(FilePath, Recommended := 1, ShowMenu := 0, MenuName := "OpenW
 
       If (UIName!="")
       {
+         IconPath := ""
          If !DllCall(AssocHandlerGetIconLocation, "UPtr", AssocHandler, "PtrP", StrPtr, "IntP", IconIndex := 0, "UInt")
          {
             IconPath := StrGet(StrPtr, "UTF-16")
@@ -729,6 +730,9 @@ CreateOpenWithMenu(FilePath, Recommended := 1, ShowMenu := 0, MenuName := "OpenW
             VarSetCapacity(Resource, 4096, 0)
             If !DllCall("Shlwapi.dll\SHLoadIndirectString", "WStr", IconPath, "UPtr", &Resource, "UInt", 2048, "PtrP", 0)
                IconPath := StrGet(&Resource, "UTF-16")
+         } Else If (IconIndex>0)
+         {
+            IconIndex++ ; Menu Icon counts icons from 1, GetIconLocation from 0
          }
          ItemName := StrReplace(UIName, "&", "&&")
          If (Recommended || !DllCall(AssocHandlerIsRecommended, "UPtr", AssocHandler, "UInt"))
