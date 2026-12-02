@@ -61774,11 +61774,8 @@ PanelCustomizeToolbar() {
 
     pp := isTlbrCustomizable() ? "" : "disabled"
     btnWid := 195
-    EditWid := 60
     If (PrefsLargeFonts=1)
     {
-       thisW := 200
-       EditWid := EditWid + 50
        btnWid := btnWid + 130
        Gui, Font, s%LargeUIfontValue%
     }
