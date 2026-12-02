@@ -35602,13 +35602,13 @@ SaveDBfilesList(enforceFile:=0) {
       FileCopy, % CurrentSLD, % file2save, 1
       Sleep, 5
       activeSQLdb := new SQLiteDB
-      ensureSQLHashColumns("reset")
       If !activeSQLdb.OpenDB(file2save)
       {
          msgBeepTimer("ERROR: Failed to save the slideshow database")
          Return -1
       }
 
+      ensureSQLHashColumns(activeSQLdb)
       saveSlideSettingsInDB()
       activeSQLdb.Exec("VACUUM main;")
       CurrentSLD := file2save
@@ -36831,7 +36831,6 @@ uiPopulateCachesOverview(modus:=0) {
 
     If !totalz
     {
-       ensureSQLHashColumns()
        setImageLoading()
        doStartLongOpDance()
        rowsDef := []
@@ -37592,7 +37591,6 @@ generateSQLimageFingerPrintHash(O_whichHashu, flippedModus, stringu, mustNotHave
 ; dupesDHash(), dupesPHash(), dupesWHash() (Haar 32x32) and dupesDHash2D() (2D double-gradient 32x32)
 ; over a fingerprint decoded once by dupesHashStep(), and decodeFingerprintChunk() for MSD/ZNCC.
    Static userFriendly := {1:"NONE", 2:"dHash", 3:"pHash", 4:"wHash", 5:"d2Hash"}
-   ensureSQLHashColumns()
    setImageLoading()
    doStartLongOpDance()
    backCurrentSLD := CurrentSLD
@@ -67065,7 +67063,6 @@ importSLDBintoSLDB(whichFile) {
    zPlitPath(CurrentSLD, 0, OutFileName, SelectedDir)
    showTOOLtip("Preparing main database content, please wait`n" OutFileName "`n" SelectedDir "\")
    setImageLoading()
-   ensureSQLHashColumns(activeSQLdb)
    ; 22 data columns plus imgidu, which is not inserted: the merge renumbers every row, so
    ; the old identity is only kept long enough to re-key the fingerprints in imagesPixels.
    Static SQLa := "SELECT imgfile, imgfolder, fsize, fmodified, fcreated, imgwidth, imgheight, imgframes, imgdpi, imgpixfmt, imgavg, imghpeak, imghlow, imghmode, imghrms, imghminu, imghrange, dHash, pHash, wHash, d2Hash, imgmedian, imgidu FROM images"
@@ -76905,7 +76902,6 @@ SLDBinitSQLdb(fileNamu, deferIndexes:=0) {
    activeSQLdb.CloseDB()
    Sleep, 5
    activeSQLdb := new SQLiteDB
-   ensureSQLHashColumns("reset")
    activeSQLdb.OpenDB(fileNamu)
       ; Return -1
 
@@ -76953,24 +76949,12 @@ SQLtableColumnsMap(dbObj:="") {
 
 ensureSQLHashColumns(dbObj:="") {
 ; Non-destructively adds wHash/HwHash (Haar 32x32, replacing legacy lHash) and d2Hash/Hd2Hash
-; (2D double-gradient 32x32) to existing schema v3 databases without requiring a full rebuild.
-; Caches the verified handle+path so repeated callers (e.g. per-file purge loops) pay O(1)
-; instead of re-running PRAGMA table_info(images) on every row.
-   Static reqCols := ["wHash", "HwHash", "d2Hash", "Hd2Hash"], lastDoneKey := ""
-   If (dbObj="reset")
-   {
-      lastDoneKey := ""
-      Return 1
-   }
-
+; (2D double-gradient 32x32) to existing schema v3 databases on open without a full rebuild.
+   Static reqCols := ["wHash", "HwHash", "d2Hash", "Hd2Hash"]
    If !IsObject(dbObj)
       dbObj := activeSQLdb
    If (!IsObject(dbObj) || !dbObj._Handle)
       Return 0
-
-   dbKey := dbObj._Handle "|" dbObj._Path
-   If (dbKey=lastDoneKey)
-      Return 1
 
    have := SQLtableColumnsMap(dbObj)
    If !have.Count()
@@ -76985,9 +76969,6 @@ ensureSQLHashColumns(dbObj:="") {
             allOk := 0
       }
    }
-
-   If (allOk=1)
-      lastDoneKey := dbKey
    Return allOk
 }
 
@@ -89137,7 +89118,6 @@ OpenSLDBdataBase(fileNamu, importMode:=0) {
   uiPopulateCachesOverview("kill")
   PopulateIndexFilesStatsInfos("kill")
   activeSQLdb := new SQLiteDB
-  ensureSQLHashColumns("reset")
   If !activeSQLdb.OpenDB(fileNamu)
   {
      throwSQLqueryDBerror(A_ThisFunc)
@@ -89689,9 +89669,6 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
       usePrecision := prevPrecision
    } Else
       usePrecision := (precision!="") ? precision : findDupesPrecision
-
-   If (userFindDupesFilterHamDist>1 || InStr(theseCols, "hash"))
-      ensureSQLHashColumns()
 
    If (RegExMatch(theseCols, "i)(dHash)") || userFindDupesFilterHamDist=2)
       thisNOTnullCol := "dHash"
@@ -92558,8 +92535,6 @@ corePurgeCachedSQLdata(mode) {
         , histoStuff := {1:"imgavg", 2:"imgmedian", 3:"imghpeak", 4:"imghlow", 5:"imghminu", 6:"imghmode", 7:"imghrms", 8:"imghrange"}
         , mantra := "UPDATE images SET "
 
-   ensureSQLHashColumns()
-
    setImageLoading()
    extraFilter := extractSQLqueryFromFilter()
    wherePart := extraFilter ? A_Space extraFilter " AND " : " WHERE"
@@ -92647,7 +92622,6 @@ PurgeCachedDataModifiedFiles() {
    startOperation := A_TickCount
    prevMSGdisplay := A_TickCount
    prevSaveData := A_TickCount
-   ensureSQLHashColumns()
    activeSQLdb.Exec("BEGIN TRANSACTION;")
    remFiles := countFiles := failedFiles := countTFiles := 0
    Loop, % totalFiles
@@ -92736,7 +92710,6 @@ PurgeCachedDataSelectedFiles() {
    backCurrentSLD := CurrentSLD
    CurrentSLD := ""
    doStartLongOpDance()
-   ensureSQLHashColumns()
    activeSQLdb.Exec("BEGIN TRANSACTION;")
    prevMSGdisplay := A_TickCount
    startOperation := A_TickCount
@@ -92799,7 +92772,6 @@ markSQLdbEntryDeleted(dbIndex, batchMode:=0) {
 }
 
 selectivePurgeCachedSQLdata(dbIndex, batchMode:=0) {
-   ensureSQLHashColumns()
    SQLstr := "DELETE FROM imagesPixels WHERE imgidu=" dbIndex "; "
    SQLstr .= "UPDATE images SET dHash=NULL, wHash=NULL, d2Hash=NULL, pHash=NULL, HdHash=NULL, HwHash=NULL, Hd2Hash=NULL, HpHash=NULL, imgavg=NULL, imgmedian=NULL, imghmode=NULL, imghrms=NULL, imghminu=NULL, imghrange=NULL, imghpeak=NULL, imghlow=NULL, imgwidth=NULL, imgheight=NULL, imgframes=NULL, imgpixfmt=NULL, imgdpi=NULL, fsize=NULL, fmodified=NULL, fcreated=NULL, isDeleted=0 WHERE imgidu=" dbIndex ";"
    If !activeSQLdb.Exec(SQLStr)
