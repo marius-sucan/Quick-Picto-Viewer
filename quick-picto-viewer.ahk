@@ -61966,7 +61966,9 @@ BtnUserListToolbarIconsAction(a,b) {
 
 BtnSaveCustomToolbar() {
    Gui, SettingsGUIA: Default
-   GuiControlGet, userCustomizedToolbar
+   GuiControlGet, canCustomize, Enabled, userCustomizedToolbar
+   If canCustomize
+      GuiControlGet, userCustomizedToolbar
    GuiControlGet, ShowToolTipsToolbar
    GuiControlGet, TLBRtwoColumns
    GuiControlGet, TLBRverticalAlign
@@ -61975,26 +61977,29 @@ BtnSaveCustomToolbar() {
       TLBRverticalAlign := 1   ; two columns only exists as a vertical layout; see ToggleToolBarValign()
 
    GuiControlGet, lockToolbar2Win
-   GuiControlGet, hwnd, hwnd, UIuserTlbrList
-   ControlGet, listBoxOptions, List,,, ahk_id %hwnd%
-   btnzListArray := CoreGUItoolbar("getListArray")
-   listu := ""
-   Loop, Parse, listBoxOptions,`n
+   If (canCustomize && userCustomizedToolbar=1)
    {
-      thisu := SubStr(A_LoopField, InStr(A_LoopField, " [") + 1)
-      thisu := Trim(thisu, "[ ]")
-      If btnzListArray[thisu]
-         listu .= btnzListArray[thisu] ","
+      GuiControlGet, hwnd, hwnd, UIuserTlbrList
+      ControlGet, listBoxOptions, List,,, ahk_id %hwnd%
+      btnzListArray := CoreGUItoolbar("getListArray")
+      listu := ""
+      Loop, Parse, listBoxOptions,`n
+      {
+         thisu := SubStr(A_LoopField, InStr(A_LoopField, " [") + 1)
+         thisu := Trim(thisu, "[ ]")
+         If btnzListArray[thisu]
+            listu .= btnzListArray[thisu] ","
+      }
+
+      listu := Trim(listu, ",")
+      If (thumbsDisplaying=1)
+         userThumbsToolbarList := listu
+      Else
+         userImgViewToolbarList := listu
+
+      If !InStr(listu, ",")
+         userCustomizedToolbar := 0
    }
-
-   listu := Trim(listu, ",")
-   If (thumbsDisplaying=1)
-      userThumbsToolbarList := listu
-   Else
-      userImgViewToolbarList := listu
-
-   If !InStr(listu, ",")
-      userCustomizedToolbar := 0
 
    readSettingsToolbar(1)
    Sleep, 25
@@ -107589,7 +107594,7 @@ processToolbarFunctions(btnID, actu, simulacrum:=0) {
 } ; // processToolbarFunctions()
 
 CoreGUItoolbar(scopul:=0, whichList:=0) {
-    Static prevState := 0, hasRan := 0, btnzListArray := [], hasObjectifiedList := 0
+    Static prevState := 0, hasRan := 0, btnzListArray := [], hasObjectifiedList := 0, defaultBuiltFor
        ; , localBtnID := [ico-file-name, 0, base-user-friendly-name, 0, button-ID, 0, menu-mode, modes-availability]
          , BTNdragTlbr := ["dragger", 1, "Reposition toolbar", 0, "BTNdragTlbr", 0, 1, 1]
          , BTNrotateTlbr := ["rotate-tlbr", 0, "Toggle toolbar orientation", 0, "BTNrotateTlbr", 0, 0, 1]
@@ -107694,6 +107699,8 @@ CoreGUItoolbar(scopul:=0, whichList:=0) {
          , BTNgoFileMaps := ["files-map", 0, "Show files map", 0, "BTNgoFileMaps", 0, 0, 2]
          , BTNspiralLinez := ["spiral", 0, "Draw parametric lines", 0, "BTNspiralLinez"]
          , btnzList := "BTNrotateTlbr,BTNcloseTlbr,BTNsettings,BTNcopyImg,BTNnewImg,BTNpasteImg,BTNundoImg,BTNredoImg,BTNtextTool,BTNeraserBrush,BTNdeleteTool,BTNblurTool,BTNclonerTool,BTNbrushMtool,BTNFXbrush,BTNwetbrush,BTNpenVector,BTNpipette,BTNcolorsSwatch,BTNalphInvert,BTNalphRaster,BTNalphCapture,BTNalphPanel,BTNalphView,BTNalphDiscard,BTNcrop,BTNsave,BTNopen,BTNcutImg,BTNadjustColors,BTNtlbrflipH,BTNtlbrflipV,BTNtransformArea,BTNrotateStuff,BTNfillShape,BTNoutlineShape,BTNselectShape,BTNselectFreeform,BTNloupe,BTNpreviewBox,BTNsearch,BTNmodifyEntry,BTNfilterList,BTNstatsList,BTNsortList,BTNrefreshList,BTNfolderTree,BTNrecentOpened,BTNinfozHud,BTNmngFolderz,BTNfntSize,BTNfaves,BTNpanImg,BTNgoPrevPanel,BTNplaySlides,BTNvectSmooth,BTNalignSel,BTNhelp,BTNfloodFill,BTNcalculate,BTNinvertStuff,BTNquickFileActs,BTNvpGrid,BTNthumbsList,BTNimgSizers,BTNzoomInIMG,BTNzoomOutIMG,BTNnavFirstImgu,BTNnavLastImgu,BTNnavNextImgu,BTNnavPrevImgu,BTNalignVPimgu,BTNhudHisto,BTNannotate,BTNprivatModa,BTNsoundPlay,BTNjumpAtIndex,BTNswitchThumbs,BTNprintAcquire,BTNgoFileMaps,BTNspiralLinez,BTNselectFileu,BtnReturnImgView"
+         , simpleThumbs := "BTNsettings|BtnReturnImgView|BTNopen|BTNsave|BTNcutImg|BTNcopyImg|BTNpasteImg|BTNnewImg|BTNfaves|BTNdeleteTool|BTNthumbsList|BTNselectShape|BTNsearch|BTNmodifyEntry|BTNsortList|BTNrefreshList|BTNfolderTree|BTNcalculate|BTNinfozHud|BTNpreviewBox"
+         , simpleView := "BTNsettings|BTNswitchThumbs|BTNopen|BTNcopyImg|BTNfaves|BTNplaySlides|BTNnavPrevImgu|BTNnavNextImgu|BTNnavFirstImgu|BTNnavLastImgu|BTNzoomOutIMG|BTNzoomInIMG|BTNrotateStuff|BTNalignVPimgu|BTNtlbrflipV|BTNtlbrflipH|BTNimgSizers|BTNadjustColors|BTNinfozHud|BTNdeleteTool"
 
     If !hasObjectifiedList
     {
@@ -107717,8 +107724,12 @@ CoreGUItoolbar(scopul:=0, whichList:=0) {
        l := (whichList=1) ? userThumbsToolbarList : userImgViewToolbarList
        If !l
        {
-          Loop, % tlbrIconzList["counter"]
-             l .= tlbrIconzList[A_Index, 10] ","
+          If (defaultBuiltFor=whichList "|" toolbarViewerMode)
+          {
+             Loop, % tlbrIconzList["counter"]
+                l .= tlbrIconzList[A_Index, 10] ","
+          } Else
+             l := StrReplace((whichList=1) ? simpleThumbs : simpleView, "|", ",")
        }
 
        listu := ""
@@ -107845,6 +107856,7 @@ CoreGUItoolbar(scopul:=0, whichList:=0) {
 
     ; Gui, OSDguiToolbar: Font, s1
     tlbrAddNewIcon(BTNdragTlbr, handleWidth, draggyHeight, 0, 1, simpleRefresh)
+    defaultBuiltFor := (listuIcons.Count()>1 && sjk=1 || AnyWindowOpen || drawingShapeNow=1 || isWelcomeScreenu) ? "" : thumbsDisplaying "|" toolbarViewerMode
     If (listuIcons.Count()>1 && sjk=1)
     {
        ; user customized list; only for thumbs list and image view modes
@@ -107861,8 +107873,6 @@ CoreGUItoolbar(scopul:=0, whichList:=0) {
     } Else If (tlbrTotalIconz=21)
     {
        ; simple mode toolbar
-       Static simpleThumbs := "BTNsettings|BtnReturnImgView|BTNopen|BTNsave|BTNcutImg|BTNcopyImg|BTNpasteImg|BTNnewImg|BTNfaves|BTNdeleteTool|BTNthumbsList|BTNselectShape|BTNsearch|BTNmodifyEntry|BTNsortList|BTNrefreshList|BTNfolderTree|BTNcalculate|BTNinfozHud|BTNpreviewBox"
-       Static simpleView := "BTNsettings|BTNswitchThumbs|BTNopen|BTNcopyImg|BTNfaves|BTNplaySlides|BTNnavPrevImgu|BTNnavNextImgu|BTNnavFirstImgu|BTNnavLastImgu|BTNzoomOutIMG|BTNzoomInIMG|BTNrotateStuff|BTNalignVPimgu|BTNtlbrflipV|BTNtlbrflipH|BTNimgSizers|BTNadjustColors|BTNinfozHud|BTNdeleteTool"
        listu := (thumbsDisplaying=1) ? simpleThumbs : simpleView
        Loop, Parse, listu,|
        {
