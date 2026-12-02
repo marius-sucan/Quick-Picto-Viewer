@@ -50481,7 +50481,7 @@ StartPickingColor(a:=0, b:=0, c:=0, d:=0) {
    {
       If (ctrl="WindowBGRcolor")
          INIaction(1, ctrl, "General")
-      Else
+      Else If !isVarEqualTo(ctrl, "ToolbarBgrColor", "OSDtextColor", "OSDbgrColor")
          RegAction(1, ctrl)
    }
 
@@ -60501,7 +60501,7 @@ InvokeStandardDialogColorPicker(hC, event, c) {
   ; GuiControl, %g%:+Buckground%r%, %ctrl%
   If (ctrl="WindowBGRcolor")
      INIaction(1, ctrl, "General")
-  Else
+  Else If !isVarEqualTo(ctrl, "ToolbarBgrColor", "OSDtextColor", "OSDbgrColor")
      RegAction(1, ctrl)
 
   If (AnyWindowOpen=64)
