@@ -3276,8 +3276,8 @@ DLL_API int DLL_CALLCONV dupesScanBuildFromQuery(const unsigned char *keepMask, 
 //
 // Here the fingerprint is decoded once into ints, the hash is a few dozen arithmetic
 // operations, the batch is hashed across cores, and the UPDATE is a prepared statement
-// bound and reset per row. The values are identical: tests/hash_oracle.cpp checks all
-// three against a transcription of the AHK across every graylevelCompressor level.
+// bound and reset per row. tests/hash_oracle.cpp checks all three against a reference
+// implementation across every graylevelCompressor level.
 //
 // Reads and writes both go through the handle AHK owns, deliberately. The engine's own
 // read-only connection would not see the rows this loop has already updated inside AHK's
@@ -3367,13 +3367,12 @@ static UINT64 dupesLHash(const int *p) {
     return h;
 }
 
-// The 32x32 fingerprint, marshalled into the bytes calcPHashAlgo() reads.
-// The truncation is not an oversight: AHK wrote these with NumPut(..., "UChar"), so a
-// discretised 256 became 0, and every stored pHash was computed that way.
+// The 32x32 fingerprint, marshalled into the bytes calcPHashAlgo() reads. Discretised
+// near-white greys can reach 256 or 258; clamped, because wrapped, white hashes as black.
 static UINT64 dupesPHash(const int *p, int mode) {
     unsigned char buf[1024];
     for ( int i = 0 ; i < 1024 ; i++)
-        buf[i] = (unsigned char)(p[i] & 0xFF);
+        buf[i] = (unsigned char)((p[i] > 255) ? 255 : p[i]);
 
     return (UINT64)calcPHashAlgo(buf, 32, mode);
 }
@@ -3436,7 +3435,7 @@ DLL_API int DLL_CALLCONV dupesHashBegin(void *ahkDb, const wchar_t *selectSQL, c
     for ( int v = 0 ; v < 256 ; v++)
     {
         dupesHashLUT[v] = dupesDiscretize(v, dupesHashGray);
-        dupesHashByteLUT[v] = (unsigned char)(dupesHashLUT[v] & 0xFF);
+        dupesHashByteLUT[v] = (unsigned char)((dupesHashLUT[v] > 255) ? 255 : dupesHashLUT[v]);
     }
 
     if (SQ.prepare16_v2(dupesHashDB, selectSQL, -1, &dupesHashSel, NULL)!=SQLITE_OK || dupesHashSel==NULL)

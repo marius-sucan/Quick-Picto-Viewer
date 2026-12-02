@@ -119,8 +119,9 @@ compressor level and all three pHash compare modes. The stakes are the highest h
 hash already in every user's database was computed the old way, so a one-bit difference is
 not a wrong answer, it is a *different* answer. Two traps it pins:
 
-- `discretizeValue()` returns `Round(v/L)*L` — the **product**, unlike the MSD path — and
-  `calcDLLpHashAlgo()` wrote those through `NumPut(..., "UChar")`, so a 256 became 0.
+- `discretizeValue()` returns `Round(v/L)*L` — the **product**, unlike the MSD path — so a
+  near-white grey can reach 256 or 258. pHash clamps it to 255 on the way into its byte;
+  wrapped, white would hash as black, which a half-white image checks at levels 2 to 8.
 - `lHash` compares each pixel against the exact float mean, never a rounded one; rounding
   first creates ties between the pixel and its threshold.
 

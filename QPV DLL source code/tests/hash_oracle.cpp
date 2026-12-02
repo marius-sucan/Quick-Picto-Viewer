@@ -12,11 +12,10 @@
 //   processPixArrayChars: Ord(ch) - 161, then discretizeValue(v, level) = Round(v/L)*L
 //   dHash:  72 values, every 9th skipped, a[i] < a[i+1], MSB first
 //   lHash:  8x8 of the 9x8 block, pixel > (rowMean + colMean)/2, MSB first
-//   pHash:  NumPut(v, buf, i, "UChar") then calcPHashAlgo(), ConvertBase(10,16,...)
+//   pHash:  min(v, 255) into a byte, then calcPHashAlgo(), ConvertBase(10,16,...)
 //
-// The "UChar" in calcDLLpHashAlgo() is the subtle one: discretizeValue(255, 2) is 256,
-// which NumPut truncated to 0. Every stored pHash was computed with that truncation, so
-// the port keeps it.
+// The byte is the subtle one: discretizeValue(255, 2) is 256, which a byte cannot hold.
+// It is clamped to 255; wrapped to 0, white would hash as black.
 //
 // written by Marius Șucan with Claude Opus 5
 
@@ -121,7 +120,7 @@ static std::string refIntToHex(unsigned long long v) {
 static std::string refPHash(const std::vector<int> &a, int mode) {
     if (a.size() != 1024) return "";
     unsigned char buf[1024];
-    for (int i = 0; i < 1024; i++) buf[i] = (unsigned char)(a[i] & 0xFF);   // NumPut "UChar"
+    for (int i = 0; i < 1024; i++) buf[i] = (unsigned char)((a[i] > 255) ? 255 : a[i]);
     const long long r = calcPHashAlgo(buf, 32, mode);
     return refIntToHex((unsigned long long)r);
 }
@@ -239,14 +238,29 @@ int main() {
     check(badP == 0, "pHash matches, in all three compare modes");
     check(cases > 5000, msg);
 
-    // The 256 case: discretizeValue(255, 2) is 256, which NumPut(..., "UChar") truncated
-    // to 0. If the port ever "fixed" that by clamping, every stored pHash would shift.
+    // The 256 case: discretizeValue(255, 2) is 256, which a byte cannot hold.
     {
         std::vector<wchar_t> rec(1024, (wchar_t)(255 + 161));
         const std::vector<int> a = shippedDecode(rec, 2);
-        check(a[0] == 256, "a discretised 255 at level 2 really is 256, not clamped");
+        check(a[0] == 256, "a discretised 255 at level 2 really is 256");
         check(refPHash(a, 1) == shippedHex(dupesPHash(a.data(), 1)),
-              "... and both sides truncate it to 0 on the way into calcPHashAlgo");
+              "... and both sides clamp it to 255 on the way into calcPHashAlgo");
+
+        // half white, half black: wrapped, the white half would turn black and the
+        // image flat, so every level that overflows must hash like level 1
+        std::vector<wchar_t> half(1024);
+        unsigned char raw[1024];
+        for (int i = 0; i < 1024; i++) {
+            raw[i] = ((i % 32) < 16) ? 255 : 0;
+            half[i] = (wchar_t)(raw[i] + 161);
+        }
+        const UINT64 plain = (UINT64)calcPHashAlgo(raw, 32, 1);
+        int whiteKept = 0;
+        for (int level = 2; level <= 8; level += 2) {
+            const std::vector<int> d = shippedDecode(half, level);
+            if (dupesPHash(d.data(), 1) == plain) whiteKept++;
+        }
+        check(whiteKept == 4, "white stays white in pHash at levels 2, 4, 6 and 8");
     }
 
     // The hex format: ConvertBase produces lowercase, unsigned, no padding, and "0" for 0.
