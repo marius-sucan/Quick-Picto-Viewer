@@ -196,14 +196,14 @@ else
 fi
 
 echo
-echo "== mutation checks: hash_oracle must reject DC leakage and skipped AC terms =="
+echo "== mutation checks: hash_oracle must reject DC leakage, dihedral swaps, and broken wHash/d2Hash =="
 hashMutant() {
-    local expr=$1 what=$2
-    cp dct_extract.cpp dct_extract.orig
-    sed -i "$expr" dct_extract.cpp
-    if cmp -s dct_extract.cpp dct_extract.orig; then
+    local part=$1 expr=$2 what=$3
+    cp "$part" "$part.orig"
+    sed -i "$expr" "$part"
+    if cmp -s "$part" "$part.orig"; then
         echo "  ERROR: the mutation did not apply [$what] - update the sed pattern"; fail=1
-        mv -f dct_extract.orig dct_extract.cpp
+        mv -f "$part.orig" "$part"
         return 1
     fi
 
@@ -216,14 +216,18 @@ hashMutant() {
     fi
 
     rm -f hash_mutant
-    mv -f dct_extract.orig dct_extract.cpp
+    mv -f "$part.orig" "$part"
 }
-hashMutant 's|const int ue = k \* 2 + 2;|const int ue = k * 2;|' \
+hashMutant dct_extract.cpp 's|const int ue = k \* 2 + 2;|const int ue = k * 2;|' \
     "DC frequency u=0 leaked back into the pHash DCT table"
-hashMutant 's|for (int i = 0; i < n; i++)|for (int i = 1; i < n; i++)|' \
+hashMutant dct_extract.cpp 's|for (int i = 0; i < n; i++)|for (int i = 1; i < n; i++)|' \
     "mean mode skipped the first AC coefficient (1,1)"
-hashMutant 's#if (f2\[tidx\] > t2) h5 |= bit;#if (f1[tidx] > t1) h5 |= bit;#' \
+hashMutant dct_extract.cpp 's#if (f2\[tidx\] > t2) h5 |= bit;#if (f1[tidx] > t1) h5 |= bit;#' \
     "dihedral Rot90 CW swapped with Rot270 CW"
+hashMutant query_extract.cpp 's|const int radial = 4 \* innerSum - totalSum;|const int radial = 0;|' \
+    "wHash radial 64th bit dropped"
+hashMutant query_extract.cpp 's|((vgrid\[r\]\[c\] < vgrid\[r + 1\]\[c\]) ? 1ull : 0ull)|0ull|' \
+    "dHash 2D vertical gradient half dropped"
 
 echo
 echo "== fingerprint collector: compiles, and its statistics match the AHK =="

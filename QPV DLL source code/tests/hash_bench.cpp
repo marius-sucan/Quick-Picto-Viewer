@@ -117,7 +117,7 @@ static const char *kSchema[] = {
  " imgwhratio FLOAT AS (round(cast(imgwidth AS float)/imgheight, 5)),"
  " imgmegapix FLOAT AS (round((cast(imgwidth AS float)*imgheight)/1000000, 5)), imgmedian FLOAT,"
  " imgavg FLOAT, imghpeak FLOAT, imghlow FLOAT, imghmode FLOAT, imghrms FLOAT, imghminu FLOAT,"
- " imghrange FLOAT, dHash TEXT, pHash TEXT, lHash TEXT, HdHash TEXT, HpHash TEXT, HlHash TEXT,"
+ " imghrange FLOAT, dHash TEXT, pHash TEXT, wHash TEXT, d2Hash TEXT, HdHash TEXT, HpHash TEXT, HwHash TEXT, Hd2Hash TEXT,"
  " isDeleted INT DEFAULT 0, UNIQUE (fullPath));",
  "CREATE TABLE imagesPixels (imgidu INTEGER PRIMARY KEY NOT NULL, small BLOB, big BLOB,"
  " smallH BLOB, bigH BLOB);",
@@ -284,18 +284,21 @@ static void perImageCost() {
     }
 
     UINT64 sink = 0;
-    for ( int kind = 0 ; kind < 3 ; kind++)
+    for ( int kind = 0 ; kind < 4 ; kind++)
     {
-        const int *base = (kind==2) ? big.data() : small.data();
-        const int stride = (kind==2) ? 1024 : 72;
-        const char *nm = (kind==0) ? "dHash" : (kind==1) ? "lHash" : "pHash";
-        const int reps = (kind==2) ? 20 : 400;
+        const int *base = (kind==0) ? small.data() : big.data();
+        const int stride = (kind==0) ? 72 : 1024;
+        const char *nm = (kind==0) ? "dHash" : (kind==1) ? "wHash" : (kind==2) ? "d2Hash" : "pHash";
+        const int reps = (kind==3) ? 20 : 200;
         const double t0 = nowMs();
         for ( int r = 0 ; r < reps ; r++)
             for ( int i = 0 ; i < BATCH ; i++)
             {
                 const int *p = base + (size_t)i * stride;
-                sink += (kind==0) ? dupesDHash(p) : (kind==1) ? dupesLHash(p) : dupesPHash(p, 1);
+                if (kind==0)      sink += dupesDHash(p);
+                else if (kind==1) sink += dupesWHash(p);
+                else if (kind==2) sink += dupesDHash2D(p);
+                else              sink += dupesPHash(p, 1);
             }
 
         const double per = (nowMs() - t0)/reps;

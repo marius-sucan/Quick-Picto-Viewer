@@ -131,7 +131,7 @@ struct ColSet {
     int         wantPix;
 };
 
-static const char *NOT_FLOATS[] = {"fcreated","fmodified","fsize","imgfile","dHash","lHash",
+static const char *NOT_FLOATS[] = {"fcreated","fmodified","fsize","imgfile","dHash","wHash","d2Hash",
                                    "pHash","imgwidth","imgheight","imgframes","imgdpi","imgpixfmt", NULL};
 static bool isNotFloat(const std::string &c) {
     for (int i = 0; NOT_FLOATS[i]; i++) if (c==NOT_FLOATS[i]) return true;
@@ -457,15 +457,16 @@ static void rejectsBadInput() {
     check(dupesQueryBegin(nonsense.c_str(), 1, 0, 0, 0, 0, 0, 1, 0, 1)==0, "an unpreparable statement is rejected");
     check(dupesQueryStep(10)==-1, "... and stepping it reports an error");
 
-    // 2, 3 and 4 are the hashes. The step loop reads anything that is not dHash or lHash
-    // as pHash, so a kind of 1 - userFriendly[1], "NONE", which the panel really can ask
-    // for - would run a 1024 value DCT over a buffer sized for 72, and a fingerprint
-    // length that does not belong to the kind is the same mistake from the other side.
+    // 2 (dHash, 72), 3 (pHash, 1024), 4 (wHash, 1024) and 5 (d2Hash, 1024) are the hashes.
+    // Anything outside 2..5 or with a mismatched fingerprint length must be refused.
     const std::wstring anySel = L"SELECT imgidu, 1 FROM images LIMIT ?1";
-    const std::wstring anyUpd = L"UPDATE images SET lHash=?1 WHERE imgidu=?2";
-    check(dupesHashBegin(refDB, anySel.c_str(), anyUpd.c_str(), 1, 72, 1, 1)==0,
-          "a hash kind that is not one of the three is refused");
-    check(dupesHashBegin(refDB, anySel.c_str(), anyUpd.c_str(), 4, 1024, 1, 1)==0,
+    const std::wstring anyUpd = L"UPDATE images SET wHash=?1 WHERE imgidu=?2";
+    check(dupesHashBegin(refDB, anySel.c_str(), anyUpd.c_str(), 1, 72, 1, 1)==0 &&
+          dupesHashBegin(refDB, anySel.c_str(), anyUpd.c_str(), 6, 1024, 1, 1)==0,
+          "a hash kind outside 2..5 is refused");
+    check(dupesHashBegin(refDB, anySel.c_str(), anyUpd.c_str(), 4, 72, 1, 1)==0 &&
+          dupesHashBegin(refDB, anySel.c_str(), anyUpd.c_str(), 5, 72, 1, 1)==0 &&
+          dupesHashBegin(refDB, anySel.c_str(), anyUpd.c_str(), 2, 1024, 1, 1)==0,
           "and so is a fingerprint length that does not belong to the kind");
 }
 
@@ -506,24 +507,24 @@ static void hashGenerationWritesBack(const char *dbPath, bool keyset) {
         printf("    could not open the scratch database read-write\n"); failures++; return;
     }
 
-    // clear one hash column so there is work to do, and count what should be filled
-    const std::wstring clr = widen("UPDATE images SET lHash=NULL");
+    // clear wHash so there is work to do, and count what should be filled
+    const std::wstring clr = widen("UPDATE images SET wHash=NULL");
     sqlite3_stmt *st = NULL;
     SQ.prepare16_v2(db, clr.c_str(), -1, &st, NULL);
     SQ.step(st); SQ.finalize(st);
 
     const std::wstring cnt = widen("SELECT count(*) FROM images LEFT JOIN imagesPixels AS p"
                                    " ON p.imgidu=images.imgidu WHERE images.isDeleted=0 "
-                                   "AND p.small IS NOT NULL AND lHash IS NULL");
+                                   "AND p.big IS NOT NULL AND wHash IS NULL");
     long long want = 0;
     SQ.prepare16_v2(db, cnt.c_str(), -1, &st, NULL);
     if (SQ.step(st)==SQLITE_ROW) want = SQ.column_int64(st, 0);
     SQ.finalize(st);
     check(want > 100, "the scratch database has fingerprints waiting to be hashed");
 
-    const std::wstring sel = hashSelectSQL("small", "lHash", keyset);
-    const std::wstring upd = widen("UPDATE images SET lHash=?1 WHERE imgidu=?2");
-    check(dupesHashBegin(db, sel.c_str(), upd.c_str(), /*lHash*/ 4, 72, /*gray*/ 1, 1)==1,
+    const std::wstring sel = hashSelectSQL("big", "wHash", keyset);
+    const std::wstring upd = widen("UPDATE images SET wHash=?1 WHERE imgidu=?2");
+    check(dupesHashBegin(db, sel.c_str(), upd.c_str(), /*wHash*/ 4, 1024, /*gray*/ 1, 1)==1,
           "dupesHashBegin prepares both statements");
 
     int steps = 0;
@@ -543,26 +544,64 @@ static void hashGenerationWritesBack(const char *dbPath, bool keyset) {
     SQ.finalize(st);
     check(left==0, "the SELECT is empty afterwards, which is what ends the loop");
 
-    const std::wstring chk = widen("SELECT images.imgidu, p.small, lHash FROM images"
+    const std::wstring chk = widen("SELECT images.imgidu, p.big, wHash FROM images"
                                    " JOIN imagesPixels AS p ON p.imgidu=images.imgidu"
-                                   " WHERE lHash IS NOT NULL AND length(p.small)=72 LIMIT 40");
+                                   " WHERE wHash IS NOT NULL AND length(p.big)=1024 LIMIT 40");
     int bad = 0, checked = 0;
     SQ.prepare16_v2(db, chk.c_str(), -1, &st, NULL);
     while (SQ.step(st)==SQLITE_ROW) {
         const unsigned char *pix = (const unsigned char*)SQ.column_blob(st, 1);
         const int n = SQ.column_bytes(st, 1);
-        if (pix==NULL || n!=72) continue;
-        int decoded[72];
-        for (int i = 0; i < 72; i++)
+        if (pix==NULL || n!=1024) continue;
+        int decoded[1024];
+        for (int i = 0; i < 1024; i++)
             decoded[i] = (int)pix[i];             // grayCompressor 1
         wchar_t expect[32];
-        dupesHexHash(dupesLHash(decoded), expect, 32);
+        dupesHexHash(dupesWHash(decoded), expect, 32);
         const wchar_t *stored = (const wchar_t*)SQ.column_text16(st, 2);
         if (stored==NULL || wcscmp(stored, expect)!=0) bad++;
         checked++;
     }
     SQ.finalize(st);
-    check(checked > 10 && bad==0, "the stored hex is this row's own lHash");
+    check(checked > 10 && bad==0, "the stored hex is this row's own wHash");
+
+    // Also verify d2Hash (kind=5, 32x32 big) write-back end-to-end
+    if (keyset)
+    {
+       const std::wstring d2clr = widen("UPDATE images SET d2Hash=NULL");
+       SQ.prepare16_v2(db, d2clr.c_str(), -1, &st, NULL);
+       SQ.step(st); SQ.finalize(st);
+       const std::wstring d2sel = hashSelectSQL("big", "d2Hash", true);
+       const std::wstring d2upd = widen("UPDATE images SET d2Hash=?1 WHERE imgidu=?2");
+       check(dupesHashBegin(db, d2sel.c_str(), d2upd.c_str(), /*d2Hash*/ 5, 1024, /*gray*/ 3, 1)==1,
+             "dupesHashBegin prepares d2Hash with compressor 3");
+       int d2steps = 0;
+       while (dupesHashStep(64) > 0 && ++d2steps < 10000) {}
+       check(dupesHashWrittenCount()==want && dupesHashFailedCount()==0,
+             "d2Hash writes every waiting row cleanly");
+       dupesHashEnd();
+
+       const std::wstring d2chk = widen("SELECT images.imgidu, p.big, d2Hash FROM images"
+                                        " JOIN imagesPixels AS p ON p.imgidu=images.imgidu"
+                                        " WHERE d2Hash IS NOT NULL AND length(p.big)=1024 LIMIT 40");
+       int d2bad = 0, d2checked = 0;
+       SQ.prepare16_v2(db, d2chk.c_str(), -1, &st, NULL);
+       while (SQ.step(st)==SQLITE_ROW) {
+           const unsigned char *pix = (const unsigned char*)SQ.column_blob(st, 1);
+           const int n = SQ.column_bytes(st, 1);
+           if (pix==NULL || n!=1024) continue;
+           int decoded[1024];
+           for (int i = 0; i < 1024; i++)
+               decoded[i] = dupesDiscretize((int)pix[i], 3);
+           wchar_t expect[32];
+           dupesHexHash(dupesDHash2D(decoded), expect, 32);
+           const wchar_t *stored = (const wchar_t*)SQ.column_text16(st, 2);
+           if (stored==NULL || wcscmp(stored, expect)!=0) d2bad++;
+           d2checked++;
+       }
+       SQ.finalize(st);
+       check(d2checked > 10 && d2bad==0, "stored d2Hash matches dupesDHash2D() at compressor 3");
+    }
 
     // O2: exercise compact uint8_t pHash path (dupesHashByteBuf + QPV_SQLITE_STATIC) at compressor 2
     if (keyset)
@@ -662,20 +701,20 @@ static void hashGenerationSkipsShortFingerprints(const char *dbPath, bool keyset
     // case that used to end the whole loop. The keyset form reads in imgidu order and hits
     // it by construction; the plain LIMIT scans, and lands there because those rows are
     // physically first as well.
-    qeExec(db, "UPDATE images SET lHash=NULL");
-    qeExec(db, "UPDATE imagesPixels SET small=substr(small, 1, 71) WHERE imgidu IN"
+    qeExec(db, "UPDATE images SET wHash=NULL");
+    qeExec(db, "UPDATE imagesPixels SET big=substr(big, 1, 1023) WHERE imgidu IN"
                " (SELECT imgidu FROM images WHERE isDeleted=0 ORDER BY imgidu LIMIT 80)");
 
     const char *scopeSQL = " FROM images LEFT JOIN imagesPixels AS p ON p.imgidu=images.imgidu"
-                           " WHERE images.isDeleted=0 AND p.small IS NOT NULL";
-    const long long shortRows = qeScalar(db, (std::string("SELECT count(*)") + scopeSQL + " AND length(p.small)!=72").c_str());
-    const long long goodRows  = qeScalar(db, (std::string("SELECT count(*)") + scopeSQL + " AND length(p.small)=72").c_str());
+                           " WHERE images.isDeleted=0 AND p.big IS NOT NULL";
+    const long long shortRows = qeScalar(db, (std::string("SELECT count(*)") + scopeSQL + " AND length(p.big)!=1024").c_str());
+    const long long goodRows  = qeScalar(db, (std::string("SELECT count(*)") + scopeSQL + " AND length(p.big)=1024").c_str());
     check(shortRows >= 64, "the scratch database has more short fingerprints than one batch holds");
     check(goodRows > 100,  "and good ones behind them");
 
-    const std::wstring sel = hashSelectSQL("small", "lHash", keyset);
-    const std::wstring upd = widen("UPDATE images SET lHash=?1 WHERE imgidu=?2");
-    check(dupesHashBegin(db, sel.c_str(), upd.c_str(), 4, 72, 1, 1)==1,
+    const std::wstring sel = hashSelectSQL("big", "wHash", keyset);
+    const std::wstring upd = widen("UPDATE images SET wHash=?1 WHERE imgidu=?2");
+    check(dupesHashBegin(db, sel.c_str(), upd.c_str(), 4, 1024, 1, 1)==1,
           "dupesHashBegin prepares both statements");
 
     int steps = 0;
@@ -689,15 +728,15 @@ static void hashGenerationSkipsShortFingerprints(const char *dbPath, bool keyset
     check(dupesHashFailedCount()==0, "a skipped fingerprint is not a failed write");
     dupesHashEnd();
 
-    check(qeScalar(db, (std::string("SELECT count(*)") + scopeSQL + " AND lHash IS NULL").c_str())==0,
+    check(qeScalar(db, (std::string("SELECT count(*)") + scopeSQL + " AND wHash IS NULL").c_str())==0,
           "the SELECT is empty afterwards, which is what ends the loop");
-    check(qeScalar(db, "SELECT count(*) FROM images WHERE lHash=''")==shortRows,
+    check(qeScalar(db, "SELECT count(*) FROM images WHERE wHash=''")==shortRows,
           "the short rows carry an empty hash");
-    check(qeScalar(db, "SELECT count(*) FROM images WHERE lHash='0' AND imgidu IN"
-                       " (SELECT imgidu FROM imagesPixels WHERE length(small)!=72)")==0,
+    check(qeScalar(db, "SELECT count(*) FROM images WHERE wHash='0' AND imgidu IN"
+                       " (SELECT imgidu FROM imagesPixels WHERE length(big)!=1024)")==0,
           "... and never the string \"0\", which is a legitimate hash value");
-    check(qeScalar(db, "SELECT count(*) FROM images WHERE ifnull(lHash,'')!='' AND imgidu IN"
-                       " (SELECT imgidu FROM imagesPixels WHERE length(small)!=72)")==0,
+    check(qeScalar(db, "SELECT count(*) FROM images WHERE ifnull(wHash,'')!='' AND imgidu IN"
+                       " (SELECT imgidu FROM imagesPixels WHERE length(big)!=1024)")==0,
           "so the candidate query's ifnull() guard drops them");
 
     SQ.close_v2(db);
@@ -735,19 +774,19 @@ static void hashGenerationEndsWhenWritesFail(const char *dbPath, bool keyset) {
         printf("    could not open the scratch database read-write\n"); failures++; return;
     }
 
-    qeExec(db, "UPDATE images SET lHash=NULL");
+    qeExec(db, "UPDATE images SET wHash=NULL");
     const long long want = qeScalar(db, "SELECT count(*) FROM images LEFT JOIN imagesPixels AS p"
                                         " ON p.imgidu=images.imgidu WHERE images.isDeleted=0"
-                                        " AND p.small IS NOT NULL AND lHash IS NULL");
+                                        " AND p.big IS NOT NULL AND wHash IS NULL");
     // more rows than the backstop can reach in the batches it allows, or "it stopped early"
     // and "it walked the library" would be the same number
     check(want > 4*64, "there is more waiting to be hashed than a stalled loop could reach");
     qeExec(db, "CREATE TRIGGER qpvNoWrites BEFORE UPDATE ON images"
                " BEGIN SELECT RAISE(ABORT, 'the database is refusing writes'); END");
 
-    const std::wstring sel = hashSelectSQL("small", "lHash", keyset);
-    const std::wstring upd = widen("UPDATE images SET lHash=?1 WHERE imgidu=?2");
-    check(dupesHashBegin(db, sel.c_str(), upd.c_str(), 4, 72, 1, 1)==1,
+    const std::wstring sel = hashSelectSQL("big", "wHash", keyset);
+    const std::wstring upd = widen("UPDATE images SET wHash=?1 WHERE imgidu=?2");
+    check(dupesHashBegin(db, sel.c_str(), upd.c_str(), 4, 1024, 1, 1)==1,
           "dupesHashBegin prepares both statements");
 
     // generous and still nothing like unbounded: offering every row once is 1200/64 = 19
@@ -903,7 +942,7 @@ static void negativesMeetTheirOriginals(const char *dbPath) {
     const int pairs = 12;
     std::string setup =
         "CREATE TABLE images (imgidu INTEGER PRIMARY KEY, fullPath TEXT, imgmegapix REAL, fsize INT,"
-        " isDeleted INT, dHash TEXT, pHash TEXT, lHash TEXT, grp INT);"
+        " isDeleted INT, dHash TEXT, pHash TEXT, wHash TEXT, d2Hash TEXT, grp INT);"
         "CREATE TABLE imagesPixels (imgidu INTEGER PRIMARY KEY, small BLOB, big BLOB);";
     for (int k = 0; k < pairs; k++)
     {
@@ -927,7 +966,7 @@ static void negativesMeetTheirOriginals(const char *dbPath) {
             }
             const int id = 2 * k + 1 + neg;
             char row[160];
-            snprintf(row, sizeof(row), "INSERT INTO images VALUES (%d, 'n%d.png', 1.0, %d, 0, NULL, NULL, NULL, 1);", id, id, 1000 + id);
+            snprintf(row, sizeof(row), "INSERT INTO images VALUES (%d, 'n%d.png', 1.0, %d, 0, NULL, NULL, NULL, NULL, 1);", id, id, 1000 + id);
             setup += row;
             setup += "INSERT INTO imagesPixels VALUES (" + std::to_string(id) + ", X'" + qeHex(small) + "', X'" + qeHex(big) + "');";
         }
@@ -936,11 +975,11 @@ static void negativesMeetTheirOriginals(const char *dbPath) {
     const std::wstring wScratch = widen(scratch);
     check(dupesEngineInit(wScratch.c_str())==1, "negatives: open scratch database");
 
-    const int   kinds[3] = {2, 3, 4};
-    const char *cols[3]  = {"dHash", "pHash", "lHash"};
-    const char *pixs[3]  = {"small", "big", "small"};
+    const int   kinds[4] = {2, 3, 4, 5};
+    const char *cols[4]  = {"dHash", "pHash", "wHash", "d2Hash"};
+    const char *pixs[4]  = {"small", "big", "big", "big"};
     int runs = 0, partnered = 0, met = 0, compacted = 0, complementMisses = 0, layoutGuarded = 0;
-    for (int t = 0; t < 3; t++)
+    for (int t = 0; t < 4; t++)
     {
         for (int level = 1; level <= 4; level += 3)
         {
@@ -948,7 +987,7 @@ static void negativesMeetTheirOriginals(const char *dbPath) {
             qeExec(db, (std::string("UPDATE images SET ") + cols[t] + "=NULL").c_str());
             const std::wstring sel = hashSelectSQL(pixs[t], cols[t], true);
             const std::wstring upd = widen(std::string("UPDATE images SET ") + cols[t] + "=?1 WHERE imgidu=?2");
-            if (dupesHashBegin(db, sel.c_str(), upd.c_str(), kinds[t], (kinds[t]==3) ? 1024 : 72, level, 1)==1)
+            if (dupesHashBegin(db, sel.c_str(), upd.c_str(), kinds[t], (kinds[t]==2) ? 72 : 1024, level, 1)==1)
             {
                while (dupesHashStep(64) > 0) {}
             }

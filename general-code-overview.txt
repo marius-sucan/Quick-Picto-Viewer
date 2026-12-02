@@ -1078,7 +1078,7 @@ m) Image duplicates identification (soon)
 =====================================================================
 
    QPV can identify identical or similar images by comparing file properties, aspect
-   ratios, histogram data, or perceptual content hashes (dHash, pHash, lHash). It
+   ratios, histogram data, or perceptual content hashes (dHash, pHash, wHash, d2Hash). It
    requires saving the current files list as an SQLite database, an SLDB file.
 
    Since QPV v6.3.0 duplicates detection is fully multi-threaded: image data

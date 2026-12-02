@@ -1,18 +1,12 @@
-// Oracle for the perceptual hashes: the SHIPPED dupesDHash/dupesLHash/dupesPHash and the
-// fingerprint decode that feeds them, text-sliced out of dupes-search.h, against a
-// transcription of the AHK they replaced.
+// Oracle for the perceptual hashes: the SHIPPED dupesDHash/dupesPHash/dupesWHash/dupesDHash2D
+// and the fingerprint decode that feeds them, text-sliced out of dupes-search.h, against
+// independent reference implementations.
 //
-// The stakes here are the highest in the pipeline: a hash that differs by one bit is not
-// a wrong answer, it is a DIFFERENT answer, and every hash already in every user's
-// database was computed the old way. A change would silently start grouping images
-// differently and nobody could tell why.
-//
-// The reference is generateSQLimageFingerPrintHash()'s inner loop plus
-// processPixArrayChars(), calcLhashAlgo() and calcDLLpHashAlgo(), transcribed:
 //   processPixArrayChars: Ord(ch) - 161, then discretizeValue(v, level) = Round(v/L)*L
-//   dHash:  72 values, every 9th skipped, a[i] < a[i+1], MSB first
-//   lHash:  8x8 of the 9x8 block, pixel > (rowMean + colMean)/2, MSB first
-//   pHash:  min(v, 255) into a byte, then calcPHashAlgo(), ConvertBase(10,16,...)
+//   dHash:  72 values (9x8), every 9th skipped, a[i] < a[i+1], MSB first
+//   pHash:  min(v, 255) into a byte (32x32), pure AC DCT-II (1..8 x 1..8), median/mean
+//   wHash:  32x32 -> 8x8 Haar lowpass + 3-level Mallat 2D Haar DWT (63 AC > 0) + radial bit 0
+//   d2Hash: 32x32 exact area-box 9x4 horizontal (32 MSB) + 4x9 vertical (32 LSB) gradients
 //
 // The byte is the subtle one: discretizeValue(255, 2) is 256, which a byte cannot hold.
 // It is clamped to 255; wrapped to 0, white would hash as black.
@@ -83,26 +77,94 @@ static std::string refDHashBits(const std::vector<int> &a) {
     return bits;
 }
 
-// calcLhashAlgo(arrayChars)
-static std::string refLHashBits(const std::vector<int> &a) {
-    const int W = 9, H = 8;
-    double linez[8], cols[8];
-    for (int rowu = 1; rowu <= H; rowu++) {
-        double s = 0;
-        for (int i = 1; i <= 8; i++) s += a[(rowu - 1) * W + i - 1];
-        linez[rowu - 1] = s / 8.0;
+// Independent double-precision reference for 2D Haar wHash (32x32 -> 8x8 -> 3-level DWT + radial)
+static std::string refWHashBits(const std::vector<int> &a) {
+    // 5-level Haar starting from 32x32: first two levels average 2x2 -> 16x16 -> 8x8
+    double g[32][32];
+    for (int y = 0; y < 32; y++)
+        for (int x = 0; x < 32; x++)
+            g[y][x] = (double)a[y * 32 + x];
+
+    for (int sz = 32; sz >= 16; sz >>= 1) {
+        const int half = sz >> 1;
+        double nxt[32][32] = {};
+        for (int r = 0; r < half; r++)
+            for (int c = 0; c < half; c++)
+                nxt[r][c] = 0.25 * (g[2*r][2*c] + g[2*r][2*c+1] + g[2*r+1][2*c] + g[2*r+1][2*c+1]);
+        for (int r = 0; r < half; r++)
+            for (int c = 0; c < half; c++)
+                g[r][c] = nxt[r][c];
     }
-    for (int colu = 1; colu <= 8; colu++) {
-        double s = 0;
-        for (int i = 1; i <= H; i++) s += a[(i - 1) * W + colu - 1];
-        cols[colu - 1] = s / (double)H;
-    }
-    std::string bits;
-    for (int rowu = 1; rowu <= H; rowu++)
-        for (int i = 1; i <= 8; i++) {
-            const double avg = (cols[i - 1] + linez[rowu - 1]) / 2.0;
-            bits += (a[(rowu - 1) * W + i - 1] > avg) ? '1' : '0';
+
+    double innerMean = 0.0, outerMean = 0.0;
+    for (int r = 0; r < 8; r++)
+        for (int c = 0; c < 8; c++)
+            if (r >= 2 && r <= 5 && c >= 2 && c <= 5) innerMean += g[r][c];
+            else outerMean += g[r][c];
+    innerMean /= 16.0;
+    outerMean /= 48.0;
+
+    // 3-level orthonormal 2D Haar on 8x8 (sqrt(2) scale preserves signs identically)
+    const double invSqrt2 = 1.0 / std::sqrt(2.0);
+    for (int sz = 8; sz >= 2; sz >>= 1) {
+        const int half = sz >> 1;
+        double tmp[8];
+        for (int r = 0; r < sz; r++) {
+            for (int i = 0; i < half; i++) {
+                tmp[i]        = (g[r][2*i] + g[r][2*i+1]) * invSqrt2;
+                tmp[half + i] = (g[r][2*i] - g[r][2*i+1]) * invSqrt2;
+            }
+            for (int c = 0; c < sz; c++) g[r][c] = tmp[c];
         }
+        for (int c = 0; c < sz; c++) {
+            for (int i = 0; i < half; i++) {
+                tmp[i]        = (g[2*i][c] + g[2*i+1][c]) * invSqrt2;
+                tmp[half + i] = (g[2*i][c] - g[2*i+1][c]) * invSqrt2;
+            }
+            for (int r = 0; r < sz; r++) g[r][c] = tmp[r];
+        }
+    }
+
+    std::string bits;
+    for (int r = 0; r < 8; r++)
+        for (int c = 0; c < 8; c++)
+            if (r != 0 || c != 0)
+                bits += (g[r][c] > 1e-12) ? '1' : '0';
+    bits += (innerMean - outerMean > 1e-12) ? '1' : '0';
+    return bits;
+}
+
+// Independent continuous area-integral reference for 2D Double-Gradient (9x4 + 4x9 from 32x32)
+static std::string refDHash2DBits(const std::vector<int> &a) {
+    auto boxMean = [&](double x0, double x1, double y0, double y1) {
+        double sum = 0.0, area = 0.0;
+        for (int y = 0; y < 32; y++) {
+            const double oy = std::min(y1, (double)(y + 1)) - std::max(y0, (double)y);
+            if (oy <= 0.0) continue;
+            for (int x = 0; x < 32; x++) {
+                const double ox = std::min(x1, (double)(x + 1)) - std::max(x0, (double)x);
+                if (ox <= 0.0) continue;
+                sum  += (double)a[y * 32 + x] * ox * oy;
+                area += ox * oy;
+            }
+        }
+        return sum / area;
+    };
+    double hgrid[4][9], vgrid[9][4];
+    for (int r = 0; r < 4; r++)
+        for (int c = 0; c < 9; c++)
+            hgrid[r][c] = boxMean(c * 32.0 / 9.0, (c + 1) * 32.0 / 9.0, r * 8.0, (r + 1) * 8.0);
+    for (int r = 0; r < 9; r++)
+        for (int c = 0; c < 4; c++)
+            vgrid[r][c] = boxMean(c * 8.0, (c + 1) * 8.0, r * 32.0 / 9.0, (r + 1) * 32.0 / 9.0);
+
+    std::string bits;
+    for (int r = 0; r < 4; r++)
+        for (int c = 0; c < 8; c++)
+            bits += (hgrid[r][c + 1] - hgrid[r][c] > 1e-12) ? '1' : '0';
+    for (int r = 0; r < 8; r++)
+        for (int c = 0; c < 4; c++)
+            bits += (vgrid[r + 1][c] - vgrid[r][c] > 1e-12) ? '1' : '0';
     return bits;
 }
 
@@ -239,7 +301,7 @@ int main() {
         check(afterInit == beforeInit, "S4: pre-init pHash matches post-calculateDCTcoeffs(32) bit for bit");
     }
 
-    long long cases = 0, badDecode = 0, badD = 0, badL = 0, badP = 0;
+    long long cases = 0, badDecode = 0, badD = 0, badW = 0, badD2 = 0, badP = 0;
     for (int level = 1; level <= 9; level++) {
         for (int trial = 0; trial < 240; trial++) {
             rngSeed((UINT64)level * 7919 + trial * 104729 + 1);
@@ -251,17 +313,18 @@ int main() {
             if (want != got) badDecode++;
 
             if (refBinToHex(refDHashBits(want)) != shippedHex(dupesDHash(got.data()))) badD++;
-            if (refBinToHex(refLHashBits(want)) != shippedHex(dupesLHash(got.data()))) badL++;
 
             const std::vector<wchar_t> big = makeRecord(1024, kind);
             const std::vector<int> wantB = refDecode(big, level);
             const std::vector<int> gotB = shippedDecode(big, level);
             if (wantB != gotB) badDecode++;
+            if (refBinToHex(refWHashBits(wantB)) != shippedHex(dupesWHash(gotB.data()))) badW++;
+            if (refBinToHex(refDHash2DBits(wantB)) != shippedHex(dupesDHash2D(gotB.data()))) badD2++;
             for (int mode = 0; mode <= 2; mode++) {
                 if (refPHash(wantB, mode) != shippedHex(dupesPHash(gotB.data(), mode))) badP++;
                 cases++;
             }
-            cases += 2;
+            cases += 3;
         }
     }
 
@@ -269,9 +332,52 @@ int main() {
     snprintf(msg, sizeof(msg), "%lld hash cases across 9 compressor levels", cases);
     check(badDecode == 0, "the fingerprint decode matches processPixArrayChars()");
     check(badD == 0, "dHash matches, bit for bit");
-    check(badL == 0, "lHash matches, bit for bit");
+    check(badW == 0, "wHash (Haar 32x32) matches independent float DWT reference, bit for bit");
+    check(badD2 == 0, "dHash 2D (32x32) matches independent continuous area-box reference, bit for bit");
     check(badP == 0, "pHash matches, in all three compare modes");
     check(cases > 5000, msg);
+
+    // Semantic invariants for wHash and dHash 2D: brightness/contrast invariance, 64-bit
+    // entropy across all 64 bit positions, and vertical gradient visibility for dHash 2D.
+    {
+        rngSeed(20260404ull);
+        int badWInv = 0, badD2Inv = 0;
+        int wBitOnes[64] = {}, d2BitOnes[64] = {};
+        const int trials = 250;
+        for (int t = 0; t < trials; t++) {
+            int base[1024], bc[1024];
+            for (int i = 0; i < 1024; i++) {
+                const int v = 10 + (int)rndBelow(100);
+                base[i] = v;
+                bc[i]   = 2 * v + 35;
+            }
+            const UINT64 hw = dupesWHash(base), hd2 = dupesDHash2D(base);
+            if (dupesWHash(bc) != hw) badWInv++;
+            if (dupesDHash2D(bc) != hd2) badD2Inv++;
+            for (int b = 0; b < 64; b++) {
+                if ((hw >> b) & 1ULL)  wBitOnes[b]++;
+                if ((hd2 >> b) & 1ULL) d2BitOnes[b]++;
+            }
+        }
+        int badWEnt = 0, badD2Ent = 0;
+        for (int b = 0; b < 64; b++) {
+            if (wBitOnes[b]  < 75 || wBitOnes[b]  > 175) badWEnt++;
+            if (d2BitOnes[b] < 75 || d2BitOnes[b] > 175) badD2Ent++;
+        }
+        // Pure vertical gradient: 1D dHash gets 0, dHash 2D must produce all 32 vertical bits
+        int vgrad[1024], hgrad[1024];
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 32; x++) {
+                vgrad[y * 32 + x] = y * 8;
+                hgrad[y * 32 + x] = x * 8;
+            }
+        check(badWInv == 0,  "wHash is strictly invariant to linear brightness and contrast transforms");
+        check(badD2Inv == 0, "dHash 2D is strictly invariant to linear brightness and contrast transforms");
+        check(badWEnt == 0,  "all 64 bits of wHash (including radial bit 0) have balanced entropy");
+        check(badD2Ent == 0, "all 64 bits of dHash 2D (32 H + 32 V) have balanced entropy");
+        check(dupesDHash2D(vgrad) == 0x00000000FFFFFFFFULL && dupesDHash2D(hgrad) == 0xFFFFFFFF00000000ULL,
+              "dHash 2D separates pure horizontal (MSB 32) and vertical (LSB 32) gradients");
+    }
 
     // The 256 case: discretizeValue(255, 2) is 256, which a byte cannot hold.
     {

@@ -19,7 +19,7 @@ CREATE TABLE images (imgidu NUMERIC PRIMARY KEY NOT NULL, imgfile TEXT COLLATE N
  imgmegapix FLOAT AS (round((cast(imgwidth AS float)*imgheight)/1000000, 5)), imgmedian FLOAT,
  imgavg FLOAT, imghpeak FLOAT, imghlow FLOAT, imghmode FLOAT, imghrms FLOAT, imghminu FLOAT,
  imghrange FLOAT,
- dHash TEXT, pHash TEXT, lHash TEXT, HdHash TEXT, HpHash TEXT, HlHash TEXT,
+ dHash TEXT, pHash TEXT, wHash TEXT, d2Hash TEXT, HdHash TEXT, HpHash TEXT, HwHash TEXT, Hd2Hash TEXT,
  isDeleted INT DEFAULT 0, UNIQUE (fullPath));
 CREATE TABLE imagesPixels (imgidu INTEGER PRIMARY KEY NOT NULL, small BLOB, big BLOB,
  smallH BLOB, bigH BLOB);
@@ -63,7 +63,7 @@ def build(path, n=1200, seed=20260809):
         pix = small = None
         if rnd.random() > 0.12:                       # 12% have no fingerprint at all
             pix = fingerprint(rnd, b, jitter=rnd.choice([0, 1, 3, 9, 40]))
-            # the 9x8 = 72 fingerprint dHash and lHash are computed from
+            # the 9x8 = 72 fingerprint dHash is computed from (pHash/wHash/d2Hash use 32x32 big)
             small = fingerprint(rnd, n=72)
         h = rnd.getrandbits(64)
         if rnd.random() > 0.5:                        # cluster the hashes too

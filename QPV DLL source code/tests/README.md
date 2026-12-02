@@ -120,9 +120,9 @@ cannot depend on pair arrival order) and the `BreakDupesGroups=1` incremental pa
 deliberately re-labels a group by the distance of the pair being walked and *is* order
 dependent.
 
-**`hash_oracle.cpp`** — dHash, lHash and pHash across every compressor level and all three
-pHash compare modes, plus an independent naive 2D DCT-II `(1..8 × 1..8)` AC oracle for
-`calcPHashAlgo()`. Key invariants it pins:
+**`hash_oracle.cpp`** — `dHash`, `pHash`, `wHash` (Haar 32×32, replacing legacy `lHash`), and
+`d2Hash` (2D Double-Gradient 32×32) across every compressor level and all three pHash compare
+modes, against independent references:
 
 - `pHash` uses pure AC frequencies `(1..8 × 1..8)` (matching `pHash.org` / Meta PDQ): bit 0 has
   balanced entropy rather than being pinned to `1` by DC `(0,0)`, mean mode averages all 64 AC
@@ -130,14 +130,19 @@ pHash compare modes, plus an independent naive 2D DCT-II `(1..8 × 1..8)` AC ora
   `calcPHashDihedral()` is checked bit-for-bit against all 8 spatial D4 transforms
   (`dupesTransform32()`) in both median and mean modes, and `dupesCalcGradientQuality()` is
   checked across flat, noisy-flat, ramp, checkerboard, dihedral, and colour-inverted inputs.
-  Three mutation checks in `run-tests.sh` catch `u=0` leakage, skipped index `0` in mean mode,
-  and swapped Rot90/Rot270 dihedral orientations.
+- `wHash` (`dupesWHash()`, `hashKind=4`, from `32×32` `big`) is checked bit-for-bit against an
+  independent float64 5-level orthonormal Haar DWT + radial center-vs-border reference, plus
+  brightness/contrast invariance and 64-bit entropy.
+- `d2Hash` (`dupesDHash2D()`, `hashKind=5`, from `32×32` `big`) is checked bit-for-bit against an
+  independent continuous area-integral `9×4` + `4×9` double-gradient reference, plus
+  brightness/contrast invariance, 64-bit entropy, and horizontal/vertical gradient separation.
+- Five mutation checks in `run-tests.sh` catch `u=0` leakage, skipped index `0` in mean mode,
+  swapped Rot90/Rot270 dihedral orientations, dropped `wHash` radial bit 0, and dropped `d2Hash`
+  vertical gradients.
 - `discretizeValue()` returns `Round(v/L)*L` — the **product**, unlike the MSD path — so a
   near-white grey can reach 256 or 258. pHash clamps it to 255 on the way into its byte;
   wrapped, white would hash as black, which a 2D white/black quadrant image checks at levels 2
   to 8.
-- `lHash` compares each pixel against the exact float mean, never a rounded one; rounding
-  first creates ties between the pixel and its threshold.
 
 **`pixels_smoke.cpp`** — `dupes-pixels.h`, the parallel fingerprint / histogram collector,
 compiled **verbatim** against `shim/pixels-env.h`. In the real build that header is
@@ -399,7 +404,7 @@ the phase -1 / lastError 0 pair the interpreter uses to tell that stop from a fa
 
 The colour negatives run end to end as well: images and their exact negatives, hashed by the
 generation loop, must meet at distance 0 through the engine's negatives column and the sweep,
-for dHash, pHash and lHash at compressor levels 1 and 4, and once more with the flipped hash
+for dHash, pHash, wHash and d2Hash at compressor levels 1 and 4, and once more with the flipped hash
 and the MSD fingerprint in the same query; a keep mask has to close the negatives' hashes up
 with the rows it keeps.
 
@@ -457,7 +462,7 @@ and a number in a comment that nobody can reproduce is a number that drifts:
   for, and why it must survive anyone tidying the SQL.
 - **the crew.** `dupesSweepSetThreads()` pins the width from outside, so the same pHash run
   is measured on one worker and on all of them: 8.0 s against 2.7 s. Beside it, what one
-  image costs each hash — 0.06 µs for dHash, 0.12 µs for lHash, 38 µs for pHash — against
+  image costs each hash — dHash, wHash, d2Hash and pHash — against
   0.15 ms to start and join a crew at all, which is the whole of the argument behind
   `dupesParallelFor()`'s `worthATeam`.
 - **the fingerprint decode**, at `graylevelCompressor` 1 and 9. They cost the same now, which

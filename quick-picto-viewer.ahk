@@ -36830,6 +36830,7 @@ uiPopulateCachesOverview(modus:=0) {
 
     If !totalz
     {
+       ensureSQLHashColumns()
        setImageLoading()
        doStartLongOpDance()
        rowsDef := []
@@ -36841,10 +36842,12 @@ uiPopulateCachesOverview(modus:=0) {
        rowsDef[6] := ["Flipped pixel data (9x8, 32x32)", SQLpixelsJoinClause() " WHERE " SQLpixelsPresentClause("smallH"), 0, "pixel data (flipped)", 1]
        rowsDef[7] := ["dHash (8x8)", "WHERE ifnull(dHash, '')='' ", 1, "image hashes", 1]
        rowsDef[8] := ["pHash (32x32)", "WHERE ifnull(pHash, '')='' ", 1, "image hashes", 1]
-       rowsDef[9] := ["lHash (8x8)", "WHERE ifnull(lHash, '')='' ", 1, "image hashes", 1]
-       rowsDef[10] := ["dHash (8x8, flipped)", "WHERE ifnull(hdHash, '')='' ", 1, "image hashes (flipped)", 1]
-       rowsDef[11] := ["pHash (32x32, flipped)", "WHERE ifnull(hpHash, '')='' ", 1, "image hashes (flipped)", 1]
-       rowsDef[12] := ["lHash (8x8, flipped)", "WHERE ifnull(hlHash, '')='' ", 1, "image hashes (flipped)", 1]
+       rowsDef[9] := ["wHash Haar (32x32)", "WHERE ifnull(wHash, '')='' ", 1, "image hashes", 1]
+       rowsDef[10] := ["dHash 2D (32x32)", "WHERE ifnull(d2Hash, '')='' ", 1, "image hashes", 1]
+       rowsDef[11] := ["dHash (8x8, flipped)", "WHERE ifnull(hdHash, '')='' ", 1, "image hashes (flipped)", 1]
+       rowsDef[12] := ["pHash (32x32, flipped)", "WHERE ifnull(hpHash, '')='' ", 1, "image hashes (flipped)", 1]
+       rowsDef[13] := ["wHash Haar (32x32, flipped)", "WHERE ifnull(hwHash, '')='' ", 1, "image hashes (flipped)", 1]
+       rowsDef[14] := ["dHash 2D (32x32, flipped)", "WHERE ifnull(hd2Hash, '')='' ", 1, "image hashes (flipped)", 1]
        totalz := getTotalIMGsSQLdb()
        totalu := rowsDef.Count()
        Loop, % totalu
@@ -36856,7 +36859,7 @@ uiPopulateCachesOverview(modus:=0) {
               Break
            }
 
-           showTOOLtip("Gathering database information: " rowsDef[A_Index, 4], 0, 0, A_Index/13)
+           showTOOLtip("Gathering database information: " rowsDef[A_Index, 4], 0, 0, A_Index/(totalu + 1))
            rowsDef[A_Index, 5] := getTotalIMGsSQLdb(rowsDef[A_Index, 2])
            Sleep, 5
            If (determineTerminateOperation()=1)
@@ -37069,7 +37072,7 @@ collectSQLFileInfosNow(scu, modus, asku, doFilterExtra:=1, showInfos:=1, stringu
    friendly := extraFilter ? "`nCurrent files list filter:`n" extraFilter : ""
    showTOOLtip("Preparing to collect image files data, please wait" friendly)
    isPixelsTarget := isSQLpixelsColumn(scu)
-   If (isPixelsTarget=1 || RegExMatch(scu, "i)(imgmedian|imgavg|imghpeak|imghlow|imghmode|imghminu|imghrange|imghrms|lHash|dHash|pHash)"))
+   If (isPixelsTarget=1 || RegExMatch(scu, "i)(imgmedian|imgavg|imghpeak|imghlow|imghmode|imghminu|imghrange|imghrms|wHash|d2Hash|dHash|pHash)"))
       adaptedSortCriteria := 3
    Else If RegExMatch(scu, "i)(imgmegapix|imgdpi|imgwidth|imgframes|imgpixfmt|imgheight|imgwhratio)")
       adaptedSortCriteria := 2
@@ -37584,10 +37587,11 @@ initDupesPixelsPool() {
 }
 
 generateSQLimageFingerPrintHash(O_whichHashu, flippedModus, stringu, mustNotHave, strPosu, whatu) {
-; All of the functions to generate hashes are now in dupes-search.h: 
-; dupesDHash(), dupesLHash() and dupesPHash() over a fingerprint decoded
-; once by dupesHashStep(), and decodeFingerprintChunk() for the MSD path.
-   Static userFriendly := {1:"NONE", 2:"dHash", 3:"pHash", 4:"lHash"}
+; All of the functions to generate hashes are now in dupes-search.h:
+; dupesDHash(), dupesPHash(), dupesWHash() (Haar 32x32) and dupesDHash2D() (2D double-gradient 32x32)
+; over a fingerprint decoded once by dupesHashStep(), and decodeFingerprintChunk() for MSD/ZNCC.
+   Static userFriendly := {1:"NONE", 2:"dHash", 3:"pHash", 4:"wHash", 5:"d2Hash"}
+   ensureSQLHashColumns()
    setImageLoading()
    doStartLongOpDance()
    backCurrentSLD := CurrentSLD
@@ -37620,9 +37624,10 @@ generateSQLimageFingerPrintHash(O_whichHashu, flippedModus, stringu, mustNotHave
    ; Both statements run on AHK's own handle, deliberately: a second connection would not
    ; see the rows already updated inside the transaction below, so they would come back as
    ; "hash IS NULL" on the next batch, forever.
-   ; the fingerprints are BLOBs in imagesPixels since schema v3; "p" is the join alias
-   pixCol := SQLpixelsColumn((o_whichHashu=3) ? sH "pixelzFbig" : sH "pixelzFsmall")
-   pixCount := (o_whichHashu=3) ? 1024 : 72
+   ; the fingerprints are BLOBs in imagesPixels since schema v3; "p" is the join alias.
+   ; dHash (2) uses 9x8 small; pHash (3), wHash (4) and d2Hash (5) use 32x32 big.
+   pixCol := SQLpixelsColumn((o_whichHashu=2) ? sH "pixelzFsmall" : sH "pixelzFbig")
+   pixCount := (o_whichHashu=2) ? 72 : 1024
 
    ; The unary plus in front of isDeleted is deliberate and has to stay. It tells SQLite
    ; that this one term may not be answered from an index, and without it the planner
@@ -67059,10 +67064,11 @@ importSLDBintoSLDB(whichFile) {
    zPlitPath(CurrentSLD, 0, OutFileName, SelectedDir)
    showTOOLtip("Preparing main database content, please wait`n" OutFileName "`n" SelectedDir "\")
    setImageLoading()
-   ; 21 data columns plus imgidu, which is not inserted: the merge renumbers every row, so
+   ensureSQLHashColumns(activeSQLdb)
+   ; 22 data columns plus imgidu, which is not inserted: the merge renumbers every row, so
    ; the old identity is only kept long enough to re-key the fingerprints in imagesPixels.
-   Static SQLa := "SELECT imgfile, imgfolder, fsize, fmodified, fcreated, imgwidth, imgheight, imgframes, imgdpi, imgpixfmt, imgavg, imghpeak, imghlow, imghmode, imghrms, imghminu, imghrange, dHash, pHash, lHash, imgmedian, imgidu FROM images"
-        , SQLaCols := 21
+   Static SQLa := "SELECT imgfile, imgfolder, fsize, fmodified, fcreated, imgwidth, imgheight, imgframes, imgdpi, imgpixfmt, imgavg, imghpeak, imghlow, imghmode, imghrms, imghminu, imghrange, dHash, pHash, wHash, d2Hash, imgmedian, imgidu FROM images"
+        , SQLaCols := 22
    If !activeSQLdb.GetTable(SQLa, mainRecordSet)
    {
       ResetImgLoadStatus()
@@ -67130,7 +67136,11 @@ importSLDBintoSLDB(whichFile) {
    }
 
    showTOOLtip("Retrieving imported database content, please wait`n" OutFileName "`n" SelectedDir "\")
-   If !otherSQLdb.GetTable(SQLa, otherRecordSet)
+   otherCols := SQLtableColumnsMap(otherSQLdb)
+   wHashExpr := otherCols.HasKey("wHash") ? "wHash" : "NULL"
+   d2HashExpr := otherCols.HasKey("d2Hash") ? "d2Hash" : "NULL"
+   otherSQL := "SELECT imgfile, imgfolder, fsize, fmodified, fcreated, imgwidth, imgheight, imgframes, imgdpi, imgpixfmt, imgavg, imghpeak, imghlow, imghmode, imghrms, imghminu, imghrange, dHash, pHash, " wHashExpr ", " d2HashExpr ", imgmedian, imgidu FROM images"
+   If !otherSQLdb.GetTable(otherSQL, otherRecordSet)
    {
       mainArrayu := ""
       totalArrayu := ""
@@ -67257,7 +67267,7 @@ importSLDBintoSLDB(whichFile) {
    activeSQLdb.Exec("DELETE FROM images;")
 
    sqlDBrowID := 1
-   baseSQLstr := "INSERT INTO images (imgidu, imgfile, imgfolder, fsize, fmodified, fcreated, imgwidth, imgheight, imgframes, imgdpi, imgpixfmt, imgavg, imghpeak, imghlow, imghmode, imghrms, imghminu, imghrange, dHash, pHash, lHash, imgmedian) VALUES ("
+   baseSQLstr := "INSERT INTO images (imgidu, imgfile, imgfolder, fsize, fmodified, fcreated, imgwidth, imgheight, imgframes, imgdpi, imgpixfmt, imgavg, imghpeak, imghlow, imghmode, imghrms, imghminu, imghrange, dHash, pHash, wHash, d2Hash, imgmedian) VALUES ("
    k1 := k2 := k3 := k4 := k5 := k6 := k7 := k8 := k9 := k10 := k11 := k12 := k13 := k14 := k15 := k16 := k17 := k18 := k19 := k20 := k21 := k22 := ""
 
    newIndex := 0
@@ -67319,7 +67329,7 @@ importSLDBintoSLDB(whichFile) {
 
       activeSQLdb.EscapeStr(k1)
       activeSQLdb.EscapeStr(k2)
-      moreSQL := baseSQLstr "'" sqlDBrowID "', " k1 ", " k2 ", '" k3 "', '" k4 "', '" k5 "', '" k6 "', '" k7 "', '" k8 "', '" k9 "', '" k10 "', '" k11 "', '" k12 "', '" k13 "', '" k14 "', '" k15 "', '" k16 "', '" k17 "', '" k18 "', '" k19 "', '" k20 "', '" k21 "');"
+      moreSQL := baseSQLstr "'" sqlDBrowID "', " k1 ", " k2 ", '" k3 "', '" k4 "', '" k5 "', '" k6 "', '" k7 "', '" k8 "', '" k9 "', '" k10 "', '" k11 "', '" k12 "', '" k13 "', '" k14 "', '" k15 "', '" k16 "', '" k17 "', '" k18 "', '" k19 "', '" k20 "', '" k21 "', '" k22 "');"
       If !activeSQLdb.Exec(moreSQL)
       {
          errorsOccurred++
@@ -67394,7 +67404,7 @@ importSLDBintoSLDB(whichFile) {
       activeSQLdb.Exec("DROP TABLE imagesPixelsOld;")
    }
 
-   Static cols := "fsize,fmodified,fcreated,imgwidth,imgheight,imgframes,imgdpi,imgpixfmt,imgavg,imghpeak,imghlow,imghmode,imghrms,imghminu,imghrange,dHash,pHash,lHash,imgmedian"
+   Static cols := "fsize,fmodified,fcreated,imgwidth,imgheight,imgframes,imgdpi,imgpixfmt,imgavg,imghpeak,imghlow,imghmode,imghrms,imghminu,imghrange,dHash,pHash,wHash,d2Hash,imgmedian"
    Loop, Parse, cols, CSV
    {
       If !activeSQLdb.Exec("UPDATE images SET " A_LoopField " = NULL WHERE " A_LoopField "='';")
@@ -76906,7 +76916,7 @@ SLDBinitSQLdb(fileNamu, deferIndexes:=0) {
    ; SLDB schema v3. The four pixel fingerprints  live in a side table as raw BLOBs:
    ; half the bytes compared to v2, no decode, and the main table scans several times
    ; cheaper. See SQLpixelsJoinClause() for how the two are read together.
-   SQL := "CREATE TABLE images (imgidu NUMERIC PRIMARY KEY NOT NULL, imgfile TEXT COLLATE NOCASE NOT NULL, imgfolder TEXT COLLATE NOCASE NOT NULL, fullPath TEXT AS (imgfolder||'\'||imgfile), fsize INT, kbfsize FLOAT AS (round(cast(fsize AS float)/1024,1)), fmodified INT, fcreated INT, imgwidth INT, imgheight INT, imgframes INT, imgdpi INT, imgpixfmt TEXT COLLATE NOCASE, imgwhratio FLOAT AS (round(cast(imgwidth AS float)/imgheight, 5)), imgmegapix FLOAT AS (round((cast(imgwidth AS float)*imgheight)/1000000, 5)), imgmedian FLOAT, imgavg FLOAT, imghpeak FLOAT, imghlow FLOAT, imghmode FLOAT, imghrms FLOAT, imghminu FLOAT, imghrange FLOAT, dHash TEXT, pHash TEXT, lHash TEXT, HdHash TEXT, HpHash TEXT, HlHash TEXT, isDeleted INT DEFAULT 0, UNIQUE (fullPath));"
+   SQL := "CREATE TABLE images (imgidu NUMERIC PRIMARY KEY NOT NULL, imgfile TEXT COLLATE NOCASE NOT NULL, imgfolder TEXT COLLATE NOCASE NOT NULL, fullPath TEXT AS (imgfolder||'\'||imgfile), fsize INT, kbfsize FLOAT AS (round(cast(fsize AS float)/1024,1)), fmodified INT, fcreated INT, imgwidth INT, imgheight INT, imgframes INT, imgdpi INT, imgpixfmt TEXT COLLATE NOCASE, imgwhratio FLOAT AS (round(cast(imgwidth AS float)/imgheight, 5)), imgmegapix FLOAT AS (round((cast(imgwidth AS float)*imgheight)/1000000, 5)), imgmedian FLOAT, imgavg FLOAT, imghpeak FLOAT, imghlow FLOAT, imghmode FLOAT, imghrms FLOAT, imghminu FLOAT, imghrange FLOAT, dHash TEXT, pHash TEXT, wHash TEXT, d2Hash TEXT, HdHash TEXT, HpHash TEXT, HwHash TEXT, Hd2Hash TEXT, isDeleted INT DEFAULT 0, UNIQUE (fullPath));"
    SQL .= "CREATE TABLE imagesPixels (imgidu INTEGER PRIMARY KEY NOT NULL, small BLOB, big BLOB, smallH BLOB, bigH BLOB);"
    SQL .= "CREATE TABLE imagesData (imgfile TEXT COLLATE NOCASE NOT NULL ON CONFLICT IGNORE, imgCaption TEXT, imgAudio TEXT COLLATE NOCASE, PRIMARY KEY(imgfile ASC));"
    SQL .= "CREATE TABLE dynamicfolders (imgfolder TEXT COLLATE NOCASE NOT NULL ON CONFLICT IGNORE, fmodified INT, PRIMARY KEY(imgfolder ASC));"
@@ -76917,6 +76927,47 @@ SLDBinitSQLdb(fileNamu, deferIndexes:=0) {
 
    If !activeSQLdb.Exec(SQL)
       Return activeSQLdb.ErrorMsg
+}
+
+SQLtableColumnsMap(dbObj:="") {
+   have := {}
+   If !IsObject(dbObj)
+      dbObj := activeSQLdb
+   If (!IsObject(dbObj) || !dbObj._Handle)
+      Return have
+
+   If !dbObj.GetTable("PRAGMA table_info(images);", colTbl)
+      Return have
+
+   Loop, % colTbl.RowCount
+   {
+      cname := colTbl.Rows[A_Index, 2]
+      If (cname!="")
+         have[cname] := 1
+   }
+   colTbl.Free()
+   Return have
+}
+
+ensureSQLHashColumns(dbObj:="") {
+; Non-destructively adds wHash/HwHash (Haar 32x32, replacing legacy lHash) and d2Hash/Hd2Hash
+; (2D double-gradient 32x32) to existing schema v3 databases without requiring a full rebuild.
+   Static reqCols := ["wHash", "HwHash", "d2Hash", "Hd2Hash"]
+   If !IsObject(dbObj)
+      dbObj := activeSQLdb
+   If (!IsObject(dbObj) || !dbObj._Handle)
+      Return 0
+
+   have := SQLtableColumnsMap(dbObj)
+   If !have.Count()
+      Return 0
+
+   For _, col in reqCols
+   {
+      If !have.HasKey(col)
+         dbObj.Exec("ALTER TABLE images ADD COLUMN " col " TEXT;")
+   }
+   Return 1
 }
 
 SQLpixelsColumn(colu) {
@@ -89148,6 +89199,8 @@ OpenSLDBdataBase(fileNamu, importMode:=0) {
 
   If (dbVersion!=dbExpectedVersion && importMode!=1)
      msgResult := msgBoxWrapper(appTitle ": WARNING", "This file was saved by a version of " appTitle " that used a different database structure. Some features in the application will likely malfunction. SLDB database schema v3 is expected.`n`nPlease use the «Rebuild» option in the save panel to recreate this database with the new structure. Resaving this database will not restructure the database.", "&OK", 1, "exclamation")
+  Else If (importMode!=1)
+     ensureSQLHashColumns(activeSQLdb)
 
   If (importMode=1)
      activeSQLdb.CloseDB()
@@ -89606,7 +89659,7 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
    ; setting was changed in between. BTNfindDupesNow() passes it; it also forces 5 for the
    ; presets that group by the exact file size, where a tolerance could only add groups of
    ; different images sharing a size, so the global is not always the value in effect.
-   Static prevMode, notFloatsRegEX := "i)(fcreated|fmodified|fsize|imgfile|dHash|lHash|pHash|imgwidth|imgheight|imgframes|imgdpi|imgpixfmt)"
+   Static prevMode, notFloatsRegEX := "i)(fcreated|fmodified|fsize|imgfile|dHash|wHash|d2Hash|pHash|imgwidth|imgheight|imgframes|imgdpi|imgpixfmt)"
         , rowSize := 32, fetchRows := 2048, rowsBuf, enginePath := "", prevPrecision := 5
    If SortCriterion
    {
@@ -89615,12 +89668,17 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
    } Else
       usePrecision := (precision!="") ? precision : findDupesPrecision
 
+   If (userFindDupesFilterHamDist>1 || InStr(theseCols, "hash"))
+      ensureSQLHashColumns()
+
    If (RegExMatch(theseCols, "i)(dHash)") || userFindDupesFilterHamDist=2)
       thisNOTnullCol := "dHash"
    Else If (RegExMatch(theseCols, "i)(pHash)") || userFindDupesFilterHamDist=3)
       thisNOTnullCol := "pHash"
-   Else If (RegExMatch(theseCols, "i)(lHash)") || userFindDupesFilterHamDist=4)
-      thisNOTnullCol := "lHash"
+   Else If (RegExMatch(theseCols, "i)(wHash)") || userFindDupesFilterHamDist=4)
+      thisNOTnullCol := "wHash"
+   Else If (RegExMatch(theseCols, "i)(d2Hash)") || userFindDupesFilterHamDist=5)
+      thisNOTnullCol := "d2Hash"
    Else If RegExMatch(theseCols, "i)(imgmedian|imgavg|imghpeak|imghlow|imghmode|imghminu|imghrange|imghrms)")
       thisNOTnullCol := "imgmedian"
    Else If RegExMatch(theseCols, "i)(imgmegapix|imgdpi|imgwidth|imgframes|imgpixfmt|imgheight|imgwhratio)")
@@ -89668,10 +89726,12 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
    {
       theseCols := StrReplace(theseCols, "hdHash")
       theseCols := StrReplace(theseCols, "hpHash")
-      theseCols := StrReplace(theseCols, "hlHash")
+      theseCols := StrReplace(theseCols, "hwHash")
+      theseCols := StrReplace(theseCols, "hd2Hash")
       theseCols := StrReplace(theseCols, "dHash")
       theseCols := StrReplace(theseCols, "pHash")
-      theseCols := StrReplace(theseCols, "lHash")
+      theseCols := StrReplace(theseCols, "wHash")
+      theseCols := StrReplace(theseCols, "d2Hash")
       theseCols := StrReplace(theseCols, ",,", ",")
       theseCols := StrReplace(theseCols, ", ,", ",")
    }
@@ -89681,7 +89741,9 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
    If (userFindDupesFilterHamDist=3)
       includeHash := ", pHash"
    Else If (userFindDupesFilterHamDist=4)
-      includeHash := ", lHash"
+      includeHash := ", wHash"
+   Else If (userFindDupesFilterHamDist=5)
+      includeHash := ", d2Hash"
 
    If (wantFlipped=1 && includeHash)
    {
@@ -89705,7 +89767,7 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
 
    includeNegatives := ""
    If (findInvertedDupes=1 && includeHash)
-      includeNegatives := (userFindDupesFilterHamDist=3) ? ", p.big" : ", p.small"
+      includeNegatives := (userFindDupesFilterHamDist=2) ? ", p.small" : ", p.big"
 
    If (dupesPixInitGood!=1)
       initDupesPixelsPool()
@@ -91945,7 +92007,7 @@ PanelFindDupes(dummy:=0) {
     thumbu := (PrefsLargeFonts=1) ? 90 : 70
     Gui, Tab, 2
     Gui, Add, Text, x+15 y+15 w%txtWid% Section vbtnFldr6, Choose which image hashing algorithm to use to compare images and configure which sections of the hashes to compare.
-    GuiAddDropDownList("xs y+10 w" fingWid " AltSubmit Section gupdateUIdupesPanel Choose" userFindDupesFilterHamDist " vuserFindDupesFilterHamDist", "Ignore|dHash 8x8|pHash DCT 32x32|lHash 8x8", "Image hash type")
+    GuiAddDropDownList("xs y+10 w" fingWid " AltSubmit Section gupdateUIdupesPanel Choose" userFindDupesFilterHamDist " vuserFindDupesFilterHamDist", "Ignore|dHash 8x8|pHash DCT 32x32|wHash Haar 32x32|dHash 2D 32x32", "Image hash type")
     GuiAddEdit("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit1 veditF11", hamDistLBorderCrop, "Image hash crop left.")
     Gui, Add, UpDown, vhamDistLBorderCrop gupdateUIdupesPanel Range0-9, % hamDistLBorderCrop
     GuiAddEdit("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit1 veditF6", hamDistRBorderCrop, "Image hash crop right.")
@@ -92083,9 +92145,8 @@ updateUIimageHashPreview() {
              ; do not agree on where that lands in the 64-bit value:
              ;   pHash  - calcPHashAlgo() shifts a mask left from 1, so DCT
              ;            coefficient 0 sits in bit 0 and dot 1 is bit position 1.
-             ;   dHash / lHash - the bits are assembled into a binary string that
-             ;            ConvertBase(2, 16) reads MSB-first, so the FIRST
-             ;            comparison lands in bit 63 and the map has to be flipped.
+             ;   dHash / wHash / dHash 2D - the bits are assembled MSB-first, so the FIRST
+             ;            bit lands in bit 63 and the map has to be flipped.
              ; hammingDistance() always crops counting up from the LSB.
              bitPos := (hamType=3) ? allLoops : 65 - allLoops
              If (isInRange(bitPos, lCrop + 1, 64 - rCrop) && hamType>1)
@@ -92335,7 +92396,8 @@ BTNfindDupesNow() {
    {
       theseCols := StrReplace(columnus, "dHash")
       theseCols := StrReplace(theseCols, "pHash")
-      theseCols := StrReplace(theseCols, "lHash")
+      theseCols := StrReplace(theseCols, "wHash")
+      theseCols := StrReplace(theseCols, "d2Hash")
       theseCols := StrReplace(theseCols, ",,", ",")
       theseCols := StrReplace(theseCols, ", ,", ",")
       If (StrLen(theseCols)<3)
@@ -92392,7 +92454,7 @@ BtnHelpDupesPrecision() {
 }
 
 BtnHelpDupesHashes() {
-   msgBoxWrapper(appTitle ": HELP", "Each image is reduced to a greyscale fingerprint of 9x8 and 32x32 pixels, optionally blurred, and a hash packs 64 yes/no answers about it into a 64-bit value:`n`n- dHash 8x8: from the 9x8 fingerprint; each bit tells whether a pixel is darker than its right-hand neighbour, i.e. the sign of the horizontal gradient. Robust to brightness and contrast changes.`n`n- pHash DCT 32x32: a two-dimensional discrete cosine transform of the 32x32 fingerprint; the 8x8 lowest non-DC AC frequencies (1..8 x 1..8) are kept and each bit tells whether that coefficient is above the median (or the average, see the «Collect data» tab) of the 64. Excluding DC makes it invariant to overall brightness shifts and captures the coarse 2D structure cleanly; it is the most robust to rescaling, compression and mild edits.`n`n- lHash 8x8: from the left 8x8 block of the 9x8 fingerprint; each bit tells whether a pixel is brighter than the mean of its row average and its column average. The cheapest and the loosest of the three.`n`nTwo hashes are compared by their Hamming distance: the number of bits that differ, out of 64 (an XOR followed by a bit count). Zero means identical hashes; the threshold is the largest distance still accepted as a match, so higher values yield more matches and more false positives. The left and right crops discard that many bits at either end of the hash before counting; the blue dots in the preview show what remains: image areas for dHash and lHash, DCT frequencies for pHash, from the lowest at the top-left.`n`nOrientation & colour matching: horizontal flips use a second hash on the mirrored fingerprint; for pHash, 8-way DCT dihedral matching checks all four 90-degree rotations and all four flips directly in DCT space (and folds portrait/landscape aspect ratios automatically); inverted images use the negative fingerprint computed during the search.`n`nPixel similarity filter (32x32): refines hash matches using either Mean-Squared Difference (MSD) or Zero-mean Normalized Cross-Correlation (ZNCC, invariant to brightness and contrast shifts), both mapped onto 0..400 (0 = identical, 50 = default threshold).`n`nMinimum detail quality (0..100): computes a PDQ-calibrated gradient score from the 32x32 fingerprint and excludes flat, blank or near-featureless images (e.g. set 20-50) before candidate grouping so they cannot collapse into false duplicate groups.", -1, 0, 0)
+   msgBoxWrapper(appTitle ": HELP", "Each image is reduced to a greyscale fingerprint of 9x8 and 32x32 pixels, optionally blurred, and a hash packs 64 yes/no answers about it into a 64-bit value:`n`n- dHash 8x8: from the 9x8 fingerprint; each bit tells whether a pixel is darker than its right-hand neighbour, i.e. the sign of the horizontal gradient. Robust to brightness and contrast changes.`n`n- pHash DCT 32x32: a two-dimensional discrete cosine transform of the 32x32 fingerprint; the 8x8 lowest non-DC AC frequencies (1..8 x 1..8) are kept and each bit tells whether that coefficient is above the median (or the average, see the «Collect data» tab) of the 64. Excluding DC makes it invariant to overall brightness shifts and captures the coarse 2D structure cleanly; it is the most robust to rescaling, compression and mild edits.`n`n- wHash Haar 32x32: multi-resolution 2D Haar wavelet transform (32x32 -> 8x8 -> 3-level Mallat pyramid) computed directly from the 32x32 fingerprint; packs the signs of all 63 non-DC Haar wavelet coefficients plus a zero-mean radial center-vs-border contrast bit. Captures spatially localized multi-scale structure with strict brightness and contrast invariance.`n`n- dHash 2D 32x32: double-gradient hash computed directly from the 32x32 fingerprint via exact integer area-box downsampling: 32 horizontal gradient bits (9x4 grid) plus 32 vertical gradient bits (4x9 grid). Fixes 1D dHash's blind spot on horizontal stripes and vertical gradients while remaining fast and brightness/contrast invariant.`n`nTwo hashes are compared by their Hamming distance: the number of bits that differ, out of 64 (an XOR followed by a bit count). Zero means identical hashes; the threshold is the largest distance still accepted as a match, so higher values yield more matches and more false positives. The left and right crops discard that many bits at either end of the hash before counting; the blue dots in the preview show what remains: image/wavelet/gradient bits for dHash, wHash and dHash 2D, and DCT frequencies for pHash, from the lowest at the top-left.`n`nOrientation & colour matching: horizontal flips use a second hash on the mirrored fingerprint; for pHash, 8-way DCT dihedral matching checks all four 90-degree rotations and all four flips directly in DCT space (and folds portrait/landscape aspect ratios automatically); inverted images use the negative fingerprint computed during the search.`n`nPixel similarity filter (32x32): refines hash matches using either Mean-Squared Difference (MSD) or Zero-mean Normalized Cross-Correlation (ZNCC, invariant to brightness and contrast shifts), both mapped onto 0..400 (0 = identical, 50 = default threshold).`n`nMinimum detail quality (0..100): computes a PDQ-calibrated gradient score from the 32x32 fingerprint and excludes flat, blank or near-featureless images (e.g. set 20-50) before candidate grouping so they cannot collapse into false duplicate groups.", -1, 0, 0)
 }
 
 BTNhelpFindDupes() {
@@ -92470,9 +92532,11 @@ PanelPurgeCachedSQLdata(dummy:=0) {
 corePurgeCachedSQLdata(mode) {
    Static fAtribs := {1:"fsize", 2:"fmodified", 3:"fcreated"}
         , imgResu := {1:"imgdpi", 2:"imgwidth", 3:"imgheight", 4:"imgframes", 5:"imgpixfmt"}
-        , hashTypes := {1:"pHash", 2:"dHash", 3:"lHash", 4:"HpHash", 5:"HdHash", 6:"HlHash"}
+        , hashTypes := {1:"pHash", 2:"dHash", 3:"wHash", 4:"d2Hash", 5:"HpHash", 6:"HdHash", 7:"HwHash", 8:"Hd2Hash"}
         , histoStuff := {1:"imgavg", 2:"imgmedian", 3:"imghpeak", 4:"imghlow", 5:"imghminu", 6:"imghmode", 7:"imghrms", 8:"imghrange"}
         , mantra := "UPDATE images SET "
+
+   ensureSQLHashColumns()
 
    setImageLoading()
    extraFilter := extractSQLqueryFromFilter()
@@ -92498,7 +92562,7 @@ corePurgeCachedSQLdata(mode) {
    thisu := ""
    If (mode="hashes" || mode="all" || mode="histogram")
    {
-      Loop, 6
+      Loop, 8
             thisu .= hashTypes[A_Index] "=NULL,"
       SQLstr .= mantra Trim(thisu, ",") extraFilter "; "
    }
@@ -92711,8 +92775,9 @@ markSQLdbEntryDeleted(dbIndex, batchMode:=0) {
 }
 
 selectivePurgeCachedSQLdata(dbIndex, batchMode:=0) {
+   ensureSQLHashColumns()
    SQLstr := "DELETE FROM imagesPixels WHERE imgidu=" dbIndex "; "
-   SQLstr .= "UPDATE images SET dHash=NULL, lHash=NULL, pHash=NULL, HdHash=NULL, HlHash=NULL, HpHash=NULL, imgavg=NULL, imgmedian=NULL, imghmode=NULL, imghrms=NULL, imghminu=NULL, imghrange=NULL, imghpeak=NULL, imghlow=NULL, imgwidth=NULL, imgheight=NULL, imgframes=NULL, imgpixfmt=NULL, imgdpi=NULL, fsize=NULL, fmodified=NULL, fcreated=NULL, isDeleted=0 WHERE imgidu=" dbIndex ";"
+   SQLstr .= "UPDATE images SET dHash=NULL, wHash=NULL, d2Hash=NULL, pHash=NULL, HdHash=NULL, HwHash=NULL, Hd2Hash=NULL, HpHash=NULL, imgavg=NULL, imgmedian=NULL, imghmode=NULL, imghrms=NULL, imghminu=NULL, imghrange=NULL, imghpeak=NULL, imghlow=NULL, imgwidth=NULL, imgheight=NULL, imgframes=NULL, imgpixfmt=NULL, imgdpi=NULL, fsize=NULL, fmodified=NULL, fcreated=NULL, isDeleted=0 WHERE imgidu=" dbIndex ";"
    If !activeSQLdb.Exec(SQLStr)
    {
       If (batchMode=1)

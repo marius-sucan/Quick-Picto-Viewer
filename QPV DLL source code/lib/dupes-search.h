@@ -19,8 +19,9 @@
 //   - the candidate query engine, which steps the grouping SELECT itself and keeps only
 //     the images that landed in a group of two or more, hashing each one's colour negative
 //     for the inverted check (dupesEngineInit, dupesQuery*);
-//   - hash generation - dHash, lHash and pHash over the stored pixel fingerprints,
-//     written back through the database handle AHK owns (dupesHashBegin/Step/End);
+//   - hash generation - dHash, pHash, wHash (Haar) and d2Hash (2D double-gradient) over the
+//     stored pixel fingerprints, written back through the database handle AHK owns
+//     (dupesHashBegin/Step/End);
 //   - the discrete cosine transform pHash is built on (calculateDCTcoeffs, calcPHashAlgo).
 //
 // A run goes the other way round: the hashes are generated once for the library, the query
@@ -2924,7 +2925,7 @@ struct DupesQueryCfg {
     int  hasPix = 0;          // 0 none, 1 MSD (store), 2 ZNCC (store), 3 transient p.big (dihedral/quality only)
     int  pixStride = 0;
     int  grayCompressor = 1;
-    int  negKind = 0;         // 2 dHash, 3 pHash, 4 lHash: the negatives' fingerprint column is present
+    int  negKind = 0;         // 2 dHash, 3 pHash, 4 wHash, 5 d2Hash: the negatives' fingerprint column is present
     int  pHashMode = 1;
     int  dihedral = 0;        // 1: compute 7 dihedral orientations from p.big (pHash only)
     int  minQuality = 0;      // 0: off, 1..100: drop rows with dupesGradientQuality(p.big) < minQuality
@@ -3330,8 +3331,8 @@ static void dupesCloseRun() {
 // the old query produced.
 // hasPix: 0 none, 1 MSD (stored in dupesPixData), 2 ZNCC (stored in dupesPixData),
 //         3 transient p.big only (for dihedral hashes / quality filter, zero pixel RAM).
-// negFingerprint is present when negKind names the hash (2 dHash, 3 pHash, 4 lHash): the
-// fingerprint that hash is made from, so the inverted check can compare against the hash
+// negFingerprint is present when negKind names the hash (2 dHash, 3 pHash, 4 wHash, 5 d2Hash):
+// the fingerprint that hash is made from, so the inverted check can compare against the hash
 // of each image's colour negative.
 // dihedral: 1 computes all 7 non-identity 8-way DCT pHash orientations from p.big
 //           (and 7 inverted orientations when negKind==3).
@@ -3353,7 +3354,7 @@ DLL_API int DLL_CALLCONV dupesQueryBeginEx(const wchar_t *sql, int keyCount, UIN
     dupesQCfg.hasPix  = (hasPix >= 1 && hasPix <= 3 && pixStride > 0) ? hasPix : 0;
     dupesQCfg.pixStride = pixStride;
     dupesQCfg.grayCompressor = (grayCompressor > 1) ? grayCompressor : 1;
-    dupesQCfg.negKind = (dupesQCfg.hasHash==1 && (negKind==2 || negKind==3 || negKind==4)) ? negKind : 0;
+    dupesQCfg.negKind = (dupesQCfg.hasHash==1 && (negKind>=2 && negKind<=5)) ? negKind : 0;
     dupesQCfg.pHashMode = pHashMode;
     const int hasPixCol = (dupesQCfg.hasPix > 0) ? 1 : 0;
     dupesQCfg.dihedral   = (dupesQCfg.hasHash==1 && dihedral==1 && hasPixCol==1 && pixStride==1024) ? 1 : 0;
@@ -3424,7 +3425,7 @@ DLL_API int DLL_CALLCONV dupesQueryStep(int msBudget) {
     const int colFlip = dupesQCfg.hasFlip ? (4 + dupesQCfg.hasHash) : -1;
     const int colPix  = hasPixCol ? (4 + dupesQCfg.hasHash + dupesQCfg.hasFlip) : -1;
     const int colNeg  = hasNeg ? (4 + dupesQCfg.hasHash + dupesQCfg.hasFlip + hasPixCol) : -1;
-    const int negLen  = (dupesQCfg.negKind==3) ? 1024 : 72;
+    const int negLen  = (dupesQCfg.negKind==2) ? 72 : 1024;
     const bool wantDih = (dupesQCfg.dihedral==1);
     const bool wantInvDih = (wantDih && colNeg >= 0 && dupesQCfg.negKind==3);
     const UINT stride = (UINT)dupesQCfg.pixStride;
@@ -3888,9 +3889,9 @@ static std::vector<int>           dupesHashPixBuf;
 static std::vector<unsigned char> dupesHashByteBuf;
 
 // discretizeValue(v, level) -> Round(v/level)*level, and AHK's Round() is half away from
-// zero. Note this is the PRODUCT, not the quotient the MSD path stores: dHash and lHash
-// compare and average these numbers rather than packing them into bytes, so 256 is a
-// perfectly good value here. pHash is the exception - see below.
+// zero. Note this is the PRODUCT, not the quotient the MSD path stores: dHash, wHash and
+// d2Hash compare and sum these integers directly rather than packing them into bytes, so
+// 256 is a perfectly good value here. pHash is the exception - see below.
 QPV_FORCEINLINE int dupesDiscretize(int v, int level) {
     if (level <= 1)
        return v;
@@ -3913,36 +3914,140 @@ static UINT64 dupesDHash(const int *p) {
     return h;
 }
 
-// The leftmost 8x8 block of the same 9x8 fingerprint: every pixel against the mean of its
-// row mean and its column mean. The exact float mean is used on purpose - rounding it
-// first creates ties between the pixel and its threshold.
-static UINT64 dupesLHash(const int *p) {
-    double rowMean[8], colMean[8];
+// Multi-resolution 2D Haar wavelet hash (wHash) computed directly from the 32x32 (1024)
+// big fingerprint, replacing the legacy 8x8 lHash. Exact 32-bit integer arithmetic:
+//   1. 2-level Haar lowpass 32x32 -> 8x8 via exact 4x4 pixel sums (max 4128).
+//   2. 64th bit: zero-mean radial center-vs-border Haar contrast (4*inner4x4 - total8x8).
+//   3. 3-level in-place integer Mallat 2D Haar DWT (8 -> 4 -> 2 -> 1), max |a| <= 264,192.
+//   4. Pack the 63 non-DC Haar wavelet coefficients (coeff > 0) MSB-first + radial bit 0.
+// Every bit is strictly invariant to linear brightness and positive contrast transforms.
+static UINT64 dupesWHash(const int *p) {
+    int a[8][8];
+    int totalSum = 0, innerSum = 0;
     for ( int r = 0 ; r < 8 ; r++)
     {
-        double s = 0.0;
         for ( int c = 0 ; c < 8 ; c++)
-            s += p[r * 9 + c];
-
-        rowMean[r] = s / 8.0;
+        {
+            int s = 0;
+            const int y0 = r * 4, x0 = c * 4;
+            for ( int dy = 0 ; dy < 4 ; dy++)
+            {
+                const int *row = p + (y0 + dy) * 32 + x0;
+                s += row[0] + row[1] + row[2] + row[3];
+            }
+            a[r][c] = s;
+            totalSum += s;
+            if (r >= 2 && r <= 5 && c >= 2 && c <= 5)
+               innerSum += s;
+        }
     }
 
-    for ( int c = 0 ; c < 8 ; c++)
-    {
-        double s = 0.0;
-        for ( int r = 0 ; r < 8 ; r++)
-            s += p[r * 9 + c];
+    const int radial = 4 * innerSum - totalSum;
 
-        colMean[c] = s / 8.0;
+    int tmp[8];
+    for ( int sz = 8 ; sz >= 2 ; sz >>= 1)
+    {
+        const int half = sz >> 1;
+        for ( int r = 0 ; r < sz ; r++)
+        {
+            for ( int i = 0 ; i < half ; i++)
+            {
+                tmp[i]        = a[r][2 * i] + a[r][2 * i + 1];
+                tmp[half + i] = a[r][2 * i] - a[r][2 * i + 1];
+            }
+            for ( int c = 0 ; c < sz ; c++)
+                a[r][c] = tmp[c];
+        }
+        for ( int c = 0 ; c < sz ; c++)
+        {
+            for ( int i = 0 ; i < half ; i++)
+            {
+                tmp[i]        = a[2 * i][c] + a[2 * i + 1][c];
+                tmp[half + i] = a[2 * i][c] - a[2 * i + 1][c];
+            }
+            for ( int r = 0 ; r < sz ; r++)
+                a[r][c] = tmp[r];
+        }
     }
 
     UINT64 h = 0;
     for ( int r = 0 ; r < 8 ; r++)
         for ( int c = 0 ; c < 8 ; c++)
+            if (r != 0 || c != 0)
+               h = (h << 1) | ((a[r][c] > 0) ? 1ull : 0ull);
+
+    h = (h << 1) | ((radial > 0) ? 1ull : 0ull);
+    return h;
+}
+
+// 2D Double-Gradient hash (d2Hash) computed directly from the 32x32 (1024) big fingerprint.
+// Exact integer area-box downsampling onto a 9x4 grid (32 horizontal gradient bits, MSB)
+// and a 4x9 grid (32 vertical gradient bits, LSB). Along the 4-cell axis each strip sums 8
+// pixels; along the 9-cell axis each cell c spans [32*c, 32*(c+1)] against source pixel i
+// spanning [9*i, 9*(i+1)], so every cell has identical exact weight 32 * 8 = 256 (no float,
+// no division, exact mirror symmetry, strict linear brightness/contrast invariance).
+static UINT64 dupesDHash2D(const int *p) {
+    int hgrid[4][9];
+    for ( int r = 0 ; r < 4 ; r++)
+    {
+        int col[32] = {};
+        for ( int dy = 0 ; dy < 8 ; dy++)
         {
-            const double avg = (colMean[c] + rowMean[r]) / 2.0;
-            h = (h << 1) | ((p[r * 9 + c] > avg) ? 1ull : 0ull);
+            const int *row = p + (r * 8 + dy) * 32;
+            for ( int x = 0 ; x < 32 ; x++)
+                col[x] += row[x];
         }
+        for ( int c = 0 ; c < 9 ; c++)
+        {
+            const int lo = 32 * c, hi = 32 * (c + 1);
+            const int xStart = lo / 9;
+            const int xEnd   = (hi + 8) / 9;
+            int s = 0;
+            for ( int x = xStart ; x < xEnd ; x++)
+            {
+                const int a = (lo > 9 * x) ? lo : 9 * x;
+                const int b = (hi < 9 * (x + 1)) ? hi : 9 * (x + 1);
+                if (b > a)
+                   s += col[x] * (b - a);
+            }
+            hgrid[r][c] = s;
+        }
+    }
+
+    int vgrid[9][4];
+    for ( int c = 0 ; c < 4 ; c++)
+    {
+        int rowSum[32];
+        for ( int y = 0 ; y < 32 ; y++)
+        {
+            const int *row = p + y * 32 + c * 8;
+            rowSum[y] = row[0] + row[1] + row[2] + row[3] + row[4] + row[5] + row[6] + row[7];
+        }
+        for ( int r = 0 ; r < 9 ; r++)
+        {
+            const int lo = 32 * r, hi = 32 * (r + 1);
+            const int yStart = lo / 9;
+            const int yEnd   = (hi + 8) / 9;
+            int s = 0;
+            for ( int y = yStart ; y < yEnd ; y++)
+            {
+                const int a = (lo > 9 * y) ? lo : 9 * y;
+                const int b = (hi < 9 * (y + 1)) ? hi : 9 * (y + 1);
+                if (b > a)
+                   s += rowSum[y] * (b - a);
+            }
+            vgrid[r][c] = s;
+        }
+    }
+
+    UINT64 h = 0;
+    for ( int r = 0 ; r < 4 ; r++)
+        for ( int c = 0 ; c < 8 ; c++)
+            h = (h << 1) | ((hgrid[r][c] < hgrid[r][c + 1]) ? 1ull : 0ull);
+
+    for ( int r = 0 ; r < 8 ; r++)
+        for ( int c = 0 ; c < 4 ; c++)
+            h = (h << 1) | ((vgrid[r][c] < vgrid[r + 1][c]) ? 1ull : 0ull);
 
     return h;
 }
@@ -3958,7 +4063,7 @@ static UINT64 dupesPHash(const int *p, int mode) {
 }
 
 // The hash a colour-inverted copy gets: its fingerprint is 255 - v, discretised and hashed
-// as a stored one is. kind is dupesHashBegin()'s: 2 dHash, 3 pHash, 4 lHash.
+// as a stored one is. kind is dupesHashBegin()'s: 2 dHash, 3 pHash, 4 wHash, 5 d2Hash.
 static void dupesNegativeLUT(int *lut, int level) {
     for ( int v = 0 ; v < 256 ; v++)
         lut[v] = dupesDiscretize(255 - v, level);
@@ -3976,14 +4081,18 @@ static void dupesBuildPHashByteLUTs(unsigned char *posLUT, unsigned char *negLUT
 
 static UINT64 dupesNegativeHash(const unsigned char *fp, const int *lut, int kind, int mode) {
     int p[1024];
-    const int n = (kind==3) ? 1024 : 72;
+    const int n = (kind==2) ? 72 : 1024;
     for ( int i = 0 ; i < n ; i++)
         p[i] = lut[fp[i]];
 
     if (kind==3)
        return dupesPHash(p, mode);
+    if (kind==4)
+       return dupesWHash(p);
+    if (kind==5)
+       return dupesDHash2D(p);
 
-    return (kind==2) ? dupesDHash(p) : dupesLHash(p);
+    return dupesDHash(p);
 }
 
 static int dupesHexHashLen(UINT64 v, wchar_t *out, int cap) {
@@ -4024,10 +4133,10 @@ DLL_API int DLL_CALLCONV dupesHashBegin(void *ahkDb, const wchar_t *selectSQL, c
     if (!SQ.ok || ahkDb==NULL || selectSQL==NULL || updateSQL==NULL)
        return 0;
 
-    if (hashKind!=2 && hashKind!=3 && hashKind!=4)
+    if (hashKind < 2 || hashKind > 5)
        return 0;
 
-    if (pixCount!=((hashKind==3) ? 1024 : 72))
+    if (pixCount!=((hashKind==2) ? 72 : 1024))
        return 0;
 
     if (dupesHashSel!=NULL) { SQ.finalize(dupesHashSel); dupesHashSel = NULL; }
@@ -4213,7 +4322,9 @@ DLL_API int DLL_CALLCONV dupesHashStep(int batch) {
            for ( int i = 0 ; i < count ; i++)
            {
                const int *p = pixData + (size_t)i * stride;
-               outData[i] = (kind==2) ? dupesDHash(p) : dupesLHash(p);
+               if (kind==2)      outData[i] = dupesDHash(p);
+               else if (kind==4) outData[i] = dupesWHash(p);
+               else              outData[i] = dupesDHash2D(p);
            }
         }
 
