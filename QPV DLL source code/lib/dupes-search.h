@@ -3769,18 +3769,23 @@ double calcArrayAvgMedian(std::array<double, 64> givenArray, int modus) {
     }
     else
     {
+        // All 64 entries are pure AC coefficients (u,v in 1..8), so average all 64.
         double thisSum = 0.0;
-        for (int i = 1; i < n; i++)
+        for (int i = 0; i < n; i++)
             thisSum += givenArray[i];
 
-        return thisSum / (n - 1);
+        return thisSum / n;
     }
 }
 
-// Pre-scaled 8x16 even/odd symmetric 32-point DCT-II table (1 KB, L1-resident).
+// Pre-scaled 8x16 even/odd symmetric 32-point DCT-II table for pure AC frequencies
+// u in 1..8 (1 KB, L1-resident). Excluding u=0 (DC) and v=0 matches pHash.org / Meta PDQ:
+// all 64 coefficients share the uniform orthonormal scale sqrt(2/32), bit 0 is no longer
+// pinned to 1 by the positive DC term, and the hash is invariant to uniform brightness
+// offsets and 1D lighting ramps.
 struct alignas(16) DupesDCT8x16 {
-    double even[16][4]; // u = 0, 2, 4, 6
     double odd[16][4];  // u = 1, 3, 5, 7
+    double even[16][4]; // u = 2, 4, 6, 8
 };
 
 static const DupesDCT8x16& dupesDCT8x16() {
@@ -3791,11 +3796,10 @@ static const DupesDCT8x16& dupesDCT8x16() {
             const double angle = M_PI * (j + 0.5) / 32.0;
             for (int k = 0; k < 4; k++)
             {
-                const int ue = k * 2;
-                const int uo = k * 2 + 1;
-                const double scaleE = (ue == 0) ? (div2sz * div2sq) : div2sz;
-                t.even[j][k] = scaleE * cos(ue * angle);
+                const int uo = k * 2 + 1;   // 1, 3, 5, 7
+                const int ue = k * 2 + 2;   // 2, 4, 6, 8
                 t.odd[j][k]  = div2sz * cos(uo * angle);
+                t.even[j][k] = div2sz * cos(ue * angle);
             }
         }
         return t;
@@ -3830,56 +3834,56 @@ DLL_API INT64 DLL_CALLCONV calcPHashAlgo(unsigned char *givenArray, UINT size, i
     const DupesDCT8x16 &T = dupesDCT8x16();
     alignas(16) double rows[32][8];
 
-    // Pass 1: 32 rows x 8 horizontal frequencies (even/odd symmetry + SSE2)
+    // Pass 1: 32 rows x 8 horizontal AC frequencies u=1..8 (even/odd symmetry + SSE2)
     for (int y = 0; y < 32; y++)
     {
         const unsigned char *src = givenArray + y * 32;
-        __m128d e02 = _mm_setzero_pd();
-        __m128d e46 = _mm_setzero_pd();
         __m128d o13 = _mm_setzero_pd();
         __m128d o57 = _mm_setzero_pd();
+        __m128d e24 = _mm_setzero_pd();
+        __m128d e68 = _mm_setzero_pd();
         for (int j = 0; j < 16; j++)
         {
             const int a = (int)src[j];
             const int b = (int)src[31 - j];
-            const __m128d ve = _mm_set1_pd((double)(a + b));
             const __m128d vo = _mm_set1_pd((double)(a - b));
-            e02 = _mm_add_pd(e02, _mm_mul_pd(ve, _mm_load_pd(T.even[j] + 0)));
-            e46 = _mm_add_pd(e46, _mm_mul_pd(ve, _mm_load_pd(T.even[j] + 2)));
+            const __m128d ve = _mm_set1_pd((double)(a + b));
             o13 = _mm_add_pd(o13, _mm_mul_pd(vo, _mm_load_pd(T.odd[j]  + 0)));
             o57 = _mm_add_pd(o57, _mm_mul_pd(vo, _mm_load_pd(T.odd[j]  + 2)));
+            e24 = _mm_add_pd(e24, _mm_mul_pd(ve, _mm_load_pd(T.even[j] + 0)));
+            e68 = _mm_add_pd(e68, _mm_mul_pd(ve, _mm_load_pd(T.even[j] + 2)));
         }
         double *dst = rows[y];
-        _mm_store_pd(dst + 0, _mm_unpacklo_pd(e02, o13));
-        _mm_store_pd(dst + 2, _mm_unpackhi_pd(e02, o13));
-        _mm_store_pd(dst + 4, _mm_unpacklo_pd(e46, o57));
-        _mm_store_pd(dst + 6, _mm_unpackhi_pd(e46, o57));
+        _mm_store_pd(dst + 0, _mm_unpacklo_pd(o13, e24));
+        _mm_store_pd(dst + 2, _mm_unpackhi_pd(o13, e24));
+        _mm_store_pd(dst + 4, _mm_unpacklo_pd(o57, e68));
+        _mm_store_pd(dst + 6, _mm_unpackhi_pd(o57, e68));
     }
 
-    // Pass 2: 8 columns x 8 vertical frequencies -> top 8x8 DCT block
+    // Pass 2: 8 columns x 8 vertical AC frequencies v=1..8 -> 8x8 AC DCT block (1..8, 1..8)
     std::array<double, 64> fpexels;
     for (int u = 0; u < 8; u++)
     {
-        __m128d e02 = _mm_setzero_pd();
-        __m128d e46 = _mm_setzero_pd();
         __m128d o13 = _mm_setzero_pd();
         __m128d o57 = _mm_setzero_pd();
+        __m128d e24 = _mm_setzero_pd();
+        __m128d e68 = _mm_setzero_pd();
         for (int j = 0; j < 16; j++)
         {
             const double a = rows[j][u];
             const double b = rows[31 - j][u];
-            const __m128d ve = _mm_set1_pd(a + b);
             const __m128d vo = _mm_set1_pd(a - b);
-            e02 = _mm_add_pd(e02, _mm_mul_pd(ve, _mm_load_pd(T.even[j] + 0)));
-            e46 = _mm_add_pd(e46, _mm_mul_pd(ve, _mm_load_pd(T.even[j] + 2)));
+            const __m128d ve = _mm_set1_pd(a + b);
             o13 = _mm_add_pd(o13, _mm_mul_pd(vo, _mm_load_pd(T.odd[j]  + 0)));
             o57 = _mm_add_pd(o57, _mm_mul_pd(vo, _mm_load_pd(T.odd[j]  + 2)));
+            e24 = _mm_add_pd(e24, _mm_mul_pd(ve, _mm_load_pd(T.even[j] + 0)));
+            e68 = _mm_add_pd(e68, _mm_mul_pd(ve, _mm_load_pd(T.even[j] + 2)));
         }
         double *dst = fpexels.data() + u * 8;
-        _mm_storeu_pd(dst + 0, _mm_unpacklo_pd(e02, o13));
-        _mm_storeu_pd(dst + 2, _mm_unpackhi_pd(e02, o13));
-        _mm_storeu_pd(dst + 4, _mm_unpacklo_pd(e46, o57));
-        _mm_storeu_pd(dst + 6, _mm_unpackhi_pd(e46, o57));
+        _mm_storeu_pd(dst + 0, _mm_unpacklo_pd(o13, e24));
+        _mm_storeu_pd(dst + 2, _mm_unpackhi_pd(o13, e24));
+        _mm_storeu_pd(dst + 4, _mm_unpacklo_pd(o57, e68));
+        _mm_storeu_pd(dst + 6, _mm_unpackhi_pd(o57, e68));
     }
 
     UINT64 hash = 0;

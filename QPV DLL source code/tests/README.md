@@ -119,15 +119,19 @@ cannot depend on pair arrival order) and the `BreakDupesGroups=1` incremental pa
 deliberately re-labels a group by the distance of the pair being walked and *is* order
 dependent.
 
-**`hash_oracle.cpp`** — dHash, lHash and pHash against a transcription of
-`generateSQLimageFingerPrintHash()`, `calcLhashAlgo()` and `calcDLLpHashAlgo()`, across every
-compressor level and all three pHash compare modes. The stakes are the highest here: every
-hash already in every user's database was computed the old way, so a one-bit difference is
-not a wrong answer, it is a *different* answer. Two traps it pins:
+**`hash_oracle.cpp`** — dHash, lHash and pHash across every compressor level and all three
+pHash compare modes, plus an independent naive 2D DCT-II `(1..8 × 1..8)` AC oracle for
+`calcPHashAlgo()`. Key invariants it pins:
 
+- `pHash` uses pure AC frequencies `(1..8 × 1..8)` (matching `pHash.org` / Meta PDQ): bit 0 has
+  balanced entropy rather than being pinned to `1` by DC `(0,0)`, mean mode averages all 64 AC
+  terms, and the hash is strictly invariant to constant brightness offsets and 1D ramps. Two
+  mutation checks in `run-tests.sh` verify that leaking `u=0` back into the table or skipping
+  index `0` in mean mode both fail.
 - `discretizeValue()` returns `Round(v/L)*L` — the **product**, unlike the MSD path — so a
   near-white grey can reach 256 or 258. pHash clamps it to 255 on the way into its byte;
-  wrapped, white would hash as black, which a half-white image checks at levels 2 to 8.
+  wrapped, white would hash as black, which a 2D white/black quadrant image checks at levels 2
+  to 8.
 - `lHash` compares each pixel against the exact float mean, never a rounded one; rounding
   first creates ties between the pixel and its threshold.
 

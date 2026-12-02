@@ -180,6 +180,34 @@ else
 fi
 
 echo
+echo "== mutation checks: hash_oracle must reject DC leakage and skipped AC terms =="
+hashMutant() {
+    local expr=$1 what=$2
+    cp dct_extract.cpp dct_extract.orig
+    sed -i "$expr" dct_extract.cpp
+    if cmp -s dct_extract.cpp dct_extract.orig; then
+        echo "  ERROR: the mutation did not apply [$what] - update the sed pattern"; fail=1
+        mv -f dct_extract.orig dct_extract.cpp
+        return 1
+    fi
+
+    if ! g++ $CXXFLAGS -Wno-sign-compare -Ishim -fopenmp -pthread -o hash_mutant hash_oracle.cpp -ldl 2>/dev/null; then
+        echo "  ERROR: the mutant did not compile [$what] - the mutation is malformed"; fail=1
+    elif ./hash_mutant > /dev/null 2>&1; then
+        echo "  ERROR: the mutant passed [$what] - that property is not being tested"; fail=1
+    else
+        echo "   ok - caught: $what"
+    fi
+
+    rm -f hash_mutant
+    mv -f dct_extract.orig dct_extract.cpp
+}
+hashMutant 's|const int ue = k \* 2 + 2;|const int ue = k * 2;|' \
+    "DC frequency u=0 leaked back into the pHash DCT table"
+hashMutant 's|for (int i = 0; i < n; i++)|for (int i = 1; i < n; i++)|' \
+    "mean mode skipped the first AC coefficient (1,1)"
+
+echo
 echo "== fingerprint collector: compiles, and its statistics match the AHK =="
 # dupes-pixels.h is #included into qpv-main.cpp after gdiplus, wincodec and thumbs-pool.h.
 # shim/pixels-env.h stands in for all of that, so the collector is compiled VERBATIM here

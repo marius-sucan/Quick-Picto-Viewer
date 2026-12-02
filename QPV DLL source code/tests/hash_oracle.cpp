@@ -116,6 +116,41 @@ static std::string refIntToHex(unsigned long long v) {
     char b[32]; snprintf(b, sizeof(b), "%llx", v); return b;
 }
 
+// Independent naive 2D DCT-II reference over pure AC frequencies u,v in 1..8.
+// Uses direct 32-point sums (no symmetry folding, no SSE2, no dupesDCT8x16 table) so
+// any mistake in frequency indexing, lane unpacking, or mean/median thresholding is caught.
+static UINT64 refNaivePHash(const unsigned char *img, int mode) {
+    double rows[32][8];
+    for (int y = 0; y < 32; y++)
+        for (int u = 1; u <= 8; u++) {
+            double s = 0.0;
+            for (int x = 0; x < 32; x++)
+                s += (double)img[y * 32 + x] * std::cos(u * M_PI * (x + 0.5) / 32.0);
+            rows[y][u - 1] = div2sz * s;
+        }
+    std::array<double, 64> ac;
+    for (int u = 0; u < 8; u++)
+        for (int v = 1; v <= 8; v++) {
+            double s = 0.0;
+            for (int y = 0; y < 32; y++)
+                s += rows[y][u] * std::cos(v * M_PI * (y + 0.5) / 32.0);
+            ac[u * 8 + (v - 1)] = div2sz * s;
+        }
+    double thr = 0.0;
+    if (mode == 1) {
+        std::array<double, 64> tmp = ac;
+        std::sort(tmp.begin(), tmp.end());
+        thr = (tmp[31] + tmp[32]) / 2.0;
+    } else {
+        for (int i = 0; i < 64; i++) thr += ac[i];
+        thr /= 64.0;
+    }
+    UINT64 h = 0;
+    for (int i = 0; i < 64; i++)
+        if (ac[i] > thr) h |= (1ULL << i);
+    return h;
+}
+
 // calcDLLpHashAlgo(arrayChars, givenArray, mode)
 static std::string refPHash(const std::vector<int> &a, int mode) {
     if (a.size() != 1024) return "";
@@ -246,21 +281,58 @@ int main() {
         check(refPHash(a, 1) == shippedHex(dupesPHash(a.data(), 1)),
               "... and both sides clamp it to 255 on the way into calcPHashAlgo");
 
-        // half white, half black: wrapped, the white half would turn black and the
-        // image flat, so every level that overflows must hash like level 1
-        std::vector<wchar_t> half(1024);
+        // 2D quadrant checkerboard (white vs black): wrapped, the white quadrants would
+        // turn black and the image flat (hash 0), so every level that overflows must hash
+        // like level 1 with a non-zero AC signature.
+        std::vector<wchar_t> quad(1024);
         unsigned char raw[1024];
         for (int i = 0; i < 1024; i++) {
-            raw[i] = ((i % 32) < 16) ? 255 : 0;
-            half[i] = (wchar_t)(raw[i] + 161);
+            raw[i] = (((i % 32) < 16) != ((i / 32) < 16)) ? 255 : 0;
+            quad[i] = (wchar_t)(raw[i] + 161);
         }
         const UINT64 plain = (UINT64)calcPHashAlgo(raw, 32, 1);
         int whiteKept = 0;
         for (int level = 2; level <= 8; level += 2) {
-            const std::vector<int> d = shippedDecode(half, level);
+            const std::vector<int> d = shippedDecode(quad, level);
             if (dupesPHash(d.data(), 1) == plain) whiteKept++;
         }
-        check(whiteKept == 4, "white stays white in pHash at levels 2, 4, 6 and 8");
+        check(plain != 0 && whiteKept == 4, "white stays white in pHash at levels 2, 4, 6 and 8");
+    }
+
+    // Independent 2D DCT-II (1..8 x 1..8) AC oracle: verifies pure AC frequencies,
+    // full-64 mean/median thresholding, brightness/1D-ramp invariance, and bit-0 entropy.
+    {
+        rngSeed(20261202ull);
+        int badMed = 0, badMean = 0, badShift = 0, badRamp = 0, bit0Ones = 0;
+        const int trials = 200;
+        for (int t = 0; t < trials; t++) {
+            unsigned char img[1024], shifted[1024], ramped[1024];
+            for (int y = 0; y < 32; y++) {
+                for (int x = 0; x < 32; x++) {
+                    // Range [20..180] so +40 offset and +x+y ramp never clip [0..255]
+                    const int v = 20 + (int)rndBelow(161);
+                    img[y * 32 + x]     = (unsigned char)v;
+                    shifted[y * 32 + x] = (unsigned char)(v + 40);
+                    ramped[y * 32 + x]  = (unsigned char)(v + x + y);
+                }
+            }
+            const UINT64 gotMed  = (UINT64)calcPHashAlgo(img, 32, 1);
+            const UINT64 gotMean = (UINT64)calcPHashAlgo(img, 32, 2);
+            if (gotMed  != refNaivePHash(img, 1)) badMed++;
+            if (gotMean != refNaivePHash(img, 2)) badMean++;
+            if ((UINT64)calcPHashAlgo(shifted, 32, 1) != gotMed ||
+                (UINT64)calcPHashAlgo(shifted, 32, 2) != gotMean)
+                badShift++;
+            if ((UINT64)calcPHashAlgo(ramped, 32, 1) != gotMed ||
+                (UINT64)calcPHashAlgo(ramped, 32, 2) != gotMean)
+                badRamp++;
+            if (gotMed & 1ULL) bit0Ones++;
+        }
+        check(badMed == 0, "pHash median matches independent naive 2D DCT-II (1..8 x 1..8)");
+        check(badMean == 0, "pHash mean matches independent naive 2D DCT-II (1..8 x 1..8)");
+        check(badShift == 0, "pHash is strictly invariant to constant brightness offsets");
+        check(badRamp == 0, "pHash is strictly invariant to 1D horizontal/vertical ramps");
+        check(bit0Ones >= 60 && bit0Ones <= 140, "pHash bit 0 has balanced entropy (DC is not pinned to 1)");
     }
 
     // The hex format: ConvertBase produces lowercase, unsigned, no padding, and "0" for 0.
