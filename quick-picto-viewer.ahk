@@ -62022,7 +62022,6 @@ BtnSaveCustomToolbar() {
 BTNaddCustomTlbrIcon() {
    Gui, SettingsGUIA: Default
    GuiControlGet, UImainTlbrList
-   GuiControlGet, UIuserTlbrList
    ; ToolTip, % UImainTlbrList , , , 2
    thisu := SubStr(UImainTlbrList, InStr(UImainTlbrList, " ["))
    GuiControlGet, hwnd, hwnd, UIuserTlbrList
@@ -62030,29 +62029,21 @@ BTNaddCustomTlbrIcon() {
    If (InStr(listBoxOptions, thisu) || InStr(listBoxOptions, UImainTlbrList "`n"))
       Return
 
-   If UIuserTlbrList
-   {
-      listBoxOptions := StrReplace(listBoxOptions "`n", UIuserTlbrList "`n", UIuserTlbrList "`n" UImainTlbrList "`n`n")
-      GuiControl, SettingsGUIA:, UIuserTlbrList, % "|" Trim(StrReplace(listBoxOptions, "`n", "|"), "|")
-   } Else
-   {
-      listBoxOptions := listBoxOptions "`n" UImainTlbrList "`n`n"
-      GuiControl, SettingsGUIA:, UIuserTlbrList, % "|" StrReplace(listBoxOptions, "`n", "|")
-   }
+   pos := DllCall("user32\SendMessage", "UPtr", hwnd, "UInt", 0x0188, "Ptr", 0, "Ptr", 0, "Int")   ; LB_GETCURSEL
+   pos := DllCall("user32\SendMessage", "UPtr", hwnd, "UInt", 0x0181, "Ptr", (pos<0) ? -1 : pos + 1, "WStr", UImainTlbrList, "Int")   ; LB_INSERTSTRING
+   DllCall("user32\SendMessage", "UPtr", hwnd, "UInt", 0x0186, "Ptr", pos, "Ptr", 0)   ; LB_SETCURSEL
 }
 
 BTNremCustomTlbrIcon() {
    Gui, SettingsGUIA: Default
-   GuiControlGet, UIuserTlbrList
-   ; ToolTip, % UImainTlbrList , , , 2
    GuiControlGet, hwnd, hwnd, UIuserTlbrList
-   ControlGet, listBoxOptions, List,,, ahk_id %hwnd%
-   listBoxOptions := StrReplace(listBoxOptions "`n", UIuserTlbrList "`n", "`n")
-   listBoxOptions := Trim(listBoxOptions, "`n")
-   If !InStr(listBoxOptions, "`n`n")
-      listBoxOptions .= "`n`n"
+   pos := DllCall("user32\SendMessage", "UPtr", hwnd, "UInt", 0x0188, "Ptr", 0, "Ptr", 0, "Int")   ; LB_GETCURSEL
+   If (pos<0)
+      Return
 
-   GuiControl, SettingsGUIA:, UIuserTlbrList, % "|" StrReplace(listBoxOptions, "`n", "|")
+   n := DllCall("user32\SendMessage", "UPtr", hwnd, "UInt", 0x0182, "Ptr", pos, "Ptr", 0, "Int")   ; LB_DELETESTRING
+   If (n>0)
+      DllCall("user32\SendMessage", "UPtr", hwnd, "UInt", 0x0186, "Ptr", Min(pos, n - 1), "Ptr", 0)   ; LB_SETCURSEL
 }
 
 PanelAutoColors() {
