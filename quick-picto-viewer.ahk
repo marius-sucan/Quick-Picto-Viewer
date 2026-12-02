@@ -86916,7 +86916,8 @@ recordFilesListImgProps(imgIndex, widthu, heightu, framesu, pixFmt, dpiu, isFilt
    updateFilesListByID(imgIndex, 17, Round((widthu * heightu)/1000000, 2), isFilter)
    updateFilesListByID(imgIndex, 22, dpiu, isFilter)
    ; fnOutputDebug(A_ThisFunc ": i=" imgIndex "|" resultedFilesList[imgIndex, 9] " | "  resultedFilesList[imgIndex, 13] " x " resultedFilesList[imgIndex, 14])
-   fileInfos := GetFileAttributesEx(getIDimage(imgIndex))
+   imgPath := !isFilter ? resultedFilesList[imgIndex, 1] : bckpResultedFilesList[imgIndex, 1]
+   fileInfos := GetFileAttributesEx(imgPath)
    updateFilesListByID(imgIndex, 6, fileInfos.size, isFilter)
    updateFilesListByID(imgIndex, 7, fileInfos.wTime, isFilter)
    updateFilesListByID(imgIndex, 8, fileInfos.cTime, isFilter)
