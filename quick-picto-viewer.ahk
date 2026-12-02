@@ -3052,12 +3052,12 @@ InvokeOpenWithMenu(imgPath) {
        IniAction(0, "UserExternalApp", "General", 6)
        pathu := "&X. " PathCompact(UserExternalApp, 28)
        If (StrLen(Trimmer(UserExternalApp))<6)
-          pathu := "NONE CHOSEN"
+          pathu := "No external application chosen"
 
        IniAction(0, "UserExternalEditApp", "General", 6)
        pathu2 := "&Y. " PathCompact(UserExternalEditApp, 28)
        If (StrLen(Trimmer(UserExternalEditApp))<6)
-          pathu2 := "NONE CHOSEN"
+          pathu2 := "No external editor chosen"
 
        If !markedSelectFile
           Menu, OpenWithMenu, Add, &0. Open file(s) in a new QPV instance, SoloNewQPVinstance
@@ -3072,9 +3072,9 @@ InvokeOpenWithMenu(imgPath) {
        Menu, OpenWithMenu, Add, %pathu%, OpenImgWithUserExternApp
        Menu, OpenWithMenu, Add, &Choose external editor application, browseExternalEditApp
        Menu, OpenWithMenu, Add, %pathu2%, OpenImgWithUserEditExternApp
-       If (!pathu || pathu="none chosen")
+       If (!pathu || pathu="no external application chosen")
           Menu, OpenWithMenu, Disable, %pathu%
-       If (!pathu2 || pathu2="none chosen")
+       If (!pathu2 || pathu2="no external editor chosen")
           Menu, OpenWithMenu, Disable, %pathu2%
        Menu, OpenWithMenu, Add,
     }
