@@ -314,7 +314,7 @@ Global PasteInPlaceGamma := 0, PasteInPlaceSaturation := 0, PasteInPlaceHue := 0
    , BrushToolPenPressure := 0, BrushToolPressureOpacity := 100, BrushToolPressureSize := 60
    , BrushToolPressureCurve := 0, BrushToolPressureFloor := 10, BrushToolPenData := 0
    , BrushToolPressureMinAt := 0, BrushToolPressureMaxAt := 100, BrushToolPressureCeiling := 100
-   , BrushToolTexture := 1, BrushToolAutoAngle := 1, ShowAdvToolbar := 1, findFlippedDupes := 0
+   , BrushToolTexture := 1, BrushToolAutoAngle := 1, ShowAdvToolbar := 1, findFlippedDupes := 1
    , BrushToolSymmetryX := 0, BrushToolSymmetryY := 0, BrushToolSymmetryPointX := 0.5, BrushToolSymmetryPointY := 0.5
    , BrushToolApplyColorFX := 0, PasteInPlaceBlendMode := 1, PasteInPlaceGlassy := 1, ToolbarScaleFactor := 1
    , ToolbarBgrColor := "212121", TLBRverticalAlign := 1, TLBRtwoColumns := 1, FillAreaApplyColorFX := 0
@@ -324,7 +324,7 @@ Global PasteInPlaceGamma := 0, PasteInPlaceSaturation := 0, PasteInPlaceHue := 0
    , customZoomAdaptMode := 0, allowFreeIMGpanning := 0, lockToolbar2Win := 1, showFilesListMap := 0
    , showFolderTreeDetails := 0, userSaveBitsDepth := 1, uiUseDarkMode := 0, uiPreferedFileStats := 1
    , hamDistLBorderCrop := 0, hamDistRBorderCrop := 0, userpHashMode := 0, graylevelCompressor := 1
-   , findInvertedDupes := 0, PerformMSDonDupes := 0, userFindDupesMSElvl := 50, FloodFillColor := "aa0099"
+   , findInvertedDupes := 1, PerformMSDonDupes := 0, userFindDupesMSElvl := 50, FloodFillColor := "aa0099"
    , dupesApplyBlur := 0, BreakDupesGroups := 0, fadeOtherDupeGroups := 1, bezierSplineCustomShape := 0
    , keepUserPaintAlphaMask := 0, alphaMaskColorReversed := 0, alphaMaskGradientScale := 100
    , alphaMaskGradientPosA := 0, alphaMaskGradientPosB := 100, alphaMaskGradientWrapped := 5
@@ -61853,7 +61853,7 @@ PanelCustomKeysMiniManager() {
     Gui, Add, Text, x+10 y+15 Section +0x200 +hwndhTemp, Application contexts:
     GuiAddDropDownList("x+10 w" btnWid " AltSubmit Choose" lp " vwhichUIkbdContext gupdateUIKeysListManager", listu, [hTemp])
     GuiAddListView("xs y+10 w" txtWid " -multi +LV0x10000 +LV0x400 r7 Grid vLViewOthers gBtnLVcustomKBDies", "Key|Menu item|Menu container|Function", "User-defined shortcuts")
-    Gui, Add, Text, xs y+10 wp, The shortcuts can be customized in the Quick Menus Search box.`nTo open it, click Customize.`nTo assign one for the current context here, click Add.`n`nThis panel gives an overview of the custom keyboard shortcuts defined so far.
+    Gui, Add, Text, xs y+10 wp, The shortcuts can be customized in the Quick Menus Search box.`nTo open it, click Customize.`nTo assign one for the current app context here, click Add.`n`nThis panel gives an overview of the custom keyboard shortcuts defined so far.
  
     thisW := (PrefsLargeFonts=1) ? 130 : 115
     Gui, Add, Button, xs y+20 h%thisBtnHeight% w%thisW% Default gPanelQuickSearchMenuOptions, C&ustomize
@@ -72447,7 +72447,7 @@ BuildSecondMenu(givenCoords:=0) {
    If !isWelcomeScreenu
    {
       kMenu("PVmenu", "Add", "&Save " zt2 "`tCtrl+S", "PanelSaveImg")
-      kMenu("PVmenu", "Add", "&Refresh " zt2 "`tF5", "RefreshImageFileAction", "reload revert image")
+      kMenu("PVmenu", "Add", "&Revert image`tF5", "RefreshImageFileAction", "reload revert image")
       Menu, PVmenu, Add 
       If (thumbsDisplaying=1)
          kMenu("PVmenu", "Add", "S&elect file`tSpace", "markThisFileNow")
@@ -91938,7 +91938,7 @@ PanelFindDupes(dummy:=0) {
     Gui, Add, UpDown, vuserFindDupesHamDistLvl gupdateUIdupesPanel Range0-15, % userFindDupesHamDistLvl
     GuiAddButton("x+5 w" sml " hp gBtnHelpDupesHashes", " ?", "Help")
     Gui, Add, Checkbox, xs y+15 Checked%findFlippedDupes% vfindFlippedDupes, Identify horizontally flipped images
-    Gui, Add, Checkbox, xp y+15 Checked%findInvertedDupes% vfindInvertedDupes, Attempt to identify colour inverted images
+    Gui, Add, Checkbox, xp y+15 Checked%findInvertedDupes% vfindInvertedDupes, Identify colour inverted images
     Gui, Add, Checkbox, xs y+15 Checked%BreakDupesGroups%  vBreakDupesGroups, Break the groups based on Hamming distance [similarity]
     Gui, Add, Checkbox, xp y+15 Checked%PerformMSDonDupes% gupdateUIdupesPanel vPerformMSDonDupes, Filter results using Mean-Squared Difference [32x32]
     GuiAddEdit("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit3 veditFr", userFindDupesMSElvl, "MSD hash threshold")
@@ -91977,6 +91977,7 @@ PanelFindDupes(dummy:=0) {
     Gui, Add, Button, xm+15 y+20 h%thisBtnHeight% w%btnWid% Default gBTNfindDupesNow, &Find duplicates
     If testIsDupesList()
        Gui, Add, Button, x+5 hp wp gBTNautoselectDupes, &Auto-select dupes
+
     btnWid2 := (PrefsLargeFonts=1) ? 90 : 60
     Gui, Add, Button, x+5 hp w%btnWid2% gBTNhelpFindDupes, &Help
     Gui, Add, Button, x+5 hp wp gBtnCloseWindow, &Cancel
@@ -92268,9 +92269,9 @@ BTNfindDupesNow() {
 
    If (userFindDupePresets=1)
    {
+      findFlippedDupes := hamDistLBorderCrop := hamDistRBorderCrop := findInvertedDupes := 1
       userFindDupesHamDistLvl := userFindDupesFilterHamDist := 2
-      BreakDupesGroups := PerformMSDonDupes := findInvertedDupes := 0
-      findFlippedDupes := hamDistLBorderCrop := hamDistRBorderCrop := 1
+      BreakDupesGroups := PerformMSDonDupes := 0
       columnus := "imgframes,imgwhratio"
    } Else If (userFindDupePresets=2)
       columnus := "imgavg,imghpeak,imgmedian,imghlow,imghrange,imghmode,imgframes,imgwhratio"
@@ -92326,6 +92327,7 @@ BTNfindDupesNow() {
       excludePreviousDupesFromList := 0
    If (SLDtypeLoaded=3)
       IniSLDBWrite("hamDistInterpolation", hamDistInterpolation)
+
    InitialFindDupesSettingsPanel(1)
    BtnCloseWindow()
    toBeExcludedIndexes := []
