@@ -322,27 +322,35 @@ a. **Two pairs of the toolbar menu share an Alt letter** (run TA.1 for the label
    :60614). Each pair is in the menu at once: V while the custom toolbar is off, Z whenever the toolbar is customizable.
    In a Windows menu, a letter two items share only moves the highlight between them, and Enter must run the item.
    Windows check owed.
+
 b. **The colour button also writes the colour to the registry** (run TG.1, TG.2): `InvokeStandardDialogColorPicker()`
    stores every colour but the window's with `RegAction()` (:60495-60498), and the pipette does the same
    (:50475-50478), here as `PanelOptions\ToolbarBgrColor`. The toolbar's colour lives in the INI (`readSettingsToolbar()`
    :108557), and nothing reads the registry value. After «Cancel» the registry keeps the colour cancelled (FF0000 in
    TG.1).
+
 c. **The scale slider's default is 1.15** (run TG.3): a double-click on «Icon scale», Delete or Backspace sets 1.15
    («1.15f», :61814). The script's default is 1 (:319), and the toolbar menu offers «1.00x».
+
 d. **A button added after the last one is not selected** (run TD.1): «Add» marks the new item for selection with a
    double bar, and `Trim(…, "|")` cuts it when the item is last (:62012). The custom list is left with no selection;
    «Remove» then removes nothing and only selects the last button (:62026-62031, read).
+
 e. **Removing the first button selects the last one** (run TD.4); otherwise the button before the removed one is
    selected (TD.5.1-TD.5.3).
+
 f. **Removing the last button leaves a blank row** (run TD.5.4): the list is set to «|||» (:62026-62031), which leaves
    one empty item. The blank row stays first, and selected, when a button is added (TD.6), and goes at the next «Add»
    (TD.6b). «Apply» skips it (TD.6c).
+
 g. **«Vertical toolbar» unticked while «Two-column vertical» stays ticked is undone without a word** (run TK.5): «Apply»
    makes a two-column toolbar vertical (:61967-61968), on purpose since 2026-07-30. The two boxes do not follow each
    other, though: both are ticked by default, and unticking «Vertical toolbar» alone changes nothing. The toolbar menu's
    «Vertical toolbar» turns two columns off as well (`ToggleToolBarValign()` :109405-109410).
+
 h. **«not customizable» gives no reason** (run TA.2-TA.4): the line names neither the welcome screen, a list of one file,
    an open panel nor vector drawing.
+
 i. **Two dead assignments** in `PanelCustomizeToolbar()` (read): `thisW := 200` (:61773), overwritten at :61817 before
    any use, and `EditWid` (:61770, :61774), never used.
 
