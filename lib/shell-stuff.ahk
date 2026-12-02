@@ -702,10 +702,13 @@ CreateOpenWithMenu(FilePath, Recommended := 1, ShowMenu := 0, MenuName := "OpenW
    If DllCall("Shell32.dll\SHAssocEnumHandlers", "WStr", "." . Ext, "UInt", Filter, "PtrP", EnumHandler)
       Return 0
 
+   Apps := []
+   NameCounts := {}
    EnumHandlerNext := NumGet(NumGet(EnumHandler + 0, "UPtr"), A_PtrSize * 3, "UPtr")
    While (!DllCall(EnumHandlerNext, "UPtr", EnumHandler, "UInt", 1, "PtrP", AssocHandler, "UIntP", Fetched) && Fetched)
    {
       VTBL := NumGet(AssocHandler + 0, "UPtr")
+      AssocHandlerGetName := NumGet(VTBL + 0, A_PtrSize * 3, "UPtr")
       AssocHandlerGetUIName := NumGet(VTBL + 0, A_PtrSize * 4, "UPtr")
       AssocHandlerGetIconLocation := NumGet(VTBL + 0, A_PtrSize * 5, "UPtr")
       AssocHandlerIsRecommended := NumGet(VTBL + 0, A_PtrSize * 6, "UPtr")
@@ -714,57 +717,77 @@ CreateOpenWithMenu(FilePath, Recommended := 1, ShowMenu := 0, MenuName := "OpenW
       {
          UIName := StrGet(StrPtr, "UTF-16")
          DllCall("Ole32.dll\CoTaskMemFree", "UPtr", StrPtr)
-      } Else UIName := AssocHandler
+      }
 
-      If (UIName!="")
+      ProgName := ""
+      If !DllCall(AssocHandlerGetName, "UPtr", AssocHandler, "PtrP", StrPtr, "UInt")
       {
-         IconPath := ""
-         If !DllCall(AssocHandlerGetIconLocation, "UPtr", AssocHandler, "PtrP", StrPtr, "IntP", IconIndex := 0, "UInt")
-         {
-            IconPath := StrGet(StrPtr, "UTF-16")
-            DllCall("Ole32.dll\CoTaskMemFree", "UPtr", StrPtr)
-         }
+         ProgPath := StrGet(StrPtr, "UTF-16")
+         DllCall("Ole32.dll\CoTaskMemFree", "UPtr", StrPtr)
+         SplitPath, ProgPath, ProgName
+      }
 
-         If (SubStr(IconPath, 1, 1) = "@")
-         {
-            VarSetCapacity(Resource, 4096, 0)
-            If !DllCall("Shlwapi.dll\SHLoadIndirectString", "WStr", IconPath, "UPtr", &Resource, "UInt", 2048, "PtrP", 0)
-               IconPath := StrGet(&Resource, "UTF-16")
-         } Else If (IconIndex>0)
-         {
-            IconIndex++ ; Menu Icon counts icons from 1, GetIconLocation from 0
-         }
-         ItemName := StrReplace(UIName, "&", "&&")
-         If (Recommended || !DllCall(AssocHandlerIsRecommended, "UPtr", AssocHandler, "UInt"))
-         {
-            If (UIName=FriendlyName)
-            {
-               If RecommendedHandlers.Count()
-               {
-                  Menu, %ThisMenuName%, Insert, 1&, %ItemName%, % HandlerFunc
-                  RecommendedHandlers.InsertAt(1, AssocHandler)
-               } Else
-               {
-                  Menu, %ThisMenuName%, Add, %ItemName%, % HandlerFunc
-                  RecommendedHandlers.Push(AssocHandler)
-               }
-         ;      Menu, %ThisMenuName%, Default, %ItemName%
-            } Else
-            {
-               Menu, %ThisMenuName%, Add, %ItemName%, % HandlerFunc
-               RecommendedHandlers.Push(AssocHandler)
-            }
-            Try Menu, %ThisMenuName%, Icon, %ItemName%, %IconPath%, %IconIndex%
-         } Else
-         {
-            Menu, %ThisOthers%, Add, %ItemName%, % HandlerFunc
-            OtherHandlers.Push(AssocHandler)
-            Try Menu, %ThisOthers%, Icon, %ItemName%, %IconPath%, %IconIndex%
-         }
-      } Else ObjRelease(AssocHandler)
+      If (UIName="")
+         UIName := ProgName
+
+      If (UIName="")
+      {
+         ObjRelease(AssocHandler)
+         Continue
+      }
+
+      IconPath := ""
+      If !DllCall(AssocHandlerGetIconLocation, "UPtr", AssocHandler, "PtrP", StrPtr, "IntP", IconIndex := 0, "UInt")
+      {
+         IconPath := StrGet(StrPtr, "UTF-16")
+         DllCall("Ole32.dll\CoTaskMemFree", "UPtr", StrPtr)
+      }
+
+      If (SubStr(IconPath, 1, 1) = "@")
+      {
+         VarSetCapacity(Resource, 4096, 0)
+         If !DllCall("Shlwapi.dll\SHLoadIndirectString", "WStr", IconPath, "UPtr", &Resource, "UInt", 2048, "PtrP", 0)
+            IconPath := StrGet(&Resource, "UTF-16")
+      } Else If (IconIndex>0)
+      {
+         IconIndex++ ; Menu Icon counts icons from 1, GetIconLocation from 0
+      }
+
+      InMain := (Recommended || !DllCall(AssocHandlerIsRecommended, "UPtr", AssocHandler, "UInt"))
+      NameKey := (InMain ? "r" : "o") Format("{:L}", UIName)
+      NameCounts[NameKey] := NameCounts.HasKey(NameKey) ? NameCounts[NameKey] + 1 : 1
+      Apps.Push({handler: AssocHandler, name: UIName, prog: ProgName, icon: IconPath, index: IconIndex, main: InMain, key: NameKey})
    }
-
    ObjRelease(EnumHandler)
+
+   DefaultsCount := 0
+   For Each, App In Apps
+   {
+      ItemName := App.name
+      If (NameCounts[App.key]>1 && App.prog!="" && App.prog!=App.name)
+         ItemName .= " (" App.prog ")"
+
+      ItemName := StrReplace(ItemName, "&", "&&")
+      ; Insert never merges items with the same name, unlike Add
+      If !App.main
+      {
+         Menu, %ThisOthers%, Insert, , %ItemName%, % HandlerFunc
+         OtherHandlers.Push(App.handler)
+         Try Menu, %ThisOthers%, Icon, % OtherHandlers.Count() "&", % App.icon, % App.index
+      } Else If (App.name=FriendlyName)
+      {
+         DefaultsCount++
+         Menu, %ThisMenuName%, Insert, %DefaultsCount%&, %ItemName%, % HandlerFunc
+         RecommendedHandlers.InsertAt(DefaultsCount, App.handler)
+         Try Menu, %ThisMenuName%, Icon, %DefaultsCount%&, % App.icon, % App.index
+         ;      Menu, %ThisMenuName%, Default, %ItemName%
+      } Else
+      {
+         Menu, %ThisMenuName%, Insert, , %ItemName%, % HandlerFunc
+         RecommendedHandlers.Push(App.handler)
+         Try Menu, %ThisMenuName%, Icon, % RecommendedHandlers.Count() "&", % App.icon, % App.index
+      }
+   }
    ; All done
    If !RecommendedHandlers.Count() && !OtherHandlers.Count()
       Return 0
