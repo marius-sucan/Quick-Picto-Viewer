@@ -60616,7 +60616,7 @@ invokeTlbrContextMenu(givenCoords:=0) {
    If (ShowAdvToolbar=1)
    {
       kMenu("PvUItoolbarMenu", "Add", "Customi&ze toolbar", "PanelCustomizeToolbar")
-      If ((thumbsDisplaying=1 && maxFilesIndex>1 || isImgEditingNow()=1) && !AnyWindowOpen && drawingShapeNow!=1)
+      If (isTlbrCustomizable() && !AnyWindowOpen)
       {
          kMenu("PvUItoolbarMenu", "Add/Uncheck", "Use customi&zed toolbar", "toggleCustomaToolbara")
          If (userCustomizedToolbar=1)
@@ -61772,7 +61772,7 @@ PanelCustomizeToolbar() {
     If !(thisBtnHeight := createSettingsGUI(82, A_ThisFunc, 1))
        Return
 
-    pp := ((thumbsDisplaying=1 && maxFilesIndex>1 || isImgEditingNow()=1) && drawingShapeNow!=1) ? "" : "disabled"
+    pp := isTlbrCustomizable() ? "" : "disabled"
     btnWid := 195
     EditWid := 60
     If (PrefsLargeFonts=1)
@@ -61966,7 +61966,7 @@ BtnUserListToolbarIconsAction(a,b) {
 
 BtnSaveCustomToolbar() {
    Gui, SettingsGUIA: Default
-   GuiControlGet, canCustomize, Enabled, userCustomizedToolbar
+   canCustomize := isTlbrCustomizable()
    If canCustomize
       GuiControlGet, userCustomizedToolbar
    GuiControlGet, ShowToolTipsToolbar
@@ -106872,6 +106872,10 @@ isTlbrListDefined(whichList:="any") {
 
    listu := Trim((whichList=1) ? userThumbsToolbarList : userImgViewToolbarList, ",")
    Return InStr(listu, ",") ? 1 : 0
+}
+
+isTlbrCustomizable() {
+   Return ((thumbsDisplaying=1 && maxFilesIndex>1 || isImgEditingNow()=1) && drawingShapeNow!=1) ? 1 : 0
 }
 
 processToolbarFunctions(btnID, actu, simulacrum:=0) {
