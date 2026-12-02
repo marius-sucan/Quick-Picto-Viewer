@@ -61813,7 +61813,7 @@ PanelCustomizeToolbar() {
     Gui, Add, Checkbox, y+10 Checked%TLBRinvertColors% vTLBRinvertColors +hwndhTemp, Invert icon colours
     ToolTip2ctrl(hTemp, "This option is useful when a bright background colour is used")
     Gui, Add, Checkbox, y+10 Checked%lockToolbar2Win% vlockToolbar2Win, Attached to the main &window
-    Gui, Add, Checkbox, y+10 Checked%TLBRverticalAlign% vTLBRverticalAlign, Vertical toolbar
+    Gui, Add, Checkbox, y+10 Checked%TLBRverticalAlign% vTLBRverticalAlign gBTNtglTlbrValign, Vertical toolbar
     Gui, Add, Checkbox, x+10 Checked%TLBRtwoColumns% vTLBRtwoColumns, Two-column vertical
     Gui, Add, Text, xs y+10 h%thisBtnHeight% +0x200, Toolbar background colour:
     GuiAddPickerColor("x+5 hp w35", "ToolbarBgrColor")
@@ -61828,6 +61828,7 @@ PanelCustomizeToolbar() {
     repositionWindowCenter("SettingsGUIA", hSetWinGui, PVhwnd, "Customize toolbar: " appTitle)
     GuiRefreshSliders()
     BTNtglCustoTlbr(pp)
+    BTNtglTlbrValign()
 }
 
 PanelCustomKeysMiniManager() {
@@ -61954,6 +61955,12 @@ BTNtglCustoTlbr(modus:=0) {
    GuiControl, % actu, txtLine2
 }
 
+BTNtglTlbrValign() {
+   GuiControlGet, OutputVar, SettingsGUIA:, TLBRverticalAlign
+   actu := (OutputVar=1) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
+   GuiControl, % actu, TLBRtwoColumns
+}
+
 BtnMainListToolbarIconsAction(a,b) {
    If (b="DoubleClick")
       BTNaddCustomTlbrIcon()
@@ -61973,8 +61980,8 @@ BtnSaveCustomToolbar() {
    GuiControlGet, TLBRtwoColumns
    GuiControlGet, TLBRverticalAlign
    GuiControlGet, TLBRinvertColors
-   If (TLBRtwoColumns=1)
-      TLBRverticalAlign := 1   ; two columns only exists as a vertical layout; see ToggleToolBarValign()
+   If (TLBRverticalAlign!=1)
+      TLBRtwoColumns := 0   ; two columns only exists as a vertical layout; see ToggleToolBarValign()
 
    GuiControlGet, lockToolbar2Win
    msgu := ""
