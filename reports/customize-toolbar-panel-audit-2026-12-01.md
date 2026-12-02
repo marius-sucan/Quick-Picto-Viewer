@@ -31,8 +31,9 @@ and was not run. Nothing was run on Windows. Each run carries a tag such as TB.2
 2 in `36a19b2`, 3 in `d2aaa65`, 4 in `5793306` and 5 in `0e4b3ea`; the code overview gives the new rules in `307b2b3`. Before the
 fixes all five were run again at `6ac4b1f` and held as written; one more run there, TH, found finding 2 wider (its
 status says how). A defect of `36a19b2`, «Apply» pressed from the «General» tab, was found by run TT and fixed in
-`14a0d94`. Each of the five ends with what changed and its runs with the fix. Finding 6, the small things and
-A are open.
+`14a0d94`. Each of the five ends with what changed and its runs with the fix. Small things a, b, d to g and i, and
+seen in passing A, were fixed the same day in `31440a6`, `60ecd7f`, `d78510b`, `085f006` and `a6ca864`; c and h stay,
+on Marius's answers. Finding 6 is open.
 
 ## Terms
 
@@ -317,42 +318,53 @@ buttons and the colour is 212121 again. The files filter panel keeps its typed f
 
 ✅ marks a fixed one.
 
-a. **Two pairs of the toolbar menu share an Alt letter** (run TA.1 for the labels; read for the effect): «&Viewer mode
+a. ✅ **Two pairs of the toolbar menu share an Alt letter** (run TA.1 for the labels; read for the effect): «&Viewer mode
    toolbar» and «&Vertical toolbar» (V, :60581, :60595), «Customi&ze toolbar» and «Use customi&zed toolbar» (Z, :60611,
    :60614). Each pair is in the menu at once: V while the custom toolbar is off, Z whenever the toolbar is customizable.
    In a Windows menu, a letter two items share only moves the highlight between them, and Enter must run the item.
-   Windows check owed.
+   Windows check owed. **Fixed in `31440a6`** (decision 7): «Vert&ical toolbar» (I) and «&Use customized toolbar» (U).
+   The menu's letters are now V, I, T, W, R, Z, U, E and M, none twice (TA.1, TA.3).
 
-b. **The colour button also writes the colour to the registry** (run TG.1, TG.2): `InvokeStandardDialogColorPicker()`
+b. ✅ **The colour button also writes the colour to the registry** (run TG.1, TG.2): `InvokeStandardDialogColorPicker()`
    stores every colour but the window's with `RegAction()` (:60495-60498), and the pipette does the same
    (:50475-50478), here as `PanelOptions\ToolbarBgrColor`. The toolbar's colour lives in the INI (`readSettingsToolbar()`
    :108557), and nothing reads the registry value. After «Cancel» the registry keeps the colour cancelled (FF0000 in
-   TG.1).
+   TG.1). **Fixed in `60ecd7f`** (decision 10): the colour button and the pipette skip the registry for the three
+   colours kept in the INI, the toolbar's and the two OSD colours (seen in passing A). TG.1, TG.2: the registry stays
+   empty through the pick, «Cancel» and «Apply», and the INI gets the applied colour. Values written before stay, unread.
 
 c. **The scale slider's default is 1.15** (run TG.3): a double-click on «Icon scale», Delete or Backspace sets 1.15
-   («1.15f», :61814). The script's default is 1 (:319), and the toolbar menu offers «1.00x».
+   («1.15f», :61814). The script's default is 1 (:319), and the toolbar menu offers «1.00x». **Kept** on Marius's
+   answer to decision 8: the reset stays 1.15.
 
-d. **A button added after the last one is not selected** (run TD.1): «Add» marks the new item for selection with a
+d. ✅ **A button added after the last one is not selected** (run TD.1): «Add» marks the new item for selection with a
    double bar, and `Trim(…, "|")` cuts it when the item is last (:62012). The custom list is left with no selection;
-   «Remove» then removes nothing and only selects the last button (:62026-62031, read).
+   «Remove» then removes nothing and only selects the last button (:62026-62031, read). **Fixed in `d78510b`**: «Add»
+   inserts the button after the selected one, or at the end, with `LB_INSERTSTRING`, and selects it (TD.1, TD.6b).
 
-e. **Removing the first button selects the last one** (run TD.4); otherwise the button before the removed one is
-   selected (TD.5.1-TD.5.3).
+e. ✅ **Removing the first button selects the last one** (run TD.4); otherwise the button before the removed one is
+   selected (TD.5.1-TD.5.3). **Fixed in `d78510b`** (decision 10): after «Remove» the button now in the removed one's
+   place is selected, or the new last one (TD.4, TD.5.1-TD.5.3, and TK.2 for the double-click).
 
-f. **Removing the last button leaves a blank row** (run TD.5.4): the list is set to «|||» (:62026-62031), which leaves
+f. ✅ **Removing the last button leaves a blank row** (run TD.5.4): the list is set to «|||» (:62026-62031), which leaves
    one empty item. The blank row stays first, and selected, when a button is added (TD.6), and goes at the next «Add»
-   (TD.6b). «Apply» skips it (TD.6c).
+   (TD.6b). «Apply» skips it (TD.6c). **Fixed in `d78510b`**: «Remove» deletes the item with `LB_DELETESTRING`, so an
+   emptied list has no row (TD.5.4), and «Add» then gives a list of one (TD.6).
 
-g. **«Vertical toolbar» unticked while «Two-column vertical» stays ticked is undone without a word** (run TK.5): «Apply»
+g. ✅ **«Vertical toolbar» unticked while «Two-column vertical» stays ticked is undone without a word** (run TK.5): «Apply»
    makes a two-column toolbar vertical (:61967-61968), on purpose since 2026-07-30. The two boxes do not follow each
    other, though: both are ticked by default, and unticking «Vertical toolbar» alone changes nothing. The toolbar menu's
-   «Vertical toolbar» turns two columns off as well (`ToggleToolBarValign()` :109405-109410).
+   «Vertical toolbar» turns two columns off as well (`ToggleToolBarValign()` :109405-109410). **Fixed in `085f006`**
+   (decision 10): «Two-column vertical» is greyed out while «Vertical toolbar» is unticked, and «Apply» counts it as
+   off, so the toolbar turns horizontal (TM.2, TK.5); a panel opened with a horizontal toolbar shows it greyed (TM.3).
+   `readSettingsToolbar()` still turns a two-column INI vertical.
 
 h. **«not customizable» gives no reason** (run TA.2-TA.4): the line names neither the welcome screen, a list of one file,
-   an open panel nor vector drawing.
+   an open panel nor vector drawing. **Left** on Marius's choice (decision 10). Since finding 1's fix an open panel is
+   no longer a reason.
 
-i. **Two dead assignments** in `PanelCustomizeToolbar()` (read): `thisW := 200` (:61773), overwritten at :61817 before
-   any use, and `EditWid` (:61770, :61774), never used.
+i. ✅ **Two dead assignments** in `PanelCustomizeToolbar()` (read): `thisW := 200` (:61773), overwritten at :61817 before
+   any use, and `EditWid` (:61770, :61774), never used. **Fixed in `a6ca864`**.
 
 ---
 
@@ -360,9 +372,11 @@ i. **Two dead assignments** in `PanelCustomizeToolbar()` (read): `thisW := 200` 
 
 ✅ marks a fixed one.
 
-- **A. The OSD colours of the Preferences panel get registry copies too** (read): its colour buttons and pipettes for
+- ✅ **A. The OSD colours of the Preferences panel get registry copies too** (read): its colour buttons and pipettes for
   «OSD text colour» and «OSD background colour» (:59757-59763) run the same `RegAction()` as small thing b, while the
-  two colours are kept in the INI (`WriteSettingsUI()` :60385, :60388; read back at :39850, :39853).
+  two colours are kept in the INI (`WriteSettingsUI()` :60385, :60388; read back at :39850, :39853). Run H-TM.1 at
+  `5274146`: «OSD text colour» picked, then «Close», leaves 123456 in the registry and the INI. **Fixed in `60ecd7f`**,
+  with small thing b: only the INI holds it (TM.1).
 
 ---
 
@@ -412,12 +426,18 @@ i. **Two dead assignments** in `PanelCustomizeToolbar()` (read): `thisW := 200` 
    Preferences panel save the switch as the handler leaves it rather than the box? **Answered** in `0e4b3ea`: the box
    unticks itself and says why; «Viewer mode toolbar» and «Image editor toolbar» follow the toolbar shown.
 6. Finding 6: should the panel keep its edits through the two toggles, as the files filter panel does?
-7. Small thing a: which letters for «Vertical toolbar» and «Use customized toolbar»?
-8. Small thing c: should the slider's default be the script's, 1?
+7. Small thing a: which letters for «Vertical toolbar» and «Use customized toolbar»? **Answered** in `31440a6`:
+   «Vert&ical toolbar» and «&Use customized toolbar».
+8. Small thing c: should the slider's default be the script's, 1? **Answered** on 2026-12-02: no, 1.15 stays.
 9. Asked on 2026-12-02 with the fixes: a helper for the test «the list has two buttons or more», used at five sites, and
    one for the «customizable» test, used at two? **Answered** in `5793306`: a helper for the first, `isTlbrListDefined()`;
    the second stayed inline, then, asked again once «Apply» needed it too, became `isTlbrCustomizable()` in `14a0d94`. And a line when the switch is on but the mode shown has no list of its own? **Answered** in
    `5793306`: yes.
+10. Asked on 2026-12-02 with the small things. b: skip the registry for the toolbar's colour and the two OSD colours
+    (seen in passing A), the test written at both sites? **Answered** in `60ecd7f`: yes. e: which button after
+    «Remove»? **Answered** in `d78510b`: the one now in the removed one's place. g: the two boxes follow each other,
+    «Two-column vertical» greyed, or a message? **Answered** in `085f006`: greyed. h: a reason in brackets or as its own
+    sentence? **Answered**: neither, h stays.
 
 ---
 
@@ -475,6 +495,15 @@ batches added, in `tests-fix.ahk`:
   its g-label) and «Apply»; the box unticked, then the same.
 - **TP**: the full toolbar shown, the panel from an untouched Preferences panel, then after its «Image viewer toolbar
   (simplified mode)» box was ticked and unticked.
+
+**The small things, 2026-12-02.** Runs **S-** of `a6ca864`'s text (sha256 `cb199ad0c3026734…`), all fifteen batches,
+and **H-TM** at `5274146`, before the fixes; `5274146`'s script is `14a0d94`'s. `small/stage.py` builds the five
+commits' texts from `5274146`'s; each loads on its own. Against the F- runs, the S- runs differ only by the new menu
+labels, the registry copies gone, the selections of «Add» and «Remove», and the horizontal toolbar of TK.5. The batch
+added, in `tests-fix.ahk`:
+
+- **TM**: the Preferences panel's «OSD text colour» picked, then «Close»; on the «General» tab, «Vertical toolbar»
+  unticked, ticked and unticked again, then «Apply»; the panel opened again.
 
 What the kit stood in for: buttons were pressed by a `WM_COMMAND` posted to the panel (BN_CLICKED, or LBN_DBLCLK for the
 double-clicks); list selections were set with `GuiControl, Choose` and `ChooseString`; boxes with BM_SETCHECK, then
