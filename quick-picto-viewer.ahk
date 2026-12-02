@@ -3041,7 +3041,11 @@ InvokeOpenWithMenu(imgPath) {
     Global lastOtherWinClose := 1
     zPlitPath(imgPath, 0, OutFileName, OutDir)
     psathu := Trimmer(StrReplace(CurrentSLD, "|"))
-    CreateOpenWithMenu(imgPath)
+    If !CreateOpenWithMenu(imgPath)
+    {
+       Menu, OpenWithMenu, Add, No associated applications found, dummy
+       Menu, OpenWithMenu, Disable, No associated applications found
+    }
     Menu, OpenWithMenu, Add
     If (AnyWindowOpen!=60)
     {
