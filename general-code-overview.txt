@@ -764,6 +764,16 @@ g) Windows, AHK GUIs, Menus, Toolbar
    "userThumbsToolbarList" and "userImgViewToolbarList" hold the lists
    of the user's customized toolbars for the thumbnails list and the image view.
    The other modes cannot be customized.
+   One switch, userCustomizedToolbar, serves both lists: a mode whose
+   list holds fewer than two buttons keeps its default toolbar, and
+   the switch goes off only when neither list holds two or more
+   (isTlbrListDefined()). With no list of its own, the panel's
+   «Custom list» starts from the toolbar built last, when
+   CoreGUItoolbar() built it as that mode's default with no panel
+   open ("defaultBuiltFor"); otherwise from the mode's viewer-mode
+   list ("simpleThumbs" or "simpleView"). «Apply» writes the list
+   only while the panel is customizable and «Use custom toolbar» is
+   ticked.
 
    WM_MOUSEMOVE(), the mouse-move handler of the panels and of the
    toolbar, invokes tlbrDecideTooltips() to dynamically display
