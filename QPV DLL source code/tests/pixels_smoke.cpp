@@ -258,6 +258,67 @@ static void dumpReadsTheBlueChannel() {
     check(!dpDumpBlue(NULL, 9, 8, out), "a missing bitmap is refused rather than read");
 }
 
+static void luminanceUsesBT709() {
+    printf("  perceptual luminance (BT.709)\n");
+    Gdiplus::GpBitmap *b = NULL;
+    Gdiplus::DllExports::GdipCreateBitmapFromScan0(9, 1, 0, PixelFormat32bppARGB, NULL, &b);
+    struct { unsigned char r, g, b, a, want; } samples[9] = {
+        {255,   0,   0, 255,  54},   // pure red (HSL gave 128)
+        {  0, 255,   0, 200, 182},   // pure green (HSL gave 128)
+        {  0,   0, 255, 128,  18},   // pure blue (HSL gave 128)
+        {255, 255,   0, 255, 237},   // yellow
+        {  0, 255, 255, 255, 201},   // cyan
+        {255,   0, 255,  64,  73},   // magenta
+        {  0,   0,   0, 255,   0},   // black
+        {255, 255, 255, 255, 255},   // white
+        {137, 137, 137,  42, 137},   // neutral grey
+    };
+    for (int i = 0; i < 9; i++)
+    {
+        b->bgra[(size_t)i*4 + 0] = samples[i].b;
+        b->bgra[(size_t)i*4 + 1] = samples[i].g;
+        b->bgra[(size_t)i*4 + 2] = samples[i].r;
+        b->bgra[(size_t)i*4 + 3] = samples[i].a;
+    }
+
+    check(dpToLuminance(b, 9, 1), "dpToLuminance converts a 32bpp bitmap in place");
+    int badLuma = 0, badAlpha = 0, badGray = 0;
+    for (int i = 0; i < 9; i++)
+    {
+        const unsigned char cb = b->bgra[(size_t)i*4 + 0];
+        const unsigned char cg = b->bgra[(size_t)i*4 + 1];
+        const unsigned char cr = b->bgra[(size_t)i*4 + 2];
+        const unsigned char ca = b->bgra[(size_t)i*4 + 3];
+        if (cb != cg || cg != cr) badGray++;
+        if (cb != samples[i].want) badLuma++;
+        if (ca != samples[i].a) badAlpha++;
+    }
+    check(badGray==0,  "every output pixel has R == G == B");
+    check(badLuma==0,  "primaries and secondaries match BT.709 (R=54, G=182, B=18)");
+    check(badAlpha==0, "the alpha channel is preserved");
+    Gdiplus::DllExports::GdipDisposeImage(b);
+
+    // Every neutral grey 0..255 must map identically (no rounding drift).
+    Gdiplus::GpBitmap *ramp = NULL;
+    Gdiplus::DllExports::GdipCreateBitmapFromScan0(256, 1, 0, PixelFormat32bppARGB, NULL, &ramp);
+    for (int v = 0; v < 256; v++)
+    {
+        ramp->bgra[(size_t)v*4 + 0] = (unsigned char)v;
+        ramp->bgra[(size_t)v*4 + 1] = (unsigned char)v;
+        ramp->bgra[(size_t)v*4 + 2] = (unsigned char)v;
+        ramp->bgra[(size_t)v*4 + 3] = 255;
+    }
+    dpToLuminance(ramp, 256, 1);
+    int badRamp = 0;
+    for (int v = 0; v < 256; v++)
+        if (ramp->bgra[(size_t)v*4 + 0] != (unsigned char)v) badRamp++;
+    check(badRamp==0, "neutral greys 0..255 stay exact (v -> v)");
+    Gdiplus::DllExports::GdipDisposeImage(ramp);
+
+    check(!dpToLuminance(NULL, 8, 8), "a missing bitmap is refused");
+    check(!dpToLuminance(ramp, 0, 8), "a degenerate size is refused");
+}
+
 static void resizeAsksForTheRightModes() {
     printf("  resize\n");
     Gdiplus::GpBitmap *src = shimMakeBitmap(40, 30, 9);
@@ -344,7 +405,9 @@ static void jobPipeline() {
     check(res.loaderUsed==1, "and the result says so");
     check(res.small.size()==72 && res.big.size()==1024, "both fingerprints have their full length");
     check(res.smallH.empty() && res.bigH.empty(), "no flipped fingerprints were asked for");
-    check(gShimGrayCalls==1, "the grey effect ran exactly once");
+    // shimMakeBitmap(40, 30, '1') sets pixel (0,0) to B='1'(49), G=49^0x5A(107), R=49^0xA5(148);
+    // BT.709 luminance is (2126*148 + 7152*107 + 722*49 + 5000)/10000 = 112 (raw blue was 49, HSL was 98).
+    check(res.small[0]==112 && res.big[0]==112, "the fingerprints carry BT.709 luminance, not raw blue or HSL");
     check(res.fsize==4096 && res.fmodified==202601011200ll, "the file stamps are collected, seconds dropped");
     // the properties of the FILE, not of the 350 pixel intermediate the fingerprints are
     // taken from: the stub decodes 40x30 out of a 160x120 source
@@ -658,17 +721,19 @@ static void jobPipeline() {
 
     // a row is stored only when every step its run asks for worked; anything else is left
     // for the next run, never written as the fingerprint of some other picture
-    gShimEffectCreateFails = 1;
+    gShimLockBitsFails = 1;
     DupePixResult res7a;
     runOne(L"img7.jpg", cfg, res7a);
-    check(res7a.status==DP_ERR_PROCESS, "no grey effect: retried, not stored as the blue channel");
-    gShimEffectCreateFails = 0;
-    gShimEffectApplyFails = 1;
+    check(res7a.status==DP_ERR_PROCESS, "luminance LockBits failure: retried, not stored as raw blue");
+    gShimLockBitsFails = 0;
+
+    gShimEffectCreateFails = 1;
+    cfg.applyBlur = 1;
     DupePixResult res7b;
     runOne(L"img7.jpg", cfg, res7b);
-    check(res7b.status==DP_ERR_PROCESS, "a grey effect that fails: retried");
+    check(res7b.status==DP_ERR_PROCESS, "no blur effect when blur requested: retried, not stored unblurred");
+    gShimEffectCreateFails = 0;
     gShimEffectApplyFails = 2;
-    cfg.applyBlur = 1;
     DupePixResult res7c;
     runOne(L"img7.jpg", cfg, res7c);
     check(res7c.status==DP_ERR_PROCESS, "a blur that fails: retried, not stored unblurred");
@@ -685,18 +750,20 @@ static void jobPipeline() {
     gShimFlipFails = 0;
     cfg.wantFlipped = 0;
 
-    // GdipSetEffectParameters failure must invalidate effects rather than leave no-op handles
+    // GdipSetEffectParameters failure must invalidate blur effects rather than leave no-op handles
     gShimEffectParamsFails = 1;
     {
         DpEffects fx;
         dpMakeEffects(fx, 3);
-        check(fx.gray==NULL && fx.blurA==NULL && fx.blurB==NULL,
-              "GdipSetEffectParameters failure deletes and nulls all effects");
+        check(fx.blurA==NULL && fx.blurB==NULL,
+              "GdipSetEffectParameters failure deletes and nulls blur effects");
         dpFreeEffects(fx);
 
+        cfg.applyBlur = 1;
         DupePixResult resParamsFail;
         runOne(L"img7.jpg", cfg, resParamsFail);
-        check(resParamsFail.status==DP_ERR_PROCESS, "effect parameter failure retries instead of storing raw pixels");
+        check(resParamsFail.status==DP_ERR_PROCESS, "effect parameter failure retries instead of storing unblurred pixels");
+        cfg.applyBlur = 0;
     }
     gShimEffectParamsFails = 0;
 
@@ -1608,6 +1675,7 @@ int main() {
     printf("dupes-pixels.h\n");
     histogramMatchesTheAHK();
     dumpReadsTheBlueChannel();
+    luminanceUsesBT709();
     resizeAsksForTheRightModes();
     jobPipeline();
     thumbsJobRetriesTiffWithWic();

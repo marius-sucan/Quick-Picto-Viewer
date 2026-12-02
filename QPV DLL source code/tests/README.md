@@ -142,6 +142,9 @@ around the compile cover everything that is not an image decoder:
   histogram shapes so the median, mode and rarest-level branches all get walked. Those
   eight numbers are stored, `Round()`ed and then GROUPed on by the duplicate finder, so a
   difference in the last decimal changes which images are called duplicates.
+- **perceptual luminance (`dpToLuminance()`)**: BT.709 weights (`0.2126 R + 0.7152 G + 0.0722 B`,
+  exact integer rounding) on primaries, secondaries, and neutral greys `0..255` with alpha
+  preserved, replacing the old HSL desaturation that collapsed saturated primaries to `128`.
 - **the blue-channel dump**, at the right stride, and `RotateNoneFlipX` mirroring each row.
   The flipped fingerprint is taken from a flipped *bitmap* rather than by reversing the
   unflipped fingerprint, because no resampler that samples at fixed offsets is

@@ -461,7 +461,7 @@ echo "== mutation check: the collector must reject wrong maths and a wedged pool
 #       why it survived every other test in the file: with every worker holding a job,
 #       dpState.inFlight never falls back to 1, no decode ever starts, dupesPixStep() never
 #       reports the pool idle, and collectImgDataViaPool() sits on "0 / N ( 0% )" for ever.
-for mutant in A B; do
+for mutant in A B C; do
     case $mutant in
       A) sed 's|const double avgu     = (double)sumTotalBr/totalPixelz - 1.0;|const double avgu     = (double)sumTotalBr/totalPixelz;|' \
              ../lib/dupes-pixels.h > pixels_mutant.h
@@ -469,6 +469,9 @@ for mutant in A B; do
       B) sed 's|    return tpWaitForJobSlot(\[jobGeneration\] {|    while (tpMemoryIsTight() \&\& dpState.inFlight > 1)\n       std::this_thread::sleep_for(std::chrono::milliseconds(2));\n    return tpWaitForJobSlot([jobGeneration] {|' \
              ../lib/dupes-pixels.h > pixels_mutant.h
          label="a worker waits for a count that includes itself" ;;
+      C) sed 's|(2126 \* (int)px\[2\] + 7152 \* (int)px\[1\] + 722 \* (int)px\[0\] + 5000) / 10000|(std::max({(int)px[2], (int)px[1], (int)px[0]}) + std::min({(int)px[2], (int)px[1], (int)px[0]})) / 2|' \
+             ../lib/dupes-pixels.h > pixels_mutant.h
+         label="desaturation falls back to HSL lightness (max+min)/2" ;;
     esac
 
     if cmp -s pixels_mutant.h ../lib/dupes-pixels.h; then

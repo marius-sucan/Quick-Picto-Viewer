@@ -114,9 +114,9 @@ static IWICImagingFactory *m_pIWICFactory = NULL;
 
 // ---- GDI+ ------------------------------------------------------------------------------
 
-// set by a test: GdipCreateEffect() fails; GdipSetEffectParameters() fails; GdipBitmapApplyEffect() fails for the grey [1] or
-// the blur [2] effect; the mirroring GdipImageRotateFlip() fails
-static int gShimEffectCreateFails = 0, gShimEffectParamsFails = 0, gShimEffectApplyFails = 0, gShimFlipFails = 0;
+// set by a test: GdipCreateEffect() fails; GdipSetEffectParameters() fails; GdipBitmapApplyEffect() fails for the
+// blur [2] effect; the mirroring GdipImageRotateFlip() fails; GdipBitmapLockBits() fails for ReadWrite [1]
+static int gShimEffectCreateFails = 0, gShimEffectParamsFails = 0, gShimEffectApplyFails = 0, gShimFlipFails = 0, gShimLockBitsFails = 0;
 
 // One synthetic bitmap type. It carries real pixels, so dpDumpBlue() and the resize can be
 // checked; the effects and the histogram are driven from the test rather than computed.
@@ -191,8 +191,11 @@ static inline Status GdipDisposeImage(GpBitmap *b) { delete b; return Ok; }
 static inline Status GdipGetImageWidth(GpBitmap *b, unsigned int *w)  { *w = (unsigned int)(b ? b->w : 0); return Ok; }
 static inline Status GdipGetImageHeight(GpBitmap *b, unsigned int *h) { *h = (unsigned int)(b ? b->h : 0); return Ok; }
 
-static inline Status GdipBitmapLockBits(GpBitmap *b, Rect *r, int, PixelFormat, BitmapData *bd) {
+static inline Status GdipBitmapLockBits(GpBitmap *b, Rect *r, unsigned int flags, PixelFormat, BitmapData *bd) {
     if (b==NULL || bd==NULL || r==NULL)
+       return GenericError;
+
+    if (gShimLockBitsFails && (flags & ImageLockModeWrite)!=0)
        return GenericError;
 
     bd->Width = (unsigned int)b->w;

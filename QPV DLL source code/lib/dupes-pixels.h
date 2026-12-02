@@ -220,41 +220,26 @@ static void dpMarkBusy(DpPool *pool, size_t slot, const std::wstring *path, int 
 }
 
 // ---------------------------------------------------------------------------------------
-//  the GDI+ chain, reproduced from calcHistoAvgFile()
+//  perceptual luminance + GDI+ blur/resize chain, matching calcHistoAvgFile()
 // ---------------------------------------------------------------------------------------
 
-// Gdip_CreateEffect(6, 0, -100, 0) - HueSaturationLightness with the saturation pulled all
-// the way down, which is how the AHK path turns the thumbnail grey before measuring it.
-static const GUID dpHSLeffectGUID = {0x8B2DD6C3, 0xEB07, 0x4d87, {0xA5, 0xF0, 0x71, 0x08, 0xE2, 0x6A, 0x9C, 0x5F}};
 static const GUID dpBlurEffectGUID = {0x633C80A4, 0x1843, 0x482b, {0x9E, 0xF2, 0xBE, 0x28, 0x34, 0xC5, 0xFD, 0xD4}};
 
-struct DpHSLparams  { INT hue; INT saturation; INT lightness; };
 struct DpBlurParams { float radius; BOOL expandEdge; };
 
-// One set of effects per worker, made once and kept: GdipCreateEffect() is not free and
-// every image in a run uses the same three.
+// One set of blur effects per worker, made once and kept: GdipCreateEffect() is not free
+// and every image in a run uses the same two passes when blur is enabled.
 //
 // Note the namespace: GdipCreateEffect/GdipSetEffectParameters/GdipDeleteEffect are declared
 // in gdipluseffects.h, which gdiplus.h includes at plain Gdiplus scope, so they are NOT
 // members of Gdiplus::DllExports like the rest of the flat API. GdipBitmapApplyEffect() below
 // comes from gdiplusflat.h and does stay in DllExports.
 struct DpEffects {
-    Gdiplus::CGpEffect *gray  = NULL;
     Gdiplus::CGpEffect *blurA = NULL;
     Gdiplus::CGpEffect *blurB = NULL;
 };
 
 static void dpMakeEffects(DpEffects &fx, int blurRadius) {
-    if (fx.gray==NULL && Gdiplus::GdipCreateEffect(dpHSLeffectGUID, &fx.gray)==Gdiplus::Ok && fx.gray!=NULL)
-    {
-       DpHSLparams p = {0, -100, 0};
-       if (Gdiplus::GdipSetEffectParameters(fx.gray, &p, (UINT)sizeof(p))!=Gdiplus::Ok)
-       {
-          Gdiplus::GdipDeleteEffect(fx.gray);
-          fx.gray = NULL;
-       }
-    }
-
     if (blurRadius > 0)
     {
        DpBlurParams p;
@@ -280,9 +265,48 @@ static void dpMakeEffects(DpEffects &fx, int blurRadius) {
 }
 
 static void dpFreeEffects(DpEffects &fx) {
-    if (fx.gray!=NULL)  { Gdiplus::GdipDeleteEffect(fx.gray);  fx.gray = NULL; }
     if (fx.blurA!=NULL) { Gdiplus::GdipDeleteEffect(fx.blurA); fx.blurA = NULL; }
     if (fx.blurB!=NULL) { Gdiplus::GdipDeleteEffect(fx.blurB); fx.blurB = NULL; }
+}
+
+// Converts a bitmap in place to BT.709 / sRGB perceptual luminance:
+//   Y = round(0.2126 * R + 0.7152 * G + 0.0722 * B)
+// Replacing the old GDI+ HSL desaturation (saturation = -100), which computed
+// (max(R,G,B) + min(R,G,B)) / 2 and collapsed pure red, green and blue to the exact same
+// mid-grey (128). Exact integer arithmetic keeps neutral greys invariant (v -> v for every
+// 0..255) and preserves the alpha channel.
+static bool dpToLuminance(Gdiplus::GpBitmap *bmp, int w, int h) {
+    if (bmp==NULL || w < 1 || h < 1)
+       return false;
+
+    Gdiplus::BitmapData bd;
+    Gdiplus::Rect rect(0, 0, w, h);
+    const UINT flags = (UINT)(Gdiplus::ImageLockModeRead | Gdiplus::ImageLockModeWrite);
+    if (Gdiplus::DllExports::GdipBitmapLockBits(bmp, &rect, flags, PixelFormat32bppARGB, &bd)!=Gdiplus::Ok)
+       return false;
+
+    if (bd.Scan0==NULL)
+    {
+       Gdiplus::DllExports::GdipBitmapUnlockBits(bmp, &bd);
+       return false;
+    }
+
+    unsigned char *base = (unsigned char*)bd.Scan0;
+    for ( int y = 0 ; y < h ; y++)
+    {
+        unsigned char *row = base + (INT64)y * bd.Stride;
+        for ( int x = 0 ; x < w ; x++)
+        {
+            unsigned char *px = row + x * 4;     // BGRA in memory: 0=B, 1=G, 2=R, 3=A
+            const unsigned char luma = (unsigned char)((2126 * (int)px[2] + 7152 * (int)px[1] + 722 * (int)px[0] + 5000) / 10000);
+            px[0] = luma;
+            px[1] = luma;
+            px[2] = luma;
+        }
+    }
+
+    Gdiplus::DllExports::GdipBitmapUnlockBits(bmp, &bd);
+    return true;
 }
 
 static bool dpApplyGaussian(Gdiplus::GpBitmap *bmp, const DpEffects &fx) {
@@ -626,7 +650,7 @@ static void dpRunJob(IWICImagingFactory *fac, ID2D1Factory *&d2dFac, DpEffects &
            return;
 
         res.status = DP_ERR_PROCESS;
-        bool ok = (fx.gray!=NULL && Gdiplus::DllExports::GdipBitmapApplyEffect(bmp.p, fx.gray, NULL, FALSE, NULL, NULL)==Gdiplus::Ok);
+        bool ok = dpToLuminance(bmp.p, (int)bw, (int)bh);
 
         ok = ok && dpHistogram(bmp.p, (int)bw, (int)bh, res);
         if (ok && cfg.applyBlur==1)

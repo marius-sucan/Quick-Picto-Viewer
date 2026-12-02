@@ -29652,7 +29652,8 @@ collectImageInfosNow(queryString:=0, modus:=0, simple:=0) {
     thisMaxCount := (StrLen(filesFilter)>2) ? bckpMaxFilesIndex : maxFilesIndex
     isFilter := (StrLen(filesFilter)>2) ? 1 : 0
     failedFiles := abandonAll := thisIndex := 0
-    zEffect := (modus=11) ? Gdip_CreateEffect(6, 0, -100, 0) : 0
+    ; BT.709 perceptual luminance (matches dpToLuminance() in dupes-pixels.h)
+    zEffect := (modus=11) ? Gdip_CreateEffect(3, "0.2126|0.2126|0.2126|0|0|0.7152|0.7152|0.7152|0|0|0.0722|0.0722|0.0722|0|0|0|0|0|1|0|0|0|0|0|1", 0) : 0
     Loop, % thisMaxCount
     {
        If (determineTerminateOperation()=1)
@@ -38129,7 +38130,7 @@ SortFilesList(SortCriterion, userAct:=0) {
    {
       activeSQLdb.Exec("BEGIN TRANSACTION;")
       If InStr(SortCriterion, "histogram")
-         zEffect := Gdip_CreateEffect(6, 0, -100, 0)
+         zEffect := Gdip_CreateEffect(3, "0.2126|0.2126|0.2126|0|0|0.7152|0.7152|0.7152|0|0|0.0722|0.0722|0.0722|0|0|0|0|0|1|0|0|0|0|0|1", 0)
    }
 
    ; doFilesCheck := InStr(SortCriterion, "name-") ? 0 : OnSortdoFilesCheck
