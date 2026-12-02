@@ -60599,9 +60599,9 @@ invokeTlbrContextMenu(givenCoords:=0) {
    If (ShowToolTipsToolbar=1)
       kMenu("PvUItoolbarMenu", "Check", "Show toolbar tooltips")
 
-   kMenu("PvUItoolbarMenu", "Add/Uncheck", "&Vertical toolbar", "ToggleToolBarValign")
+   kMenu("PvUItoolbarMenu", "Add/Uncheck", "Vert&ical toolbar", "ToggleToolBarValign")
    If (TLBRverticalAlign=1 || TLBRtwoColumns=1)
-      kMenu("PvUItoolbarMenu", "Check", "&Vertical toolbar")
+      kMenu("PvUItoolbarMenu", "Check", "Vert&ical toolbar")
 
    kMenu("PvUItoolbarMenu", "Add/Uncheck", "&Two-column vertical", "toggleToolbarTwoColumns",, " (toolbar)")
    If (TLBRtwoColumns=1)
@@ -60618,9 +60618,9 @@ invokeTlbrContextMenu(givenCoords:=0) {
       kMenu("PvUItoolbarMenu", "Add", "Customi&ze toolbar", "PanelCustomizeToolbar")
       If (isTlbrCustomizable() && !AnyWindowOpen)
       {
-         kMenu("PvUItoolbarMenu", "Add/Uncheck", "Use customi&zed toolbar", "toggleCustomaToolbara")
+         kMenu("PvUItoolbarMenu", "Add/Uncheck", "&Use customized toolbar", "toggleCustomaToolbara")
          If (userCustomizedToolbar=1)
-            kMenu("PvUItoolbarMenu", "Check", "Use customi&zed toolbar")
+            kMenu("PvUItoolbarMenu", "Check", "&Use customized toolbar")
       } Else kMenu("PvUItoolbarMenu", "Disable", "Customi&ze toolbar")
 
       If (mustPreventMenus!=1)
