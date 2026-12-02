@@ -274,15 +274,23 @@ static void dpFreeEffects(DpEffects &fx) {
 // Replacing the old GDI+ HSL desaturation (saturation = -100), which computed
 // (max(R,G,B) + min(R,G,B)) / 2 and collapsed pure red, green and blue to the exact same
 // mid-grey (128). Exact integer arithmetic keeps neutral greys invariant (v -> v for every
-// 0..255) and preserves the alpha channel.
-static bool dpToLuminance(Gdiplus::GpBitmap *bmp, int w, int h) {
+// 0..255) and preserves the alpha channel. Locks in PixelFormat32bppPARGB when the bitmap
+// is already premultiplied (WIC and FreeImage decodes) to avoid two full-bitmap GDI+
+// format conversions, since BT.709 luminance is linear and strictly preserves luma <= A.
+// When histOut is provided (256 bins), tallies the luminance histogram in the same pass.
+static bool dpToLuminance(Gdiplus::GpBitmap *bmp, int w, int h, UINT *histOut = NULL) {
     if (bmp==NULL || w < 1 || h < 1)
        return false;
+
+    Gdiplus::PixelFormat srcFmt = 0;
+    Gdiplus::DllExports::GdipGetImagePixelFormat(bmp, &srcFmt);
+    const Gdiplus::PixelFormat lockFmt = (srcFmt==PixelFormat32bppPARGB)
+                                       ? PixelFormat32bppPARGB : PixelFormat32bppARGB;
 
     Gdiplus::BitmapData bd;
     Gdiplus::Rect rect(0, 0, w, h);
     const UINT flags = (UINT)(Gdiplus::ImageLockModeRead | Gdiplus::ImageLockModeWrite);
-    if (Gdiplus::DllExports::GdipBitmapLockBits(bmp, &rect, flags, PixelFormat32bppARGB, &bd)!=Gdiplus::Ok)
+    if (Gdiplus::DllExports::GdipBitmapLockBits(bmp, &rect, flags, lockFmt, &bd)!=Gdiplus::Ok)
        return false;
 
     if (bd.Scan0==NULL)
@@ -290,6 +298,9 @@ static bool dpToLuminance(Gdiplus::GpBitmap *bmp, int w, int h) {
        Gdiplus::DllExports::GdipBitmapUnlockBits(bmp, &bd);
        return false;
     }
+
+    if (histOut!=NULL)
+       memset(histOut, 0, 256 * sizeof(UINT));
 
     unsigned char *base = (unsigned char*)bd.Scan0;
     for ( int y = 0 ; y < h ; y++)
@@ -302,6 +313,8 @@ static bool dpToLuminance(Gdiplus::GpBitmap *bmp, int w, int h) {
             px[0] = luma;
             px[1] = luma;
             px[2] = luma;
+            if (histOut!=NULL)
+               histOut[luma]++;
         }
     }
 
@@ -382,12 +395,8 @@ static bool dpDumpBlue(Gdiplus::GpBitmap *bmp, int w, int h, std::vector<unsigne
 // A transcription of calcHistoAvgFile()'s single pass over the 256 luminance levels.
 // Every statistic is gathered over the OCCUPIED levels only and normalised the same way,
 // so the values land in the database identical to the ones the AHK path wrote.
-static bool dpHistogram(Gdiplus::GpBitmap *bmp, int w, int h, DupePixResult &res) {
-    if (bmp==NULL || w < 1 || h < 1)
-       return false;
-
-    UINT elements[256];
-    if (Gdiplus::DllExports::GdipBitmapGetHistogram(bmp, Gdiplus::HistogramFormatGray, 256, elements, NULL, NULL, NULL)!=Gdiplus::Ok)
+static bool dpHistogramFromBins(const UINT *elements, int w, int h, DupePixResult &res) {
+    if (elements==NULL || w < 1 || h < 1)
        return false;
 
     const double totalPixelz = (double)w * (double)h;
@@ -431,6 +440,9 @@ static bool dpHistogram(Gdiplus::GpBitmap *bmp, int w, int h, DupePixResult &res
               medianValue = lvl;
         }
     }
+
+    if (minBrLvlK==-1)
+       return false;
 
     const double avgu     = (double)sumTotalBr/totalPixelz - 1.0;
     const double variance = (double)sumSq/totalPixelz - avgu*avgu;
@@ -650,9 +662,10 @@ static void dpRunJob(IWICImagingFactory *fac, ID2D1Factory *&d2dFac, DpEffects &
            return;
 
         res.status = DP_ERR_PROCESS;
-        bool ok = dpToLuminance(bmp.p, (int)bw, (int)bh);
+        UINT hist[256];
+        bool ok = dpToLuminance(bmp.p, (int)bw, (int)bh, hist);
 
-        ok = ok && dpHistogram(bmp.p, (int)bw, (int)bh, res);
+        ok = ok && dpHistogramFromBins(hist, (int)bw, (int)bh, res);
         if (ok && cfg.applyBlur==1)
            ok = dpApplyGaussian(bmp.p, fx);
 

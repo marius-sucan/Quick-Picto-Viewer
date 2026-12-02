@@ -130,13 +130,16 @@ namespace Gdiplus {
     enum RotateFlipType { RotateNoneFlipNone = 0, Rotate90FlipNone = 1, Rotate270FlipNone = 3, RotateNoneFlipX = 4 };
     class CGpEffect { public: int kind = 0; };
 
+    typedef int PixelFormat;
+
     struct GpBitmap {
         int w = 0, h = 0;
+        PixelFormat fmt = 0x0026200A;       // PixelFormat32bppARGB
         std::vector<unsigned char> bgra;    // w*h*4
         int flips = 0, blurs = 0, grays = 0;
         // Set by the synthetic decoders for a path the test wants to fail AFTER the
-        // decode, which is the only way to reach DP_ERR_PROCESS: the histogram stub
-        // below refuses a poisoned bitmap the way GDI+ refuses one when memory is gone.
+        // decode, which is the only way to reach DP_ERR_PROCESS: LockBits / histogram
+        // stubs refuse a poisoned bitmap the way GDI+ refuses one when memory is gone.
         bool poisoned = false;
     };
     struct GpGraphics { GpBitmap *target = NULL; int interp = -1, smooth = -1, offset = -1; };
@@ -173,16 +176,17 @@ static int           gShimGrayCalls = 0;
 static int           gShimBlurCalls = 0;
 static int           gShimResizeCalls = 0;
 static int           gShimFlipCalls = 0;
-// run by the histogram stub when a test sets it; the histogram is taken after the decode,
+static PixelFormat   gShimLastLockFmt = 0;
+// run by the luminance / histogram stub when a test sets it; runs after the decode,
 // so this is where a test sees what a job still holds by then
 static void        (*gShimHistogramHook)(void*) = NULL;
 static void         *gShimHistogramHookArg = NULL;
 
 namespace Gdiplus { namespace DllExports {
 
-static inline Status GdipCreateBitmapFromScan0(int w, int h, int, PixelFormat, BYTE*, GpBitmap **out) {
+static inline Status GdipCreateBitmapFromScan0(int w, int h, int, PixelFormat fmt, BYTE*, GpBitmap **out) {
     GpBitmap *b = new GpBitmap();
-    b->w = w; b->h = h;
+    b->w = w; b->h = h; b->fmt = fmt;
     b->bgra.assign((size_t)w*h*4, 0);
     *out = b;
     return Ok;
@@ -190,14 +194,26 @@ static inline Status GdipCreateBitmapFromScan0(int w, int h, int, PixelFormat, B
 static inline Status GdipDisposeImage(GpBitmap *b) { delete b; return Ok; }
 static inline Status GdipGetImageWidth(GpBitmap *b, unsigned int *w)  { *w = (unsigned int)(b ? b->w : 0); return Ok; }
 static inline Status GdipGetImageHeight(GpBitmap *b, unsigned int *h) { *h = (unsigned int)(b ? b->h : 0); return Ok; }
+static inline Status GdipGetImagePixelFormat(GpBitmap *b, PixelFormat *fmt) {
+    if (b==NULL || fmt==NULL)
+       return GenericError;
+    *fmt = b->fmt;
+    return Ok;
+}
 
-static inline Status GdipBitmapLockBits(GpBitmap *b, Rect *r, unsigned int flags, PixelFormat, BitmapData *bd) {
+static inline Status GdipBitmapLockBits(GpBitmap *b, Rect *r, unsigned int flags, PixelFormat fmt, BitmapData *bd) {
     if (b==NULL || bd==NULL || r==NULL)
        return GenericError;
 
-    if (gShimLockBitsFails && (flags & ImageLockModeWrite)!=0)
-       return GenericError;
+    if ((flags & ImageLockModeWrite)!=0)
+    {
+       if (b->poisoned || gShimLockBitsFails)
+          return GenericError;
+       if (gShimHistogramHook!=NULL)
+          gShimHistogramHook(gShimHistogramHookArg);
+    }
 
+    gShimLastLockFmt = fmt;
     bd->Width = (unsigned int)b->w;
     bd->Height = (unsigned int)b->h;
     bd->Stride = b->w*4;

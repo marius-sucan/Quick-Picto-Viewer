@@ -42,7 +42,6 @@ __attribute__((unused)) static void fnOutputDebug(std::string) {}
 // copied here rather than sliced because they are three literal declarations, and the
 // oracle's whole point is that everything with logic in it comes from the real source.
 const double div2sz = sqrt(2.0 / 32.0);
-const double div2sq = 1 / sqrt(2.0);
 std::array<double, 1025> DCTcoeffs;
 
 #include "dct_extract.cpp"       // calculateDCT + calcPHashAlgo, verbatim
@@ -78,7 +77,8 @@ static std::string refDHashBits(const std::vector<int> &a) {
 }
 
 // Independent double-precision reference for 2D Haar wHash (32x32 -> 8x8 -> 3-level DWT + radial)
-static std::string refWHashBits(const std::vector<int> &a) {
+// Packed LSB-first matching pHash: bit 0 = (radial > 0), bit (r*8 + c) = (g[r][c] > 0).
+static UINT64 refWHash(const std::vector<int> &a) {
     // 5-level Haar starting from 32x32: first two levels average 2x2 -> 16x16 -> 8x8
     double g[32][32];
     for (int y = 0; y < 32; y++)
@@ -125,13 +125,12 @@ static std::string refWHashBits(const std::vector<int> &a) {
         }
     }
 
-    std::string bits;
+    UINT64 h = (innerMean - outerMean > 1e-12) ? 1ULL : 0ULL;
     for (int r = 0; r < 8; r++)
         for (int c = 0; c < 8; c++)
-            if (r != 0 || c != 0)
-                bits += (g[r][c] > 1e-12) ? '1' : '0';
-    bits += (innerMean - outerMean > 1e-12) ? '1' : '0';
-    return bits;
+            if ((r != 0 || c != 0) && g[r][c] > 1e-12)
+                h |= (1ULL << (r * 8 + c));
+    return h;
 }
 
 // Independent continuous area-integral reference for 2D Double-Gradient (9x4 + 4x9 from 32x32)
@@ -318,7 +317,7 @@ int main() {
             const std::vector<int> wantB = refDecode(big, level);
             const std::vector<int> gotB = shippedDecode(big, level);
             if (wantB != gotB) badDecode++;
-            if (refBinToHex(refWHashBits(wantB)) != shippedHex(dupesWHash(gotB.data()))) badW++;
+            if (refIntToHex(refWHash(wantB)) != shippedHex(dupesWHash(gotB.data()))) badW++;
             if (refBinToHex(refDHash2DBits(wantB)) != shippedHex(dupesDHash2D(gotB.data()))) badD2++;
             for (int mode = 0; mode <= 2; mode++) {
                 if (refPHash(wantB, mode) != shippedHex(dupesPHash(gotB.data(), mode))) badP++;
@@ -441,30 +440,55 @@ int main() {
         check(bit0Ones >= 60 && bit0Ones <= 140, "pHash bit 0 has balanced entropy (DC is not pinned to 1)");
     }
 
-    // 8-way dihedral DCT pHash oracle: calcPHashDihedral() must match calcPHashAlgo()
-    // run on each spatially transformed 32x32 image, bit for bit, in both median and mean modes.
+    // 8-way dihedral DCT pHash oracle: calcPHashDihedral() and single-DCT
+    // dupesPHashDihedralPosNeg() must match calcPHashAlgo() run on each spatially
+    // transformed 32x32 image and its colour negative (255 - img), bit for bit,
+    // including symmetric and constant images, in both median and mean modes.
     {
         rngSeed(3141592653ull);
-        int badDihMed = 0, badDihMean = 0;
-        for (int t = 0; t < 150; t++) {
-            unsigned char img[1024], tr[1024];
-            for (int i = 0; i < 1024; i++)
-                img[i] = (unsigned char)rndBelow(256);
-
-            UINT64 med8[8] = {}, mean8[8] = {};
-            if (calcPHashDihedral(img, 32, 1, med8) != 1 || calcPHashDihedral(img, 32, 2, mean8) != 1) {
-                badDihMed++;
-                continue;
+        int badDihMed = 0, badDihMean = 0, badNegMed = 0, badNegMean = 0;
+        for (int t = 0; t < 160; t++) {
+            unsigned char img[1024], neg[1024], tr[1024], ntr[1024];
+            if (t == 150) {
+                memset(img, 100, 1024); // uniform constant
+            } else if (t == 151) {
+                memset(img, 0, 1024);   // pure black
+            } else if (t == 152) {
+                memset(img, 255, 1024); // pure white
+            } else if (t >= 153) {
+                // mirror-symmetric pattern (zeros out odd frequencies exactly)
+                for (int y = 0; y < 32; y++)
+                    for (int x = 0; x < 16; x++) {
+                        const unsigned char v = (unsigned char)rndBelow(256);
+                        img[y * 32 + x] = v;
+                        img[y * 32 + (31 - x)] = v;
+                    }
+            } else {
+                for (int i = 0; i < 1024; i++)
+                    img[i] = (unsigned char)rndBelow(256);
             }
+            for (int i = 0; i < 1024; i++) neg[i] = (unsigned char)(255 - img[i]);
+
+            UINT64 med8[8] = {}, mean8[8] = {}, nmed8[8] = {}, nmean8[8] = {};
+            dupesPHashDihedralPosNeg(img, 1, med8, nmed8);
+            dupesPHashDihedralPosNeg(img, 2, mean8, nmean8);
+            UINT64 chk8[8] = {};
+            if (calcPHashDihedral(img, 32, 1, chk8) != 1 || memcmp(chk8, med8, sizeof(med8)) != 0)
+                badDihMed++;
             for (int o = 0; o < 8; o++) {
                 dupesTransform32(img, tr, o);
-                if (med8[o]  != (UINT64)calcPHashAlgo(tr, 32, 1)) badDihMed++;
-                if (mean8[o] != (UINT64)calcPHashAlgo(tr, 32, 2)) badDihMean++;
+                dupesTransform32(neg, ntr, o);
+                if (med8[o]   != (UINT64)calcPHashAlgo(tr, 32, 1))  badDihMed++;
+                if (mean8[o]  != (UINT64)calcPHashAlgo(tr, 32, 2))  badDihMean++;
+                if (nmed8[o]  != (UINT64)calcPHashAlgo(ntr, 32, 1)) badNegMed++;
+                if (nmean8[o] != (UINT64)calcPHashAlgo(ntr, 32, 2)) badNegMean++;
             }
         }
         check(calcPHashDihedral(NULL, 32, 1, NULL) == 0, "calcPHashDihedral rejects NULL arguments safely");
         check(badDihMed == 0,  "calcPHashDihedral matches spatial D4 transforms bit-for-bit (median)");
         check(badDihMean == 0, "calcPHashDihedral matches spatial D4 transforms bit-for-bit (mean)");
+        check(badNegMed == 0 && badNegMean == 0,
+              "single-DCT dupesPHashDihedralPosNeg matches 255-I bit-for-bit (median & mean)");
     }
 
     // PDQ-calibrated gradient quality score (0..100) on 32x32 fingerprints.

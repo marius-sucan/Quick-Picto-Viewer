@@ -37047,7 +37047,7 @@ coreCachesOverviewIgnoredAct(modus) {
    uiPopulateCachesOverview()
 }
 
-collectSQLFileInfosNow(scu, modus, asku, doFilterExtra:=1, showInfos:=1, stringu:=0, mustNotHave:=0, strPosu:=0, whatu:=0) {
+collectSQLFileInfosNow(scu, modus, asku, doFilterExtra:=1, showInfos:=1, stringu:=0, mustNotHave:=0, strPosu:=0, whatu:=0, wantFlipOverride:="") {
    Static noQuestion := 0
    If (asku=1 && noQuestion=1)
    {
@@ -37180,7 +37180,7 @@ collectSQLFileInfosNow(scu, modus, asku, doFilterExtra:=1, showInfos:=1, stringu
          ; is no result set here to walk, only a count.
          ReadSettingsAdjustToneMapPanel()
          calculateToneMappingAlgoParams(cmrRAWtoneMapAlgo, UIuserToneMapParamA, UIuserToneMapParamB, UIuserToneMapParamC, UIuserToneMapParamD, UIuserToneMapOCVparamA, UIuserToneMapOCVparamB)
-         If (filesToBeSorted>0 && collectImgDataViaPool(thisWhere, filesToBeSorted, startOperation, abandonAll, countTFilez, failedFiles, failedSQLfiles, ErrorMsg)!=1)
+         If (filesToBeSorted>0 && collectImgDataViaPool(thisWhere, filesToBeSorted, startOperation, abandonAll, countTFilez, failedFiles, failedSQLfiles, ErrorMsg, wantFlipOverride)!=1)
          {
             addJournalEntry(A_ThisFunc "(): the in-DLL collection pool could not be started; no image data was collected.")
             CurrentSLD := backCurrentSLD
@@ -37320,7 +37320,7 @@ reportCollectSQLoutcome(modus, abandonAll, countTFilez, filesToBeSorted, already
    Return 0
 }
 
-collectImgDataViaPool(thisWhere, filesToBeSorted, startOperation, ByRef abandonAll, ByRef countTFilez, ByRef failedFiles, ByRef failedSQLfiles, ByRef ErrorMsg) {
+collectImgDataViaPool(thisWhere, filesToBeSorted, startOperation, ByRef abandonAll, ByRef countTFilez, ByRef failedFiles, ByRef failedSQLfiles, ByRef ErrorMsg, wantFlipOverride:="") {
 ; Returns 1 when the pool ran the collection, 0 when it could not be started at all. The
 ; tallies come back through the ByRef parameters, exactly as the serial loop maintains them,
 ; and ErrorMsg carries whatever went wrong while it was running.
@@ -37366,7 +37366,8 @@ collectImgDataViaPool(thisWhere, filesToBeSorted, startOperation, ByRef abandonA
    Static thumbSize := 350
    selectSQL := "SELECT imgidu, fullPath FROM images " thisWhere " AND imgidu>?2 ORDER BY imgidu LIMIT ?1;"
    thisPolation := (hamDistInterpolation=1) ? 6 : 5
-   packedOptions := thumbSize "|" thisPolation "|" dupesApplyBlur "|" findFlippedDupes "|" allowWICloader "|" allowFIMloader "|" userHQraw "|" allowToneMappingImg
+   thisWantFlipped := (wantFlipOverride!="") ? wantFlipOverride : findFlippedDupes
+   packedOptions := thumbSize "|" thisPolation "|" dupesApplyBlur "|" thisWantFlipped "|" allowWICloader "|" allowFIMloader "|" userHQraw "|" allowToneMappingImg
    packedOptions .= "|" cmrRAWtoneMapAlgo "|" cmrRAWtoneMapParamA "|" cmrRAWtoneMapParamB "|" cmrRAWtoneMapParamC "|" cmrRAWtoneMapParamD
    packedOptions .= "|" cmrRAWtoneMapOCVparamA "|" cmrRAWtoneMapOCVparamB "|" cmrRAWtoneMapAltExpo "|" alwaysOpenWithFIM
    If !DllCall("qpvmain.dll\dupesPixBegin", "UPtr", activeSQLdb._Handle, "WStr", selectSQL, "WStr", packedOptions, "int")
@@ -89653,6 +89654,39 @@ dupesCandidateSQL(includeHash, includePixels, engSelKeys, engWhere, engOrder) {
    Return SQLstr " FROM images" (includePixels ? SQLpixelsJoinClause() : "") engWhere " ORDER BY " engOrder ";"
 }
 
+dupesBuildKeyClauses(searchCols, usePrecision, engDihedral, notFloatsRegEX, ByRef engKeyCount, ByRef engNocaseMask, ByRef engSelKeys, ByRef engOrderKeys) {
+   engKeyCount := 0
+   engNocaseMask := 0
+   engSelKeys := ""
+   engOrderKeys := ""
+   Loop, Parse, % searchCols, CSV
+   {
+      If !A_LoopField
+         Continue
+
+      ; Every column this rounds is stored at five decimals or fewer (imgwhratio and
+      ; imgmegapix by the schema, the histogram statistics by the collection pool, kbfsize
+      ; at one), so 5 leaves every value as it is and only 2 and 1 widen the buckets - the
+      ; panel offers exactly those three as Exact / Close / Loose.
+      ; With 8-way dihedral orientation matching active, fold portrait/landscape aspect
+      ; ratios directly from imgwidth/imgheight onto max(w/h, h/w) so 90/270-degree rotated
+      ; copies land in the same group even at Exact precision (inverting the 5-decimal
+      ; rounded imgwhratio turned 4000x6000 into 1.49999 instead of 1.50000).
+      If (engDihedral=1 && RegExMatch(A_LoopField, "i)^\s*imgwhratio\s*$"))
+         engExpr := "Round(CASE WHEN imgwidth>0 AND imgheight>0 THEN CASE WHEN imgwidth<imgheight THEN cast(imgheight AS float)/imgwidth ELSE cast(imgwidth AS float)/imgheight END ELSE imgwhratio END," usePrecision ")"
+      Else
+         engExpr := !RegExMatch(A_LoopField, notFloatsRegEX) ? "Round(" A_LoopField "," usePrecision ")" : A_LoopField
+      engSelKeys .= ", " engExpr " AS k" engKeyCount
+      engOrderKeys .= (engKeyCount ? ", " : "") "k" engKeyCount
+      ; imgfile and imgpixfmt are declared COLLATE NOCASE, so SQLite groups and
+      ; orders them case-insensitively and the DLL's key builder must fold too
+      If RegExMatch(A_LoopField, "i)^\s*(imgfile|imgpixfmt|imgfolder)\s*$")
+         engNocaseMask |= (1 << engKeyCount)
+
+      engKeyCount++
+   }
+}
+
 retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, precision:="") {
    ; rowSize: sizeof(DupeCandRow) in dupes-search.h - imgidu, fsize, megapix, groupID, pathOffset
    ; enginePath: the database the DLL's read-only handle was last opened on, see below
@@ -89698,7 +89732,8 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
 
    If scu
    {
-      rr := collectSQLFileInfosNow(scu, 0, 1, 2, 0, dupesStringFilter, dupesFilterStringIsNot, dupesFilterStringPos, dupesFilterWhat)
+      pixFlipOpt := InStr(scu, "pixelz") ? wantFlipped : ""
+      rr := collectSQLFileInfosNow(scu, 0, 1, 2, 0, dupesStringFilter, dupesFilterStringIsNot, dupesFilterStringPos, dupesFilterWhat, pixFlipOpt)
       If (rr!=0)
       {
          If (rr=-3)
@@ -89766,7 +89801,12 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
 
    includeNegatives := ""
    If (findInvertedDupes=1 && includeHash)
-      includeNegatives := (userFindDupesFilterHamDist=2) ? ", p.small" : ", p.big"
+   {
+      If (userFindDupesFilterHamDist=2)
+         includeNegatives := ", p.small"
+      Else If !includePixels
+         includeNegatives := ", p.big"
+   }
 
    If (dupesPixInitGood!=1)
       initDupesPixelsPool()
@@ -89792,34 +89832,7 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
 
    doStartLongOpDance()
    startOperation := A_TickCount
-   engKeyCount := 0
-   engNocaseMask := 0
-   engSelKeys := ""
-   engOrderKeys := ""
-   Loop, Parse, % searchCols, CSV
-   {
-      If !A_LoopField
-         Continue
-
-      ; Every column this rounds is stored at five decimals or fewer (imgwhratio and
-      ; imgmegapix by the schema, the histogram statistics by the collection pool, kbfsize
-      ; at one), so 5 leaves every value as it is and only 2 and 1 widen the buckets - the
-      ; panel offers exactly those three as Exact / Close / Loose.
-      ; With 8-way dihedral orientation matching active, fold portrait/landscape aspect
-      ; ratios onto max(w/h, h/w) so 90/270-degree rotated copies land in the same group.
-      If (engDihedral=1 && RegExMatch(A_LoopField, "i)^\s*imgwhratio\s*$"))
-         engExpr := "Round(CASE WHEN imgwhratio>0 AND imgwhratio<1 THEN 1.0/imgwhratio ELSE imgwhratio END," usePrecision ")"
-      Else
-         engExpr := !RegExMatch(A_LoopField, notFloatsRegEX) ? "Round(" A_LoopField "," usePrecision ")" : A_LoopField
-      engSelKeys .= ", " engExpr " AS k" engKeyCount
-      engOrderKeys .= (engKeyCount ? ", " : "") "k" engKeyCount
-      ; imgfile and imgpixfmt are declared COLLATE NOCASE, so SQLite groups and
-      ; orders them case-insensitively and the DLL's key builder must fold too
-      If RegExMatch(A_LoopField, "i)^\s*(imgfile|imgpixfmt|imgfolder)\s*$")
-         engNocaseMask |= (1 << engKeyCount)
-
-      engKeyCount++
-   }
+   dupesBuildKeyClauses(searchCols, usePrecision, engDihedral, notFloatsRegEX, engKeyCount, engNocaseMask, engSelKeys, engOrderKeys)
 
    If (engKeyCount<1)
    {
@@ -89847,7 +89860,7 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
    engHasFlip := (wantFlipped=1 && hashB) ? 1 : 0
    ; 0 none, 1 MSD (stored), 2 ZNCC (stored), 3 transient p.big (dihedral/quality only)
    engHasPix := !includePixels ? 0 : (PerformMSDonDupes=1 ? (dupesUseZNCC=1 ? 2 : 1) : 3)
-   engNegKind := includeNegatives ? userFindDupesFilterHamDist : 0
+   engNegKind := (findInvertedDupes=1 && includeHash) ? userFindDupesFilterHamDist : 0
    engineSQL := dupesCandidateSQL(includeHash, includePixels includeNegatives, engSelKeys, engWhere, engOrder)
    If !DllCall("qpvmain.dll\dupesQueryBeginEx", "WStr", engineSQL, "int", engKeyCount, "uint", engNocaseMask, "int", engHasHash, "int", engHasFlip, "int", engHasPix, "int", 1024, "int", graylevelCompressor, "int", engNegKind, "int", userpHashMode + 1, "int", engDihedral, "int", engMinQuality, "int")
    {
@@ -89864,7 +89877,12 @@ retrieveDupesByProperties(theseCols, SortCriterion:=0, mustForceHashes:=0, preci
          includeNegatives := ""
          engHasPix := 0
          engNegKind := 0
-         engDihedral := 0
+         If (engDihedral=1)
+         {
+            engDihedral := 0
+            dupesBuildKeyClauses(searchCols, usePrecision, 0, notFloatsRegEX, engKeyCount, engNocaseMask, engSelKeys, engOrderKeys)
+            engOrder := StrLen(SortCriterion)>1 ? engOrderKeys ", " SortCriterion : engOrderKeys ", imgmegapix, fsize"
+         }
          engMinQuality := 0
          engineSQL := dupesCandidateSQL(includeHash, includePixels, engSelKeys, engWhere, engOrder)
          gotQuery := DllCall("qpvmain.dll\dupesQueryBeginEx", "WStr", engineSQL, "int", engKeyCount, "uint", engNocaseMask, "int", engHasHash, "int", engHasFlip, "int", engHasPix, "int", 1024, "int", graylevelCompressor, "int", engNegKind, "int", userpHashMode + 1, "int", 0, "int", 0, "int") ? 1 : 0
@@ -92001,7 +92019,7 @@ PanelFindDupes(dummy:=0) {
     sml := (PrefsLargeFonts=1) ? 40 : 30
     GuiAddButton("x+5 w" sml " hp gBtnHelpDupesPrecision", " ?", "Help")
 
-    fingWid := (PrefsLargeFonts=1) ? 170 : 100
+    fingWid := (PrefsLargeFonts=1) ? 200 : 130
     fingEdt := (PrefsLargeFonts=1) ? 70 : 50
     thumbu := (PrefsLargeFonts=1) ? 90 : 70
     Gui, Tab, 2
@@ -92027,8 +92045,8 @@ PanelFindDupes(dummy:=0) {
     Gui, Add, UpDown, vuserFindDupesMSElvl gupdateUIdupesPanel Range0-400, % userFindDupesMSElvl
     Gui, Add, Checkbox, xs+15 y+6 Checked%dupesUseZNCC% vdupesUseZNCC, Use ZNCC instead of MSD (brightness && contrast invariant)
     Gui, Add, Text, xs y+10 hp +0x200 vtxtDupesMinQ, Min. image detail quality (0 = off):
-    GuiAddEdit("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit3 veditFq", dupesMinQuality, "Minimum gradient quality (0-100) to exclude flat/blank images")
-    Gui, Add, UpDown, vdupesMinQuality gupdateUIdupesPanel Range0-100, % dupesMinQuality
+    GuiAddEdit("x+5 w" fingEdt " number -multi limit3 veditFq", dupesMinQuality, "Minimum gradient quality (0-100) to exclude flat/blank images")
+    Gui, Add, UpDown, vdupesMinQuality Range0-100, % dupesMinQuality
 
     Gui, Tab, 3
     Gui, Add, Text, x+15 y+15 w%txtWid% Section, These options allow altering how image data is collected. For best results, these settings should be altered only once, before any data is collected. All processes can be interrupted and resumed at any time.
@@ -92140,14 +92158,15 @@ updateUIimageHashPreview() {
           {
              pX := A_Index - 1
              allLoops++
-             ; The dots are drawn row-major from the top-left, but the three hashes
+             ; The dots are drawn row-major from the top-left, but the four hashes
              ; do not agree on where that lands in the 64-bit value:
-             ;   pHash  - calcPHashAlgo() shifts a mask left from 1, so DCT
-             ;            coefficient 0 sits in bit 0 and dot 1 is bit position 1.
-             ;   dHash / wHash / dHash 2D - the bits are assembled MSB-first, so the FIRST
-             ;            bit lands in bit 63 and the map has to be flipped.
+             ;   pHash / wHash  - packed LSB-first so coarsest DCT / Haar scales sit
+             ;            at bit 0 (top-left) and finest scales at bit 63 (bottom-right),
+             ;            meaning rCrop trims the finest details first.
+             ;   dHash / dHash 2D - assembled MSB-first, so the first gradient lands
+             ;            in bit 63 and the map has to be flipped.
              ; hammingDistance() always crops counting up from the LSB.
-             bitPos := (hamType=3) ? allLoops : 65 - allLoops
+             bitPos := (hamType=3 || hamType=4) ? allLoops : 65 - allLoops
              If (isInRange(bitPos, lCrop + 1, 64 - rCrop) && hamType>1)
                 Gdip_FillRectangle(G, pBrushD, pX*(dotu + 3) + 2, pY*(dotu + 3) + 2, dotu, dotu)
           }
@@ -92292,8 +92311,6 @@ BTNfindDupesNow() {
    GuiControlGet, BreakDupesGroups
    findDupesPrecision := dupesPrecisionFromUI(UIfindDupePrecision)
    dupesMinQuality := clampInRange(dupesMinQuality, 0, 100)
-   If (userFindDupesFilterHamDist!=3)
-      findRotatedDupes := 0
 
    If GuiCtrlGet("UIcheckimgfile")
       columnus .= "imgfile,"
@@ -92366,7 +92383,7 @@ BTNfindDupesNow() {
    {
       findFlippedDupes := hamDistLBorderCrop := hamDistRBorderCrop := findInvertedDupes := 1
       userFindDupesHamDistLvl := userFindDupesFilterHamDist := 2
-      BreakDupesGroups := PerformMSDonDupes := findRotatedDupes := dupesUseZNCC := dupesMinQuality := 0
+      BreakDupesGroups := PerformMSDonDupes := dupesUseZNCC := dupesMinQuality := 0
       columnus := "imgframes,imgwhratio"
    } Else If (userFindDupePresets=2)
       columnus := "imgavg,imghpeak,imgmedian,imghlow,imghrange,imghmode,imgframes,imgwhratio"
@@ -92453,7 +92470,7 @@ BtnHelpDupesPrecision() {
 }
 
 BtnHelpDupesHashes() {
-   msgBoxWrapper(appTitle ": HELP", "Each image is reduced to a greyscale fingerprint of 9x8 and 32x32 pixels, optionally blurred, and a hash packs 64 yes/no answers about it into a 64-bit value:`n`n- dHash 8x8: from the 9x8 fingerprint; each bit tells whether a pixel is darker than its right-hand neighbour, i.e. the sign of the horizontal gradient. Robust to brightness and contrast changes.`n`n- pHash DCT 32x32: a two-dimensional discrete cosine transform of the 32x32 fingerprint; the 8x8 lowest non-DC AC frequencies (1..8 x 1..8) are kept and each bit tells whether that coefficient is above the median (or the average, see the «Collect data» tab) of the 64. Excluding DC makes it invariant to overall brightness shifts and captures the coarse 2D structure cleanly; it is the most robust to rescaling, compression and mild edits.`n`n- wHash Haar 32x32: multi-resolution 2D Haar wavelet transform (32x32 -> 8x8 -> 3-level Mallat pyramid) computed directly from the 32x32 fingerprint; packs the signs of all 63 non-DC Haar wavelet coefficients plus a zero-mean radial center-vs-border contrast bit. Captures spatially localized multi-scale structure with strict brightness and contrast invariance.`n`n- dHash 2D 32x32: double-gradient hash computed directly from the 32x32 fingerprint via exact integer area-box downsampling: 32 horizontal gradient bits (9x4 grid) plus 32 vertical gradient bits (4x9 grid). Fixes 1D dHash's blind spot on horizontal stripes and vertical gradients while remaining fast and brightness/contrast invariant.`n`nTwo hashes are compared by their Hamming distance: the number of bits that differ, out of 64 (an XOR followed by a bit count). Zero means identical hashes; the threshold is the largest distance still accepted as a match, so higher values yield more matches and more false positives. The left and right crops discard that many bits at either end of the hash before counting; the blue dots in the preview show what remains: image/wavelet/gradient bits for dHash, wHash and dHash 2D, and DCT frequencies for pHash, from the lowest at the top-left.`n`nOrientation & colour matching: horizontal flips use a second hash on the mirrored fingerprint; for pHash, 8-way DCT dihedral matching checks all four 90-degree rotations and all four flips directly in DCT space (and folds portrait/landscape aspect ratios automatically); inverted images use the negative fingerprint computed during the search.`n`nPixel similarity filter (32x32): refines hash matches using either Mean-Squared Difference (MSD) or Zero-mean Normalized Cross-Correlation (ZNCC, invariant to brightness and contrast shifts), both mapped onto 0..400 (0 = identical, 50 = default threshold).`n`nMinimum detail quality (0..100): computes a PDQ-calibrated gradient score from the 32x32 fingerprint and excludes flat, blank or near-featureless images (e.g. set 20-50) before candidate grouping so they cannot collapse into false duplicate groups.", -1, 0, 0)
+   msgBoxWrapper(appTitle ": HELP", "Each image is reduced to a greyscale fingerprint of 9x8 and 32x32 pixels, optionally blurred, and a hash packs 64 yes/no answers about it into a 64-bit value:`n`n- dHash 8x8: from the 9x8 fingerprint; each bit tells whether a pixel is darker than its right-hand neighbour, i.e. the sign of the horizontal gradient. Robust to brightness and contrast changes.`n`n- pHash DCT 32x32: a two-dimensional discrete cosine transform of the 32x32 fingerprint; the 8x8 lowest non-DC AC frequencies (1..8 x 1..8) are kept and each bit tells whether that coefficient is above the median (or the average, see the «Collect data» tab) of the 64. Excluding DC makes it invariant to overall brightness shifts and captures the coarse 2D structure cleanly; it is the most robust to rescaling, compression and mild edits.`n`n- wHash Haar 32x32: multi-resolution 2D Haar wavelet transform (32x32 -> 8x8 -> 3-level Mallat pyramid) computed directly from the 32x32 fingerprint; packs the signs of all 63 non-DC Haar wavelet coefficients plus a zero-mean radial center-vs-border contrast bit. Captures spatially localized multi-scale structure with strict brightness and contrast invariance.`n`n- dHash 2D 32x32: double-gradient hash computed directly from the 32x32 fingerprint via exact integer area-box downsampling: 32 horizontal gradient bits (9x4 grid) plus 32 vertical gradient bits (4x9 grid). Fixes 1D dHash's blind spot on horizontal stripes and vertical gradients while remaining fast and brightness/contrast invariant.`n`nTwo hashes are compared by their Hamming distance: the number of bits that differ, out of 64 (an XOR followed by a bit count). Zero means identical hashes; the threshold is the largest distance still accepted as a match, so higher values yield more matches and more false positives. The left and right crops discard that many bits at either end of the hash before counting; the blue dots in the preview show what remains: image/gradient areas for dHash and dHash 2D, and DCT frequencies / Haar wavelet scales from coarsest at top-left to finest at bottom-right for pHash and wHash.`n`nOrientation & colour matching: horizontal flips use a second hash on the mirrored fingerprint; for pHash, 8-way DCT dihedral matching checks all four 90-degree rotations and all four flips directly in DCT space (and folds portrait/landscape aspect ratios automatically); inverted images use the negative fingerprint computed during the search.`n`nPixel similarity filter (32x32): refines hash matches using either Mean-Squared Difference (MSD) or Zero-mean Normalized Cross-Correlation (ZNCC, invariant to brightness and contrast shifts), both mapped onto 0..400 (0 = identical, 50 = default threshold).`n`nMinimum detail quality (0..100): computes a PDQ-calibrated gradient score from the 32x32 fingerprint and excludes flat, blank or near-featureless images (e.g. set 20-50) before candidate grouping so they cannot collapse into false duplicate groups.", -1, 0, 0)
 }
 
 BTNhelpFindDupes() {

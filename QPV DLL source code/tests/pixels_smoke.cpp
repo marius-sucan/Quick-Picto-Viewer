@@ -178,13 +178,9 @@ static void histogramMatchesTheAHK() {
 
         // the pixel count the statistics divide by is the bitmap's, not the histogram's
         const int w = 64, h = (int)((total + 63)/64);
-        Gdiplus::GpBitmap *b2 = NULL;
-        Gdiplus::DllExports::GdipCreateBitmapFromScan0(w, h, 0, PixelFormat32bppARGB, NULL, &b2);
-
         DupePixResult got;
-        if (!dpHistogram(b2, w, h, got)) { bad++; Gdiplus::DllExports::GdipDisposeImage(b2); continue; }
+        if (!dpHistogramFromBins(gShimHistogram, w, h, got)) { bad++; continue; }
         const RefHisto want = refHistogram(gShimHistogram, w, h);
-        Gdiplus::DllExports::GdipDisposeImage(b2);
 
         if (got.avg!=want.avg || got.median!=want.median || got.peak!=want.peak || got.low!=want.low
          || got.rms!=want.rms || got.range!=want.range || got.mode!=want.mode || got.minu!=want.minu)
@@ -201,11 +197,8 @@ static void histogramMatchesTheAHK() {
     {
         for ( int i = 0 ; i < 256 ; i++) gShimHistogram[i] = 0;
         gShimHistogram[128] = 64*64;
-        Gdiplus::GpBitmap *b3 = NULL;
-        Gdiplus::DllExports::GdipCreateBitmapFromScan0(64, 64, 0, PixelFormat32bppARGB, NULL, &b3);
         DupePixResult solid;
-        const bool ok = dpHistogram(b3, 64, 64, solid);
-        Gdiplus::DllExports::GdipDisposeImage(b3);
+        const bool ok = dpHistogramFromBins(gShimHistogram, 64, 64, solid);
         check(ok && solid.minu==solid.low && solid.minu==solid.peak && fabs(solid.minu - 129.0/256.0) < 1e-5,
               "a solid-colour image stores its own level as the rarest");
     }
@@ -281,8 +274,12 @@ static void luminanceUsesBT709() {
         b->bgra[(size_t)i*4 + 3] = samples[i].a;
     }
 
-    check(dpToLuminance(b, 9, 1), "dpToLuminance converts a 32bpp bitmap in place");
+    UINT hist[256];
+    gShimLastLockFmt = 0;
+    check(dpToLuminance(b, 9, 1, hist), "dpToLuminance converts a 32bpp bitmap in place");
+    check(gShimLastLockFmt==PixelFormat32bppARGB, "32bppARGB bitmap locks in native 32bppARGB");
     int badLuma = 0, badAlpha = 0, badGray = 0;
+    UINT wantHist[256] = {};
     for (int i = 0; i < 9; i++)
     {
         const unsigned char cb = b->bgra[(size_t)i*4 + 0];
@@ -292,11 +289,27 @@ static void luminanceUsesBT709() {
         if (cb != cg || cg != cr) badGray++;
         if (cb != samples[i].want) badLuma++;
         if (ca != samples[i].a) badAlpha++;
+        wantHist[samples[i].want]++;
     }
     check(badGray==0,  "every output pixel has R == G == B");
     check(badLuma==0,  "primaries and secondaries match BT.709 (R=54, G=182, B=18)");
     check(badAlpha==0, "the alpha channel is preserved");
+    check(memcmp(hist, wantHist, sizeof(hist))==0, "fused histogram bins match exact BT.709 pixel luma counts");
     Gdiplus::DllExports::GdipDisposeImage(b);
+
+    // Premultiplied 32bppPARGB (WIC & FreeImage decodes) must lock in native PARGB (zero-copy)
+    // and strictly preserve luma <= alpha.
+    Gdiplus::GpBitmap *pb = NULL;
+    Gdiplus::DllExports::GdipCreateBitmapFromScan0(2, 1, 0, PixelFormat32bppPARGB, NULL, &pb);
+    pb->bgra = { 0, 128, 0, 128,  100, 0, 200, 200 };
+    gShimLastLockFmt = 0;
+    UINT phist[256];
+    check(dpToLuminance(pb, 2, 1, phist), "dpToLuminance converts 32bppPARGB bitmap");
+    check(gShimLastLockFmt==PixelFormat32bppPARGB, "32bppPARGB bitmap locks in native 32bppPARGB (zero-copy)");
+    check(pb->bgra[0] <= pb->bgra[3] && pb->bgra[4] <= pb->bgra[7]
+       && pb->bgra[0] == (unsigned char)((7152 * 128 + 5000) / 10000),
+          "premultiplied luminance preserves luma <= A and exact BT.709 weights");
+    Gdiplus::DllExports::GdipDisposeImage(pb);
 
     // Every neutral grey 0..255 must map identically (no rounding drift).
     Gdiplus::GpBitmap *ramp = NULL;
@@ -313,10 +326,10 @@ static void luminanceUsesBT709() {
     for (int v = 0; v < 256; v++)
         if (ramp->bgra[(size_t)v*4 + 0] != (unsigned char)v) badRamp++;
     check(badRamp==0, "neutral greys 0..255 stay exact (v -> v)");
+    check(!dpToLuminance(ramp, 0, 8), "a degenerate size is refused");
     Gdiplus::DllExports::GdipDisposeImage(ramp);
 
     check(!dpToLuminance(NULL, 8, 8), "a missing bitmap is refused");
-    check(!dpToLuminance(ramp, 0, 8), "a degenerate size is refused");
 }
 
 static void resizeAsksForTheRightModes() {
@@ -700,10 +713,12 @@ static void jobPipeline() {
     // the blur is two passes, the way Gdip_GaussianBlur() applied it
     cfg.applyBlur = 1;
     gShimBlurCalls = 0;
+    gShimHistogramCalls = 0;
     DupePixResult res5;
     runOne(L"img5.jpg", cfg, res5);
     check(res5.status==DP_OK && gShimBlurCalls==2, "the blur runs as two passes");
-    check(gShimHistogramCalls > 0, "the histogram was measured");
+    check(gShimHistogramCalls==0 && res5.avg > 0.0 && res5.peak >= res5.low,
+          "histogram computed in single luminance pass without GdipBitmapGetHistogram");
     cfg.applyBlur = 0;
 
     // the flipped fingerprint is the mirror of the unflipped one, and no second decode

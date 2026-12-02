@@ -199,6 +199,39 @@ int main(int argc, char **argv) {
         }
     }
 
+    // Large-buffer SSE2 unsigned reduction check: count in (33025..65536] with near-255
+    // values produces sum(a^2) > INT32_MAX (up to 4.26B < UINT32_MAX). A signed cast from
+    // _mm_cvtsi128_si32() sign-extends negative and corrupts ZNCC.
+    {
+        const int bigCounts[2] = { 40000, 65536 };
+        for (int ci = 0; ci < 2; ci++) {
+            const int n = bigCounts[ci];
+            std::vector<unsigned char> ba(n), bb(n);
+            std::vector<double> da(n), db(n);
+            for (int i = 0; i < n; i++) {
+                const int va = 240 + (int)(rng() % 16);
+                const int vb = 240 + (int)(rng() % 16);
+                ba[i] = (unsigned char)va; da[i] = (double)va;
+                bb[i] = (unsigned char)vb; db[i] = (double)vb;
+            }
+            for (int inv = 0; inv <= 1; inv++) {
+                const int want = refZNCC(da, db, n, 1, inv != 0);
+                const int got  = znccScore(ba.data(), bb.data(), n, 1, inv != 0);
+                cases++;
+                if (want != got) {
+                    printf("  ZNCC large-buffer mismatch n=%d inv=%d want=%d got=%d\n", n, inv, want, got);
+                    mismatchZNCC++;
+                }
+            }
+            // Identical near-255 high-variance buffer (must score 0, not negative-overflow garbage)
+            if (znccScore(ba.data(), ba.data(), n, 1, false) != 0) {
+                printf("  ZNCC large-buffer self-match FAILED for n=%d\n", n);
+                mismatchZNCC++;
+            }
+            cases++;
+        }
+    }
+
     // Explicit boundary cases.
     struct { int a, b; const char *name; } edges[] = {
         {0, 0, "both black"}, {255, 255, "both white"},

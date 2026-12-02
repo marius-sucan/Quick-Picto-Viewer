@@ -115,6 +115,19 @@ if ! cmp -s zncc_extract.cpp zncc_extract.orig; then
 else
     echo "  ERROR: the ZNCC mutation did not apply - update the sed pattern"; fail=1
 fi
+cp zncc_extract.orig zncc_extract.cpp
+sed -i 's|(INT64)(UINT)_mm_cvtsi128_si32(vSumAA)|(INT64)_mm_cvtsi128_si32(vSumAA)|' zncc_extract.cpp
+if ! cmp -s zncc_extract.cpp zncc_extract.orig; then
+    g++ $CXXFLAGS -o zncc_mutant msd_oracle.cpp 2>/dev/null
+    if ./zncc_mutant 20260807 > /dev/null 2>&1; then
+        echo "  ERROR: the ZNCC overflow mutant passed - unsigned 32-bit reduction is not being tested"; fail=1
+    else
+        echo "   ok - the ZNCC mutant is caught (signed int32 overflow in large-buffer reduction)"
+    fi
+    rm -f zncc_mutant
+else
+    echo "  ERROR: the ZNCC overflow mutation did not apply - update the sed pattern"; fail=1
+fi
 mv zncc_extract.orig zncc_extract.cpp
 
 echo

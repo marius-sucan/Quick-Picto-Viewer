@@ -47,7 +47,6 @@ __attribute__((unused)) static void fnOutputDebug(std::string s) {
 
 // three literal declarations from dupes-search.h, outside the sliced region
 const double div2sz = sqrt(2.0 / 32.0);
-const double div2sq = 1 / sqrt(2.0);
 std::array<double, 1025> DCTcoeffs;
 
 #include "dct_extract.cpp"       // verbatim: calculateDCT + calcPHashAlgo, for pHash
@@ -1072,7 +1071,7 @@ static void negativesMeetTheirOriginals(const char *dbPath) {
         }
         dupesHashEnd();
 
-        const std::wstring full = widen("SELECT images.imgidu, fullPath, imgmegapix, fsize, pHash, pHash, p.big, p.big,"
+        const std::wstring full = widen("SELECT images.imgidu, fullPath, imgmegapix, fsize, pHash, pHash, p.big,"
                                         " grp AS k0 FROM images LEFT JOIN imagesPixels AS p ON p.imgidu=images.imgidu"
                                         " ORDER BY k0, imgmegapix, fsize");
         dupesClearPairs();
@@ -1335,24 +1334,28 @@ static void dihedralQualityAndZnccEndToEnd(const char *dbPath) {
 
     std::string setup =
         "CREATE TABLE images (imgidu INTEGER PRIMARY KEY, fullPath TEXT, imgmegapix REAL, fsize INT,"
-        " imgwhratio REAL, isDeleted INT, pHash TEXT);"
+        " imgwidth INT, imgheight INT, imgwhratio FLOAT AS (round(cast(imgwidth AS float)/imgheight, 5)),"
+        " isDeleted INT, pHash TEXT);"
         "CREATE TABLE imagesPixels (imgidu INTEGER PRIMARY KEY, big BLOB);";
-    auto addRow = [&](int id, const char *name, double ratio, int fsz, const std::vector<unsigned char> &big) {
+    auto addRow = [&](int id, const char *name, int w, int h, int fsz, const std::vector<unsigned char> &big) {
         char sql[256];
         snprintf(sql, sizeof(sql),
-                 "INSERT INTO images VALUES (%d, '%s', 12.0, %d, %.5f, 0, NULL);",
-                 id, name, fsz, ratio);
+                 "INSERT INTO images (imgidu, fullPath, imgmegapix, fsize, imgwidth, imgheight, isDeleted, pHash)"
+                 " VALUES (%d, '%s', 24.0, %d, %d, %d, 0, NULL);",
+                 id, name, fsz, w, h);
         setup += sql;
         setup += "INSERT INTO imagesPixels VALUES (" + std::to_string(id) + ", X'" + qeHex(big) + "');";
     };
-    // Row 1 (D, portrait 0.75) sorts first in group so dropping it via keepMask forces
-    // compaction of dupesScanDihedral / dupesScanInvDihedral for rows A, B, C!
-    addRow(1, "drop_me.jpg", 0.75000, 1000, imgD);
-    addRow(2, "orig_land.jpg", 1.33333, 2000, imgA);
-    addRow(3, "rot90_bright.jpg", 0.75000, 3000, imgB);
-    addRow(4, "rot270_inv.jpg", 0.75000, 4000, imgC);
-    addRow(5, "flat1.jpg", 1.33333, 5000, flat1);
-    addRow(6, "flat2.jpg", 1.33333, 6000, flat2);
+    // Use 3:2 DSLR dimensions (6000x4000 vs 4000x6000) at Exact precision (5 decimals):
+    // round(4000/6000, 5) = 0.66667, whose reciprocal 1/0.66667 = 1.49999 != 1.50000;
+    // computing directly from imgwidth/imgheight lands portrait and landscape in the exact same group.
+    // Row 1 (D, portrait) sorts first so dropping it via keepMask forces compaction of dihedral arrays.
+    addRow(1, "drop_me.jpg",      4000, 6000, 1000, imgD);
+    addRow(2, "orig_land.jpg",    6000, 4000, 2000, imgA);
+    addRow(3, "rot90_bright.jpg", 4000, 6000, 3000, imgB);
+    addRow(4, "rot270_inv.jpg",   4000, 6000, 4000, imgC);
+    addRow(5, "flat1.jpg",        6000, 4000, 5000, flat1);
+    addRow(6, "flat2.jpg",        6000, 4000, 6000, flat2);
 
     check(SQ.exec!=NULL && SQ.exec(db, setup.c_str(), NULL, NULL, NULL)==SQLITE_OK,
           "dihedral/ZNCC: populate scratch database");
@@ -1367,19 +1370,27 @@ static void dihedralQualityAndZnccEndToEnd(const char *dbPath) {
     const std::wstring wScratch = widen(scratch);
     check(dupesEngineInit(wScratch.c_str())==1, "dihedral/ZNCC: open scratch database");
 
-    // Orientation-invariant aspect ratio grouping folds 0.75 -> 1.33 to match 1.33333 -> 1.33!
+    // Single p.big column (shared by dihedral/ZNCC/quality + inverted negative) and exact
+    // imgwidth/imgheight aspect folding at precision 5 (Exact).
     const std::wstring sql = widen(
-        "SELECT images.imgidu, fullPath, imgmegapix, fsize, pHash, p.big, p.big,"
-        " Round(CASE WHEN imgwhratio>0 AND imgwhratio<1 THEN 1.0/imgwhratio ELSE imgwhratio END, 2) AS k0"
+        "SELECT images.imgidu, fullPath, imgmegapix, fsize, pHash, p.big,"
+        " Round(CASE WHEN imgwidth>0 AND imgheight>0 THEN CASE WHEN imgwidth<imgheight THEN cast(imgheight AS float)/imgwidth ELSE cast(imgwidth AS float)/imgheight END ELSE imgwhratio END, 5) AS k0"
         " FROM images INNER JOIN imagesPixels p ON p.imgidu=images.imgidu"
         " WHERE images.isDeleted=0 AND ifnull(pHash, '')!=''"
         " ORDER BY k0, imgmegapix, fsize;");
+
+    // Reject duplicate p.big column layout when hasPix already supplies p.big for negKind >= 3
+    const std::wstring dupBigSql = widen(
+        "SELECT images.imgidu, fullPath, imgmegapix, fsize, pHash, p.big, p.big, 1 AS k0"
+        " FROM images INNER JOIN imagesPixels p ON p.imgidu=images.imgidu ORDER BY k0;");
+    check(dupesQueryBeginEx(dupBigSql.c_str(), 1, 0, 1, 0, 3, 1024, 1, 3, 1, 1, 20)==0,
+          "dupesQueryBeginEx rejects redundant duplicate p.big column when negKind >= 3");
 
     // Pass 1: hasPix=3 (transient p.big), dihedral=1, minQuality=20, negKind=3
     check(dupesQueryBeginEx(sql.c_str(), 1, 0, 1, 0, /*hasPix=transient*/ 3, 1024, 1, /*negKind*/ 3, 1, /*dihedral*/ 1, /*minQuality*/ 20)==1,
           "dihedral/ZNCC: dupesQueryBeginEx(hasPix=3, dihedral=1, minQuality=20)");
     while (dupesQueryStep(100)==1) {}
-    check(dupesQueryRowCount()==4, "minQuality=20 drops both flat images while folding 4:3 & 3:4 into 1 group");
+    check(dupesQueryRowCount()==4, "minQuality=20 drops both flat images while folding 3:2 & 2:3 at Exact precision");
     check(dupesPixData.empty(), "hasPix=3 allocates zero pixel RAM in dupesPixData");
     check(dupesScanDihedral.size()==4*7 && dupesScanInvDihedral.size()==4*7,
           "dupesQueryStep populates dihedral and invDihedral for all 4 kept rows");
@@ -1423,6 +1434,26 @@ static void dihedralQualityAndZnccEndToEnd(const char *dbPath) {
           "dihedral/ZNCC: minQuality=0 prepares cleanly");
     while (dupesQueryStep(100)==1) {}
     check(dupesQueryRowCount()==6, "minQuality=0 keeps all 6 rows including the two flat images");
+
+    // Pass 4: stale/pre-AC stored pHash in DB must still match in dihedral mode because
+    // dupesQueryStep() syncs the identity hash to fresh all8[0] from p.big.
+    dupesEngineRelease();
+    check(SQ.exec(db, "UPDATE images SET pHash='deadbeefcafebabe' WHERE imgidu=2;", NULL, NULL, NULL)==SQLITE_OK,
+          "dihedral/ZNCC: poison row 2 stored pHash to simulate stale pre-AC DB");
+    check(dupesEngineInit(wScratch.c_str())==1, "dihedral/ZNCC: reopen after stale pHash update");
+    check(dupesQueryBeginEx(sql.c_str(), 1, 0, 1, 0, 3, 1024, 1, 3, 1, 1, 20)==1,
+          "dihedral/ZNCC: prepare with stale stored pHash");
+    while (dupesQueryStep(100)==1) {}
+    check(dupesScanBuildFromQuery(keep, 4, 100)==1, "dihedral/ZNCC: build scan with stale stored pHash");
+    while (dupesScanStep(2, 0, 0, 1, 2, 100)) {}
+    bool staleAB = false, staleAC = false;
+    for (size_t i = 0; i < dupesPairsList.size(); i++) {
+        const DupePairRec &p = dupesPairsList[i];
+        if (((p.idA==102 && p.idB==101) || (p.idA==101 && p.idB==102)) && p.hamDist==0) staleAB = true;
+        if (((p.idA==103 && p.idB==101) || (p.idA==101 && p.idB==103)) && p.hamDist==0) staleAC = true;
+    }
+    check(staleAB && staleAC, "dihedral mode syncs identity hash to all8[0], immune to stale stored pHash");
+    dupesClearPairs();
 
     dupesEngineRelease();
     SQ.close_v2(db);

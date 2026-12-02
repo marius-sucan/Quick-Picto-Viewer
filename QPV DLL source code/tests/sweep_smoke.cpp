@@ -1114,7 +1114,7 @@ static void dihedralAndZnccContract() {
         const std::vector<DupePairRec> ref = dupesPairsList;
 
         const UINT gs[2] = {0, M};
-        int badTeams = 0;
+        int badTeams = 0, mihActiveCount = 0;
         const int teams[3] = {1, 2, 4};
         for (int t = 0; t < 3; t++) {
             dupesSweepSetThreads(teams[t]);
@@ -1124,11 +1124,30 @@ static void dihedralAndZnccContract() {
             dupesScanFeedDihedral(0, M, dih.data(), invDih.data());
             dupesScanSetGroups(gs, 1);
             while (dupesScanStep(/*thr*/ 4, 0, 0, /*inv*/ 1, /*dihedral*/ 2, 200)) {}
+            // dupesScanMihBlock is only ever set when the multi-index path swept the group
+            if (dupesScanMihBlock > 0) mihActiveCount++;
             if (!samePairs(ref, dupesPairsList)) badTeams++;
         }
+        // Also verify MIH activates at r = 6 (threshold 7, mult = 16), which the old
+        // unscaled bfPairs cost check wrongly aborted to O(M^2 * 16) brute force.
+        dupesClearPairs();
+        dupesSweepSetThreads(2);
+        dupesScanBegin(M, 1, 1024, 1, 0);
+        dupesScanFeed(0, M, hashes.data(), NULL, inv.data(), ids.data(), NULL);
+        dupesScanFeedDihedral(0, M, dih.data(), invDih.data());
+        dupesScanSetGroups(gs, 1);
+        while (dupesScanStep(/*thr*/ 7, 0, 0, /*inv*/ 1, /*dihedral*/ 2, 200)) {}
+        const bool mihActiveR6 = (dupesScanMihBlock > 0);
+        const std::vector<DupePairRec> mihR6 = dupesPairsList;
+        dupesClearPairs();
+        dupesSweepPairsDihedral(hashes.data(), dih.data(), inv.data(), invDih.data(), ids.data(),
+                                NULL, M, /*thr*/ 7, 0, 0, /*inv*/ 1, /*doMSD*/ 0, 1, 0, (int)M, 0, &hoff);
+        const bool r6Matches = samePairs(dupesPairsList, mihR6);
         dupesSweepSetThreads(0);
-        check(badTeams == 0 && ref.size() >= 70,
-              "large-group dihedral+invDihedral MIH matches brute force byte-for-byte across teams 1/2/4");
+        check(badTeams == 0 && ref.size() >= 70 && mihActiveCount == 3,
+              "large-group dihedral+invDihedral MIH activates and matches brute force byte-for-byte across teams 1/2/4");
+        check(mihActiveR6 && r6Matches,
+              "dihedral+invDihedral MIH activates at r=6 (mult=16) and matches brute force byte-for-byte");
     }
 
     dupesClearPairs();

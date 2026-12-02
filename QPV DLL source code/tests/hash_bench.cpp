@@ -55,7 +55,6 @@ __attribute__((unused)) static void fnOutputDebug(std::string) {}
 #include "header_extract.h"
 
 const double div2sz = sqrt(2.0 / 32.0);
-const double div2sq = 1 / sqrt(2.0);
 std::array<double, 1025> DCTcoeffs;
 
 #include "dct_extract.cpp"

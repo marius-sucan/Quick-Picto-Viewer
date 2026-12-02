@@ -127,12 +127,14 @@ modes, against independent references:
 - `pHash` uses pure AC frequencies `(1..8 × 1..8)` (matching `pHash.org` / Meta PDQ): bit 0 has
   balanced entropy rather than being pinned to `1` by DC `(0,0)`, mean mode averages all 64 AC
   terms, and the hash is strictly invariant to constant brightness offsets and 1D ramps.
-  `calcPHashDihedral()` is checked bit-for-bit against all 8 spatial D4 transforms
-  (`dupesTransform32()`) in both median and mean modes, and `dupesCalcGradientQuality()` is
-  checked across flat, noisy-flat, ramp, checkerboard, dihedral, and colour-inverted inputs.
-- `wHash` (`dupesWHash()`, `hashKind=4`, from `32×32` `big`) is checked bit-for-bit against an
-  independent float64 5-level orthonormal Haar DWT + radial center-vs-border reference, plus
-  brightness/contrast invariance and 64-bit entropy.
+  `calcPHashDihedral()` and single-DCT `dupesPHashDihedralPosNeg()` are checked bit-for-bit
+  against all 8 spatial D4 transforms (`dupesTransform32()`) and their colour negatives
+  (`255 - I`) in both median and mean modes, and `dupesCalcGradientQuality()` is checked across
+  flat, noisy-flat, ramp, checkerboard, dihedral, and colour-inverted inputs.
+- `wHash` (`dupesWHash()`, `hashKind=4`, from `32×32` `big`, packed LSB-first with radial bit 0
+  at `(0,0)` and finest level-1 scales at high bits matching `pHash`) is checked bit-for-bit
+  against an independent float64 5-level orthonormal Haar DWT + radial center-vs-border
+  reference, plus brightness/contrast invariance and 64-bit entropy.
 - `d2Hash` (`dupesDHash2D()`, `hashKind=5`, from `32×32` `big`) is checked bit-for-bit against an
   independent continuous area-integral `9×4` + `4×9` double-gradient reference, plus
   brightness/contrast invariance, 64-bit entropy, and horizontal/vertical gradient separation.
@@ -157,7 +159,8 @@ around the compile cover everything that is not an image decoder:
   difference in the last decimal changes which images are called duplicates.
 - **perceptual luminance (`dpToLuminance()`)**: BT.709 weights (`0.2126 R + 0.7152 G + 0.0722 B`,
   exact integer rounding) on primaries, secondaries, and neutral greys `0..255` with alpha
-  preserved, replacing the old HSL desaturation that collapsed saturated primaries to `128`.
+  preserved, native `PixelFormat32bppPARGB` zero-copy locking, and fused single-pass 256-bin
+  histogram tallying without invoking `GdipBitmapGetHistogram()`.
 - **the blue-channel dump**, at the right stride, and `RotateNoneFlipX` mirroring each row.
   The flipped fingerprint is taken from a flipped *bitmap* rather than by reversing the
   unflipped fingerprint, because no resampler that samples at fixed offsets is
