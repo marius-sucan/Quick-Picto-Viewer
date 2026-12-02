@@ -47972,7 +47972,6 @@ PanelChangeHamDistThreshold() {
     Gui, Add, Text, x+15 wp, Upper limit:
     GuiAddEdit("xs y+5 wp number -multi limit2 veditF5", hamLowLim, "Lower limit")
     Gui, Add, UpDown, vhamLowLim Range0-%maxHamLvl%, % hamLowLim
-
     GuiAddEdit("x+15 wp number -multi limit2 veditF6", hamUppLim, "Upper limit")
     Gui, Add, UpDown, vhamUppLim Range0-%maxHamLvl%, % hamUppLim
 
@@ -47984,7 +47983,6 @@ PanelChangeHamDistThreshold() {
     Gui, Add, Text, x+15 wp vtxtLine3, Upper limit:
     GuiAddEdit("xs y+5 wp number -multi limit3 vEditFa", mseLowLim, "Lower limit")
     Gui, Add, UpDown, vmseLowLim Range0-400, % mseLowLim
-
     GuiAddEdit("x+15 wp number -multi limit3 vEditFb", mseUppLim, "Upper limit")
     Gui, Add, UpDown, vmseUppLim Range0-400, % mseUppLim
     Gui, Add, Text, xs y+15 wp, String filter:
@@ -92050,11 +92048,9 @@ PanelFindDupes(dummy:=0) {
 
     Gui, Tab, 3
     Gui, Add, Text, x+15 y+15 w%txtWid% Section, These options allow altering how image data is collected. For best results, these settings should be altered only once, before any data is collected. All processes can be interrupted and resumed at any time.
-    
     Gui, Add, Text, xs y+15, For these to take effect, refresh image histogram and fingerprints data:
     Gui, Add, Checkbox, xs+15 y+15 Checked%hamDistInterpolation% vhamDistInterpolation, High-quality resampling (slower)
     Gui, Add, Checkbox, xp y+15 Checked%dupesApplyBlur% vdupesApplyBlur, Blur images by 4x4 to weed out artefacts
-
     Gui, Add, Text, xs y+15, For these to take effect, refresh only the image hashes:
     Gui, Add, Checkbox, xs+15 y+15 Checked%userpHashMode% vuserpHashMode, pHashes based on averages instead of medians
     Gui, Add, Text, xp y+20 hp +0x200, Compress grey levels by a factor of
@@ -92107,6 +92103,7 @@ BtnCollectDupesData() {
    findDupesPrecision := dupesPrecisionFromUI(UIfindDupePrecision)
    If (SLDtypeLoaded=3)
       IniSLDBWrite("hamDistInterpolation", hamDistInterpolation)
+
    InitialFindDupesSettingsPanel(1)
    BtnCloseWindow()
    Global findFlippedDupes := 1
@@ -92182,6 +92179,7 @@ updateUIimageHashPreview() {
 
 BTNautoselectDupes() {
    BtnCloseWindow()
+   Sleep, 5
    PanelAutoSelectDupes()
 }
 
@@ -92376,14 +92374,15 @@ BTNfindDupesNow() {
       InitialFindDupesSettingsPanel(0)
       Return msgBeepTimer("WARNING: Identifying duplicates by image fingerprint requires the 64-bit edition of " appTitle ".")
    }
+
    If (A_PtrSize!=8)
       userFindDupesFilterHamDist := 1
 
    If (userFindDupePresets=1)
    {
       findFlippedDupes := hamDistLBorderCrop := hamDistRBorderCrop := findInvertedDupes := 1
-      userFindDupesHamDistLvl := userFindDupesFilterHamDist := 2
       BreakDupesGroups := PerformMSDonDupes := dupesUseZNCC := dupesMinQuality := 0
+      userFindDupesHamDistLvl := userFindDupesFilterHamDist := 2
       columnus := "imgframes,imgwhratio"
    } Else If (userFindDupePresets=2)
       columnus := "imgavg,imghpeak,imgmedian,imghlow,imghrange,imghmode,imgframes,imgwhratio"
@@ -92459,9 +92458,9 @@ BTNfindDupesNow() {
    retrieveDupesByProperties(columnus, 0, userFindDupesFilterHamDist, precisionUsed)
 }
 
+dupesPrecisionFromUI(indexu) {
 ; The Matching dropdown of PanelFindDupes(): Exact | Close | Loose, 1-based, to the number
 ; of decimals retrieveDupesByProperties() keeps on the numeric grouping keys.
-dupesPrecisionFromUI(indexu) {
    Return (indexu=3) ? 1 : (indexu=2) ? 2 : 5
 }
 

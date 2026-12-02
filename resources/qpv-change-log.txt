@@ -10,6 +10,7 @@
   - [new] ability to join images as animated JXL, WEBP, APNG or MNG, in addition to the GIF, TIFF and PDF formats
   - [new] ability to set delay per frame when creating animated images
   - [new] option to have dynamic number of columns in thumbnails mode
+  - [new] new image duplicates detection methods: pHash 8-way dihedral, wHash and Zero-mean Normalized Cross-Correlation (ZNCC)
   - color management now works through FreeImage loaded files as well 
   - PDF joiner much improved
   - fixed bugs in convert image file formats and extract frames from multi-page image files
@@ -18,6 +19,7 @@
   - no longer using AHK-H, it is now all in AHK-L v1.1
   - no longer using cImg for image processing
   - faster files sorting and image duplicates detection
+  - MANY bugs fixes
 
 - v6.3.00 (2026-08-31)
   - [new] rotational/spin blur mode in the «Radial Blur» panel
