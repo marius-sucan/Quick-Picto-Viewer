@@ -36,8 +36,12 @@ passing A, B, C and M, the undo code sits six numbers higher than at `76e5c04` u
 (:96597); `corefileUndoAction()` is then at :96706, `batchUndoFileActs()` at :97025, the new `newUndoFileActStamp()` at
 :97383 and `friendlyFileUndoInfos()` at :97421. The favourites code cited here keeps its numbers up to
 `MenuAddThisListAtFaves()` (:27290); `OpenDirsFavedEntry()` is then at :27362 and `addFolderSldATfavorites()` at :27404.
+At `3b94de5`, after the fixes of seen in passing E, F, K, L and P, `askAboutFileCollision()` stays at :44924, and the undo
+code sits three numbers higher than at `6e80101` up to `PopulateFileActsHistory()` (:96600); `corefileUndoAction()` is
+then at :96709, `restoreDeletedFile()` at :96977, `batchUndoFileActs()` at :97048, `newUndoFileActStamp()` at :97421 and
+`friendlyFileUndoInfos()` at :97459.
 
-Nine findings, a list of small things and fourteen things seen in passing, B to N found while fixing. Each one says how
+Nine findings, a list of small things and eighteen things seen in passing, B to R found while fixing. Each one says how
 it was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
 **read** means it follows from the code and was not run. Nothing was run on Windows. Each run carries a tag such as UA.1
 or UK.4: the letters name its batch (listed under «How this was checked»), and the tag marks its lines in the kit's
@@ -61,7 +65,11 @@ passing A, B and C are fixed as well, on Marius's answers to decision 11: A in `
 `06b0c89`. All three were run at `ba6f1a5` before the fixes (SPA, SPB, SPC), A and C for the first time, and held as
 written. The run of A found a thirteenth fault, seen in passing M: with no favourites file, no favourite could be added;
 it is fixed in `e6de1ee`. The reading of C's fix found a fourteenth, seen in passing N: rows the batch undo keeps for
-other reasons still stop «Undo last action(s)». The other small things and seen in passing E, F, K, L and N are open.
+other reasons still stop «Undo last action(s)». Seen in passing E, F, K and L are fixed too, on Marius's answers to
+decision 12: E in `4c1b96a`, F in `8756835`, K in `6c20778` and L in `3b94de5`. All four were run at `6e80101` before the
+fixes (SPE, SPF, SPK, SPL), K and L for the first time; F, K and L held as written, and E was found wider. Those runs
+found four more faults, seen in passing O to R. P, the batch undo missing the restored file's own entry, is fixed with
+L, whose batch half needs it. The other small things and seen in passing N, O, Q and R are open.
 
 ## Terms
 
@@ -628,13 +636,24 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
   name for the file set aside, «tmp_QPV_b [1].png», cut the prefix off and moved the restored file to «b [1].png» with
   overwrite on; an empty «b [1].png» there was lost. Fixed in `7061688` with finding 5.
 
-- **E. One «Skip file» answer skips the batch undo's later deleted files whose paths are taken, with no box** (run UW.5,
-  UX.10): the batch tests the last answer before it asks (`performOverwrite=3`), also when «Do not prompt again» was not
-  ticked.
+- ✅ **E. One «Skip file» answer skips the batch undo's later deleted files whose paths are taken, with no box** (run UW.5,
+  UX.10, SPE): the batch tests the last answer before it asks (`performOverwrite=3`), also when «Do not prompt again» was
+  not ticked. Run again at `6e80101` (SPE): as written (SPE.1), and wider: in «Undo actions for the selection» a «Skip
+  file» given in a move's conflict box skips the deleted files after it in the same way (SPE.3). Fixed in `4c1b96a`, as
+  Marius chose (decision 12): a deleted file whose path is taken is skipped with no box only after a ticked «Skip file»,
+  or with «On file name conflicts» set to «Skip files», as moves are; `askAboutFileCollision()` reports the answer «Do not
+  prompt again» keeps (`doLastOption` 4), and the batch tests that. SPE.1 and SPE.3 show a box for each file; ticked,
+  one box (SPE.2).
 
-- **F. The temporary name shows** (run UW.5, UX.1, UX.2, UX.11): in the undo of a delete, the conflict box names the file
-  set aside «tmp_QPV_b.png», and «Overwrite» sends it to the Recycle Bin under that name, so a restore from the bin brings
-  back «tmp_QPV_b.png». The batch undo did both before the fix as well.
+- ✅ **F. The temporary name shows** (run UW.5, UX.1, UX.2, UX.11, SPF): in the undo of a delete, the conflict box names the
+  file set aside «tmp_QPV_b.png», and «Overwrite» sends it to the Recycle Bin under that name, so a restore from the bin
+  brings back «tmp_QPV_b.png». The batch undo did both before the fix as well. Run again at `6e80101` (SPF): as written,
+  in the single undo (SPF.1) and in the batch undo, with the box and without (SPF.2, SPF.3). Fixed in `8756835`, as Marius
+  chose (decision 12): the box names the file by its own name, «b.png», while its size, date and preview come from the
+  file set aside (`askAboutFileCollision()` takes the name to show). On «Overwrite» the restored file steps aside for a
+  moment under a free «tmp_QPV_b [N].png», the other file takes its name back and goes to the bin, then the restored file
+  takes the path: the bin holds «b.png» from its own folder (SPF.1-SPF.3). A failed step puts the files back as before the
+  undo, and should the last rename fail, the file is reported restored under the temporary name (read, not run).
 
 - ✅ **G. An empty file in the way was left as «tmp_QPV_a.png»** (run UW.8): the batch set it aside and restored the
   deleted file, then skipped the question, since its test of the file set aside (`FileRexists(…, 0)`) reads an empty file
@@ -652,14 +671,27 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
   b.png's path taken: b.png came back as «b [1].png», then a.png's entry was emptied, its path taken from the previous
   file's answer. Fixed in `7061688`.
 
-- **K. The batch undo of a copy that is not identical** (read): with «Delete non-identical copies» off, neither
-  `FileDelete` nor `FileRecycle` runs, and ErrorLevel, left at 0 by `GetFileAttributesEx()`, counts the copy as undone: the
-  record is dropped though the copy stays, and for «File overwritten: Yes» the overwritten file is restored onto the
-  copy's path (since `7061688` refused, -3, and counted in «Failed to recover»).
+- ✅ **K. The batch undo of a copy that is not identical** (read; run SPK): with «Delete non-identical copies» off,
+  neither `FileDelete` nor `FileRecycle` runs, and ErrorLevel, left at 0 by `GetFileAttributesEx()`, counts the copy as
+  undone: the record is dropped though the copy stays, and for «File overwritten: Yes» the overwritten file is restored
+  onto the copy's path (since `7061688` refused, -3, and counted in «Failed to recover»). First run at `6e80101` (SPK),
+  with the option off, its default: as written. Two files copied together, one copy changed afterwards: «Finished
+  performing undo on 2 files.» and the changed copy kept with no record (SPK.1); where that copy had replaced a file,
+  «Failed to recover 1 overwritten files», and the replaced file stays in the bin with no record to bring it back
+  (SPK.2). Fixed in `6c20778`, as Marius chose (decision 12): the copy and its record stay, and the summary says
+  «Non-identical copies kept: N» (SPK.1, SPK.2); with the option on, as before (SPK.3). Such a record stops «Undo last
+  action(s)» at its action (seen in passing N) until the option is ticked or the row is undone from the panel, which
+  asks.
 
-- **L. «Overwrite» in the undo of a delete leaves a listed file in the way unmarked** (read): when the file at the path
-  is itself an entry of the list, its entry keeps the path the restored file now holds, so two entries name one file; the
-  move undo marks such an entry as deleted (`markReplacedListEntry()`), the undo of a delete does not.
+- ✅ **L. «Overwrite» in the undo of a delete leaves a listed file in the way unmarked** (read; run SPL): when the file at
+  the path is itself an entry of the list, its entry keeps the path the restored file now holds, so two entries name one
+  file; the move undo marks such an entry as deleted (`markReplacedListEntry()`), the undo of a delete does not. First
+  run at `6e80101` (SPL): as written, for a file renamed onto the path by QPV (SPL.1), for one added to the list (SPL.2;
+  the kit called `coreAddNewFiles()`, as «Paste» of files and a drop do after their question), and in a database list
+  (SPL.4). In the batch undo the restored files' own entries stayed marked deleted, and the entries of the files in the
+  way took their place (SPL.3, seen in passing P). Fixed in `3b94de5` with P, as Marius chose (decision 12): both undos
+  mark the entry of the file «Overwrite» sends to the bin as deleted, as the move undo does (SPL.1-SPL.4). In a database
+  list the rows stay as they were (seen in passing Q).
 
 - ✅ **M. The first favourite cannot be added while no favourites file exists** (run SPA.2, SPA2.3-SPA2.5): adding a
   folder or a list to the folder favourites (`addFolderSldATfavorites()` :27398, from the favourites menu, the omnibox
@@ -674,6 +706,31 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
   folder at the initial path of a move or rename, a move or a restore that fails, and a copy whose copy is gone, which
   no count shows, keep their records: each «Undo last action(s)» takes the same files again and never reaches older
   actions. The panel's single undo still takes older records one at a time.
+
+- **O. «Overwrite» sends a file to the bin and keeps its record** (run SPX.3 for the undo of a delete; read for the move
+  undo): a record of the file in the way, such as the rename that put it there, stays in the panel with «Safe to undo»
+  «Yes», and names the restored file now: undone, it renamed the restored «b.png» to «c.png» (SPX.3). The move undo's
+  «Overwrite» and the batch undo's leave such records the same way (read). A copy's record is kept under its source:
+  undone, it would take the restored file for a non-identical copy and offer to delete it (read).
+
+- ✅ **P. The batch undo of a delete finds the restored file's entry only while it is selected** (run SPX.1, SPL.3): with no
+  entry selected, it looked for the path without the «||» of a deleted file (`detectFileID(imgPath, 1)`), so the files
+  came back and their entries stayed marked deleted (SPX.1), their database rows too (read); with a listed file at the
+  path, that file's entry took the restored file's place (SPL.3). With the entries still selected, as right after a batch
+  delete, they came back (SPX.2). Found by the runs of L at `6e80101`. Fixed in `3b94de5` with L: the batch looks for «||»
+  and the path, as the single undo does (SPX.1, SPL.3).
+
+- **Q. In a database list, a restored file can be left with no row** (run SPL.4, SPL.5): a QPV rename or move onto the
+  path of a deleted file deletes that file's row (`moveSQLdbEntry()`), and the undo of the delete then updates the row by
+  its number, which changes nothing and counts as done (`updateSQLdbEntry()`). After «Auto-rename» the entry «b [1].png»
+  names a row that no longer exists, and the database holds none for the file (SPL.5), so it drops out of the list when
+  the list is opened again (read); after «Overwrite» the row of the file sent to the bin stays live for the path, with
+  that file's size (SPL.4).
+
+- **R. In a database list, adding a file at a deleted entry's path adds no entry** (run SPL.6): `coreAddNewFiles()` says
+  «Adding 1 files to the current files list», but the list keeps only the entry marked deleted, and the database insert
+  (`ON CONFLICT(fullPath) DO UPDATE SET isDeleted=0`) makes the deleted file's row live again, with that file's size. Why
+  no entry is added was not traced. The panel is not involved; found by the runs of L.
 
 ---
 
@@ -733,6 +790,10 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
     checking A: fix it now? **Answered** in `3c23830`, `cbab8cf`, `06b0c89` and `e6de1ee`: refuse it, and «Remove
     inexistent entries» drops a stored one; the time stamp and a number counted in the session; ask once, sharing the
     single undo's remembered answer, and with «Cancel» since `91d2ae1`, which he asked for after the fix; M fixed.
+12. Seen in passing E, F, K and L: should only a ticked «Skip file» skip with no box, or every conflict ask; should the
+    box and the bin show the file in the way by its own name; how should the summary count a non-identical copy kept;
+    should L's fix cover P, the batch's lookup it needs, and Q? **Answered** in `4c1b96a`, `8756835`, `6c20778` and
+    `3b94de5`: a ticked answer only; both the box and the bin; «Non-identical copies kept: N»; L and P, with Q left open.
 
 ---
 
@@ -898,3 +959,32 @@ types the time of the run; and the image UI ends on, picked at random.
 
 After `91d2ae1` («Cancel» in the batch box) SPC2 ran again with the «Cancel» steps (`-fixCancel`, text
 `fix/qpv-fixCancel.ahk`); SPC3 and UT log as on `06b0c89`, but for the box's new button.
+
+**The runs of seen in passing E, F, K and L, 2026-12-03.** The same kit, on the text of `6e80101` (before;
+`fix/qpv-head-6e80101.ahk`, `-head`) and on those of the four fixes: `fix/qpv-fixE.ahk` (`4c1b96a`),
+`fix/qpv-fixEF.ahk` (`8756835`), `fix/qpv-fixEFK.ahk` (`6c20778`) and `fix/qpv-fixEFKL.ahk` (`3b94de5`, `-fixEFKL`), which
+`fix/mkfix-efkl.py` builds; `fix/loadcheck.sh` loads the four in stock AutoHotkey 1.1.37.02, and
+`fix/run-fixefkl.sh new|regress` runs them. New batches:
+
+- **SPE**: E: two deleted files whose paths are taken, «Ask user», «Skip file» not ticked, then ticked (the box's
+  checkbox ticked by a native timer, `uhArmBoxTicked()`); «Undo actions for the selection» of a move whose initial path
+  is taken and of a deleted file whose path is taken, «Skip file» not ticked.
+- **SPF**: F: the single undo of a deleted file whose path is taken, «Overwrite»; the batch undo of two, «Ask user» with
+  «Overwrite» at each box, and «On file name conflicts» «Overwrite».
+- **SPK**: K: two files copied together, three bytes appended to one copy outside QPV, «Undo last action(s)» with
+  «Delete non-identical copies» off; the same where that copy had replaced a file; the same with the option on.
+- **SPL**: L: b.png deleted, then c.png renamed b.png by QPV, the delete's record undone from the panel with
+  «Overwrite»; b.png deleted, another b.png put at its path and added to the list (`coreAddNewFiles()` called by the kit),
+  «Overwrite»; two deleted files with files in the way added to the list, «Undo last action(s)» with «Overwrite»; the
+  first in a database list with «Overwrite» and «Auto-rename», the second in a database list (R).
+- **SPX**: P: two files deleted together, the selection dropped, then kept, «Undo last action(s)»; O: SPL.1's state,
+  then the rename's record undone from the panel.
+
+The earlier batches log on the text of `3b94de5` (`-fixEFKL`) as on `06b0c89`'s (`-fixabc`), `91d2ae1`'s (`-fixCancel`:
+SPC2, SPC3, UT) and `af7a388`'s (`-fix567`: UW3), time stamps aside, but for the conflict box of the undo of a delete,
+which names the file in the way «b.png» (UX, UY, UZ2: F); UX.2's and UX.11's Recycle Bin, which holds «b.png» and
+«a.png» from their own folders (F); UX.10, which shows a box for each file (E); UE3.9, whose filter types the time of the
+run; UY, whose image changes logged in another order; and the image UI ends on, picked at random. SPE ran on the text
+of `4c1b96a` as well (`-fixE`), SPF on that of `8756835` (`-fixEF`) and SPK on that of `6c20778` (`-fixEFK`): they log as on
+`3b94de5`'s, but for the temporary name in SPE's boxes, which `8756835` mends. Not run: Windows; the real Recycle Bin (the
+kit's stand-in restores, as for finding 5); the failure paths of the steps on «Overwrite» (F).
