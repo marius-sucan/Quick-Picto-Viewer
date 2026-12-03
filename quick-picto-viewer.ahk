@@ -96589,10 +96589,7 @@ uiLVundoFileActsResponder(a:=0, b:=0, c:=0) {
 
    If GetKeyState("Ctrl", "P")
    {
-      If indexu
-         Value := fileActsHistoryArray[indexu]
-      If Value
-         corefileUndoAction(0, 0, indexu)
+      BTNundoFileActu()
       Return
    }
 
