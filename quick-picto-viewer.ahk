@@ -96385,20 +96385,18 @@ PanelFileUndoHistory() {
        Return
 
     btnWid := 65
-    txtWid := 360
     lstWid := 545
     If (PrefsLargeFonts=1)
     {
        lstWid := lstWid + 255
        btnWid := btnWid + 30
-       txtWid := txtWid + 105
        Gui, Font, s%LargeUIfontValue%
     }
 
     listViewUndoActsFilteru := ""
     edithu := lstWid - btnWid - 35
     Gui, Add, Text, x15 y15 w%lstWid%, This panel lists the rename, move, copy and delete actions of this session.
-    hLVmainu := GuiAddListView("+LV0x10000 +LV0x400 +ReadOnly -Multi -WantF2 y+10 w" lstWid " AltSubmit Count" p " guiLVundoFileActsResponder r" uLVr " Grid vLViewOthers", "Type|Initial full path|Resulting path|Date and time|File overwritten|Safe to undo|#", "File actions history")
+    hLVmainu := GuiAddListView("+LV0x10000 +LV0x400 +ReadOnly -Multi -WantF2 y+10 w" lstWid " AltSubmit guiLVundoFileActsResponder r" uLVr " Grid vLViewOthers", "Type|Initial full path|Resulting path|Date and time|File overwritten|Safe to undo|#", "File actions history")
     hEditField := GuiAddEdit("xs y+10 w" edithu " -multi gUIeditsGenericAllowCtrlBksp vlistViewUndoActsFilteru", listViewUndoActsFilteru, "String filter")
     Gui, Add, Button, x+1 hp w%btnWid% gPopulateFileActsHistory Default, &Apply
     btnWid2 := (PrefsLargeFonts=1) ? 45 : 35
@@ -96593,7 +96591,6 @@ uiLVundoFileActsResponder(a:=0, b:=0, c:=0) {
       Return
    }
 
-   imgPath := Format("{:L}", imgPath)
    ob := friendlyFileUndoInfos(0, 1, indexu)
    If IsObject(ob)
       undoInfos := "Undo file action: " ob.typu "`n" ob.word " path: " PathCompact(ob.initialu, 40) "`nHas overwritten: " ob.ovr "`nSafe to undo: " ob.restora "`nDate: " ob.date
@@ -96603,7 +96600,6 @@ uiLVundoFileActsResponder(a:=0, b:=0, c:=0) {
 }
 
 PopulateFileActsHistory() {
-    Static initTotals := 0, lastSearch := 0, listedEntries := 0
     Static whichLV := "LViewOthers"
     If (AnyWindowOpen!=87)
        Return
@@ -96630,10 +96626,7 @@ PopulateFileActsHistory() {
     Loop, % totalSelected + 2
     {
         If (determineTerminateOperation()=1)
-        {
-           abandonAll := 1
            Break
-        }
         
         thisIndex := totalSelected - A_Index + 1
         Value := fileActsHistoryArray[thisIndex]
@@ -96802,11 +96795,10 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
          FileCopy, % otherFile, % imgPath
          If !ErrorLevel
          {
-            msgBeepTimer("The selected file was restored as:`n" sOutFileName "`n" sOutDir "\" b, 0)
+            msgBeepTimer("The selected file was restored as:`n" sOutFileName "`n" sOutDir "\", 0)
             undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
          } Else
          {
-            zPlitPath(imgPath, 0, OutFileName, OutDir, extname)
             msgBeepTimer("ERROR: Failed to restore the selected file:`n" sOutFileName "`n" sOutDir "\")
          }
          ForceRefreshNowThumbsList()
