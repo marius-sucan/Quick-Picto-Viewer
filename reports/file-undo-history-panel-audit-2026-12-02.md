@@ -37,7 +37,7 @@ passing A, B, C and M, the undo code sits six numbers higher than at `76e5c04` u
 :97383 and `friendlyFileUndoInfos()` at :97421. The favourites code cited here keeps its numbers up to
 `MenuAddThisListAtFaves()` (:27290); `OpenDirsFavedEntry()` is then at :27362 and `addFolderSldATfavorites()` at :27404.
 
-Nine findings, a list of small things and thirteen things seen in passing, B to M found while fixing. Each one says how
+Nine findings, a list of small things and fourteen things seen in passing, B to N found while fixing. Each one says how
 it was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
 **read** means it follows from the code and was not run. Nothing was run on Windows. Each run carries a tag such as UA.1
 or UK.4: the letters name its batch (listed under «How this was checked»), and the tag marks its lines in the kit's
@@ -60,7 +60,8 @@ All three were run at `f1dad20` before the fixes (UD, UE and the new batches UE2
 passing A, B and C are fixed as well, on Marius's answers to decision 11: A in `3c23830`, B in `cbab8cf` and C in
 `06b0c89`. All three were run at `ba6f1a5` before the fixes (SPA, SPB, SPC), A and C for the first time, and held as
 written. The run of A found a thirteenth fault, seen in passing M: with no favourites file, no favourite could be added;
-it is fixed in `e6de1ee`. The other small things and seen in passing E, F, K and L are open.
+it is fixed in `e6de1ee`. The reading of C's fix found a fourteenth, seen in passing N: rows the batch undo keeps for
+other reasons still stop «Undo last action(s)». The other small things and seen in passing E, F, K, L and N are open.
 
 ## Terms
 
@@ -70,8 +71,9 @@ it is fixed in `e6de1ee`. The other small things and seen in passing E, F, K and
   `<path>|<time>|<origin>|<sizes and dates>`. The path is where the file is after the action: the new name or folder of
   a rename or a move, and the deleted file's path for a delete. For a copy the path is the source, and the origin field
   holds «?» and the copy's path. A deleted file's origin field reads «Recycle-Bin». A «*» after the origin marks a file
-  the action overwrote; the last fields hold the overwritten or deleted file's size and dates. The records live in memory
-  for the session only.
+  the action overwrote; the last fields hold the overwritten or deleted file's size and dates. The records live in
+  memory for the session only. The time is the action's `A_Now`; since `cbab8cf` it carries «-N», the number of the
+  action in the session (seen in passing B), and all the records of one action share it.
 - **The record number**: the column «#». A new record takes the number the table's `Count()` gives. The table holds two
   keys per record, the number and the path, so the numbers grow with gaps: 1, 2, 4, 6… when each record has a path of its
   own (UD.1), 1, 2, 3 for three records of one file (UA.1).
@@ -618,7 +620,8 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
   them, and closing remembers nothing. The remembered answer is the single undo's, now kept by
   `undoMissingFileChoice()`, so a ticked answer in either box answers both (SPC2.7, SPC3). The summary says «Missing
   files: N», with «, removed from the history» when they were, in place of «Failed to perform UNDO for N files». The
-  same box serves «Undo actions for the selection» (SPC2.6). The batch's files are read twice, once to count them.
+  same box serves «Undo actions for the selection» (SPC2.6). The batch's files are read twice, once to count them. Rows
+  kept for other reasons still stop «Undo last action(s)»: seen in passing N.
 
 - ✅ **D. The batch undo's «Auto-rename» of a deleted file replaced a file of the new name** (run UW.4): it took a free
   name for the file set aside, «tmp_QPV_b [1].png», cut the prefix off and moved the restored file to «b [1].png» with
@@ -664,6 +667,12 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
   these from favourites», which deletes it, the delete fails too, so nothing could be added; on Windows `DeleteFile()`
   fails for a missing file as well (read). Found by the run of A at `ba6f1a5`. Fixed in `e6de1ee`: a missing file counts
   as an empty one; a file that exists and cannot be deleted still gives the error (SPA2.6, a read-only file).
+
+- **N. Rows the batch undo keeps for other reasons still stop «Undo last action(s)» at their action** (read): seen in
+  passing C's fix covers missing files only. A conflict skipped («Skip files», or «Skip file» in the conflict box), a
+  folder at the initial path of a move or rename, a move or a restore that fails, and a copy whose copy is gone, which
+  no count shows, keep their records: each «Undo last action(s)» takes the same files again and never reaches older
+  actions. The panel's single undo still takes older records one at a time.
 
 ---
 
