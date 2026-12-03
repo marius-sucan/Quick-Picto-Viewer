@@ -96397,9 +96397,9 @@ PanelFileUndoHistory() {
     btnWid2 := (PrefsLargeFonts=1) ? 205 : 115
     Gui, Add, Button, xs+0 y+15 h%thisBtnHeight% w%btnWid2% gBTNundoFileActu, &Undo selected action
     Gui, Add, Button, x+5 hp wp gBTNhistoFileActsList, &See all as files list
-    Gui, Add, Button, x+5 hp wp-20 gBTNclearFilesUndoHisto, &Clear history
+    Gui, Add, Button, x+5 hp wp-20 gBTNclearFilesUndoHisto, Clea&r history
     Gui, Add, Button, x+5 hp w%btnWid% gBtnHelpUndoFiles, &Help
-    Gui, Add, Button, x+5 hp wp gBtnCloseWindow, C&lose
+    Gui, Add, Button, x+5 hp wp gBtnCloseWindow, &Close
     Gui, Add, Text, xs y+10 vinfoLine w%lstWid% +0x200, Listing items`, please wait . . .
     repositionWindowCenter("SettingsGUIA", hSetWinGui, PVhwnd, "File actions history: " appTitle)
     Sleep, 5
@@ -96508,9 +96508,26 @@ BtnHelpMultiUndoFiles() {
 }
 
 BTNclearFilesUndoHisto() {
+   For Key, Value in fileActsHistoryArray
+   {
+      If (Value && isNumber(Key))
+      {
+         hasRecords := 1
+         Break
+      }
+   }
+
+   If !hasRecords
+      Return msgBeepTimer("The file actions history is already empty")
+
+   msgResult := msgBoxWrapper(appTitle ": Clear history", "Do you want to clear the history of file actions?`n`nThe actions recorded can no longer be undone in QPV afterwards.", 4, 0, "question")
+   If (msgResult!="yes")
+      Return
+
    fileActsHistoryArray := ""
    fileActsHistoryArray := new hashtable()
    SetTimer, PopulateFileActsHistory, -50
+   msgBeepTimer("File actions history cleared", 900)
 }
 
 uiLVundoFileActsResponder(a:=0, b:=0, c:=0) {
