@@ -3253,7 +3253,7 @@ copyMoveStructuredFolders(srcDir, finalDest, filesElected) {
 
    prevuDir := ""
    srcKey := Format("{:L}", srcDir "\")
-   startZeit := A_Now
+   startZeit := newUndoFileActStamp()
    backCurrentSLD := CurrentSLD
    CurrentSLD := ""
    whileLoopExec := 1
@@ -32684,7 +32684,7 @@ PasteFilesIntoGivenFolder(folderPath) {
    msgResult := msgBoxWrapper(appTitle ": Paste files", "The files from the clipboard will be pasted into the selected folder. Please choose what operation to perform. Destination folder:`n`n" folderPath "\", "&Copy|&Move|C&ancel", 1, "question")
    startOperation := A_TickCount
    prevMSGdisplay := A_TickCount
-   startZeit := A_Now
+   startZeit := newUndoFileActStamp()
    If InStr(msgResult, "Copy")
    {
       friendly := "Copying"
@@ -41319,7 +41319,7 @@ batchFileDelete(dontAlterIndex:=0) {
    If (SLDtypeLoaded=3)
       activeSQLdb.Exec("BEGIN TRANSACTION;")
 
-   startZeit := A_Now
+   startZeit := newUndoFileActStamp()
    filesRemoved := abandonAll := failedFiles := skippedFiles := 0
    backCurrentSLD := CurrentSLD
    CurrentSLD := ""
@@ -41591,7 +41591,7 @@ DeletePicture(dummy:=0) {
      If (canUndo=1)
      {
         showTOOLtip("File moved to recycle bin" fileMsg)
-        recordUndoFileActs(file2rem, "recycler", fSize "|" oFileDateM, 1, A_Now)
+        recordUndoFileActs(file2rem, "recycler", fSize "|" oFileDateM, 1, newUndoFileActStamp())
         recycled := 1
      } Else
         showTOOLtip("File permanently deleted" fileMsg)
@@ -42610,7 +42610,7 @@ coreBatchMultiRenameFiles() {
      showTOOLtip("Renaming " groupDigits(filesElected) " files, please wait`nPattern: " UsrEditNewFileName)
      startOperation := A_TickCount
      prevMSGdisplay := A_TickCount
-     startZeit := A_Now
+     startZeit := newUndoFileActStamp()
      destroyGDIfileCache()
      RecordUsedMultiRenamesQueriesManager(UsrEditNewFileName)
      If (SLDtypeLoaded=3)
@@ -49115,7 +49115,7 @@ BTNrenameSoloFileAct(newFileName, file2rem, doLastOption, diskPath) {
         }
 
         extraMarker := (thisFileExists=1 && performOverwrite=1) ? "*" : ""
-        recordUndoFileActs(file2save, OutDir "\" OutFileName, extraMarker, 2, A_Now, originalFileInfos)
+        recordUndoFileActs(file2save, OutDir "\" OutFileName, extraMarker, 2, newUndoFileActStamp(), originalFileInfos)
         rowFreed := 0
         If (SLDtypeLoaded=3)
            rowFreed := moveSQLdbEntry(file2rem, file2save, updateDates, resultedFilesList[currentFileIndex, 12])
@@ -62995,7 +62995,7 @@ QuickMoveFile2Dest(finalDest, groupingMode:=0, dummy:=0, relativePath:=0, typedD
        OutDir := PathCompact(finalDest, "a", 1, OSDfontSize)
        msgBeepTimer("File " actName " to`n" OldOutFileName "`n" OutDir "\", 0)
        extraMarker := (thisFileExists=1 && performOverwrite=1) ? "*" : ""
-       recordUndoFileActs(file2save, resultedFilesList[currentFileIndex, 1], extraMarker, UsrCopyMoveOperation, A_Now, originalFileInfos)
+       recordUndoFileActs(file2save, resultedFilesList[currentFileIndex, 1], extraMarker, UsrCopyMoveOperation, newUndoFileActStamp(), originalFileInfos)
        If (UsrCopyMoveOperation=2)
        {
           rowFreed := 0
@@ -63075,7 +63075,7 @@ batchCopyMoveFile(finalDest, groupingMode:=0, dummy:=0, relativePath:=0, typedDe
    nullvara := askAboutFileCollision(0, 0, 1, 3, 0, nullvar)
    prevMSGdisplay := A_TickCount
    startOperation := A_TickCount
-   startZeit := A_Now
+   startZeit := newUndoFileActStamp()
    doStartLongOpDance()
    failedFolders := countTFilez := filezMoved := failedFiles := skippedFiles := failedDBfiles := 0
    oFinalDest := finalDest
@@ -97346,6 +97346,12 @@ batchUndoFileActs(modus) {
    msgBeepTimer(msgu, (abandonAll=1) ? 300 : 900)
 } ; //batchUndoFileActs()
 
+newUndoFileActStamp() {
+   Static actionCount := 0
+   actionCount++
+   Return A_Now "-" actionCount
+}
+
 recordUndoFileActs(onewPath, oldPath, extraMarker, actu, zeit, originalFileInfos:=0) {
    ; actu options: 3 / copy ; 2 / move / rename ; 1 / delete
    If (actu=3)
@@ -97412,7 +97418,7 @@ friendlyFileUndoInfos(imgPath, uiMode:=1, indexu:=0) {
      }
   } Else o.typu := "None"
 
-  datu := ju[1]
+  datu := SubStr(ju[1], 1, 14)
   o.ovr := InStr(ju[2], "*") ? "Yes" : "No"
   Try FormatTime, datu, % datu, yyyy-MM-dd, HH:mm
   o.date := datu
