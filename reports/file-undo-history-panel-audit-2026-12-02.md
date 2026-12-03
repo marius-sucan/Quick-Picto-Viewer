@@ -19,7 +19,9 @@ menus), with everything its controls run and the routes that open it. The audit 
   (:70542-70543), Quick search, F8 and a custom key.
 
 Line numbers are `quick-picto-viewer.ahk` on `development` at `01aff2b` (sha256 `ea73f191cf7ce5af…`), and
-`lib/shell-stuff.ahk` where named. The audit changed no code.
+`lib/shell-stuff.ahk` where named. In `7e05077`, which followed the report, the keywords indexer is four lines shorter:
+from :95845 on, each line cited here sits four numbers lower (`PanelFileUndoHistory()` is then at :96369). The audit
+changed no code.
 
 Nine findings, a list of small things and one thing seen in passing. Each one says how it was checked: **run** means the
 real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means it follows from the code
@@ -90,7 +92,7 @@ Runs:
 - **UL.1**: a.png renamed to a2.png, then to a3.png. The panel lists #2 (a2.png → a3.png, «Yes») and #1 (a.png →
   a2.png, «Impossible»). #1 undone first: «Undo RENAME succeeded for the selected file: a.png»; the disk still holds
   a3.png, and record #1 is gone. **UL.2**: #2 undone: a3.png becomes a2.png, and the history is empty. The file can no
-  longer get its first name back through undo, and the user was told twice that the undo succeeded.
+  longer get its first name back through undo, and the first message said the undo succeeded when nothing had moved.
 
 The panel lists the newest first, but nothing leads a user to undo in that order, and «Help» says only that one action
 at a time can be undone here. The column says «Impossible» correctly; the action ignores it. The batch undo of a single
@@ -250,8 +252,9 @@ records of other days:
 - **«#»** sorts as text: 1, 10, 12, 2, 4, 6, 8 (UD.1).
 - **«Date and time»** sorts as text in the form «dd/MM/yyyy, HH:mm», so by the day of the month: 01/12/2026, 02/11/2026,
   02/12/2026 …, 30/11/2026 (UD.2).
-- **«Resulting path»** and **«Safe to undo»** do not sort: every value reads as the number 0, and the rows stay as the
-  last sort left them, at each of two clicks (UD.1, UD.2).
+- **«Resulting path»** and **«Safe to undo»** do not sort: every value reads as the number 0. Under Wine the rows
+  stayed as the last sort had left them: «Resulting path» clicked once in UD.1 and twice in UD.2, «Safe to undo» twice
+  in UD.2, the same order each time. On Windows a sort of equal values might shuffle them (not checked).
 - **«Initial full path»**, text, sorts, as a control (UD.1).
 
 The header click was sent as the notification a header sends (`LVN_COLUMNCLICK`): column 7 lies past the panel's right
