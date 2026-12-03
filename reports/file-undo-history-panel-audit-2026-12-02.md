@@ -31,23 +31,23 @@ at :96480, `BTNclearFilesUndoHisto()` at :96527, `corefileUndoAction()` at :9669
 :96960, `batchUndoFileActs()` at :97012 and `friendlyFileUndoInfos()` at :97374; `restoreFileFromRecycleBin()` stays at
 `lib/shell-stuff.ahk` :2673.
 
-Nine findings, a list of small things and eleven things seen in passing, B to K found while fixing. Each one says how it
+Nine findings, a list of small things and twelve things seen in passing, B to L found while fixing. Each one says how it
 was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read**
 means it follows from the code and was not run. Nothing was run on Windows. Each run carries a tag such as UA.1 or UK.4:
 the letters name its batch (listed under «How this was checked»), and the tag marks its lines in the kit's logs.
 
 **Status, 2026-12-03.** Findings 1 and 2 are fixed, on Marius's answers to decisions 1 and 2: finding 2 in `e70306b`,
-finding 1 in `cc40606`. Before the fixes both were run again at `e7970a4` (UA, UK, UL), whose undo code `e12077d` keeps, and
-held as written; new runs at `e12077d` found both wider (UM, UN, UQ). Each of the two ends with those runs, what changed
-and its runs with the fix. The runs of moves undone in order (UQ, UR), which Marius asked for, found seen in passing B.
-Findings 3 and 4 are fixed too: finding 3 in `06bf5c2`, as decision 3 proposed, and finding 4 in `3219013`, on his answers
-to decision 4. Both were run before the fixes on the undo code of `cc40606`, which `7a7c1cf` keeps (UB, UH and the new
-batch US), held as written and were found wider; each of the two ends in the same way. Findings 5, 6 and 7 are fixed as
-well, on Marius's answers to decisions 5 to 7: finding 5 in `7061688`, finding 6 in `5a7c35a`, finding 7 in `af7a388`.
-All three were run at `77c93e5` before the fixes (UW, UW2, UY, UF, UC): 6 and 7 held as written, and 5, run then for
-the first time, was found wider. Those runs found eight more faults, seen in passing D to K, in the batch undo's own
-handling of a taken path and in the single undo's list update; finding 5's fix mends D, G, H, I and J. Findings 8 and 9,
-the small things and seen in passing A, B, C, E, F and K are open.
+finding 1 in `cc40606`. Before the fixes both were run again at `e7970a4` (UA, UK, UL), whose undo code `e12077d` keeps,
+and held as written; new runs at `e12077d` found both wider (UM, UN, UQ). Each of the two ends with those runs, what
+changed and its runs with the fix. The runs of moves undone in order (UQ, UR), which Marius asked for, found seen in
+passing B. Findings 3 and 4 are fixed too: finding 3 in `06bf5c2`, as decision 3 proposed, and finding 4 in `3219013`,
+on his answers to decision 4. Both were run before the fixes on the undo code of `cc40606`, which `7a7c1cf` keeps (UB,
+UH and the new batch US), held as written and were found wider; each of the two ends in the same way. Findings 5, 6 and
+7 are fixed as well, on Marius's answers to decisions 5 to 7: finding 5 in `7061688`, finding 6 in `5a7c35a`, finding 7
+in `af7a388`. All three were run at `77c93e5` before the fixes (UW, UW2, UY, UF, UC): 6 and 7 held as written, and 5,
+run then for the first time, was found wider. Those runs and the reading of the fix found nine more faults, seen in
+passing D to L, in the batch undo's own handling of a taken path and in the list update of the undo of a delete; finding
+5's fix mends D, G, H, I and J. Findings 8 and 9, the small things and seen in passing A, B, C, E, F, K and L are open.
 
 ## Terms
 
@@ -374,7 +374,10 @@ file at the path: the box, «Auto-rename». **UX.7**: «Undo last action(s)» fo
 «a [1].png» restored and nothing left as «tmp_QPV_…» (G), a folder b.png in the way, counted as failed and its record
 kept (H); **UX.10**, «Ask user», «Skip file»: one box and both files skipped, as before (E); **UX.11**, «Overwrite»:
 «Files overwritten: 2»; **UX.12**, «Ask user», «Cancel»: «Undo file operations aborted. 0 files processed so far.», all
-as before; **UW.9** for J. UK.1, a delete undone with its path free, runs as before.
+as before; **UW.9** for J. **UX.13**: «Cancel», then the button again on the row selected again: the deleted file is
+found in the bin once more and comes back as «b [1].png». UK.1, a delete undone with its path free, runs as before. Not
+run (read): the -5 failure, a file in the way that cannot be moved or recycled, and the single undo's -3 message, which
+only a path taken between the setting aside and the restore would raise.
 
 ---
 
@@ -400,7 +403,7 @@ is «&Close»: Alt+C closes this panel, as the 13 «&Close» buttons of other pa
 
 Runs with the fix (UZ): **UZ.1**, «No»: the records kept. **UZ.2**, «Yes»: cleared, «Entries listed: 0». **UZ.3**, the
 button again: the message, no box. **UZ.4**, Alt+R posted to the list: the question, «Yes». **UZ.5**, Alt+C: the panel
-closed, the record kept.
+closed, the record kept. **UZ.9**: two records both undone, `Count()` 4: the message, no box.
 
 ---
 
@@ -579,6 +582,10 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
   record is dropped though the copy stays, and for «File overwritten: Yes» the overwritten file is restored onto the
   copy's path (since `7061688` refused, -3, and counted in «Failed to recover»).
 
+- **L. «Overwrite» in the undo of a delete leaves a listed file in the way unmarked** (read): when the file at the path
+  is itself an entry of the list, its entry keeps the path the restored file now holds, so two entries name one file; the
+  move undo marks such an entry as deleted (`markReplacedListEntry()`), the undo of a delete does not.
+
 ---
 
 ## Checked and found correct
@@ -733,6 +740,8 @@ kit's hook, so the guard runs as written. New batches:
   «Auto-rename»; the rows logged; at `77c93e5` and fixed.
 - **UZ**: findings 6 and 7: «Clear history» answered «No», «Yes», then with no record left; Alt+R; Alt+C; «Undo
   selected action» with no row, after a successful undo, and after a declined one.
+- **UZ2**: «Clear history» with both records undone (UZ.9); a deleted file's undo cancelled at the conflict box, then
+  done with «Auto-rename» (UX.13).
 
 The conflict box was answered by the kit's native timer (`scArmBoxAnswer()`). UF and UW press the changed buttons with no
 answer armed, so they serve as the runs before the fixes only. The earlier batches US, UT, UU, UV, UB, UH, UK, UM, UO,
