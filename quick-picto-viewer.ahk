@@ -44929,6 +44929,9 @@ askAboutFileCollision(srcFile, destFile, allowSkip, doLastOption, forceOption, B
    {
       lastOption := useLastOption := 0
       Return
+   } Else If (doLastOption=4)
+   {
+      Return (useLastOption=1) ? lastOption : ""
    }
 
    zPlitPath(srcFile, 0, sOutFileName, sOutDir)
@@ -97166,7 +97169,7 @@ batchUndoFileActs(modus) {
          processedFilesArray[imgPath] := 1
          alreadyBackFiles++
          Continue
-      } Else If (obj.restora="conflict" && obj.typu="delete" && (performOverwrite=3 || userUndoMustDoOverwrite=1))
+      } Else If (obj.restora="conflict" && obj.typu="delete" && (userUndoMustDoOverwrite=1 || InStr(askAboutFileCollision(0, 0, 0, 4, 0, nullvar), "skip")))
       {
          skippedFiles++
          Continue
