@@ -96696,8 +96696,14 @@ fileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
    }
 }
 
+undoMissingFileChoice(newChoice:="") {
+   Static choice := ""
+   If newChoice
+      choice := newChoice
+   Return choice
+}
+
 corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
-   Static missingFileChoice := ""
    Critical, on
    If (undoHistoIndex>0)
    {
@@ -96854,13 +96860,13 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
                msgo := "WARNING: Undo " Format("{:U}", obj.typu) " skipped. "
             }
 
-            choice := missingFileChoice
+            choice := undoMissingFileChoice()
             If !choice
             {
                msgResult := msgBoxWrapper(appTitle ": Undo confirmation", msgu "`n`n" msgq " Remove it from the history?", "&Yes|&No|&Cancel", 2, "question", "Do not ask again in this session")
                choice := msgResult.btn
                If (msgResult.check=1 && (choice="Yes" || choice="No"))
-                  missingFileChoice := choice
+                  undoMissingFileChoice(choice)
             } Else
                msgBeepTimer(msgo msgu ((choice="Yes") ? "`nThe action was removed from the history." : ""))
 
@@ -97077,6 +97083,28 @@ batchUndoFileActs(modus) {
       Return
    }
 
+   missingTotal := 0
+   Loop, % totalu
+   {
+      obj := friendlyFileUndoInfos(filesListArray[A_Index, 1], 0)
+      If (obj.restora="impossible")
+         missingTotal++
+   }
+
+   dropMissing := ""
+   If missingTotal
+   {
+      dropMissing := undoMissingFileChoice()
+      If !dropMissing
+      {
+         msgu := (missingTotal=1) ? "A file is missing from the path its action left it at. Its action cannot be undone.`n`nRemove it from the history?" : groupDigits(missingTotal) " files are missing from the paths their actions left them at. Their actions cannot be undone.`n`nRemove them from the history?"
+         msgResult := msgBoxWrapper(appTitle ": Undo confirmation", msgu, "&Yes|&No", 2, "question", "Do not ask again in this session")
+         dropMissing := msgResult.btn
+         If (msgResult.check=1 && (dropMissing="Yes" || dropMissing="No"))
+            undoMissingFileChoice(dropMissing)
+      }
+   }
+
    processedFilesArray := new hashtable()
    prevMSGdisplay := A_TickCount
    startOperation := A_TickCount
@@ -97085,7 +97113,7 @@ batchUndoFileActs(modus) {
    doStartLongOpDance()
    backCurrentSLD := CurrentSLD
    CurrentSLD := ""
-   failedFiles := failedRecoverFiles := overwrittenFiles := skippedFiles := failedDBfiles := alreadyBackFiles := 0
+   failedFiles := failedRecoverFiles := overwrittenFiles := skippedFiles := failedDBfiles := alreadyBackFiles := missingFiles := 0
    showTOOLtip("Performing UNDO " thisuType "on " groupDigits(totalu) " files, please wait")
    If (SLDtypeLoaded=3)
       activeSQLdb.Exec("BEGIN TRANSACTION;")
@@ -97112,6 +97140,8 @@ batchUndoFileActs(modus) {
             etaTime .= "`nSkipped files: " groupDigits(skippedFiles)
          If alreadyBackFiles
             etaTime .= "`nFiles already at their initial paths: " groupDigits(alreadyBackFiles)
+         If missingFiles
+            etaTime .= "`nMissing files: " groupDigits(missingFiles)
 
          showTOOLtip("Performing UNDO " thisuType "on " groupDigits(totalu) " files, please wait" etaTime, 0, 0, A_Index/totalu)
          prevMSGdisplay := A_TickCount
@@ -97124,7 +97154,9 @@ batchUndoFileActs(modus) {
 
       If (obj.restora="impossible")
       {
-         failedFiles++
+         If (dropMissing="Yes")
+            processedFilesArray[imgPath] := 1
+         missingFiles++
          Continue
       } Else If (obj.restora="maybe")
       {
@@ -97340,6 +97372,8 @@ batchUndoFileActs(modus) {
       msgu .= "`nSkipped files: " groupDigits(skippedFiles)
    If alreadyBackFiles
       msgu .= "`nFiles already at their initial paths: " groupDigits(alreadyBackFiles)
+   If missingFiles
+      msgu .= "`nMissing files: " groupDigits(missingFiles) ((dropMissing="Yes") ? ", removed from the history" : "")
    If failedDBfiles
       msgu .= "`nFailed to update the database entries of " groupDigits(failedDBfiles) " files"
 
