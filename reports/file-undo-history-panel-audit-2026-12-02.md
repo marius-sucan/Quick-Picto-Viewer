@@ -713,12 +713,13 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
   «Overwrite» and the batch undo's leave such records the same way (read). A copy's record is kept under its source:
   undone, it would take the restored file for a non-identical copy and offer to delete it (read).
 
-- ✅ **P. The batch undo of a delete finds the restored file's entry only while it is selected** (run SPX.1, SPL.3): with no
-  entry selected, it looked for the path without the «||» of a deleted file (`detectFileID(imgPath, 1)`), so the files
-  came back and their entries stayed marked deleted (SPX.1), their database rows too (read); with a listed file at the
-  path, that file's entry took the restored file's place (SPL.3). With the entries still selected, as right after a batch
-  delete, they came back (SPX.2). Found by the runs of L at `6e80101`. Fixed in `3b94de5` with L: the batch looks for «||»
-  and the path, as the single undo does (SPX.1, SPL.3).
+- ✅ **P. The batch undo of a delete finds the restored file's entry only while it is selected** (run SPX.1, SPL.3, SPY):
+  with no entry selected, it looked for the path without the «||» of a deleted file (`detectFileID(imgPath, 1)`), so the
+  files came back and their entries stayed marked deleted (SPX.1), and in a database list their rows too (SPY); with a
+  listed file at the path, that file's entry took the restored file's place (SPL.3). With the entries still selected, as
+  right after a batch delete, they came back (SPX.2). Found by the runs of L at `6e80101`. Fixed in `3b94de5` with L: the
+  batch looks for «||» and the path, as the single undo does; the entries come back, and in a database list their rows
+  are live again (SPX.1, SPL.3, SPY).
 
 - **Q. In a database list, a restored file can be left with no row** (run SPL.4, SPL.5): a QPV rename or move onto the
   path of a deleted file deletes that file's row (`moveSQLdbEntry()`), and the undo of the delete then updates the row by
@@ -979,6 +980,8 @@ After `91d2ae1` («Cancel» in the batch box) SPC2 ran again with the «Cancel»
   first in a database list with «Overwrite» and «Auto-rename», the second in a database list (R).
 - **SPX**: P: two files deleted together, the selection dropped, then kept, «Undo last action(s)»; O: SPL.1's state,
   then the rename's record undone from the panel.
+- **SPY**: P in a database list: two files deleted together, the selection dropped, «Undo last action(s)»; the rows
+  logged before and after.
 
 The earlier batches log on the text of `3b94de5` (`-fixEFKL`) as on `06b0c89`'s (`-fixabc`), `91d2ae1`'s (`-fixCancel`:
 SPC2, SPC3, UT) and `af7a388`'s (`-fix567`: UW3), time stamps aside, but for the conflict box of the undo of a delete,
