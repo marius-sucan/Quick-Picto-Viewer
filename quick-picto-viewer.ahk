@@ -27288,6 +27288,9 @@ omniBoxFolderImport(dummy:=0, isGiven:=0) {
 }
 
 MenuAddThisListAtFaves() {
+   If InStr(CurrentSLD, "\QPV\file-acts-history.SLD")
+      Return msgBeepTimer("WARNING: The file actions history is ephemeral. Its files list cannot be added to favourites.")
+
    If CurrentSLD
       addFolderSldATfavorites(CurrentSLD)
 }
@@ -27302,7 +27305,10 @@ removeDeadFavedFolders() {
       folderu := favesFoldersList[A_Index]
       If (SubStr(folderu, 1, 5)="\qpv\")
       {
-         newListu .= "`n" folderu "`n"
+         If (folderu="\QPV\file-acts-history.SLD")
+            failed++
+         Else
+            newListu .= "`n" folderu "`n"
          Continue
       }
 
