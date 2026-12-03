@@ -2685,9 +2685,13 @@ Return values:
  1 = file found in recycle bin and restored to userFileFullPath
 -1 = file found in recycle bin but failed to restore
 -2 = COM object error occured
+-3 = a file or folder is already at userFileFullPath; nothing restored
 
 ; function by Marius Șucan
 */
+
+   If FileExist(userFileFullPath)
+      Return -3
 
    shellObj := ComObjCreate("Shell.Application")
    If !IsObject(shellObj)

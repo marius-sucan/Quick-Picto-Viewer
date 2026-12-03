@@ -96693,26 +96693,39 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
       setImageLoading()
       zPlitPath(imgPath, 1, OutFileName, OutDir, extname)
       showTOOLtip("Searching for the selected file in the Recycle Bin, please wait...`n" OutFileName "`n" OutDir "\`nFile size: " fileSizeFriendly(obj.fsize))
-      r := restoreFileFromRecycleBin(imgPath, obj.fsize)
+      r := restoreDeletedFile(imgPath, obj.fsize, 0, performOverwrite, newPath)
       ResetImgLoadStatus()
-      If (r=1)
-         msgBeepTimer("Undo DELETE file action. File successfully recovered:`n" OutFileName "`n" OutDir "\", 900)
+      If (r=3)
+         zPlitPath(newPath, 1, OutFileName, OutDir, extname)
+
+      If isInRange(r, 1, 3)
+         msgBeepTimer("Undo DELETE file action. File successfully recovered" ((r=3) ? " as" : "") ":`n" OutFileName "`n" OutDir "\" ((r=2) ? "`nThe file found at its path went to the Recycle Bin." : ""), 900)
       Else If (r=0)
          msgBeepTimer("ERROR: Undo DELETE action failed. File not found in the Recycle Bin.`nUnable to recover:`n" OutFileName "`n" OutDir "\")
       Else If (r=-1)
          msgBeepTimer("ERROR: Undo DELETE action failed. File found in the Recycle Bin, but it could not be restored.`n" OutFileName "`n" OutDir "\")
       Else If (r=-2)
          msgBeepTimer("ERROR: Undo DELETE action failed. COM object error.")
-      Else
+      Else If (r=-3)
+         msgBeepTimer("ERROR: Undo DELETE action failed. A file exists at its path:`n" OutFileName "`n" OutDir "\")
+      Else If (r=-4)
+         msgBeepTimer("ERROR: Undo DELETE action failed. A folder has the name of the file:`n" OutFileName "`n" OutDir "\")
+      Else If (r=-5)
+         msgBeepTimer("ERROR: Undo DELETE action failed. A file at its path could not be moved:`n" OutFileName "`n" OutDir "\")
+      Else If (r!=4 && r!=5)
          msgBeepTimer("ERROR: Undo DELETE action failed. An undefined error occurred.")
 
-      If (r=1)
+      If isInRange(r, 1, 3)
       {
          undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
          If (indexu>0)
          {
-            resultedFilesList[indexu, 1] := imgPath
+            resultedFilesList[indexu, 1] := newPath
             resultedFilesList[indexu, 4] := 1
+            If (SLDtypeLoaded=3)
+               updateSQLdbEntry(imgPath, newPath, 0, resultedFilesList[indexu, 12])
+
+            updateMainUnfilteredList(indexu, 1, newPath)
          }
          ForceRefreshNowThumbsList()
          If (maxFilesIndex>0)
@@ -96910,6 +96923,58 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
       dummyTimerDelayiedImageDisplay(50)
 }
 
+restoreDeletedFile(imgPath, fileSize, batchMode, ByRef performOverwrite, ByRef newPath) {
+; restoreFileFromRecycleBin() for the undo of a delete: a file at the path is set aside meanwhile and the conflict
+; box decides. Returns 1 restored, 2 restored and that file recycled, 3 restored as newPath, 4 skipped, 5 cancelled
+; [4 and 5 leave all as before], -4 a folder at the path, -5 a file there not moved, else the restore's value
+   newPath := imgPath
+   zAttr := FileExist(imgPath)
+   If !zAttr
+      Return restoreFileFromRecycleBin(imgPath, fileSize)
+   Else If InStr(zAttr, "D")
+      Return -4
+
+   zPlitPath(imgPath, 1, OutFileName, OutDir)
+   asidePath := OutDir "\tmp_QPV_" OutFileName
+   If FileExist(asidePath)
+      asidePath := getAutoRenamedFreePath(asidePath)
+
+   FileMove, % imgPath, % asidePath
+   If (ErrorLevel || !FileExist(asidePath))
+      Return -5
+
+   Sleep, 2
+   r := restoreFileFromRecycleBin(imgPath, fileSize)
+   If (r=1)
+   {
+      otherFile := askAboutFileCollision(imgPath, asidePath, batchMode, !batchMode, batchMode ? userUndoMustDoOverwrite : 0, performOverwrite, 1, "Undo delete: source file is the file from the Recycle Bin, to be restored.`n")
+      If (otherFile && otherFile!="abort" && performOverwrite=1)
+      {
+         FileSetAttrib, -R, % asidePath
+         FileRecycle, % asidePath
+         If !ErrorLevel
+            Return 2
+      } Else If (otherFile && otherFile!="abort" && performOverwrite=2)
+      {
+         newPath := getAutoRenamedFreePath(imgPath)
+         FileMove, % imgPath, % newPath
+         If (newPath && !ErrorLevel && FileExist(newPath))
+         {
+            FileMove, % asidePath, % imgPath
+            Return 3
+         }
+         newPath := imgPath
+      }
+
+      r := (otherFile="abort") ? 5 : (otherFile && isInRange(performOverwrite, 1, 2)) ? -5 : 4
+      FileRecycle, % imgPath
+      Sleep, 2
+   }
+
+   FileMove, % asidePath, % imgPath
+   Return r
+}
+
 batchUndoFileActs(modus) {
    thisIndex := 0
    filesListArray := []
@@ -97016,7 +97081,6 @@ batchUndoFileActs(modus) {
       If (!imgPath || !IsObject(obj) || obj.typu="none")
          Continue
 
-      deleteFileConflictDest := ""
       If (obj.restora="impossible")
       {
          failedFiles++
@@ -97026,25 +97090,10 @@ batchUndoFileActs(modus) {
          processedFilesArray[imgPath] := 1
          alreadyBackFiles++
          Continue
-      } Else If (obj.restora="conflict")
+      } Else If (obj.restora="conflict" && obj.typu="delete" && (performOverwrite=3 || userUndoMustDoOverwrite=1))
       {
-         If (obj.typu="delete" && (performOverwrite=3 || userUndoMustDoOverwrite=1))
-         {
-            skippedFiles++
-            Continue
-         } Else If (obj.typu="delete")
-         {
-            zPlitPath(imgPath, 1, zOutFileName, zOutDir)
-            deleteFileConflictDest := zOutDir "\tmp_QPV_" zOutFileName 
-            FileMove, % imgPath, % deleteFileConflictDest
-            If ErrorLevel
-            {
-               failedFiles++
-               deleteFileConflictDest := ""
-               Continue
-            }
-            Sleep, 2
-         }
+         skippedFiles++
+         Continue
       }
 
       originalMtime := ""
@@ -97184,52 +97233,18 @@ batchUndoFileActs(modus) {
       } Else If (obj.typu="delete")
       {
          ; must optimize this; pool the recycle bin only once
-         r := restoreFileFromRecycleBin(imgPath, obj.fsize)
-         If (r=1)
+         r := restoreDeletedFile(imgPath, obj.fsize, 1, performOverwrite, zp)
+         If (r=5)
          {
-            otherFile := deleteFileConflictDest
-            If (obj.restora="conflict" && FileRexists(otherFile, 0))
-            {
-               If !FolderExist(otherFile)
-                  otherFile := askAboutFileCollision(imgPath, otherFile, 1, 0, userUndoMustDoOverwrite, performOverwrite, 1, "Undo delete: source file is the file from the Recycle Bin, to be restored.`n")
-
-               thisFileExists := FileRexists(otherFile, 0)
-               pzo := (performOverwrite=1 && thisFileExists=1) ? 1 : 0
-               If (performOverwrite=2) ; auto-rename
-                  lolz++
-               Else If (!otherFile || pzo=0)
-                  skippedFiles++
-               Else If (otherFile="abort")
-                  abandonAll := 1
-
-               If (performOverwrite=2)
-               {
-                  zPlitPath(otherFile, 1, zOutFileName, zOutDir)
-                  otherFile := zOutDir "\" SubStr(zOutFileName, 9)
-                  FileMove, % imgPath, % otherFile, 1
-                  Sleep, 2
-                  FileMove, % deleteFileConflictDest, % imgPath, 1
-                  ; fnOutputDebug("i=" imgPath)
-                  ; fnOutputDebug("o=" otherFile)
-                  ; fnOutputDebug("d=" deleteFileConflictDest)
-               } Else If (!otherFile || otherFile="abort" || pzo=0)
-               {
-                  FileRecycle, % imgPath
-                  Sleep, 2
-                  FileMove, % deleteFileConflictDest, % imgPath, 1
-                  If (otherFile="abort")
-                     Break
-                  Else
-                     Continue
-               } Else If (performOverwrite=1 && thisFileExists=1)
-               {
-                  overwrittenFiles++
-                  FileSetAttrib, -R, % deleteFileConflictDest
-                  Sleep, 1
-                  FileRecycle, % deleteFileConflictDest
-                  Sleep, -1
-               }
-            }
+            abandonAll := 1
+            Break
+         } Else If (r=4)
+         {
+            skippedFiles++
+         } Else If isInRange(r, 1, 3)
+         {
+            If (r=2)
+               overwrittenFiles++
 
             currentFilesListModified := 1
             processedFilesArray[imgPath] := 1
@@ -97239,7 +97254,6 @@ batchUndoFileActs(modus) {
 
             If (indexu>0)
             {
-               zp := (performOverwrite=2) ? otherFile : imgPath
                currentFilesListModified := 1
                resultedFilesList[indexu, 1] := zp
                resultedFilesList[indexu, 4] := 1
@@ -97249,11 +97263,7 @@ batchUndoFileActs(modus) {
                updateMainUnfilteredList(indexu, 1, zp)
             }
          } Else
-         {
             failedFiles++
-            If (obj.restora="conflict" && FileRexists(deleteFileConflictDest, 0))
-               FileMove, % deleteFileConflictDest, % imgPath
-         }
       }
    }
 
