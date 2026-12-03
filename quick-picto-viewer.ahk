@@ -96626,19 +96626,7 @@ PopulateFileActsHistory() {
         If !Value
            Continue
 
-        stringItem := Value
         realTotal++
-        ; stringItem := keyu "®" value
-        If (isStrFilter=1 && FilterSimple=1)
-        {
-           If !InStr(stringItem, thisString)
-              Continue
-        } Else If (isStrFilter=1)
-        {
-           If !coreSearchIndex(stringItem, thisFilter, 1, 0)
-              Continue
-        }
-
         If (A_TickCount - prevMSGdisplay>1500)
         {
            etaTime := ETAinfos(A_Index, totalSelected, startOperation)
@@ -96650,7 +96638,21 @@ PopulateFileActsHistory() {
         za := o.initialu, zb := o.keyu
         If (za="recycle-bin" || o.typu="copy")
            flipVars(za, zb)
-    
+
+        If (isStrFilter=1)
+        {
+           isMatch := 0
+           For each, fieldu in [o.typu, za, zb, o.date]
+           {
+              isMatch := (FilterSimple=1) ? InStr(fieldu, thisString) : coreSearchIndex(fieldu, thisFilter, 1, 0)
+              If isMatch
+                 Break
+           }
+
+           If !isMatch
+              Continue
+        }
+
         LV_Add(A_Index, o.typu, za, zb, o.date, o.ovr, o.restora, thisIndex)
         If (A_Index=5 || A_Index=10)
         {
