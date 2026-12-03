@@ -96397,7 +96397,7 @@ PanelFileUndoHistory() {
 
     listViewUndoActsFilteru := ""
     edithu := lstWid - btnWid - 35
-    Gui, Add, Text, x15 y15 w%lstWid%, This panel lists the history of rename, move and/or copy file actions.
+    Gui, Add, Text, x15 y15 w%lstWid%, This panel lists the rename, move, copy and delete actions of this session.
     hLVmainu := GuiAddListView("+LV0x10000 +LV0x400 +ReadOnly -Multi -WantF2 y+10 w" lstWid " AltSubmit Count" p " guiLVundoFileActsResponder r" uLVr " Grid vLViewOthers", "Type|Initial full path|Resulting path|Date and time|File overwritten|Safe to undo|#", "File actions history")
     hEditField := GuiAddEdit("xs y+10 w" edithu " -multi gUIeditsGenericAllowCtrlBksp vlistViewUndoActsFilteru", listViewUndoActsFilteru, "String filter")
     Gui, Add, Button, x+1 hp w%btnWid% gPopulateFileActsHistory Default, &Apply
