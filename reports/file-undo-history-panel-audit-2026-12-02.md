@@ -26,12 +26,15 @@ here. The fixes add lines: at `cc40606` a line cited here from :96427 to :96657 
 two higher, and from :96786 on 22 higher (`corefileUndoAction()` is then at :96658, `batchUndoFileActs()` at :96903).
 At `3219013`, after the fixes of findings 3 and 4, a line cited here up to :96785 sits as at `cc40606`, from :96786 to
 :96974 32 numbers higher, from :96975 to :97250 34 to 39 higher, and from :97251 on 41 higher (`batchUndoFileActs()` is
-then at :96913, `friendlyFileUndoInfos()` at :97330).
+then at :96913, `friendlyFileUndoInfos()` at :97330). At `af7a388`, after the fixes of findings 5 to 7, `BTNundoFileActu()` is
+at :96480, `BTNclearFilesUndoHisto()` at :96527, `corefileUndoAction()` at :96692, the new `restoreDeletedFile()` at
+:96960, `batchUndoFileActs()` at :97012 and `friendlyFileUndoInfos()` at :97374; `restoreFileFromRecycleBin()` stays at
+`lib/shell-stuff.ahk` :2673.
 
-Nine findings, a list of small things and one thing seen in passing. Each one says how it was checked: **run** means the
-real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means it follows from the code
-and was not run. Nothing was run on Windows. Each run carries a tag such as UA.1 or UK.4: the letters name its batch
-(listed under «How this was checked»), and the tag marks its lines in the kit's logs.
+Nine findings, a list of small things and eleven things seen in passing, B to K found while fixing. Each one says how it
+was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read**
+means it follows from the code and was not run. Nothing was run on Windows. Each run carries a tag such as UA.1 or UK.4:
+the letters name its batch (listed under «How this was checked»), and the tag marks its lines in the kit's logs.
 
 **Status, 2026-12-03.** Findings 1 and 2 are fixed, on Marius's answers to decisions 1 and 2: finding 2 in `e70306b`,
 finding 1 in `cc40606`. Before the fixes both were run again at `e7970a4` (UA, UK, UL), whose undo code `e12077d` keeps, and
@@ -39,8 +42,12 @@ held as written; new runs at `e12077d` found both wider (UM, UN, UQ). Each of th
 and its runs with the fix. The runs of moves undone in order (UQ, UR), which Marius asked for, found seen in passing B.
 Findings 3 and 4 are fixed too: finding 3 in `06bf5c2`, as decision 3 proposed, and finding 4 in `3219013`, on his answers
 to decision 4. Both were run before the fixes on the undo code of `cc40606`, which `7a7c1cf` keeps (UB, UH and the new
-batch US), held as written and were found wider; each of the two ends in the same way. Findings 5 to 9, the small
-things and seen in passing A, B and C are open.
+batch US), held as written and were found wider; each of the two ends in the same way. Findings 5, 6 and 7 are fixed as
+well, on Marius's answers to decisions 5 to 7: finding 5 in `7061688`, finding 6 in `5a7c35a`, finding 7 in `af7a388`.
+All three were run at `77c93e5` before the fixes (UW, UW2, UY, UF, UC): 6 and 7 held as written, and 5, run then for
+the first time, was found wider. Those runs found eight more faults, seen in passing D to K, in the batch undo's own
+handling of a taken path and in the single undo's list update; finding 5's fix mends D, G, H, I and J. Findings 8 and 9,
+the small things and seen in passing A, B, C, E, F and K are open.
 
 ## Terms
 
@@ -75,9 +82,9 @@ things and seen in passing A, B and C are open.
 | 2 | Undoing one record of a file clears another record of that file; the path key then points at the oldest record | high | run | **fixed**, `e70306b` |
 | 3 | A rename that changed the letter case alone cannot be undone: the panel lists it as «None», «No idea», and the undo does nothing, without a word | medium | run | **fixed**, `06bf5c2` |
 | 4 | «Maybe» rows: the undo offers to copy the file from its first place to where the move had put it, and on «Yes» does so and drops the record; the batch undo skips the same rows | medium | run | **fixed**, `3219013`: the undo asks whether to drop the record; the batch undo drops it |
-| 5 | A deleted file whose path is taken again («Conflict»): the single undo has no conflict handling and reports the file restored at once | medium | read | open |
-| 6 | «Clear history» empties the history without a question, also by Alt+C, the letter of «Cancel» or «Close» on 35 buttons of other panels | medium | run | open |
-| 7 | «Undo selected action» with no row selected says «This action has already been undone.», and the list has no row selected after each undo | low | run | open |
+| 5 | A deleted file whose path is taken again («Conflict»): the single undo has no conflict handling and reports the file restored at once | medium | run | **fixed**, `7061688`: the file in the way is set aside and the conflict box decides |
+| 6 | «Clear history» empties the history without a question, also by Alt+C, the letter of «Cancel» or «Close» on 35 buttons of other panels | medium | run | **fixed**, `5a7c35a`: it asks first; Alt+R, and Alt+C closes the panel |
+| 7 | «Undo selected action» with no row selected says «This action has already been undone.», and the list has no row selected after each undo | low | run | **fixed**, `af7a388`: «No action is selected.»; a record still listed keeps its row |
 | 8 | Sorting: «#» and «Date and time» sort as text; «Resulting path» and «Safe to undo» do not sort | low | run | open |
 | 9 | The filter reads the stored record, not the columns: «ends with» never matches, nor do the type or the date as shown; the stored time stamp does | low | run | open |
 
@@ -330,6 +337,45 @@ Read, not run: Wine's Recycle Bin cannot restore, and the kit's stand-in for it 
 the Restore verb does on Windows when the path is taken. Run UK.1 shows the plain case (no file in the way) working
 through the stand-in.
 
+Runs at `77c93e5`, before the fix, the first runs of this finding (UW, UW2, UY). The kit's Recycle Bin is a stand-in that
+runs `restoreFileFromRecycleBin()`'s own search, wait and return around a stand-in for the Restore verb; when the path is
+taken, the verb leaves the item in the bin («skip») or puts it over the file there («replace»):
+
+- **UW.1**: b.png (861 bytes) deleted by QPV, another b.png (361 bytes) put at its path; the row reads «Conflict».
+  «Undo selected action», the verb «skip»: «Undo DELETE file action. File successfully recovered», the record cleared,
+  the list's entry pointed at the path; the deleted b.png is still in the Recycle Bin, with no record left.
+- **UW.2**: the same, the verb «replace»: the same message; the deleted b.png is back, and the other one is gone, from
+  the bin too.
+- **UW.3**: UW.1's state undone by «Undo last action(s)» (one file, so the single undo): the same as UW.1.
+- **UW.6**, **UW.7**: a folder, then an empty file, at the path: the same message, the record cleared; after UW.6 QPV
+  tried to show the folder as the image.
+- **UY.2**: UW.1's state in a database list: the same, and the file's row stays marked deleted (seen in passing I).
+
+**Status: fixed in `7061688`**, on Marius's answers to decision 5. `restoreFileFromRecycleBin()` returns -3 when a file
+or a folder is at the path, before it searches the bin, so the Restore verb never runs onto a taken path, whatever it
+would do there on Windows. The new `restoreDeletedFile()` undoes a delete for the single undo and the batch undo alike,
+as the batch undo did: the file at the path is set aside under a temporary name («tmp_QPV_b.png»), the deleted file is
+restored, and the conflict box shows both. «Overwrite» sends the file set aside to the Recycle Bin; «Auto-rename» gives
+the restored file the first free «b [N].png»; «Cancel», and the batch's «Skip file», put the restored file back in the
+bin and the other back at its name, and the record stays. The single undo's box has no «Skip file», as for a move. A
+folder at the path is refused: «ERROR: Undo DELETE action failed. A folder has the name of the file», and the record
+stays. The single undo now updates the list as the batch undo does (seen in passing I). In the batch undo the helper
+mends seen in passing D, G, H and J, and «Cancel» in its box aborts the batch («Undo file operations aborted»), as in
+a move's conflict; it counted as a skipped file before (read). Seen in passing E and F stay as they were.
+
+Runs with the fix (UX, UY, UW3): **UX.1**, «Auto-rename»: «File successfully recovered as: b [1].png», the other b.png
+kept, the record cleared, the list's entry on b [1].png, the bin empty. **UX.2**, «Overwrite»: b.png (861 bytes) back at
+its path, the other one in the bin, and «The file found at its path went to the Recycle Bin.». **UX.3**, «Cancel»: the
+disk, the bin and the record as before, and the row selected again. **UX.4**: with an empty «b [1].png» there already,
+«b [2].png», the empty file kept. **UX.5**: a folder at the path: refused, no box, nothing changed. **UX.6**: an empty
+file at the path: the box, «Auto-rename». **UX.7**: «Undo last action(s)» for one file: the box, «Cancel». **UY.1**,
+**UY.2**: in a database list the row comes back live, at «b [1].png» after «Auto-rename». The batch undo of two files:
+**UX.8**, «Auto-rename»: «a [1].png» and «b [2].png», the empty «b [1].png» kept (D); **UX.9**: an empty a.png in the way,
+«a [1].png» restored and nothing left as «tmp_QPV_…» (G), a folder b.png in the way, counted as failed and its record
+kept (H); **UX.10**, «Ask user», «Skip file»: one box and both files skipped, as before (E); **UX.11**, «Overwrite»:
+«Files overwritten: 2»; **UX.12**, «Ask user», «Cancel»: «Undo file operations aborted. 0 files processed so far.», all
+as before; **UW.9** for J. UK.1, a delete undone with its path free, runs as before.
+
 ---
 
 ## 6. «Clear history» empties the history without a question
@@ -343,7 +389,18 @@ QPV, the «Erase history» buttons of the files list filters (:33383) and of the
 first; the multi-rename panel's «Erase history» and the recent files' «Erase history list» do not.
 
 Runs: **UF.1**, two records, «Clear history» clicked: the history empty, «Entries listed: 0», no box. **UF.2**, Alt+C
-posted to the list: the same.
+posted to the list: the same. Run again at `77c93e5`, before the fix: as written.
+
+**Status: fixed in `5a7c35a`**, on Marius's answer to decision 6. «Clear history» asks first, as the two «Erase history»
+buttons do: «Do you want to clear the history of file actions? The actions recorded can no longer be undone in QPV
+afterwards.», then «File actions history cleared». With no record left it says «The file actions history is already
+empty» and asks nothing; it looks at the records themselves, since `Count()` stays above 0 once they are undone (small
+thing i). «Yes» is the box's default button, as in those two boxes. The button is «Clea&r history» (Alt+R), and «C&lose»
+is «&Close»: Alt+C closes this panel, as the 13 «&Close» buttons of other panels do.
+
+Runs with the fix (UZ): **UZ.1**, «No»: the records kept. **UZ.2**, «Yes»: cleared, «Entries listed: 0». **UZ.3**, the
+button again: the message, no box. **UZ.4**, Alt+R posted to the list: the question, «Yes». **UZ.5**, Alt+C: the panel
+closed, the record kept.
 
 ---
 
@@ -358,7 +415,17 @@ so the click after an undo always gets this answer.
 
 Runs: **UC.1**, two records, nothing selected: `LV_GetText()` of row 0, column 7 gives «#»; the click says «This action
 has already been undone.», and nothing changes. **UC.2**: #2 undone, the list filled again with #1 left, the button
-clicked again: the same message, though #1 was never undone.
+clicked again: the same message, though #1 was never undone. Run again at `77c93e5`, before the fix: as written.
+
+**Status: fixed in `af7a388`**, on Marius's answer to decision 7. With no row selected or focused, the button says
+«WARNING: No action is selected.». After an undo the list is filled again at once; when the record is still listed (the
+undo declined, cancelled or failed) its row is selected and focused again, and after a successful undo nothing is
+selected.
+
+Runs with the fix (UZ, UX): **UZ.6**: «No action is selected.». **UZ.7**: #2 undone, nothing selected, and the next
+click gives the same message, not «already undone». **UZ.8**: an «Impossible» row, the missing-file box answered «No»,
+then «Cancel»: the row selected again each time; UL.1 and UM.1 now log their row selected after «No» too.
+**UX.3**, **UX.5**: the conflict box cancelled, a folder at the path: the row selected again.
 
 ---
 
@@ -479,6 +546,39 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
   older actions, as it did with «Maybe» rows before finding 4's fix (US.7). When one file is left, the single undo takes
   it, and its box can drop the record (UT.4).
 
+- ✅ **D. The batch undo's «Auto-rename» of a deleted file replaced a file of the new name** (run UW.4): it took a free
+  name for the file set aside, «tmp_QPV_b [1].png», cut the prefix off and moved the restored file to «b [1].png» with
+  overwrite on; an empty «b [1].png» there was lost. Fixed in `7061688` with finding 5.
+
+- **E. One «Skip file» answer skips the batch undo's later deleted files whose paths are taken, with no box** (run UW.5,
+  UX.10): the batch tests the last answer before it asks (`performOverwrite=3`), also when «Do not prompt again» was not
+  ticked.
+
+- **F. The temporary name shows** (run UW.5, UX.1, UX.2, UX.11): in the undo of a delete, the conflict box names the file
+  set aside «tmp_QPV_b.png», and «Overwrite» sends it to the Recycle Bin under that name, so a restore from the bin brings
+  back «tmp_QPV_b.png». The batch undo did both before the fix as well.
+
+- ✅ **G. An empty file in the way was left as «tmp_QPV_a.png»** (run UW.8): the batch set it aside and restored the
+  deleted file, then skipped the question, since its test of the file set aside (`FileRexists(…, 0)`) reads an empty file
+  as missing. Fixed in `7061688`.
+
+- ✅ **H. A folder in the way: the batch undo said the file was restored** (run UW.8): `FileMove` skips a folder with
+  ErrorLevel 0, the restore returned 1 for the taken path, and the record was dropped while the deleted file stayed in
+  the bin. Fixed in `7061688`: the folder is refused, and `restoreFileFromRecycleBin()` refuses a taken path.
+
+- ✅ **I. The single undo of a delete left a database list's row marked deleted** (run UY.1; read for the filter): it
+  pointed the list's entry at the path but never cleared the row's `isDeleted`, nor the «||» of the entry in the list
+  behind a filter, both of which the batch undo does. Fixed in `7061688`.
+
+- ✅ **J. After an «Auto-rename», the batch undo blanked a list entry** (run UW.9): a.png and b.png deleted together, only
+  b.png's path taken: b.png came back as «b [1].png», then a.png's entry was emptied, its path taken from the previous
+  file's answer. Fixed in `7061688`.
+
+- **K. The batch undo of a copy that is not identical** (read): with «Delete non-identical copies» off, neither
+  `FileDelete` nor `FileRecycle` runs, and ErrorLevel, left at 0 by `GetFileAttributesEx()`, counts the copy as undone: the
+  record is dropped though the copy stays, and for «File overwritten: Yes» the overwritten file is restored onto the
+  copy's path (since `7061688` refused, -3, and counted in «Failed to recover»).
+
 ---
 
 ## Checked and found correct
@@ -515,9 +615,14 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
    whether to drop the record, with finding 1's box and its remembered answer; the batch undo drops such records and
    counts them; a copy whose source is gone keeps the offer; small thing d is left for later.
 5. Finding 5: should the single undo handle the file in the way as the batch undo does (move it aside, restore, ask), or
-   refuse with a message? Should `restoreFileFromRecycleBin()` tell a restored file from one already there?
-6. Finding 6: a question before clearing, another Alt letter, or both?
+   refuse with a message? Should `restoreFileFromRecycleBin()` tell a restored file from one already there? **Answered**
+   in `7061688`: as the batch undo, through one helper both undos use, which mends the batch's faults D, G, H and J; a
+   folder at the path is refused; `restoreFileFromRecycleBin()` refuses a taken path (-3).
+6. Finding 6: a question before clearing, another Alt letter, or both? **Answered** in `5a7c35a`: both; «Clea&r history»
+   (Alt+R), and «&Close» (Alt+C).
 7. Finding 7: «Select an action first» when no row is selected? Should the list keep a row selected after an undo?
+   **Answered** in `af7a388`: «WARNING: No action is selected.»; a record still listed after the undo keeps its row
+   selected, and nothing is selected after a successful undo.
 8. Finding 8: «#» as «Integer»; the date as a hidden column that sorts, or shown as yyyy-MM-dd; «Resulting path» and
    «Safe to undo» as text?
 9. Finding 9: should the filter test the row as shown (type, both paths, the date as shown), or the paths alone?
@@ -606,3 +711,30 @@ same as on `cc40606`, time stamps aside; UB, UH and UM change as findings 3 and 
   together, one back outside QPV, one left, one gone with a folder of its name at its origin.
 - **UU**, **UV**: the answer the two boxes share: ticked «Yes» on an «Impossible» row, then a «Maybe» row (UU); ticked
   «No» on a «Maybe» row, then an «Impossible» row and the menus' «Undo file action» (UV).
+
+**The runs of findings 5, 6 and 7, 2026-12-03.** The same kit, on the text of `77c93e5` (before) and on the fixed one,
+`fix/qpv-fix567.ahk` (`-fix567`), the text of `af7a388`; `fix/run-fix567.sh new|uw3|regress` runs them, and
+`fix/loadcheck-wt.sh` loads the texts of `7061688`, `5a7c35a` and `af7a388` in stock AutoHotkey 1.1.37.02. `run.sh` now
+takes `lib/` from `QPV_LIB` when it is set: the runs before the fix that changed `lib/shell-stuff.ahk` used the `lib/` of
+`77c93e5` (`fix/head-lib`). Wine's Shell.Application lists the Recycle Bin's items but hangs on reading one, so
+`restoreFileFromRecycleBin()` cannot run whole under Wine. The kit's stand-in `uhRestoreLikeShell()` (`scRestoreAnswer=3`,
+hooked in by `patch-uh.py`) runs the function's search by path and size, its wait for the file and its return, around a
+stand-in for the Restore verb (`uhVerbAction`); on the fixed text `patch-uh.py` moves the guard of a taken path above the
+kit's hook, so the guard runs as written. New batches:
+
+- **UW**, **UW2**: finding 5 before the fix: a file, a folder or an empty file at the deleted file's path, undone from
+  the panel and by «Undo last action(s)»; the batch undo of two such files with «Auto-rename», and with «Ask user»
+  answered «Skip file».
+- **UW3**: two files deleted together, one path taken, the batch undo with «Auto-rename» (J), at `77c93e5` and fixed.
+- **UX**: finding 5 fixed: the conflict box answered «Auto-rename», «Overwrite», «Cancel»; an empty «b [1].png» there
+  already; a folder and an empty file at the path; «Undo last action(s)» for one file; the batch undo with
+  «Auto-rename», «Overwrite», and «Ask user» answered «Skip file» and «Cancel».
+- **UY**: a database list (saved by `SaveDBfilesList()` and opened again): the path free, then taken with
+  «Auto-rename»; the rows logged; at `77c93e5` and fixed.
+- **UZ**: findings 6 and 7: «Clear history» answered «No», «Yes», then with no record left; Alt+R; Alt+C; «Undo
+  selected action» with no row, after a successful undo, and after a declined one.
+
+The conflict box was answered by the kit's native timer (`scArmBoxAnswer()`). UF and UW press the changed buttons with no
+answer armed, so they serve as the runs before the fixes only. The earlier batches US, UT, UU, UV, UB, UH, UK, UM, UO,
+UP, UQ, UR, UA, UN, UL, UC and UG log on the fixed text as on `3219013`'s, time stamps aside, but for finding 7's lines
+(UC; the rows selected again in UL.1 and UM.1) and UQ.3, whose moves fell in the seconds differently (seen in passing B).
