@@ -96605,8 +96605,7 @@ PopulateFileActsHistory() {
     Gui, SettingsGUIA: ListView, % whichLV
     doStartLongOpDance()
     LV_Delete()
-    LV_ModifyCol(3, "Integer")
-    LV_ModifyCol(6, "Integer")
+    LV_ModifyCol(7, "Integer")
     GuiControl, SettingsGUIA:, infoLine, Listing items`, please wait...
     GuiControl, -Redraw, % whichLV
     EM_SETCUEBANNER(hEditField, "Populating the list view - please wait", 1)
@@ -97407,7 +97406,7 @@ friendlyFileUndoInfos(imgPath, uiMode:=1, indexu:=0) {
 
   datu := ju[1]
   o.ovr := InStr(ju[2], "*") ? "Yes" : "No"
-  Try FormatTime, datu, % datu, dd/MM/yyyy, HH:mm
+  Try FormatTime, datu, % datu, yyyy-MM-dd, HH:mm
   o.date := datu
   If (o.typu="none")
      o.restora := "No idea"
