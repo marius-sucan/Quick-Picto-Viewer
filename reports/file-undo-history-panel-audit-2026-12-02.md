@@ -616,8 +616,9 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
   (SPC.1); with a third file of the batch still there, it is undone and the two stay (SPC.2). Fixed in `06b0c89`, as
   Marius chose (decision 11): before it starts, the batch undo counts its «Impossible» rows and asks once «N files are
   missing from the paths their actions left them at. Their actions cannot be undone. Remove them from the history?»,
-  with «Yes», «No» (the default) and «Do not ask again in this session». «Yes» drops them; «No» or closing the box keeps
-  them, and closing remembers nothing. The remembered answer is the single undo's, now kept by
+  with «Yes», «No» (the default), «Cancel» and «Do not ask again in this session». «Yes» drops them and «No» keeps them;
+  «Cancel», Escape or closing the box stops the undo before any file is touched and remembers nothing (since `91d2ae1`,
+  at Marius's word; SPC2.2, SPC2.5c, SPC2.5e, SPC2.5t). The remembered answer is the single undo's, now kept by
   `undoMissingFileChoice()`, so a ticked answer in either box answers both (SPC2.7, SPC3). The summary says «Missing
   files: N», with «, removed from the history» when they were, in place of «Failed to perform UNDO for N files». The
   same box serves «Undo actions for the selection» (SPC2.6). The batch's files are read twice, once to count them. Rows
@@ -731,7 +732,7 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
     from another; should the batch undo drop its «Impossible» records, ask, or pass over them? And M, found while
     checking A: fix it now? **Answered** in `3c23830`, `cbab8cf`, `06b0c89` and `e6de1ee`: refuse it, and «Remove
     inexistent entries» drops a stored one; the time stamp and a number counted in the session; ask once, sharing the
-    single undo's remembered answer; M fixed.
+    single undo's remembered answer, and with «Cancel» since `91d2ae1`, which he asked for after the fix; M fixed.
 
 ---
 
@@ -879,8 +880,9 @@ in stock AutoHotkey 1.1.37.02. New batches:
   apart. At `ba6f1a5` and on `cbab8cf`'s text.
 - **SPC**: seen in passing C at `ba6f1a5`: x.png and y.png moved together and deleted outside QPV, after an older move
   of z.png, «Undo last action(s)» three times; w.png, x.png and y.png moved together, x.png and y.png deleted.
-- **SPC2**: C fixed: SPC's first state with the box answered «No», closed and «Yes»; the second with «Yes»; «Undo
-  actions for the selection» with «No», ticked «No», then no box, and the panel's single undo with no box.
+- **SPC2**: C fixed: SPC's first state with the box answered «No», closed and «Yes»; the second with «Cancel», Escape, a
+  ticked «Cancel» (from `91d2ae1`) and «Yes»; «Undo actions for the selection» with «No», ticked «No», then no box, and
+  the panel's single undo with no box.
 - **SPC3**: C fixed: the single undo's box ticked «Yes» on one of three missing files of a batch move, then the batch
   undo of the other two, with no box.
 
@@ -893,3 +895,6 @@ UT.4 answers the new batch box «No». `fix/run-fixabc.sh regress` runs the earl
 They log the same, but for UT.4 (seen in passing C: the box, and «Missing files: 1» in place of «Failed to perform UNDO
 for 1 files»); UQ.3, whose two moves of one second are now undone one per step (seen in passing B); UE3.9, whose filter
 types the time of the run; and the image UI ends on, picked at random.
+
+After `91d2ae1` («Cancel» in the batch box) SPC2 ran again with the «Cancel» steps (`-fixCancel`, text
+`fix/qpv-fixCancel.ahk`); SPC3 and UT log as on `06b0c89`, but for the box's new button.
