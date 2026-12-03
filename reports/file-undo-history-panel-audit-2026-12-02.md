@@ -31,12 +31,17 @@ at :96480, `BTNclearFilesUndoHisto()` at :96527, `corefileUndoAction()` at :9669
 :96960, `batchUndoFileActs()` at :97012 and `friendlyFileUndoInfos()` at :97374; `restoreFileFromRecycleBin()` stays at
 `lib/shell-stuff.ahk` :2673. At `76e5c04`, after the fixes of findings 8 and 9 and small thing a,
 `PopulateFileActsHistory()` stays at :96591 and the code after it sits one number higher (`corefileUndoAction()` at
-:96693, `batchUndoFileActs()` at :97013, `friendlyFileUndoInfos()` at :97375).
+:96693, `batchUndoFileActs()` at :97013, `friendlyFileUndoInfos()` at :97375). At `06b0c89`, after the fixes of seen in
+passing A, B, C and M, the undo code sits six numbers higher than at `76e5c04` up to `PopulateFileActsHistory()`
+(:96597); `corefileUndoAction()` is then at :96706, `batchUndoFileActs()` at :97025, the new `newUndoFileActStamp()` at
+:97383 and `friendlyFileUndoInfos()` at :97421. The favourites code cited here keeps its numbers up to
+`MenuAddThisListAtFaves()` (:27290); `OpenDirsFavedEntry()` is then at :27362 and `addFolderSldATfavorites()` at :27404.
 
-Nine findings, a list of small things and twelve things seen in passing, B to L found while fixing. Each one says how it
-was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read**
-means it follows from the code and was not run. Nothing was run on Windows. Each run carries a tag such as UA.1 or UK.4:
-the letters name its batch (listed under «How this was checked»), and the tag marks its lines in the kit's logs.
+Nine findings, a list of small things and thirteen things seen in passing, B to M found while fixing. Each one says how
+it was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
+**read** means it follows from the code and was not run. Nothing was run on Windows. Each run carries a tag such as UA.1
+or UK.4: the letters name its batch (listed under «How this was checked»), and the tag marks its lines in the kit's
+logs.
 
 **Status, 2026-12-03.** Findings 1 and 2 are fixed, on Marius's answers to decisions 1 and 2: finding 2 in `e70306b`,
 finding 1 in `cc40606`. Before the fixes both were run again at `e7970a4` (UA, UK, UL), whose undo code `e12077d` keeps,
@@ -51,8 +56,11 @@ run then for the first time, was found wider. Those runs and the reading of the 
 passing D to L, in the batch undo's own handling of a taken path and in the list update of the undo of a delete; finding
 5's fix mends D, G, H, I and J. Findings 8 and 9 and small thing a are fixed too, on Marius's answers to decisions 8 to
 10: finding 8 in `3bff62b`, finding 9 in `9c728ab`, which fixes small thing g with it, and small thing a in `76e5c04`.
-All three were run at `f1dad20` before the fixes (UD, UE and the new batches UE2 and UE3) and held as written. The other
-small things and seen in passing A, B, C, E, F, K and L are open.
+All three were run at `f1dad20` before the fixes (UD, UE and the new batches UE2 and UE3) and held as written. Seen in
+passing A, B and C are fixed as well, on Marius's answers to decision 11: A in `3c23830`, B in `cbab8cf` and C in
+`06b0c89`. All three were run at `ba6f1a5` before the fixes (SPA, SPB, SPC), A and C for the first time, and held as
+written. The run of A found a thirteenth fault, seen in passing M: with no favourites file, no favourite could be added;
+it is fixed in `e6de1ee`. The other small things and seen in passing E, F, K and L are open.
 
 ## Terms
 
@@ -576,22 +584,41 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
 
 ✅ marks a fixed one.
 
-- **A. The folder favourites take the list of «See all as files list» but cannot open it** (read): «Add/remove current
-  files list to favourites» (:73549, `MenuAddThisListAtFaves()` :27290) stores `\QPV\file-acts-history.SLD`.
+- ✅ **A. The folder favourites take the list of «See all as files list» but cannot open it** (run SPA): «Add/remove
+  current files list to favourites» (:73549, `MenuAddThisListAtFaves()` :27290) stores `\QPV\file-acts-history.SLD`.
   `OpenDirsFavedEntry()` (:27356) knows folders, .SLD files, images, the favourite images list and the viewed images
-  history, and answers «Failed to open favourited list» (:27395) for this one; «Remove inexistent entries» keeps it,
-  as it keeps every `\qpv\` entry (:27303).
+  history, and answers «Failed to open favourited list» (:27395) for this one; «Remove inexistent entries» keeps it, as
+  it keeps every `\qpv\` entry (:27303). Run at `ba6f1a5` (SPA): as written. Fixed in `3c23830`, as Marius chose
+  (decision 11): the history lasts for the session only, so `MenuAddThisListAtFaves()` refuses the list with «WARNING:
+  The file actions history is ephemeral. Its files list cannot be added to favourites.», in the function, since keys and
+  Quick search reach it too; «Remove inexistent entries» drops an entry of it stored before and counts it (SPA2.1,
+  SPA2.2). The menu item stays enabled and no longer removes such an entry: «Remove inexistent entries» does.
 
-- **B. «Undo last action(s)» takes the actions of one second for one** (run UQ.3, UR.1): it groups the records by their
-  time stamp, which counts whole seconds (`identifyLastUndoFileAct()` :96255). x.png moved by QPV from st\a to st\b and
-  on to st\c within one second, then to st\d: the first «Undo last action(s)» takes it back to st\c; the second opens
-  the multiple undo panel, and «Perform operation» takes it back to st\a in one step («Finished performing undo on 2
-  files.»). With a second between the moves (UR.1) each step undoes one move.
+- ✅ **B. «Undo last action(s)» takes the actions of one second for one** (run UQ.3, UR.1, SPB): it groups the records by
+  their time stamp, which counts whole seconds (`identifyLastUndoFileAct()` :96255). x.png moved by QPV from st\a to
+  st\b and on to st\c within one second, then to st\d: the first «Undo last action(s)» takes it back to st\c; the second
+  opens the multiple undo panel, and «Perform operation» takes it back to st\a in one step («Finished performing undo on
+  2 files.»). With a second between the moves (UR.1) each step undoes one move. Run again at `ba6f1a5` (SPB): as written
+  (SPB.1); x.png and y.png moved one at a time within one second undo together through the multiple undo panel (SPB.2);
+  a second apart, one move per step (SPB.3). Fixed in `cbab8cf`, as Marius chose (decision 11): `newUndoFileActStamp()`
+  gives each action the time stamp and a number counted in the session, «yyyyMMddHHmmss-N»; the five batch functions
+  take one for all their records, the single move or copy, rename and deletion one each. The grouping compares the whole
+  value, as text, and the date shown reads its first 14 digits. SPB.1 goes back one move per step, SPB.2 one file per
+  step; batch moves of two and three files still undo as one action (US.7, UT.4, SPC2.5).
 
-- **C. «Undo last action(s)» stops at «Impossible» rows** (read; UT.4 in part): the batch undo counts them as failed and
-  keeps their records (:96986-96989), so the next «Undo last action(s)» takes the same files again and never reaches
-  older actions, as it did with «Maybe» rows before finding 4's fix (US.7). When one file is left, the single undo takes
-  it, and its box can drop the record (UT.4).
+- ✅ **C. «Undo last action(s)» stops at «Impossible» rows** (run SPC; UT.4 in part): the batch undo counts them as
+  failed and keeps their records (:96986-96989), so the next «Undo last action(s)» takes the same files again and never
+  reaches older actions, as it did with «Maybe» rows before finding 4's fix (US.7). When one file is left, the single
+  undo takes it, and its box can drop the record (UT.4). Run at `ba6f1a5` (SPC): x.png and y.png moved together and both
+  deleted outside QPV fail at each of three steps, the records stay, and an older move of z.png is never reached
+  (SPC.1); with a third file of the batch still there, it is undone and the two stay (SPC.2). Fixed in `06b0c89`, as
+  Marius chose (decision 11): before it starts, the batch undo counts its «Impossible» rows and asks once «N files are
+  missing from the paths their actions left them at. Their actions cannot be undone. Remove them from the history?»,
+  with «Yes», «No» (the default) and «Do not ask again in this session». «Yes» drops them; «No» or closing the box keeps
+  them, and closing remembers nothing. The remembered answer is the single undo's, now kept by
+  `undoMissingFileChoice()`, so a ticked answer in either box answers both (SPC2.7, SPC3). The summary says «Missing
+  files: N», with «, removed from the history» when they were, in place of «Failed to perform UNDO for N files». The
+  same box serves «Undo actions for the selection» (SPC2.6). The batch's files are read twice, once to count them.
 
 - ✅ **D. The batch undo's «Auto-rename» of a deleted file replaced a file of the new name** (run UW.4): it took a free
   name for the file set aside, «tmp_QPV_b [1].png», cut the prefix off and moved the restored file to «b [1].png» with
@@ -629,6 +656,14 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
 - **L. «Overwrite» in the undo of a delete leaves a listed file in the way unmarked** (read): when the file at the path
   is itself an entry of the list, its entry keeps the path the restored file now holds, so two entries name one file; the
   move undo marks such an entry as deleted (`markReplacedListEntry()`), the undo of a delete does not.
+
+- ✅ **M. The first favourite cannot be added while no favourites file exists** (run SPA.2, SPA2.3-SPA2.5): adding a
+  folder or a list to the folder favourites (`addFolderSldATfavorites()` :27398, from the favourites menu, the omnibox
+  and the folders tree) deletes the favourites file before writing it again, and took any failed `FileDelete` for
+  «ERROR: Failed to access the folder favourites list file.». With no file there, on a fresh setup or after «Remove all
+  these from favourites», which deletes it, the delete fails too, so nothing could be added; on Windows `DeleteFile()`
+  fails for a missing file as well (read). Found by the run of A at `ba6f1a5`. Fixed in `e6de1ee`: a missing file counts
+  as an empty one; a file that exists and cannot be deleted still gives the error (SPA2.6, a read-only file).
 
 ---
 
@@ -683,6 +718,11 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
 10. The small things: which ones; and for e, should «See all as files list» list in time order and leave out the names
     no file has? **Answered** in part: a, fixed in `76e5c04` («Apply» as the default button; Enter on a row does
     nothing), and g, fixed with finding 9.
+11. Seen in passing A, B and C: should the favourites refuse the history list or open it; what should tell one action
+    from another; should the batch undo drop its «Impossible» records, ask, or pass over them? And M, found while
+    checking A: fix it now? **Answered** in `3c23830`, `cbab8cf`, `06b0c89` and `e6de1ee`: refuse it, and «Remove
+    inexistent entries» drops a stored one; the time stamp and a number counted in the session; ask once, sharing the
+    single undo's remembered answer; M fixed.
 
 ---
 
@@ -813,3 +853,34 @@ UD and UE at `f1dad20` (`-head89a`) log as in the audit, the day aside. The earl
 `af7a388`'s (UI and UJ as in the audit), dates and time stamps aside, but for UJ.2 (small thing g); UQ.3, whose moves
 fell in the seconds differently (seen in passing B); UX.12, whose conflict box was answered before it showed the image
 sizes; UY, whose image changes logged in another order; and the image UI ends on, picked at random.
+
+**The runs of seen in passing A, B, C and M, 2026-12-03.** The same kit, on the text of `ba6f1a5` (before;
+`fix/qpv-head-ba6f1a5.ahk`) and on those of the four fixes: `fix/qpv-fixA.ahk` (`3c23830`), `fix/qpv-fixAM.ahk`
+(`e6de1ee`), `fix/qpv-fixAMB.ahk` (`cbab8cf`) and `fix/qpv-fixAMBC.ahk` (`06b0c89`); `fix/loadcheck.sh` loads the four
+in stock AutoHotkey 1.1.37.02. New batches:
+
+- **SPA**: seen in passing A at `ba6f1a5`: two renames, «See all as files list», «Add/remove current files list to
+  favourites» with no favourites file (M) and with an empty one, the favourite chosen from the folder's list, «Remove
+  inexistent entries».
+- **SPA2**: A and M fixed: the history list refused; four favourites written by the kit, then «Remove inexistent
+  entries»; with no favourites file, a folder added, removed by the same item and added again after «Remove all these
+  from favourites»; a read-only favourites file. Also at `ba6f1a5`.
+- **SPB**: seen in passing B: x.png moved twice within one second and once more a second later, «Undo last action(s)»
+  three times; x.png and y.png moved one at a time within one second, after an older move of z.png; the same a second
+  apart. At `ba6f1a5` and on `cbab8cf`'s text.
+- **SPC**: seen in passing C at `ba6f1a5`: x.png and y.png moved together and deleted outside QPV, after an older move
+  of z.png, «Undo last action(s)» three times; w.png, x.png and y.png moved together, x.png and y.png deleted.
+- **SPC2**: C fixed: SPC's first state with the box answered «No», closed and «Yes»; the second with «Yes»; «Undo
+  actions for the selection» with «No», ticked «No», then no box, and the panel's single undo with no box.
+- **SPC3**: C fixed: the single undo's box ticked «Yes» on one of three missing files of a batch move, then the batch
+  undo of the other two, with no box.
+
+The moves «within one second» were made back to back once a new second started (`uhMovesOneSecond()`); «Undo actions for
+the selection» ran as `batchUndoFileActs("sel")`, the call «Perform operation» makes for that option. Since `cbab8cf`
+two single renames are two actions: US.4 and UT, which need one action of two case-only renames to reach the batch undo,
+have the kit give their records one stamp (`uhOneAction()`), as a batch stamps its records; UT runs as `testUhTC`, whose
+UT.4 answers the new batch box «No». `fix/run-fixabc.sh regress` runs the earlier batches on the text of `06b0c89`
+(`-fixabc`), and `fix/normdiff2.sh` compares their logs with `-fix89a`'s, leaving out the action number after a stamp.
+They log the same, but for UT.4 (seen in passing C: the box, and «Missing files: 1» in place of «Failed to perform UNDO
+for 1 files»); UQ.3, whose two moves of one second are now undone one per step (seen in passing B); UE3.9, whose filter
+types the time of the run; and the image UI ends on, picked at random.
