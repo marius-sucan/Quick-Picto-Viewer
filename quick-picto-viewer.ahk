@@ -96235,7 +96235,7 @@ identifyLastUndoFileAct(ByRef filesListArray, simpleMode) {
          zeitung := kp[2]
          initialu := StrReplace(kp[3], "?")
          initialu := StrReplace(initialu, "*")
-         If (initialu!=imgPath)
+         If !(initialu==imgPath)
          {
             If (kp[3]="recycle-bin")
             {
@@ -97046,7 +97046,8 @@ batchUndoFileActs(modus) {
             Continue
          }
 
-         If destAttr
+         caseOnly := isSameFileOtherCase(imgPath, otherFile)
+         If (destAttr && caseOnly!=1)
             otherFile := askAboutFileCollision(imgPath, otherFile, 1, 0, userUndoMustDoOverwrite, performOverwrite)
 
          If !otherFile
@@ -97059,7 +97060,7 @@ batchUndoFileActs(modus) {
             Break
          }
 
-         thisFileExists := FileRexists(otherFile, 0)
+         thisFileExists := (caseOnly=1) ? 0 : FileRexists(otherFile, 0)
          mustReplace := (performOverwrite=1 && thisFileExists=1) ? 1 : 0
          If (thisFileExists=1 && !mustReplace)
          {
@@ -97074,7 +97075,10 @@ batchUndoFileActs(modus) {
 
          FileGetTime, originalMtime, % imgPath, M
          FileGetTime, originalCtime, % imgPath, C
-         If mustReplace
+         If (caseOnly=1)
+         {
+            moveFailed := renameFileCaseOnly(imgPath, otherFile)
+         } Else If mustReplace
          {
             moveFailed := replaceFileByCopyMove(imgPath, otherFile, 1)
          } Else
@@ -97326,7 +97330,7 @@ friendlyFileUndoInfos(imgPath, uiMode:=1, indexu:=0) {
   ju := StrSplit(Value, "|")
   o.initialu := StrReplace(ju[2], "?")
   o.initialu := StrReplace(o.initialu, "*")
-  If (o.initialu!=imgPath)
+  If !(o.initialu==imgPath)
   {
      If (ju[2]="recycle-bin")
      {
@@ -97354,7 +97358,7 @@ friendlyFileUndoInfos(imgPath, uiMode:=1, indexu:=0) {
      o.restora := FileExist(imgPath) ? "Conflict" : "Yes"
   Else If !FileExist(imgPath)
      o.restora := FileExist(o.initialu) ? "Maybe" : "Impossible"
-  Else If FileExist(o.initialu)
+  Else If (FileExist(o.initialu) && !isSameFileOtherCase(imgPath, o.initialu))
      o.restora := "Conflict"
   Else
      o.restora := "Yes"
