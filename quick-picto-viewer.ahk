@@ -95808,7 +95808,7 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
   GuiControlGet, LangKeywordsFilter
 
   abandonAll := 0
-  EM_SETCUEBANNER(hEditField, "Preparing keywords list - please wait", 1)
+  EM_SETCUEBANNER(hEditField, "Preparing keywords list, please wait", 1)
   keywordsList := GenerateKeywordsListNow(regenList=1 ? 0 : "cached", abandonAll)
   If (abandonAll=1)
   {
@@ -95831,7 +95831,7 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
   }
 
   whileLoopExec := 0
-  showTOOLtip("Filtering the keywords list, please wait")
+  showTOOLtip("Filtering the keywords list, please wait`nStep 4/5")
   LV_Delete()
   LV_ModifyCol(2, "Integer")
   LV_ModifyCol(3, "Integer")
@@ -95866,7 +95866,7 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
         If (A_TickCount - prevMSGdisplay>500)
         {
            etaTime := ETAinfos(A_Index, thisMaxCount, startOperation)
-           showTOOLtip("Filtering the keywords list, please wait" etaTime, 0, 0, A_Index/thisMaxCount)
+           showTOOLtip("Filtering the keywords list, please wait" etaTime "`nStep 4/5" , 0, 0, A_Index/thisMaxCount)
            prevMSGdisplay := A_TickCount
         }
      }
@@ -95922,7 +95922,7 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
      }
   }
 
-  showTOOLtip("Populating the list view, please wait")
+  showTOOLtip("Populating the list view, please wait`nStep 5/5")
   Loop, % rowsCounter
   {
      If (abandonAll=1 || determineTerminateOperation()=1)
@@ -95936,8 +95936,9 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
   }
 
   showTOOLtip("Keywords list view reflowing, please wait")
-  Loop, 4
-      LV_ModifyCol(A_Index, "AutoHdr Left")
+  LV_ModifyCol(1, (PrefsLargeFonts=1) ? 500 : 380) 
+  Loop, 3
+      LV_ModifyCol(A_Index + 1, "AutoHdr Left")
   LV_ModifyCol(2, "SortDesc")
 
   wperc := Round((wordSkipped/thisMaxCount)*100, 1)
@@ -95973,6 +95974,7 @@ countFilesListKeywords(ByRef abandonAll) {
    names := dirs := prevDir := ""
    runCount := filesCounted := 0
    prevMSGdisplay := startOperation := A_TickCount
+   showTOOLtip("Generating the keywords list`nStep 1/5")
    Loop, % maxFilesIndex
    {
       imgPath := resultedFilesList[A_Index, 1]
@@ -96017,7 +96019,7 @@ countFilesListKeywords(ByRef abandonAll) {
          If (A_TickCount - prevMSGdisplay>500)
          {
             etaTime := ETAinfos(A_Index, maxFilesIndex, startOperation)
-            showTOOLtip("Generating the keywords list" etaTime, 0, 0, A_Index/maxFilesIndex)
+            showTOOLtip("Generating the keywords list" etaTime "`nStep 1/5", 0, 0, A_Index/maxFilesIndex)
             prevMSGdisplay := A_TickCount
          }
       }
@@ -96026,7 +96028,6 @@ countFilesListKeywords(ByRef abandonAll) {
    If runCount
       dirs .= prevDir "`t" runCount "`n"
 
-   showTOOLtip("Generating the keywords list, please wait")
    dirs := joinStrChunks(dirChunks, dirs)
    dirChunks := ""
    fixLoneSurrogates(dirs)
@@ -96034,6 +96035,7 @@ countFilesListKeywords(ByRef abandonAll) {
    Sort, dirs, C
    wordChunks := []
    words := prevDir := ""
+   showTOOLtip("Generating the keywords list`nStep 2/5")
    ; the empty field after the last line flushes the last folder
    Loop, Parse, dirs, `n
    {
@@ -96088,6 +96090,7 @@ countFilesListKeywords(ByRef abandonAll) {
    counts := []
    prev := ""
    n := d := 0
+   showTOOLtip("Generating the keywords list`nStep 3/5")
    ; the empty field after the last line flushes the last keyword
    Loop, Parse, names, `n
    {
@@ -96123,6 +96126,7 @@ countFilesListKeywords(ByRef abandonAll) {
       prev := k
       n := w
    }
+
    Return [keys, counts, filesCounted]
 }
 
