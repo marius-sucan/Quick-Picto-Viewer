@@ -44921,7 +44921,7 @@ uiPopulateConflictImgThumbs(srcFile, destFile, hwndSrc, hwndDst, sMsg, dMsg, src
    }
 }
 
-askAboutFileCollision(srcFile, destFile, allowSkip, doLastOption, forceOption, ByRef performOverwrite, srcInfos:=1, extraMsg:="") {
+askAboutFileCollision(srcFile, destFile, allowSkip, doLastOption, forceOption, ByRef performOverwrite, srcInfos:=1, extraMsg:="", destShown:="") {
    ; Critical, off
    Static lastOption, useLastOption := 0
 
@@ -44935,7 +44935,7 @@ askAboutFileCollision(srcFile, destFile, allowSkip, doLastOption, forceOption, B
    }
 
    zPlitPath(srcFile, 0, sOutFileName, sOutDir)
-   zPlitPath(destFile, 0, dOutFileName, dOutDir, dfileNamuNoEXT, dFileExt)
+   zPlitPath(destShown ? destShown : destFile, 0, dOutFileName, dOutDir, dfileNamuNoEXT, dFileExt)
    If (doLastOption=2)
       useLastOption := 1
    Else If (doLastOption=1)
@@ -96997,13 +96997,32 @@ restoreDeletedFile(imgPath, fileSize, batchMode, ByRef performOverwrite, ByRef n
    r := restoreFileFromRecycleBin(imgPath, fileSize)
    If (r=1)
    {
-      otherFile := askAboutFileCollision(imgPath, asidePath, batchMode, !batchMode, batchMode ? userUndoMustDoOverwrite : 0, performOverwrite, 1, "Undo delete: source file is the file from the Recycle Bin, to be restored.`n")
+      otherFile := askAboutFileCollision(imgPath, asidePath, batchMode, !batchMode, batchMode ? userUndoMustDoOverwrite : 0, performOverwrite, 1, "Undo delete: source file is the file from the Recycle Bin, to be restored.`n", imgPath)
       If (otherFile && otherFile!="abort" && performOverwrite=1)
       {
-         FileSetAttrib, -R, % asidePath
-         FileRecycle, % asidePath
+         ; the restored file steps aside, so that the other one goes to the bin under its own name
+         restoredAside := getAutoRenamedFreePath(asidePath)
+         FileMove, % imgPath, % restoredAside
          If !ErrorLevel
-            Return 2
+         {
+            FileMove, % asidePath, % imgPath
+            If !ErrorLevel
+            {
+               FileSetAttrib, -R, % imgPath
+               FileRecycle, % imgPath
+               If !ErrorLevel
+               {
+                  FileMove, % restoredAside, % imgPath
+                  If !ErrorLevel
+                     Return 2
+
+                  newPath := restoredAside
+                  Return 3
+               }
+               FileMove, % imgPath, % asidePath
+            }
+            FileMove, % restoredAside, % imgPath
+         }
       } Else If (otherFile && otherFile!="abort" && performOverwrite=2)
       {
          newPath := getAutoRenamedFreePath(imgPath)
