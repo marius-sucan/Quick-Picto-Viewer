@@ -96406,9 +96406,9 @@ PanelFileUndoHistory() {
     SetTimer, PopulateFileActsHistory, -100
 }
 
-undoFileActUpdateIMGindex(givenPath) {
+undoFileActUpdateIMGindex(givenPath, undoHistoIndex:="") {
    givenPath := Format("{:L}", givenPath)
-   z := fileActsHistoryArray[givenPath]
+   z := undoHistoIndex ? undoHistoIndex : fileActsHistoryArray[givenPath]
    fileActsHistoryArray[givenPath] := ""
    fileActsHistoryArray[z] := ""
    totalu := fileActsHistoryArray.Count()
@@ -96424,6 +96424,7 @@ undoFileActUpdateIMGindex(givenPath) {
          Continue
 
       fileActsHistoryArray[givenPath] := thisIndex
+      Break
    }
 }
 
@@ -96706,7 +96707,7 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
 
       If (r=1)
       {
-         undoFileActUpdateIMGindex(imgPath)
+         undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
          If (indexu>0)
          {
             resultedFilesList[indexu, 1] := imgPath
@@ -96732,7 +96733,7 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
          If !ErrorLevel
          {
             msgBeepTimer("The selected file was restored as:`n" sOutFileName "`n" sOutDir "\" b, 0)
-            undoFileActUpdateIMGindex(imgPath)
+            undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
          } Else
          {
             zPlitPath(imgPath, 0, OutFileName, OutDir, extname)
@@ -96773,7 +96774,7 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
                w := (rsz=1) ? "`nThe original file was restored successfully." : "`nFailed to restore the original file."
             }
             msgBeepTimer("Undo COPY succeeded. The copy of the selected file was deleted." w "`n" OutFileName "`n" OutDir "\", 0)
-            undoFileActUpdateIMGindex(imgPath)
+            undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
          } Else
             msgBeepTimer("ERROR: Undo COPY failed. Unable to delete the copy of the selected file.`n" OutFileName "`n" OutDir "\")
          Sleep, 25   
@@ -96846,7 +96847,7 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
 
             zPlitPath(otherFile, 1, OutFileName, OutDir, extname)
             msgBeepTimer("Undo " Format("{:U}", obj.typu) " succeeded for the selected file:`n" OutFileName "`n" OutDir "\" w, 0)
-            undoFileActUpdateIMGindex(imgPath)
+            undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
             currentFilesListModified := 1
             If (indexu>0)
             {
