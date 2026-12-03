@@ -21,12 +21,20 @@ menus), with everything its controls run and the routes that open it. The audit 
 Line numbers are `quick-picto-viewer.ahk` on `development` at `01aff2b` (sha256 `ea73f191cf7ce5af…`), and
 `lib/shell-stuff.ahk` where named. In `7e05077`, which followed the report, the keywords indexer is four lines shorter:
 from :95845 on, each line cited here sits four numbers lower (`PanelFileUndoHistory()` is then at :96369). The audit
-changed no code.
+changed no code. In `e12077d` the keywords panel is four lines longer again, and the undo code is back at the lines cited
+here. The fixes add lines: at `cc40606` a line cited here from :96427 to :96657 sits one number higher, from :96658 to :96785
+two higher, and from :96786 on 22 higher (`corefileUndoAction()` is then at :96658, `batchUndoFileActs()` at :96903).
 
 Nine findings, a list of small things and one thing seen in passing. Each one says how it was checked: **run** means the
 real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means it follows from the code
 and was not run. Nothing was run on Windows. Each run carries a tag such as UA.1 or UK.4: the letters name its batch
 (listed under «How this was checked»), and the tag marks its lines in the kit's logs.
+
+**Status, 2026-12-03.** Findings 1 and 2 are fixed, on Marius's answers to decisions 1 and 2: finding 2 in `e70306b`,
+finding 1 in `cc40606`. Before the fixes both were run again at `e7970a4` (UA, UK, UL), whose undo code `e12077d` keeps, and
+held as written; new runs at `e12077d` found both wider (UM, UN, UQ). Each of the two ends with those runs, what changed
+and its runs with the fix. The runs of moves undone in order (UQ, UR), which Marius asked for, found seen in passing B.
+Findings 3 to 9, the small things and seen in passing A and B are open.
 
 ## Terms
 
@@ -56,8 +64,8 @@ and was not run. Nothing was run on Windows. Each run carries a tag such as UA.1
 
 | # | Finding | Harm | Checked | Status |
 |---|---------|------|---------|--------|
-| 1 | «Undo selected action» on an «Impossible» row says the undo succeeded, though nothing moved, drops the record and creates the file's first folder, empty | high | run | open |
-| 2 | Undoing one record of a file clears another record of that file; the path key then points at the oldest record | high | run | open |
+| 1 | «Undo selected action» on an «Impossible» row says the undo succeeded, though nothing moved, drops the record and creates the file's first folder, empty | high | run | **fixed**, `cc40606`: the undo asks whether to drop the record |
+| 2 | Undoing one record of a file clears another record of that file; the path key then points at the oldest record | high | run | **fixed**, `e70306b` |
 | 3 | A rename that changed the letter case alone cannot be undone: the panel lists it as «None», «No idea», and the undo does nothing, without a word | medium | run | open |
 | 4 | «Maybe» rows: the undo offers to copy the file from its first place to where the move had put it, and on «Yes» does so and drops the record; the batch undo skips the same rows | medium | run | open |
 | 5 | A deleted file whose path is taken again («Conflict»): the single undo has no conflict handling and reports the file restored at once | medium | read | open |
@@ -99,6 +107,34 @@ at a time can be undone here. The column says «Impossible» correctly; the acti
 file hands it to the single undo (:96926-96940), so «Undo last action(s)» (Ctrl+Shift+Z) after a one-file action
 behaves the same (read).
 
+Runs at `e12077d`, before the fix, each ending in «Undo MOVE succeeded» and the record dropped:
+
+- **UM.2**: UK.4's state undone by «Undo last action(s)»: the folder st\a made again, empty, and the list's entry
+  pointed at the missing st\a\x.png. The «(read)» above holds.
+- **UM.3**: an empty x.png at the first place, the row «Maybe»: finding 4's box skips an empty file
+  (`FileRexists(…, 0)`), and nothing moved.
+- **UM.4**: a folder named x.png at the record's path, the row «Yes»: nothing moved, since `FileMove` skips folders.
+
+**Status: fixed in `cc40606`.** The single undo of a move or a rename first looks for the file at the record's path, before
+the conflict box, the folder creation and the move. With no file there, or a folder, it asks (decision 1):
+
+> The selected file is missing from: `x.png`, `…\nb\`
+>
+> The action cannot be undone. Remove it from the history?
+
+with «Yes», «No» (the default) and «Cancel», and the box «Do not ask again in this session». «Yes» clears the record;
+«No» and «Cancel» keep it; nothing on disk changes. With the box ticked, «Yes» or «No» holds until QPV closes: the next
+such undo does the same and only says so, «ERROR: Undo MOVE failed. The selected file is missing from: …», adding «The
+action was removed from the history.» after a «Yes». «Cancel» and a closed box remember nothing. The batch undo of two
+files or more still counts such files as failed, with no question.
+
+Runs with the fix: **UK.4**, «No»: no folder made, the record kept. **UL.1** and **UM.1**, «No», then #2 undone: #1
+reads «Yes» and brings a.png back (UM.1's third step). **UM.2**, «Yes»: the record cleared, no folder made, the list's
+entry left at nb\x.png. **UM.3**, «Cancel», and **UM.4**, the box closed: nothing changed. **UO**: ticked with
+«Cancel», the box comes up again; ticked with «Yes», the next such record is dropped with the message alone. **UP**:
+ticked with «No», the next such record, and the menus' «Undo file action», keep their records with the message alone.
+Moves undone in order raise no box (UQ, UR). UK.1-UK.3, UB, UC, UG and UH run as before.
+
 ---
 
 ## 2. Undoing one record of a file clears another record of that file
@@ -132,6 +168,27 @@ Runs, each on x.png copied into d1, d2 and d3 (records #1, #2, #3, all with the 
 A user going back from the newest record, as in UA.1, meets the defect at the second step. Any file with several records
 can meet it: a file copied twice, a file moved away and back and away again, a file deleted, restored outside QPV and
 deleted again (two versions in the Recycle Bin, told apart by their size).
+
+Runs at `e12077d`, before the fix:
+
+- **UN.1**: x.png moved by QPV from st\a to st\b, back, and to st\b again (records #1, #2 and #4); #1 undone from the
+  panel: #4 cleared instead, and #1 kept, now «Maybe».
+- **UN.2**: three copies undone by «Undo last action(s)» three times: d3, d1, d2, as in UA.3.
+- **UQ.5**: x.png, y.png and z.png moved together between st\a and st\b five times, a second apart, then «Undo last
+  action(s)» five times (for two files or more it opens the multiple undo panel; «Perform operation»): the third step
+  clears the records of the first move instead of the third; the fourth and the fifth say «Skipped files: 3», the files
+  stay in st\a, and six records stay in the history.
+
+**Status: fixed in `e70306b`.** `corefileUndoAction()` passes the record number from its four clean-up calls (decision
+2), and `undoFileActUpdateIMGindex()` clears that record. Its search for the path key's record, from the highest number
+down, stops at the first match, so the key points at the newest record left. Without a number (the menus' «Undo file
+action», the batch undo) it clears the key's record, as before.
+
+Runs with the fix, on `e70306b`'s text: **UA.1**, newest first: #3, #2 and #1 cleared in turn with their copies, the
+history empty; **UA.2**: #1 cleared, #2 kept with d2\x.png; **UA.3** and **UN.2**: d3, d2, d1; **UN.1**: #1 cleared, #4
+kept and the key on it. On `cc40606`'s text the same, and **UQ.5**: each step undoes the newest move, and the files end in
+st\a with the history empty. UQ.1-UQ.4 (one file moved st\a → st\b → st\c → st\d, undone from the panel, the menus and
+«Undo last action(s)»; three files moved together along the same folders) ran the same before and after.
 
 ---
 
@@ -347,6 +404,12 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
   history, and answers «Failed to open favourited list» (:27395) for this one; «Remove inexistent entries» keeps it,
   as it keeps every `\qpv\` entry (:27303).
 
+- **B. «Undo last action(s)» takes the actions of one second for one** (run UQ.3, UR.1): it groups the records by their
+  time stamp, which counts whole seconds (`identifyLastUndoFileAct()` :96255). x.png moved by QPV from st\a to st\b and
+  on to st\c within one second, then to st\d: the first «Undo last action(s)» takes it back to st\c; the second opens
+  the multiple undo panel for «2 files» and takes it back to st\a in one step. With a second between the moves (UR.1)
+  each step undoes one move.
+
 ---
 
 ## Checked and found correct
@@ -369,9 +432,11 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
 
 1. Finding 1: should the single undo refuse «Impossible» rows as the batch undo does, keep the record and say why, or
    offer to drop the record? Should it test that the file exists before the move in any case, and create no folder
-   then?
+   then? **Answered** in `cc40606`: it tests for the file before anything else and makes no folder; when the file is
+   missing, it asks whether to drop the record («Yes», «No», «Cancel»), and «Do not ask again in this session» repeats
+   «Yes» or «No» until QPV closes.
 2. Finding 2: should the clean-up clear exactly the record undone, and point the path key at the newest record left
-   (the search stopping at its first match from the top)?
+   (the search stopping at its first match from the top)? **Answered** in `e70306b`: yes.
 3. Finding 3: should `friendlyFileUndoInfos()` and `identifyLastUndoFileAct()` compare with `==`? A case-only rename then
    reads «Rename» (its folders still match), and the undo reaches the branch written for it.
 4. Finding 4: for a move or a rename whose file is back at its origin, should the undo drop the record as already undone,
@@ -436,3 +501,21 @@ log lines and its stand-in for the held Ctrl.
 
 Not run: Windows; the real Recycle Bin (finding 5); the title bar's «X»; the menus shown; Quick search, F8 and a custom
 key as routes in.
+
+**The fixes' runs, 2026-12-03.** The same kit, on the texts of `e7970a4` and `e12077d` (before) and of `e70306b` and
+`cc40606` (after); `fix/` holds the texts and the run scripts `run-fix.sh` and `run-fix-b.sh`, and `results/` the logs
+(`-head`, `-fix2` for `e70306b`, `-fix`). `patch-uh.py` takes either signature of `undoFileActUpdateIMGindex()` and logs
+the record it clears; UK.4 and UL.1 answer the new box «No». New batches:
+
+- **UM**: finding 1: UL with a third step; UK.4's state through «Undo last action(s)»; an empty file at the first place;
+  a folder at the record's path; the box answered «No», «Yes», «Cancel» and closed.
+- **UN**: finding 2: a file moved a → b → a → b, the oldest record undone from the panel; three copies undone by «Undo
+  last action(s)».
+- **UO**, **UP**: «Do not ask again in this session» ticked with «Cancel», then «Yes» (UO), and with «No» (UP); then a
+  second record, and the menus' «Undo file action».
+- **UQ**: moves undone in order, newest first: one file moved st\a → st\b → st\c → st\d, from the panel, the menus and
+  «Undo last action(s)»; three files moved together along the same folders, and between st\a and st\b five times, a
+  second apart, by «Undo last action(s)» and «Perform operation» in the multiple undo panel.
+- **UR**: UQ's one-file moves a second apart, by «Undo last action(s)».
+
+The box was ticked by the kit (`uhAnswerTicked()`); `doUndoFileActsChronos()` stood in for Ctrl+Shift+Z.
