@@ -24,6 +24,9 @@ from :95845 on, each line cited here sits four numbers lower (`PanelFileUndoHist
 changed no code. In `e12077d` the keywords panel is four lines longer again, and the undo code is back at the lines cited
 here. The fixes add lines: at `cc40606` a line cited here from :96427 to :96657 sits one number higher, from :96658 to :96785
 two higher, and from :96786 on 22 higher (`corefileUndoAction()` is then at :96658, `batchUndoFileActs()` at :96903).
+At `3219013`, after the fixes of findings 3 and 4, a line cited here up to :96785 sits as at `cc40606`, from :96786 to
+:96974 32 numbers higher, from :96975 to :97250 34 to 39 higher, and from :97251 on 41 higher (`batchUndoFileActs()` is
+then at :96913, `friendlyFileUndoInfos()` at :97330).
 
 Nine findings, a list of small things and one thing seen in passing. Each one says how it was checked: **run** means the
 real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means it follows from the code
@@ -34,7 +37,10 @@ and was not run. Nothing was run on Windows. Each run carries a tag such as UA.1
 finding 1 in `cc40606`. Before the fixes both were run again at `e7970a4` (UA, UK, UL), whose undo code `e12077d` keeps, and
 held as written; new runs at `e12077d` found both wider (UM, UN, UQ). Each of the two ends with those runs, what changed
 and its runs with the fix. The runs of moves undone in order (UQ, UR), which Marius asked for, found seen in passing B.
-Findings 3 to 9, the small things and seen in passing A and B are open.
+Findings 3 and 4 are fixed too: finding 3 in `06bf5c2`, as decision 3 proposed, and finding 4 in `3219013`, on his answers
+to decision 4. Both were run before the fixes on the undo code of `cc40606`, which `7a7c1cf` keeps (UB, UH and the new
+batch US), held as written and were found wider; each of the two ends in the same way. Findings 5 to 9, the small
+things and seen in passing A, B and C are open.
 
 ## Terms
 
@@ -54,7 +60,8 @@ Findings 3 to 9, the small things and seen in passing A and B are open.
   the thumbnails) undoes the record the path key points at.
 - **Safe to undo**: the sixth column (`friendlyFileUndoInfos()` :97327-97338): «Yes»; «Conflict», a file sits where the
   undo would put one; «Maybe», the file is gone from the record's path but a file of its name sits at its origin;
-  «Impossible», neither; «No idea», for the type «None». A copy always reads «Yes».
+  «Impossible», neither; «No idea», for the type «None». A copy always reads «Yes». Since `3219013` «Maybe» needs a file
+  that is not empty at the origin; a folder or an empty file there reads «Impossible».
 - **The single undo**: `corefileUndoAction()` (:96657), behind «Undo selected action», Ctrl+double-click and the menus'
   «Undo file action». **The batch undo**: `batchUndoFileActs()` (:96881), behind «Undo last action(s)» (Ctrl+Shift+Z)
   and the «Undo actions for the selection» option of the multiple undo panel. A batch of one file goes to the single
@@ -66,8 +73,8 @@ Findings 3 to 9, the small things and seen in passing A and B are open.
 |---|---------|------|---------|--------|
 | 1 | «Undo selected action» on an «Impossible» row says the undo succeeded, though nothing moved, drops the record and creates the file's first folder, empty | high | run | **fixed**, `cc40606`: the undo asks whether to drop the record |
 | 2 | Undoing one record of a file clears another record of that file; the path key then points at the oldest record | high | run | **fixed**, `e70306b` |
-| 3 | A rename that changed the letter case alone cannot be undone: the panel lists it as «None», «No idea», and the undo does nothing, without a word | medium | run | open |
-| 4 | «Maybe» rows: the undo offers to copy the file from its first place to where the move had put it, and on «Yes» does so and drops the record; the batch undo skips the same rows | medium | run | open |
+| 3 | A rename that changed the letter case alone cannot be undone: the panel lists it as «None», «No idea», and the undo does nothing, without a word | medium | run | **fixed**, `06bf5c2` |
+| 4 | «Maybe» rows: the undo offers to copy the file from its first place to where the move had put it, and on «Yes» does so and drops the record; the batch undo skips the same rows | medium | run | **fixed**, `3219013`: the undo asks whether to drop the record; the batch undo drops it |
 | 5 | A deleted file whose path is taken again («Conflict»): the single undo has no conflict handling and reports the file restored at once | medium | read | open |
 | 6 | «Clear history» empties the history without a question, also by Alt+C, the letter of «Cancel» or «Close» on 35 buttons of other panels | medium | run | open |
 | 7 | «Undo selected action» with no row selected says «This action has already been undone.», and the list has no row selected after each undo | low | run | open |
@@ -215,6 +222,27 @@ Runs:
   `hasFileIndexUndo()` finds the record, read): the same silence.
 - **UB.3**, for contrast: photo.png renamed to photo2.png reads «Rename», and its undo works.
 
+Runs at `7a7c1cf`, before the fix (US), each leaving the file, the record and the list's entry as they were:
+
+- **US.1-US.3**: the same rename undone from the panel, the menus' «Undo file action» and «Undo last action(s)»
+  (Ctrl+Shift+Z): no message. The «(read)» above holds.
+- **US.4**: photo.png renamed to Photo.png and zother.png to Zother.png within one second, then «Undo last action(s)»:
+  the multiple undo panel opens, and «Perform operation» says «Finished performing undo on 2 files.», with no file
+  renamed and none counted as skipped or failed.
+
+**Status: fixed in `06bf5c2`.** `friendlyFileUndoInfos()` and `identifyLastUndoFileAct()` compare the two paths with `==`
+(decision 3), so a case-only rename reads «Rename». Two more changes go with it. «Safe to undo» reads «Yes» for it,
+not «Conflict»: both spellings name one file, which `FileExist()` finds under either, and `isSameFileOtherCase()` now
+tells that apart. The batch undo, kept away from such renames by the type «None» alone, gets the case-only branch of
+the multi-rename: no conflict box against the file itself, and `renameFileCaseOnly()` for the move.
+
+Runs with the fix: **UB.1** and **US.1**: the row reads «Rename» and «Yes», and so do its details (UB.1); «Undo
+selected action» says «Undo RENAME succeeded for the selected file: photo.png», the file and the list's entry are back
+at photo.png, and the record is cleared. **US.2**, **US.3**: the same from the menus and from «Undo last action(s)».
+**US.4**, and **UT.1-UT.3** and **UT.5** with «On file name conflicts» set to «Overwrite», «Auto-rename», «Skip» and
+«Ask user»: no conflict box, both files and their list entries get their first names back, and the history is empty.
+Moves and renames of other names run as before (UK, UQ).
+
 ---
 
 ## 4. «Maybe» rows: the undo copies the file back to where the move had put it
@@ -244,6 +272,42 @@ Runs:
 
 The box says what it will do, so the copy may be meant, but its words fit the copy case (a missing source rebuilt from
 its copy) and the branch catches moves and renames too. Decision 4.
+
+Runs at `7a7c1cf`, before the fix (US):
+
+- **US.5**: photo.png renamed to photo2.png by QPV, then back to photo.png outside QPV: «Rename», «Maybe»; «Undo
+  selected action», «Yes»: photo.png and photo2.png both on disk, and the record dropped.
+- **US.6**: UH.1's state undone by «Undo last action(s)»: the same box.
+- **US.7**: z.png moved from st\a to st\c; a second later x.png and y.png moved together from st\a to st\b, and both
+  moved back outside QPV. «Undo last action(s)» twice: «Skipped files: 2» each time and the records kept, so z.png's
+  older move is never reached.
+
+**Status: fixed in `3219013`**, on Marius's answers to decision 4. The offer to copy back is left to copies, whose missing
+source it rebuilds as before (UH.3). A move or a rename whose file is missing from the record's path, with a file of its
+name at its origin, gets finding 1's box, which names that file:
+
+> The selected file is missing from: `x.png`, `…\st\b\`
+>
+> A file exists at its initial path: `x.png`, `…\st\a\`
+>
+> The action seems already undone. Remove it from the history?
+
+with the same buttons and the same «Do not ask again in this session»: one remembered answer covers both boxes.
+Remembered, the answer here shows «WARNING: Undo MOVE skipped.» and the two paths, where an «Impossible» row shows
+«ERROR: Undo MOVE failed.». The batch undo drops such records as already undone and counts them in its closing message:
+«Files already at their initial paths: 2». «Maybe» now needs a file that is not empty at the origin, the test the undo
+makes (`FileRexists(…, 0)`): a folder or an empty file there reads «Impossible», and the batch counts it as failed. The
+list's entries of the dropped records keep the paths the files left, as after finding 1's «Yes».
+
+Runs with the fix: **UH.1** and **US.5**, «Yes»: the record dropped, no copy made. **US.6**, «No»: the record kept.
+**UH.1b** and **US.7**: «Undo last action(s)» drops both records with «Files already at their initial paths: 2»; in
+US.7 the next one undoes z.png's move. **UT.4**: x.png, y.png and z.png moved together, then x.png moved back outside
+QPV, and z.png deleted with a folder of its name made at its origin («Impossible»): one «Undo last action(s)» undoes
+y.png's move, drops x.png's record and keeps z.png's («Failed to perform UNDO for 1 files»); the next one asks about
+z.png in finding 1's words, with no «initial path» line. **UM.3**: an empty file at the origin reads «Impossible».
+**UU**: ticked «Yes» on an «Impossible» row, a «Maybe» row is then dropped with the message alone. **UV**: ticked «No»
+on a «Maybe» row, an «Impossible» row and the menus' «Undo file action» keep their records with the message alone.
+Copies run as before (UH.2, UH.3).
 
 ---
 
@@ -410,6 +474,11 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
   the multiple undo panel, and «Perform operation» takes it back to st\a in one step («Finished performing undo on 2
   files.»). With a second between the moves (UR.1) each step undoes one move.
 
+- **C. «Undo last action(s)» stops at «Impossible» rows** (read; UT.4 in part): the batch undo counts them as failed and
+  keeps their records (:96986-96989), so the next «Undo last action(s)» takes the same files again and never reaches
+  older actions, as it did with «Maybe» rows before finding 4's fix (US.7). When one file is left, the single undo takes
+  it, and its box can drop the record (UT.4).
+
 ---
 
 ## Checked and found correct
@@ -438,10 +507,13 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
 2. Finding 2: should the clean-up clear exactly the record undone, and point the path key at the newest record left
    (the search stopping at its first match from the top)? **Answered** in `e70306b`: yes.
 3. Finding 3: should `friendlyFileUndoInfos()` and `identifyLastUndoFileAct()` compare with `==`? A case-only rename then
-   reads «Rename» (its folders still match), and the undo reaches the branch written for it.
+   reads «Rename» (its folders still match), and the undo reaches the branch written for it. **Fixed** in `06bf5c2` as
+   proposed; «Safe to undo» reads «Yes» for such a rename, and the batch undo renames it back as the multi-rename does.
 4. Finding 4: for a move or a rename whose file is back at its origin, should the undo drop the record as already undone,
    with a message, keep it, or keep the offer to copy? For a copy whose source is gone, keep the offer to make the source
-   again? Should «Safe to undo» say more than «Yes» for copies (small thing d)?
+   again? Should «Safe to undo» say more than «Yes» for copies (small thing d)? **Answered** in `3219013`: the undo asks
+   whether to drop the record, with finding 1's box and its remembered answer; the batch undo drops such records and
+   counts them; a copy whose source is gone keeps the offer; small thing d is left for later.
 5. Finding 5: should the single undo handle the file in the way as the batch undo does (move it aside, restore, ask), or
    refuse with a message? Should `restoreFileFromRecycleBin()` tell a restored file from one already there?
 6. Finding 6: a question before clearing, another Alt letter, or both?
@@ -519,3 +591,18 @@ the record it clears; UK.4 and UL.1 answer the new box «No». New batches:
 - **UR**: UQ's one-file moves a second apart, by «Undo last action(s)».
 
 The box was ticked by the kit (`uhAnswerTicked()`); `doUndoFileActsChronos()` stood in for Ctrl+Shift+Z.
+
+**The runs of findings 3 and 4, 2026-12-03.** The same kit, on the text of `7a7c1cf` (before; UB and UH ran on
+`cc40606`'s, the same text) and on those of `06bf5c2` (`-fix3`) and `3219013` (`-fix34`); `fix/run-fix34.sh` runs them, and
+`fix/loadcheck.sh` loads both texts in stock AutoHotkey 1.1.37.02. UA, UC, UG, UK, UL, UN, UO, UP, UQ and UR log the
+same as on `cc40606`, time stamps aside; UB, UH and UM change as findings 3 and 4 say. New batches:
+
+- **US**: finding 3: a case-only rename undone from the panel, the menus and «Undo last action(s)»; two of one second
+  undone through the multiple undo panel. Finding 4: a rename whose file got its first name back outside QPV, from the
+  panel; a one-file move gone back, by «Undo last action(s)»; two moves gone back, with an older move behind them, by
+  «Undo last action(s)» twice.
+- **UT**: two case-only renames of one second, «Undo last action(s)» with each «On file name conflicts» choice, set by
+  `GuiControl, Choose` and logged («Ask user» last: a conflict box would wait under `Critical`); three files moved
+  together, one back outside QPV, one left, one gone with a folder of its name at its origin.
+- **UU**, **UV**: the answer the two boxes share: ticked «Yes» on an «Impossible» row, then a «Maybe» row (UU); ticked
+  «No» on a «Maybe» row, then an «Impossible» row and the menus' «Undo file action» (UV).
