@@ -1,0 +1,435 @@
+# «File actions history» panel audit, 2026-12-02
+
+Scope: `PanelFileUndoHistory()` (:96373), which builds the panel «File actions history» (panel 87; «Undo history» in the
+menus), with everything its controls run and the routes that open it. The audit covers:
+
+- the list and its handler `uiLVundoFileActsResponder()` (:96515): double-click (the details of a row), Ctrl+double-click
+  (undo), F1 (help) and F5 (fill again); how the list is filled: `PopulateFileActsHistory()` (:96556) and
+  `friendlyFileUndoInfos()` (:97289);
+- the filter box, «Apply» and «X» (`UIstringEditFilterErase()` :97753);
+- «Undo selected action» (`BTNundoFileActu()` :96479), which runs `corefileUndoAction()` (:96657) and its clean-up
+  `undoFileActUpdateIMGindex()` (:96409);
+- «See all as files list» (`BTNhistoFileActsList()` :96430), «Clear history» (`BTNclearFilesUndoHisto()` :96509),
+  «Help» (`BtnHelpUndoFiles()` :96501) and «Close»;
+- Enter, the AppsKey and the right-click (`externalinvokedSettingsContextMenu()` :25910, `SettingsGUIAGuiContextMenu()`
+  :25949, `invokePrefsPanelsContextMenu()` :27672, whose «Dark mode UI» and «Large UI fonts» build the panel again);
+- the records the panel lists: `recordUndoFileActs()` (:97257) and the table `fileActsHistoryArray`, a `hashTable` of
+  `lib/hashtable.ahk`;
+- the routes in: «Undo history» in the menu bar's «Edit» menu in the thumbnails (:69543) and in the main context menu
+  (:70542-70543), Quick search, F8 and a custom key.
+
+Line numbers are `quick-picto-viewer.ahk` on `development` at `01aff2b` (sha256 `ea73f191cf7ce5af…`), and
+`lib/shell-stuff.ahk` where named. The audit changed no code.
+
+Nine findings, a list of small things and one thing seen in passing. Each one says how it was checked: **run** means the
+real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means it follows from the code
+and was not run. Nothing was run on Windows. Each run carries a tag such as UA.1 or UK.4: the letters name its batch
+(listed under «How this was checked»), and the tag marks its lines in the kit's logs.
+
+## Terms
+
+- **The panel**: «File actions history», panel 87 (`AnyWindowOpen=87`). It is a regular panel: while it is open, the
+  main window refuses its clicks, keys and menus.
+- **A record**: one file action QPV remembers for undo, written by `recordUndoFileActs()` (:97257) as
+  `<path>|<time>|<origin>|<sizes and dates>`. The path is where the file is after the action: the new name or folder of
+  a rename or a move, and the deleted file's path for a delete. For a copy the path is the source, and the origin field
+  holds «?» and the copy's path. A deleted file's origin field reads «Recycle-Bin». A «*» after the origin marks a file
+  the action overwrote; the last fields hold the overwritten or deleted file's size and dates. The records live in memory
+  for the session only.
+- **The record number**: the column «#». A new record takes the number the table's `Count()` gives. The table holds two
+  keys per record, the number and the path, so the numbers grow with gaps: 1, 2, 4, 6… when each record has a path of its
+  own (UD.1), 1, 2, 3 for three records of one file (UA.1).
+- **The path key**: the record's path, lower-cased, pointing at a record number. Several records can share a path (a file
+  copied twice, a file moved back and forth); the key points at one of them. The menus' «Undo file action» (Ctrl+Z in
+  the thumbnails) undoes the record the path key points at.
+- **Safe to undo**: the sixth column (`friendlyFileUndoInfos()` :97327-97338): «Yes»; «Conflict», a file sits where the
+  undo would put one; «Maybe», the file is gone from the record's path but a file of its name sits at its origin;
+  «Impossible», neither; «No idea», for the type «None». A copy always reads «Yes».
+- **The single undo**: `corefileUndoAction()` (:96657), behind «Undo selected action», Ctrl+double-click and the menus'
+  «Undo file action». **The batch undo**: `batchUndoFileActs()` (:96881), behind «Undo last action(s)» (Ctrl+Shift+Z)
+  and the «Undo actions for the selection» option of the multiple undo panel. A batch of one file goes to the single
+  undo (:96926-96940).
+
+## Summary
+
+| # | Finding | Harm | Checked | Status |
+|---|---------|------|---------|--------|
+| 1 | «Undo selected action» on an «Impossible» row says the undo succeeded, though nothing moved, drops the record and creates the file's first folder, empty | high | run | open |
+| 2 | Undoing one record of a file clears another record of that file; the path key then points at the oldest record | high | run | open |
+| 3 | A rename that changed the letter case alone cannot be undone: the panel lists it as «None», «No idea», and the undo does nothing, without a word | medium | run | open |
+| 4 | «Maybe» rows: the undo offers to copy the file from its first place to where the move had put it, and on «Yes» does so and drops the record; the batch undo skips the same rows | medium | run | open |
+| 5 | A deleted file whose path is taken again («Conflict»): the single undo has no conflict handling and reports the file restored at once | medium | read | open |
+| 6 | «Clear history» empties the history without a question, also by Alt+C, the letter of «Cancel» or «Close» on 35 buttons of other panels | medium | run | open |
+| 7 | «Undo selected action» with no row selected says «This action has already been undone.», and the list has no row selected after each undo | low | run | open |
+| 8 | Sorting: «#» and «Date and time» sort as text; «Resulting path» and «Safe to undo» do not sort | low | run | open |
+| 9 | The filter reads the stored record, not the columns: «ends with» never matches, nor do the type or the date as shown; the stored time stamp does | low | run | open |
+
+---
+
+## 1. «Undo selected action» on an «Impossible» row reports success and drops the record
+
+`corefileUndoAction()` :96782-96872; `friendlyFileUndoInfos()` :97333-97334; the batch undo :96986-96989
+
+An «Impossible» row is a move or a rename whose file is gone from the record's path (moved or renamed again, or
+deleted) while nothing sits at its origin either. The batch undo counts such a row as
+failed and keeps its record (:96986-96989). The single undo does not look at «Safe to undo». It goes on to the move
+branch, which never tests that the file exists:
+
+- it creates the origin's folder when that is missing (:96816-96818);
+- it runs `FileMove, % imgPath, % otherFile, 1` (:96828). AutoHotkey leaves ErrorLevel at 0 when the single source of a
+  `FileMove` does not exist (documented), so `moveFailed` is 0;
+- it says «Undo RENAME succeeded for the selected file» or «Undo MOVE …» (:96848) and clears the record (:96849). Read,
+  not run: it also marks the files list modified, points a listed file's entry at the origin path (:96850-96863), and,
+  for a record with «File overwritten: Yes», asks the Recycle Bin for the overwritten file (:96840-96845).
+
+Runs:
+
+- **UK.4**: x.png moved from st\a to nb by QPV; then nb\x.png deleted and the folder st\a removed, outside QPV. The row
+  reads «Move | …\st\a\x.png | …\nb\x.png | … | No | Impossible». «Undo selected action»: «Undo MOVE succeeded for the
+  selected file: x.png» in `…\st\a\`. The disk then has an empty folder st\a and no x.png anywhere; the history is empty.
+- **UL.1**: a.png renamed to a2.png, then to a3.png. The panel lists #2 (a2.png → a3.png, «Yes») and #1 (a.png →
+  a2.png, «Impossible»). #1 undone first: «Undo RENAME succeeded for the selected file: a.png»; the disk still holds
+  a3.png, and record #1 is gone. **UL.2**: #2 undone: a3.png becomes a2.png, and the history is empty. The file can no
+  longer get its first name back through undo, and the user was told twice that the undo succeeded.
+
+The panel lists the newest first, but nothing leads a user to undo in that order, and «Help» says only that one action
+at a time can be undone here. The column says «Impossible» correctly; the action ignores it. The batch undo of a single
+file hands it to the single undo (:96926-96940), so «Undo last action(s)» (Ctrl+Shift+Z) after a one-file action
+behaves the same (read).
+
+---
+
+## 2. Undoing one record of a file clears another record of that file
+
+`undoFileActUpdateIMGindex()` :96409-96428, called by `corefileUndoAction()` at :96709, :96735, :96776 and :96849;
+`BTNundoFileActu()` :96497; `uiLVundoFileActsResponder()` :96543
+
+«Undo selected action» passes the row's record number to the single undo, which undoes that record. The clean-up that
+follows, `undoFileActUpdateIMGindex(path)`, does not get the number. Two defects meet there:
+
+- it clears the record the path key points at (:96411-96413), not the record undone. The two differ whenever the file has
+  more than one record and the row undone is not the one the key points at;
+- it then points the key at a remaining record of the path, searching from the highest number down with no `Break`
+  (:96415-96427), so the key ends on the lowest number: the oldest record of the path, not the newest left.
+
+Only the panel's two routes pass a record number: the button and Ctrl+double-click. The menus' «Undo file action» undoes
+the key's own record, so the first defect cannot hit it, but the second one sets its order.
+
+Runs, each on x.png copied into d1, d2 and d3 (records #1, #2, #3, all with the path st\x.png):
+
+- **UA.1**, from the newest down, as a user goes back in time: #3 undone: d3\x.png deleted, #3 cleared, as it should be;
+  the key now points at #1. #2 undone: d2\x.png deleted, and the clean-up logs «the path key points at #1, that record
+  is cleared». The history now holds #2, whose copy is gone, and has lost #1, whose copy d1\x.png is still on disk. The
+  panel lists #2 again; its undo can only fail («The copy of the selected file is missing or access denied.», as in
+  UH.2), and no undo in QPV can remove the copy in d1 any more.
+- **UA.2**, two copies, the older undone first: d1\x.png deleted and record #2 cleared; d2\x.png stays with no record,
+  and the undone #1 stays listed.
+- **UA.3**, three copies, then the menu's «Undo file action» three times: the copies go in the order d3, d1, d2, since
+  after the first step the key points at the oldest record.
+
+A user going back from the newest record, as in UA.1, meets the defect at the second step. Any file with several records
+can meet it: a file copied twice, a file moved away and back and away again, a file deleted, restored outside QPV and
+deleted again (two versions in the Recycle Bin, told apart by their size).
+
+---
+
+## 3. A rename that changed the letter case alone cannot be undone
+
+`friendlyFileUndoInfos()` :97307; `identifyLastUndoFileAct()` :96238; `corefileUndoAction()` :96671-96675, :96784-96791,
+:96820-96822
+
+Since `b0c762b` (2026-08-25) QPV renames a file by its letter case alone, through `renameFileCaseOnly()`, and records the
+rename like any other (single rename :49112, multi-rename :42783). The same commit made the single undo's test
+case-sensitive (`If !(imgPath==otherFile)`, :96784) and gave it a branch for such a rename (:96789-96791, :96820-96822).
+But the type comes earlier, from `friendlyFileUndoInfos()`, whose test `If (o.initialu!=imgPath)` (:97307) ignores the
+letter case, as AutoHotkey's `!=` does: a case-only rename reads as type «None», «Safe to undo: No idea», and
+`corefileUndoAction()` returns at its first test (:96671-96675), without a word. The case-only branch is never reached.
+`identifyLastUndoFileAct()` makes the same test (:96238), so «Undo last action(s)» also takes such a rename for «None»
+(read).
+
+Runs:
+
+- **UB.1**: photo.png renamed to Photo.png. The record is right (`…\st\Photo.png|…|…\st\photo.png|`). The panel lists
+  «None | …\st\photo.png | …\st\Photo.png | … | No | No idea»; the row's details say «Undo file action: None».
+  «Undo selected action» does nothing at all: no message, the file stays Photo.png, the record stays.
+- **UB.2**: the menus' «Undo file action» on the file (`MenuFileUndoAction()`; the menus list the item, since
+  `hasFileIndexUndo()` finds the record, read): the same silence.
+- **UB.3**, for contrast: photo.png renamed to photo2.png reads «Rename», and its undo works.
+
+---
+
+## 4. «Maybe» rows: the undo copies the file back to where the move had put it
+
+`corefileUndoAction()` :96723-96745; the batch undo :96990-96993; `friendlyFileUndoInfos()` :97333-97334
+
+A «Maybe» row is a move or a rename whose file is gone from the record's path while a file of its name sits at its
+origin, for instance a file moved back by hand. The single undo then asks:
+
+> The selected file was not found, but a possible copy was found at: `x.png`, `…\st\a\`
+>
+> Do you want to restore it from there? It might not be the file you want. If you choose yes, a copy of the file will be
+> made at: `x.png`, `…\st\b\`
+
+On «Yes» it copies the file from its origin to the record's path, says «The selected file was restored as: x.png»
+(in `…\st\b\`) and drops the record. The undo of a move thus ends with the file in both folders: the state after the
+move, plus the original. The batch undo skips the same rows and keeps their records (:96990-96993).
+
+Runs:
+
+- **UH.1**: x.png moved from st\a to st\b by QPV, moved back by hand. The row reads «Move», «Maybe». «Undo selected
+  action», «Yes»: st\a\x.png and st\b\x.png are both on disk; the history is empty.
+- **UH.1b**: the same state for two files moved together, then «Undo last action(s)» (the batch undo): «Finished
+  performing undo on 2 files. Skipped files: 2»; the disk and the records unchanged.
+- **UH.3**: the same branch for a copy whose source is gone: the box offers to make the source again from the copy; on
+  «Yes» the source is back, the copy stays, and the record is dropped. The row read «Yes» all along (small thing d).
+
+The box says what it will do, so the copy may be meant, but its words fit the copy case (a missing source rebuilt from
+its copy) and the branch catches moves and renames too. Decision 4.
+
+---
+
+## 5. A deleted file whose path is taken again: the single undo has no conflict handling
+
+`corefileUndoAction()` :96689-96721; `restoreFileFromRecycleBin()` `lib/shell-stuff.ahk` :2673-2767; the batch undo
+:96994-97012, :97151-97193
+
+A Delete row reads «Conflict» when a file sits at the deleted file's path again. The batch undo moves that file aside
+under a temporary name, restores, then asks with the conflict box and ends with «Overwrite», «Auto-rename», or the file
+put back (:96994-97012, :97151-97193). The single undo, behind «Undo selected action», does none of this: it calls
+`restoreFileFromRecycleBin()` directly (:96694). That function runs the first verb of the Recycle Bin's item (the
+Restore verb, `shell-stuff.ahk` :2741), waits until `FileExist()` finds the path, 3.5 s at most (:2745-2751), and
+returns 1 when the path exists (:2763). With a file already at the path the wait ends at once, and QPV says «Undo DELETE
+file action. File successfully recovered», clears the record (:96709) and points a listed entry at the path
+(:96712-96713), whatever the Restore verb then does with the file in the way. If it asks the user and the user keeps the
+existing file, the deleted one stays in the Recycle Bin with no record left.
+
+Read, not run: Wine's Recycle Bin cannot restore, and the kit's stand-in for it is not Explorer. Windows check owed: what
+the Restore verb does on Windows when the path is taken. Run UK.1 shows the plain case (no file in the way) working
+through the stand-in.
+
+---
+
+## 6. «Clear history» empties the history without a question
+
+`BTNclearFilesUndoHisto()` :96509-96513; the button :96400
+
+The records are the only way back from a move, rename, copy or delete made in QPV, for the whole session. «Clear history»
+drops them all with no question and no message, and nothing brings them back. Its Alt letter is C («&Clear history»;
+«Close» here is «C&lose»), while 35 buttons that close other panels use Alt+C: «&Cancel» (25) and «&Close» (10). In
+QPV, the «Erase history» buttons of the files list filters (:33383) and of the copy and move destinations (:62648) ask
+first; the multi-rename panel's «Erase history» and the recent files' «Erase history list» do not.
+
+Runs: **UF.1**, two records, «Clear history» clicked: the history empty, «Entries listed: 0», no box. **UF.2**, Alt+C
+posted to the list: the same.
+
+---
+
+## 7. «Undo selected action» with no row selected says the action was already undone
+
+`BTNundoFileActu()` :96482-96494
+
+With no row selected or focused, `RowNumber` is 0, and `LV_GetText(indexu, 0, 7)` reads the header of column 7, «#».
+The test `If indexu` passes, the lookup of the record «#» finds nothing, and the button says «WARNING: This action has
+already been undone.». A list just filled has no row selected, and the list is filled again after every undo (:96498),
+so the click after an undo always gets this answer.
+
+Runs: **UC.1**, two records, nothing selected: `LV_GetText()` of row 0, column 7 gives «#»; the click says «This action
+has already been undone.», and nothing changes. **UC.2**: #2 undone, the list filled again with #1 left, the button
+clicked again: the same message, though #1 was never undone.
+
+---
+
+## 8. Sorting by a column header
+
+`PopulateFileActsHistory()` :96573-96574; the date's format, `friendlyFileUndoInfos()` :97325
+
+The list has no «NoSort» option, so a click on a header sorts it. Every column is filled with text, but columns 3 and 6,
+«Resulting path» and «Safe to undo», are set to «Integer» (:96573-96574). Runs, on seven renames and on three more
+records of other days:
+
+- **«#»** sorts as text: 1, 10, 12, 2, 4, 6, 8 (UD.1).
+- **«Date and time»** sorts as text in the form «dd/MM/yyyy, HH:mm», so by the day of the month: 01/12/2026, 02/11/2026,
+  02/12/2026 …, 30/11/2026 (UD.2).
+- **«Resulting path»** and **«Safe to undo»** do not sort: every value reads as the number 0, and the rows stay as the
+  last sort left them, at each of two clicks (UD.1, UD.2).
+- **«Initial full path»**, text, sorts, as a control (UD.1).
+
+The header click was sent as the notification a header sends (`LVN_COLUMNCLICK`): column 7 lies past the panel's right
+edge, and a mouse click posted to a header in view, column 2, sorted the same way (UD0). UD.2's three records of other
+days were written by the kit, through `recordUndoFileActs()` with the times given.
+
+---
+
+## 9. The filter reads the stored record, not the columns
+
+`PopulateFileActsHistory()` :96564-96606; `processSearchIndexString()` :40798
+
+The filter is tested against the record as stored, `<path>|<yyyyMMddHHmmss>|<origin>|<sizes and dates>`, not against
+the row as shown. So:
+
+- «ends with» (a leading «>») never matches a path, since the record ends with the size and dates fields (UE.2, «>.png»,
+  and UE.3, «>beta-x.png»: «Filtered table: 0 / 3»);
+- the types shown in the first column are not stored: «Rename» and «Copy» match nothing (UE.5, UE.6);
+- the date as shown matches nothing, and its «/» turns the filter into «begins with» besides (UE.7, «02/12/2026,
+  16:00»; UE.8, «02/12/2026»);
+- the stored time stamp, shown nowhere, matches: «20261202» keeps all three rows (UE.11);
+- plain text and «begins with» on the record's path work (UE.1, UE.4); for a copy that path is the source.
+
+---
+
+## Small things
+
+✅ marks a fixed one.
+
+a. **Enter in the filter box does nothing** (run UE.10): «Apply» is not the panel's default button, and the panels'
+   Enter handling acts only on a focused list (`externalinvokedSettingsContextMenu()` :25923). With «gamma» typed, Enter
+   leaves the list as it was; «Apply» filters it. The «Review selected files» panel makes its «Apply» the default
+   (:97378).
+
+b. **Enter on a row and a right-click on the list do nothing** (run UI.2 for Enter; read for the right-click): panel 87
+   is in neither list of `externalinvokedSettingsContextMenu()` (:25910-25947), and `SettingsGUIAGuiContextMenu()`
+   returns on a right-click over a control (:25982). Panels 2, 3 and 60 have a row menu on the right-click and act on
+   Enter; panels 39, 48, 59 and 71 act on Enter.
+
+c. **Ctrl+double-click undoes without filling the list again** (run UG.2, UG.3): the undone row stays listed, since the
+   handler (:96538-96545) does not refill the list as the button does (:96498); a double-click on that row then shows
+   nothing. In the run a kit variable stood in for the held Ctrl.
+
+d. **«Safe to undo» reads «Yes» for every copy** (`friendlyFileUndoInfos()` :97329-97330; run UH.2, UH.3): also when the
+   copy is gone, where the undo fails («The copy of the selected file is missing or access denied.») and the record
+   stays, and when the source is gone, where finding 4's box comes up.
+
+e. **«See all as files list» lists in no order, with paths no file has** (run UI.4): the list follows the hash table's
+   order (`For … in fileActsHistoryArray`, :96434), e2, c, j2, o2, d2 … for records made in the order a, b, c, d …;
+   the table alone gives the keys 1 to 14 as 1, 2, 11, 3, 14, 4 … (ht-test 3). It holds one entry per record path:
+   a2.png, a name the file had between two renames, and b.png, a deleted file, both missing. The deleted files are what
+   «Undo actions for the selection» needs; the middle names can only fail there.
+
+f. **«See all as files list» counts files, not records** (run UI.5): three copies of x.png give three rows, and the
+   button refuses with «Insufficient undo entries recorded.» (:96450-96451).
+
+g. **In «Private mode UI» the filter matches the hidden paths** (run UJ.2): every path reads `*:\****\***\`, and
+   «beta» still keeps only the row of beta.png.
+
+h. **«Large UI fonts» and «Dark mode UI» drop the typed filter** (run UJ.1 for «Large UI fonts»; read for «Dark mode
+   UI»): the panel's right-click menu builds the panel again through `openPreviousPanel("forced")` (:75149, :75209),
+   and the panel empties the box (:96389). The files filter panel keeps its typed fields through the same two toggles
+   (:75144, :75204).
+
+i. **The undo items stay in the menus after the last record is undone** (run UK.1 for the count; read for the menus): an
+   undone record is emptied, not removed, and the path keys stay, so `Count()` stays above 0 (2 in UK.1). «Undo history»
+   in the main context menu (:70542) and the «Undo previous…» and «Undo last action(s)…» items (:69416, :69544,
+   :71427, :72676) test `Count()>0`. Chosen, the latter find nothing, empty the table (:96268-96272) and say «WARNING: No
+   file actions are recorded. Nothing to undo.».
+
+j. **The panel's first line names only rename, move and copy** (:96391); deletions are listed too (UG.0, UK.1).
+
+k. **«Help» leaves out the row actions** (read, :96502): nothing on the double-click (details), Ctrl+double-click
+   (undo), F5, or the filter's «/» and «>».
+
+l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set in the function); `txtWid` (:96379,
+   :96385), never used; `imgPath := Format("{:L}", imgPath)` in the list's handler (:96547), never used after; the three
+   statics of `PopulateFileActsHistory()` (:96557); the variable `b` at the end of the «restored as» message (:96734),
+   never set.
+
+---
+
+## Seen in passing
+
+✅ marks a fixed one.
+
+- **A. The folder favourites take the list of «See all as files list» but cannot open it** (read): «Add/remove current
+  files list to favourites» (:73549, `MenuAddThisListAtFaves()` :27290) stores `\QPV\file-acts-history.SLD`.
+  `OpenDirsFavedEntry()` (:27356) knows folders, .SLD files, images, the favourite images list and the viewed images
+  history, and answers «Failed to open favourited list» (:27395) for this one; «Remove inexistent entries» keeps it,
+  as it keeps every `\qpv\` entry (:27303).
+
+---
+
+## Checked and found correct
+
+- **The record numbers never collide** (run ht-test 1, 2): assigning an empty value keeps the key, so `Count()` never
+  shrinks; five records, two of them on one path, took 1, 2, 3, 5 and 7.
+- **«Undo selected action»** on a rename (UB.3, UC.2); on a copy (UA.1, its first step); on a deleted file, through the
+  kit's Recycle Bin stand-in (UK.1: the file back, its list entry back); on a move that overwrote a file, the
+  overwritten file restored (UK.2); on a move whose first place is taken, through the conflict box's «Auto-rename»
+  (UK.3: «x [1].png») (run).
+- **The row's details** on a double-click, for a rename, a copy and a delete (UG.1) (run).
+- **F5** fills the list again (UI.3) (run); **«X»** empties the box and fills the list again (:97767-97771) (read).
+- **The plain filter and «begins with»** (UE.1, UE.4) (run); a single character is ignored (UE.9).
+- **«See all as files list»** closes the panel and opens the list as `\QPV\file-acts-history.SLD` (UI.4) (run); F5
+  builds it again through `RefreshFilesList()` (:66580-66582) (read).
+
+---
+
+## Decisions to make before fixing
+
+1. Finding 1: should the single undo refuse «Impossible» rows as the batch undo does, keep the record and say why, or
+   offer to drop the record? Should it test that the file exists before the move in any case, and create no folder
+   then?
+2. Finding 2: should the clean-up clear exactly the record undone, and point the path key at the newest record left
+   (the search stopping at its first match from the top)?
+3. Finding 3: should `friendlyFileUndoInfos()` and `identifyLastUndoFileAct()` compare with `==`? A case-only rename then
+   reads «Rename» (its folders still match), and the undo reaches the branch written for it.
+4. Finding 4: for a move or a rename whose file is back at its origin, should the undo drop the record as already undone,
+   with a message, keep it, or keep the offer to copy? For a copy whose source is gone, keep the offer to make the source
+   again? Should «Safe to undo» say more than «Yes» for copies (small thing d)?
+5. Finding 5: should the single undo handle the file in the way as the batch undo does (move it aside, restore, ask), or
+   refuse with a message? Should `restoreFileFromRecycleBin()` tell a restored file from one already there?
+6. Finding 6: a question before clearing, another Alt letter, or both?
+7. Finding 7: «Select an action first» when no row is selected? Should the list keep a row selected after an undo?
+8. Finding 8: «#» as «Integer»; the date as a hidden column that sorts, or shown as yyyy-MM-dd; «Resulting path» and
+   «Safe to undo» as text?
+9. Finding 9: should the filter test the row as shown (type, both paths, the date as shown), or the paths alone?
+10. The small things: which ones; and for e, should «See all as files list» list in time order and leave out the names
+    no file has?
+
+---
+
+## How this was checked
+
+Kit: `.claude/scratch/file-undo-history-panel-2026-12-02/` (README.txt). The real application under headless Wine (the
+private Wine of the FreeImage fork), on the stock AutoHotkey 1.1.37.02; the source is `quick-picto-viewer.ahk` at
+`01aff2b` (sha256 `ea73f191cf7ce5af…`).
+
+- `run-ht.sh` runs `ht-test.ahk`: `lib/hashtable.ahk` alone, for an empty value's key, the record numbering, the order of
+  a `For` loop and the letter case of keys.
+- `run.sh <tag> <test function> [source]` copies the source into `app/` (a copy of
+  `../customize-toolbar-2026-12-01/app`), appends `app/test-wrappers-sc.ahk` and `tests-uh.ahk`, applies `app/patch.py`,
+  `app/patch-ff.py` and `patch-uh.py`, restores the INIs from `ini-snap/`, and writes `results/<tag>.txt`.
+- `patch-uh.py`: a kit variable stands in for the held Ctrl in the list's handler; log lines for each single undo and
+  for the record the clean-up clears.
+- Each batch starts from an empty folder `<work>` with the files it needs, opened as the list, the first file shown, and
+  an empty history. The records are made by the app's own functions: `QuickMoveFile2Dest()` for copies and moves,
+  `BTNrenameSoloFileAct()` for renames (the rename box's own call), `DeletePicture()` for deletes.
+
+The batches, in `tests-uh.ahk`:
+
+- **UA**: three copies of one file undone from the newest down; two copies, the older one first; the menus' «Undo file
+  action» three times.
+- **UB**: a rename of the letter case alone, through the panel and the menus; a real rename for contrast.
+- **UC**: «Undo selected action» with no row selected; again after an undo.
+- **UD**: sorting by «Initial full path», «#», «Resulting path», «Date and time» and «Safe to undo»; **UD0**: which way
+  of clicking a header sorts headless.
+- **UE**: the filter with plain text, «ends with», «begins with», the type words, the date as shown and the stored time
+  stamp; Enter in the box.
+- **UF**: «Clear history» by a click and by Alt+C.
+- **UG**: the row details of a rename, a copy and a delete; Ctrl+double-click.
+- **UH**: a move whose file went back by hand, through the panel and through the batch undo (two files); copies whose
+  copy or source is gone.
+- **UI**: sixteen records, then Enter and F5 on the list and «See all as files list»; three records of one file.
+- **UJ**: the filter through «Large UI fonts»; the filter in «Private mode UI».
+- **UK**: a deleted file; a move that overwrote a file; a move whose first place is taken; an «Impossible» move whose
+  first folder is gone; `Count()` with no record left.
+- **UL**: a file renamed twice, the older record undone first.
+
+What the kit stood in for: buttons were pressed by a `WM_COMMAND` (BN_CLICKED) posted to the panel; rows were selected
+with `LV_Modify()`; the double-click handler was called directly; Enter, F5 and Alt+C were posted to the list or the box
+as key messages; header clicks were sent as `LVN_COLUMNCLICK` notifications (UD0); message boxes were answered by a
+timer, the conflict box by a native timer (it waits under `Critical`); the Recycle Bin was the kit's stand-in, which
+restores from Wine's trash; files moved or deleted «outside QPV» were moved or deleted by the test; UD.2's three records
+of other days were written by the kit. The panel, the single undo and the batch undo ran unchanged but for the kit's
+log lines and its stand-in for the held Ctrl.
+
+Not run: Windows; the real Recycle Bin (finding 5); the title bar's «X»; the menus shown; Quick search, F8 and a custom
+key as routes in.
