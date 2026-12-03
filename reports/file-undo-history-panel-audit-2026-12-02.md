@@ -29,7 +29,9 @@ At `3219013`, after the fixes of findings 3 and 4, a line cited here up to :9678
 then at :96913, `friendlyFileUndoInfos()` at :97330). At `af7a388`, after the fixes of findings 5 to 7, `BTNundoFileActu()` is
 at :96480, `BTNclearFilesUndoHisto()` at :96527, `corefileUndoAction()` at :96692, the new `restoreDeletedFile()` at
 :96960, `batchUndoFileActs()` at :97012 and `friendlyFileUndoInfos()` at :97374; `restoreFileFromRecycleBin()` stays at
-`lib/shell-stuff.ahk` :2673.
+`lib/shell-stuff.ahk` :2673. At `76e5c04`, after the fixes of findings 8 and 9 and small thing a,
+`PopulateFileActsHistory()` stays at :96591 and the code after it sits one number higher (`corefileUndoAction()` at
+:96693, `batchUndoFileActs()` at :97013, `friendlyFileUndoInfos()` at :97375).
 
 Nine findings, a list of small things and twelve things seen in passing, B to L found while fixing. Each one says how it
 was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read**
@@ -47,7 +49,10 @@ UH and the new batch US), held as written and were found wider; each of the two 
 in `af7a388`. All three were run at `77c93e5` before the fixes (UW, UW2, UY, UF, UC): 6 and 7 held as written, and 5,
 run then for the first time, was found wider. Those runs and the reading of the fix found nine more faults, seen in
 passing D to L, in the batch undo's own handling of a taken path and in the list update of the undo of a delete; finding
-5's fix mends D, G, H, I and J. Findings 8 and 9, the small things and seen in passing A, B, C, E, F, K and L are open.
+5's fix mends D, G, H, I and J. Findings 8 and 9 and small thing a are fixed too, on Marius's answers to decisions 8 to
+10: finding 8 in `3bff62b`, finding 9 in `9c728ab`, which fixes small thing g with it, and small thing a in `76e5c04`.
+All three were run at `f1dad20` before the fixes (UD, UE and the new batches UE2 and UE3) and held as written. The other
+small things and seen in passing A, B, C, E, F, K and L are open.
 
 ## Terms
 
@@ -85,8 +90,8 @@ passing D to L, in the batch undo's own handling of a taken path and in the list
 | 5 | A deleted file whose path is taken again («Conflict»): the single undo has no conflict handling and reports the file restored at once | medium | run | **fixed**, `7061688`: the file in the way is set aside and the conflict box decides |
 | 6 | «Clear history» empties the history without a question, also by Alt+C, the letter of «Cancel» or «Close» on 35 buttons of other panels | medium | run | **fixed**, `5a7c35a`: it asks first; Alt+R, and Alt+C closes the panel |
 | 7 | «Undo selected action» with no row selected says «This action has already been undone.», and the list has no row selected after each undo | low | run | **fixed**, `af7a388`: «No action is selected.»; a record still listed keeps its row |
-| 8 | Sorting: «#» and «Date and time» sort as text; «Resulting path» and «Safe to undo» do not sort | low | run | open |
-| 9 | The filter reads the stored record, not the columns: «ends with» never matches, nor do the type or the date as shown; the stored time stamp does | low | run | open |
+| 8 | Sorting: «#» and «Date and time» sort as text; «Resulting path» and «Safe to undo» do not sort | low | run | **fixed**, `3bff62b`: «#» sorts as a number, the date reads yyyy-MM-dd |
+| 9 | The filter reads the stored record, not the columns: «ends with» never matches, nor do the type or the date as shown; the stored time stamp does | low | run | **fixed**, `9c728ab`: it tests the type, both paths and the date as listed |
 
 ---
 
@@ -452,6 +457,19 @@ The header click was sent as the notification a header sends (`LVN_COLUMNCLICK`)
 edge, and a mouse click posted to a header in view, column 2, sorted the same way (UD0). UD.2's three records of other
 days were written by the kit, through `recordUndoFileActs()` with the times given.
 
+Runs at `f1dad20`, before the fix: **UD** as written.
+
+**Status: fixed in `3bff62b`**, on Marius's answer to decision 8. «#» sorts as a number, «Resulting path» and «Safe to
+undo» as text. A record's date reads «yyyy-MM-dd, HH:mm», whose text sorts by time. It reads so wherever it shows: the
+list, the row's details and the image information box all take it from `friendlyFileUndoInfos()`. Records of one minute
+sort as equal; a sort by «#» gives their exact order. Unlike «dd/MM/yyyy», the date holds no «/», which the filter takes
+for «begins with» (finding 9).
+
+Runs with the fix (UD): **UD.1**: «#» 1, 2, 4, 6, 8, 10, 12; «Resulting path» z1 to z7. **UD.2**: the date 2026-11-02,
+2026-11-30, 2026-12-01, then the seven of the day, and the other way round on a second click; «Safe to undo» the three
+«Impossible», then the seven «Yes», and the other way round on a second click; «Resulting path» q1 to q3, z1 to z7, and
+back.
+
 ---
 
 ## 9. The filter reads the stored record, not the columns
@@ -469,21 +487,46 @@ the row as shown. So:
 - the stored time stamp, shown nowhere, matches: «20261202» keeps all three rows (UE.11);
 - plain text and «begins with» on the record's path work (UE.1, UE.4); for a copy that path is the source.
 
+Runs at `f1dad20`, before the fix: **UE** as written, and the new batch **UE3**, on a rename, a copy and a deletion.
+«>d1\gamma.png» (the copy's path), «/…\d1», «>bin» (the deletion's «Recycle-Bin»), «/del», «>-x.png|bin», the date's
+day and time as shown, and a regular expression on the type match nothing. «alpha|gamma» and a wildcard match on the
+record, and the stored stamp keeps every row. In «Private mode UI», «beta» keeps the deletion's row and «\work\» every
+row (small thing g), while «Delete» and the date match nothing.
+
+**Status: fixed in `9c728ab`**, on Marius's answers to decision 9. The filter tests four columns as listed, each on its
+own: «Type», «Initial full path», «Resulting path» and «Date and time». A row is kept when one of them matches, so «>»
+and «/» anchor in each column. «File overwritten», «Safe to undo» and «#» are not tested, nor is the stored record any
+more: its time stamp matches nothing. In «Private mode UI» the paths match only as listed, `*:\****\***\`, so a name or
+a folder matches nothing there, while the type and the date still filter (small thing g). The test comes after
+`friendlyFileUndoInfos()`, which looks at the files for «Safe to undo», so a filtered list costs what the whole list
+costs (read).
+
+Runs with the fix: **UE**: «beta» keeps its rename; «>.png» every row; «>beta-x.png» and «/…\st\beta» the rename of
+beta; «Rename» two rows, «Copy» one; the date as shown, and its first ten characters, every row; «q» is ignored; the
+stamp «20261203» no row. **UE3**: «>d1\gamma.png» and «/…\d1» the copy; «>bin» and «/del» the deletion; «alpha|gamma»
+the rename and the copy; «>-x.png|bin» the rename and the deletion; `st\*-x` the rename; the date's day, its time and
+«/2026-12» every row; «Yes» and the stamp no row; `\>^(copy|delete)$` the copy and the deletion. In «Private mode UI»,
+«beta» and «\work\» no row, «Delete» the deletion, the date's day every row. **UJ.2**: «beta» in private mode, no row.
+
 ---
 
 ## Small things
 
 ✅ marks a fixed one.
 
-a. **Enter in the filter box does nothing** (run UE.10): «Apply» is not the panel's default button, and the panels'
+a. ✅ **Enter in the filter box does nothing** (run UE.10): «Apply» is not the panel's default button, and the panels'
    Enter handling acts only on a focused list (`externalinvokedSettingsContextMenu()` :25923). With «gamma» typed, Enter
    leaves the list as it was; «Apply» filters it. The «Review selected files» panel makes its «Apply» the default
-   (:97378).
+   (:97378). Fixed in `76e5c04`: «Apply» is the default button, so Enter in the box filters (UE.10, UE2.1). Panel 87
+   joins the panels whose Enter on a focused list QPV takes itself, so Enter on a row still does nothing (UE2.2). With
+   the default button alone, Enter on a row pressed «Apply», filled the list again with the box's text and dropped the
+   selected row (UE2-expdef). Read, not run: the AppsKey now takes the way it takes in panels 39, 48, 59 and 71.
 
 b. **Enter on a row and a right-click on the list do nothing** (run UI.2 for Enter; read for the right-click): panel 87
    is in neither list of `externalinvokedSettingsContextMenu()` (:25910-25947), and `SettingsGUIAGuiContextMenu()`
    returns on a right-click over a control (:25982). Panels 2, 3 and 60 have a row menu on the right-click and act on
-   Enter; panels 39, 48, 59 and 71 act on Enter.
+   Enter; panels 39, 48, 59 and 71 act on Enter. Since `76e5c04` panel 87 is in its `listu`, and Enter on a row doing
+   nothing is Marius's answer for small thing a: only the right-click half is open.
 
 c. **Ctrl+double-click undoes without filling the list again** (run UG.2, UG.3): the undone row stays listed, since the
    handler (:96538-96545) does not refill the list as the button does (:96498); a double-click on that row then shows
@@ -502,8 +545,9 @@ e. **«See all as files list» lists in no order, with paths no file has** (run 
 f. **«See all as files list» counts files, not records** (run UI.5): three copies of x.png give three rows, and the
    button refuses with «Insufficient undo entries recorded.» (:96450-96451).
 
-g. **In «Private mode UI» the filter matches the hidden paths** (run UJ.2): every path reads `*:\****\***\`, and
-   «beta» still keeps only the row of beta.png.
+g. ✅ **In «Private mode UI» the filter matches the hidden paths** (run UJ.2): every path reads `*:\****\***\`, and
+   «beta» still keeps only the row of beta.png. Fixed in `9c728ab` with finding 9: the filter tests the paths as listed,
+   and «beta» keeps no row (UJ.2, UE3.21).
 
 h. **«Large UI fonts» and «Dark mode UI» drop the typed filter** (run UJ.1 for «Large UI fonts»; read for «Dark mode
    UI»): the panel's right-click menu builds the panel again through `openPreviousPanel("forced")` (:75149, :75209),
@@ -631,10 +675,14 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
    **Answered** in `af7a388`: «WARNING: No action is selected.»; a record still listed after the undo keeps its row
    selected, and nothing is selected after a successful undo.
 8. Finding 8: «#» as «Integer»; the date as a hidden column that sorts, or shown as yyyy-MM-dd; «Resulting path» and
-   «Safe to undo» as text?
+   «Safe to undo» as text? **Answered** in `3bff62b`: «#» as «Integer», «Resulting path» and «Safe to undo» as text, and
+   the date shown as «yyyy-MM-dd, HH:mm» wherever it shows.
 9. Finding 9: should the filter test the row as shown (type, both paths, the date as shown), or the paths alone?
+   **Answered** in `9c728ab`: the type, both paths and the date as listed, each on its own; in «Private mode UI» the
+   paths as listed, masked.
 10. The small things: which ones; and for e, should «See all as files list» list in time order and leave out the names
-    no file has?
+    no file has? **Answered** in part: a, fixed in `76e5c04` («Apply» as the default button; Enter on a row does
+    nothing), and g, fixed with finding 9.
 
 ---
 
@@ -747,3 +795,21 @@ The conflict box was answered by the kit's native timer (`scArmBoxAnswer()`). UF
 answer armed, so they serve as the runs before the fixes only. The earlier batches US, UT, UU, UV, UB, UH, UK, UM, UO,
 UP, UQ, UR, UA, UN, UL, UC and UG log on the fixed text as on `3219013`'s, time stamps aside, but for finding 7's lines
 (UC; the rows selected again in UL.1 and UM.1) and UQ.3, whose moves fell in the seconds differently (seen in passing B).
+
+**The runs of findings 8 and 9 and small thing a, 2026-12-03.** The same kit, on the text of `f1dad20` (before;
+`fix/qpv-head-f1dad20.ahk`, whose code is `af7a388`'s) and on the fixed one, `fix/qpv-fix89a.ahk` (`-fix89a`), the text
+of `76e5c04`. `fix/run-fix89a.sh new|regress` runs them, and `fix/loadcheck.sh` loads the texts of `3bff62b`, `9c728ab`
+and `76e5c04` in stock AutoHotkey 1.1.37.02. `fix/qpv-exp-default.ahk` is the text of `f1dad20` with «Apply» made the
+default button and nothing else (`UE2-expdef`). `fix/normdiff.sh` now blanks the dates of both forms. New batches:
+
+- **UE2**: «gamma» typed in the filter box and Enter pressed there; then the box emptied through «Apply», «beta» typed,
+  row 2 selected and Enter pressed on the list; at `f1dad20`, with the default button alone, and fixed. The kit cannot
+  find the «X» button, which `GuiAddButton()` makes, so it empties the box through «Apply».
+- **UE3**: a rename, a copy and a deletion, filtered by «>» and «/» on the copy's and the deletion's columns and on the
+  type, by two terms, a wildcard, the date's day and time, «/» on the date, «Yes», the stored stamp and a regular
+  expression; then by a name, a folder, the type and the date in «Private mode UI».
+
+UD and UE at `f1dad20` (`-head89a`) log as in the audit, the day aside. The earlier batches log on the fixed text as on
+`af7a388`'s (UI and UJ as in the audit), dates and time stamps aside, but for UJ.2 (small thing g); UQ.3, whose moves
+fell in the seconds differently (seen in passing B); UX.12, whose conflict box was answered before it showed the image
+sizes; UY, whose image changes logged in another order; and the image UI ends on, picked at random.
