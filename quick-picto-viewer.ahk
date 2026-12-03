@@ -96656,6 +96656,7 @@ fileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
 }
 
 corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
+   Static missingFileChoice := ""
    Critical, on
    If (undoHistoIndex>0)
    {
@@ -96784,6 +96785,26 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
    {
       If !(imgPath==otherFile)
       {
+         zAttr := FileExist(imgPath)
+         If (!zAttr || InStr(zAttr, "D"))
+         {
+            zPlitPath(imgPath, 1, OutFileName, OutDir, extname)
+            msgu := "The selected file is missing from:`n" OutFileName "`n" OutDir "\"
+            choice := missingFileChoice
+            If !choice
+            {
+               msgResult := msgBoxWrapper(appTitle ": Undo confirmation", msgu "`n`nThe action cannot be undone. Remove it from the history?", "&Yes|&No|&Cancel", 2, "question", "Do not ask again in this session")
+               choice := msgResult.btn
+               If (msgResult.check=1 && (choice="Yes" || choice="No"))
+                  missingFileChoice := choice
+            } Else
+               msgBeepTimer("ERROR: Undo " Format("{:U}", obj.typu) " failed. " msgu ((choice="Yes") ? "`nThe action was removed from the history." : ""))
+
+            If (choice="Yes")
+               undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
+            Return
+         }
+
          oMD5name := generateThumbName(imgPath, 1)
          FileGetTime, originalMtime, % imgPath, M
          FileGetTime, originalCtime, % imgPath, C
