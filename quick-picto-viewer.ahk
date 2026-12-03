@@ -96770,6 +96770,7 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
          undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
          If (indexu>0)
          {
+            markReplacedListEntry(newPath, indexu,, 0, r=2)
             resultedFilesList[indexu, 1] := newPath
             resultedFilesList[indexu, 4] := 1
             If (SLDtypeLoaded=3)
@@ -97357,11 +97358,12 @@ batchUndoFileActs(modus) {
             processedFilesArray[imgPath] := 1
             indexu := filesListArray[A_Index, 2]
             If !indexu
-               indexu := detectFileID(imgPath, 1)
+               indexu := detectFileID("||" imgPath, 1)
 
             If (indexu>0)
             {
                currentFilesListModified := 1
+               markReplacedListEntry(zp, indexu, listPathsMap, 0, r=2)
                resultedFilesList[indexu, 1] := zp
                resultedFilesList[indexu, 4] := 1
                If (SLDtypeLoaded=3)
