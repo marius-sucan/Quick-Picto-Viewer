@@ -96420,6 +96420,7 @@ undoFileActUpdateIMGindex(givenPath, undoHistoIndex:="") {
    z := undoHistoIndex ? undoHistoIndex : fileActsHistoryArray[givenPath]
    fileActsHistoryArray[givenPath] := ""
    fileActsHistoryArray[z] := ""
+   recordsLeft := 0
    totalu := fileActsHistoryArray.Count()
    Loop, % totalu + 2
    {
@@ -96428,12 +96429,19 @@ undoFileActUpdateIMGindex(givenPath, undoHistoIndex:="") {
       If !Value
          Continue
 
+      recordsLeft := 1
       imgPath := SubStr(Value, 1, InStr(Value, "|") - 1)
       If (imgPath!=givenPath)
          Continue
 
       fileActsHistoryArray[givenPath] := thisIndex
       Break
+   }
+
+   If !recordsLeft
+   {
+      fileActsHistoryArray := ""
+      fileActsHistoryArray := new hashtable()
    }
 }
 
