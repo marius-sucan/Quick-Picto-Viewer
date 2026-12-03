@@ -97098,9 +97098,12 @@ batchUndoFileActs(modus) {
       If !dropMissing
       {
          msgu := (missingTotal=1) ? "A file is missing from the path its action left it at. Its action cannot be undone.`n`nRemove it from the history?" : groupDigits(missingTotal) " files are missing from the paths their actions left them at. Their actions cannot be undone.`n`nRemove them from the history?"
-         msgResult := msgBoxWrapper(appTitle ": Undo confirmation", msgu, "&Yes|&No", 2, "question", "Do not ask again in this session")
+         msgResult := msgBoxWrapper(appTitle ": Undo confirmation", msgu, "&Yes|&No|&Cancel", 2, "question", "Do not ask again in this session")
          dropMissing := msgResult.btn
-         If (msgResult.check=1 && (dropMissing="Yes" || dropMissing="No"))
+         If (dropMissing!="Yes" && dropMissing!="No")
+            Return
+
+         If (msgResult.check=1)
             undoMissingFileChoice(dropMissing)
       }
    }
