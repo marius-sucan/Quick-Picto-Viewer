@@ -39,9 +39,12 @@ passing A, B, C and M, the undo code sits six numbers higher than at `76e5c04` u
 At `3b94de5`, after the fixes of seen in passing E, F, K, L and P, `askAboutFileCollision()` stays at :44924, and the undo
 code sits three numbers higher than at `6e80101` up to `PopulateFileActsHistory()` (:96600); `corefileUndoAction()` is
 then at :96709, `restoreDeletedFile()` at :96977, `batchUndoFileActs()` at :97048, `newUndoFileActStamp()` at :97421 and
-`friendlyFileUndoInfos()` at :97459.
+`friendlyFileUndoInfos()` at :97459. At `eb7d34c`, after the fixes of small things c, i, j, k and l,
+`PanelFileUndoHistory()` stays at :96382; `undoFileActUpdateIMGindex()` is then at :96416, `BTNundoFileActu()` at
+:96495, `uiLVundoFileActsResponder()` at :96565, `PopulateFileActsHistory()` at :96602, `corefileUndoAction()` at
+:96707, `restoreDeletedFile()` at :96974, `batchUndoFileActs()` at :97045 and `friendlyFileUndoInfos()` at :97456.
 
-Nine findings, a list of small things and eighteen things seen in passing, B to R found while fixing. Each one says how
+Nine findings, a list of small things and nineteen things seen in passing, B to S found while fixing. Each one says how
 it was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
 **read** means it follows from the code and was not run. Nothing was run on Windows. Each run carries a tag such as UA.1
 or UK.4: the letters name its batch (listed under «How this was checked»), and the tag marks its lines in the kit's
@@ -69,7 +72,12 @@ other reasons still stop «Undo last action(s)». Seen in passing E, F, K and L 
 decision 12: E in `4c1b96a`, F in `8756835`, K in `6c20778` and L in `3b94de5`. All four were run at `6e80101` before the
 fixes (SPE, SPF, SPK, SPL), K and L for the first time; F, K and L held as written, and E was found wider. Those runs
 found four more faults, seen in passing O to R. P, the batch undo missing the restored file's own entry, is fixed with
-L, whose batch half needs it. The other small things and seen in passing N, O, Q and R are open.
+L, whose batch half needs it. Small things c, i, j, k and l are fixed as well, on Marius's answers to decision 10: i in
+`f87a500`, j in `c7f6bc6`, c in `4874ed6`, k in `47df2c6` and l in `eb7d34c`. All five were checked at `7cfcc89` before
+the fixes: i, j and k by the new batch SMI, c by UG and the new batch SMC, l by reading; all held as written, and the
+menus of i ran for the first time. Checking j found seen in passing S: Quick search does not find the history's items by
+«delete». The other small things, b (its right-click half), d, e, f and h, and seen in passing N, O, Q, R and S are
+open.
 
 ## Terms
 
@@ -83,8 +91,9 @@ L, whose batch half needs it. The other small things and seen in passing N, O, Q
   memory for the session only. The time is the action's `A_Now`; since `cbab8cf` it carries «-N», the number of the
   action in the session (seen in passing B), and all the records of one action share it.
 - **The record number**: the column «#». A new record takes the number the table's `Count()` gives. The table holds two
-  keys per record, the number and the path, so the numbers grow with gaps: 1, 2, 4, 6… when each record has a path of its
-  own (UD.1), 1, 2, 3 for three records of one file (UA.1).
+  keys per record, the number and the path, so the numbers grow with gaps: 1, 2, 4, 6… when each record has a path of
+  its own (UD.1), 1, 2, 3 for three records of one file (UA.1). Since `f87a500` the table starts anew once its last
+  record is undone or dropped, as after «Clear history», and the numbers start again at 1 (SMI2.5).
 - **The path key**: the record's path, lower-cased, pointing at a record number. Several records can share a path (a file
   copied twice, a file moved back and forth); the key points at one of them. The menus' «Undo file action» (Ctrl+Z in
   the thumbnails) undoes the record the path key points at.
@@ -546,9 +555,12 @@ b. **Enter on a row and a right-click on the list do nothing** (run UI.2 for Ent
    Enter; panels 39, 48, 59 and 71 act on Enter. Since `76e5c04` panel 87 is in its `listu`, and Enter on a row doing
    nothing is Marius's answer for small thing a: only the right-click half is open.
 
-c. **Ctrl+double-click undoes without filling the list again** (run UG.2, UG.3): the undone row stays listed, since the
-   handler (:96538-96545) does not refill the list as the button does (:96498); a double-click on that row then shows
-   nothing. In the run a kit variable stood in for the held Ctrl.
+c. ✅ **Ctrl+double-click undoes without filling the list again** (run UG.2, UG.3): the undone row stays listed, since
+   the handler (:96538-96545) does not refill the list as the button does (:96498); a double-click on that row then
+   shows nothing. In the run a kit variable stood in for the held Ctrl. Run again at `7cfcc89` (UG.2, SMC): as written,
+   and a record dropped through the missing-file box stays listed too (SMC.2). Fixed in `4874ed6`, which Marius asked
+   for with small thing k: Ctrl+double-click runs the button's own function, `BTNundoFileActu()`; the list is filled
+   again, and a record still listed keeps its row selected (SMC.1, SMC.2).
 
 d. **«Safe to undo» reads «Yes» for every copy** (`friendlyFileUndoInfos()` :97329-97330; run UH.2, UH.3): also when the
    copy is gone, where the undo fails («The copy of the selected file is missing or access denied.») and the record
@@ -572,21 +584,35 @@ h. **«Large UI fonts» and «Dark mode UI» drop the typed filter** (run UJ.1 f
    and the panel empties the box (:96389). The files filter panel keeps its typed fields through the same two toggles
    (:75144, :75204).
 
-i. **The undo items stay in the menus after the last record is undone** (run UK.1 for the count; read for the menus): an
-   undone record is emptied, not removed, and the path keys stay, so `Count()` stays above 0 (2 in UK.1). «Undo history»
-   in the main context menu (:70542) and the «Undo previous…» and «Undo last action(s)…» items (:69416, :69544,
-   :71427, :72676) test `Count()>0`. Chosen, the latter find nothing, empty the table (:96268-96272) and say «WARNING: No
-   file actions are recorded. Nothing to undo.».
+i. ✅ **The undo items stay in the menus after the last record is undone** (run UK.1 for the count; SMI for the menus):
+   an undone record is emptied, not removed, and the path keys stay, so `Count()` stays above 0 (2 in UK.1). «Undo
+   history» in the main context menu (:70542) and the «Undo previous…» and «Undo last action(s)…» items (:69416, :69544,
+   :71427, :72676) test `Count()>0`. Chosen, the latter find nothing, empty the table (:96268-96272) and say «WARNING:
+   No file actions are recorded. Nothing to undo.». Run at `7cfcc89` (SMI.4-SMI.6): with every record undone, `Count()`
+   6 and all five items offered, each in the menu its own function builds; then as written. Fixed in `f87a500`: the
+   clean-up every undo runs, `undoFileActUpdateIMGindex()`, already walks the records; when it meets none left, it
+   starts a new empty table, as «Clear history» does. However the last undo ends, from the panel, by a batch, by a
+   record dropped as missing through either box, by the menus' «Undo file action» or by «Undo actions for the
+   selection», `Count()` then reads 0 and no menu offers the items (SMI.4, SMI2); a new action is record #1 again
+   (SMI2.5).
 
-j. **The panel's first line names only rename, move and copy** (:96391); deletions are listed too (UG.0, UK.1).
+j. ✅ **The panel's first line names only rename, move and copy** (:96391); deletions are listed too (UG.0, UK.1, SMI.1).
+   Fixed in `c7f6bc6`, with the wording Marius chose: «This panel lists the rename, move, copy and delete actions of
+   this session.»; it stays on one line, also with «Large UI fonts» (SMI.1).
 
-k. **«Help» leaves out the row actions** (read, :96502): nothing on the double-click (details), Ctrl+double-click
-   (undo), F5, or the filter's «/» and «>».
+k. ✅ **«Help» leaves out the row actions** (read, :96502; run SMI.2): nothing on the double-click (details),
+   Ctrl+double-click (undo), F5, or the filter's «/» and «>». Fixed in `47df2c6`: a paragraph names the double-click,
+   Ctrl+double-click, with c fixed for it, and F5; two more say what the filter tests, the type, both paths and the date
+   as listed, and how «|», the wildcards, «/», «>» and «\>» work, worded as the «Auto-select duplicates» box words the
+   same filter (SMI.2).
 
-l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set in the function); `txtWid` (:96379,
+l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set in the function); `txtWid` (:96379,
    :96385), never used; `imgPath := Format("{:L}", imgPath)` in the list's handler (:96547), never used after; the three
    statics of `PopulateFileActsHistory()` (:96557); the variable `b` at the end of the «restored as» message (:96734),
-   never set.
+   never set. None of the names is a super-global. Fixed in `eb7d34c`, with two more found while checking these:
+   `abandonAll` in `PopulateFileActsHistory()`, set and never read, and the `zPlitPath()` call of
+   `corefileUndoAction()`'s failed copy-restore branch, whose outputs nothing reads. The 36 earlier batches log on its
+   text as on that of `3b94de5`, but for the changes of c and i and for timing noise.
 
 ---
 
@@ -733,12 +759,19 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
   (`ON CONFLICT(fullPath) DO UPDATE SET isDeleted=0`) makes the deleted file's row live again, with that file's size. Why
   no entry is added was not traced. The panel is not involved; found by the runs of L.
 
+- **S. Quick search does not find the history's items by «delete»** (read): the keywords of «Undo history» and the «Undo
+  previous/last action(s)» items name rename, move and copy, not delete (`kMenu()` at `eb7d34c`: :69426, :69552, :69554,
+  :71437, :72686), though the history lists deletions and those items undo them. Offered with small thing j and not
+  chosen; found while checking j.
+
 ---
 
 ## Checked and found correct
 
 - **The record numbers never collide** (run ht-test 1, 2): assigning an empty value keeps the key, so `Count()` never
-  shrinks; five records, two of them on one path, took 1, 2, 3, 5 and 7.
+  shrinks; five records, two of them on one path, took 1, 2, 3, 5 and 7. Since `f87a500` the table starts anew once its
+  last record goes, as after «Clear history»: the numbers start again at 1, with no record left to collide with
+  (SMI2.5).
 - **«Undo selected action»** on a rename (UB.3, UC.2); on a copy (UA.1, its first step); on a deleted file, through the
   kit's Recycle Bin stand-in (UK.1: the file back, its list entry back); on a move that overwrote a file, the
   overwritten file restored (UK.2); on a move whose first place is taken, through the conflict box's «Auto-rename»
@@ -785,7 +818,10 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
    paths as listed, masked.
 10. The small things: which ones; and for e, should «See all as files list» list in time order and leave out the names
     no file has? **Answered** in part: a, fixed in `76e5c04` («Apply» as the default button; Enter on a row does
-    nothing), and g, fixed with finding 9.
+    nothing), and g, fixed with finding 9. Then i, j, k and l, with c for k's Ctrl+double-click: i in `f87a500`, a new
+    table once the last record goes; j in `c7f6bc6`, «…delete actions of this session»; k in `47df2c6`, a paragraph
+    worded as the «Auto-select duplicates» box; c in `4874ed6`, the button's own function; l in `eb7d34c`, the five and
+    two more.
 11. Seen in passing A, B and C: should the favourites refuse the history list or open it; what should tell one action
     from another; should the batch undo drop its «Impossible» records, ask, or pass over them? And M, found while
     checking A: fix it now? **Answered** in `3c23830`, `cbab8cf`, `06b0c89` and `e6de1ee`: refuse it, and «Remove
@@ -991,3 +1027,35 @@ run; UY, whose image changes logged in another order; and the image UI ends on, 
 of `4c1b96a` as well (`-fixE`), SPF on that of `8756835` (`-fixEF`) and SPK on that of `6c20778` (`-fixEFK`): they log as on
 `3b94de5`'s, but for the temporary name in SPE's boxes, which `8756835` mends. Not run: Windows; the real Recycle Bin (the
 kit's stand-in restores, as for finding 5); the failure paths of the steps on «Overwrite» (F).
+
+**The runs of small things c, i, j, k and l, 2026-12-03.** The same kit, on the text of `7cfcc89` (before;
+`fix/qpv-head-7cfcc89.ahk`, `-head`) and on those of the five fixes, which `fix/mkfix-ijkl.py` builds:
+`fix/qpv-fixI.ahk` (`f87a500`), `fix/qpv-fixIJ.ahk` (`c7f6bc6`), `fix/qpv-fixIJC.ahk` (`4874ed6`), `fix/qpv-fixIJCK.ahk`
+(`47df2c6`) and `fix/qpv-fixIJCKL.ahk` (`eb7d34c`, `-fixIJCKL`); `fix/loadcheck.sh` loads the five in stock AutoHotkey
+1.1.37.02, and `fix/run-fixijkl.sh new|regress` runs them. `patch-uh.py` takes either form of the list handler's Ctrl
+branch. New batches:
+
+- **SMI**: small things i, j and k: a rename, a copy and a deletion; the menus built; the panel's first line and its
+  height, also with «Large UI fonts»; «Help»; every record undone from the panel; the menus built again; «Undo history»
+  and «Undo previous file action(s)» chosen, through their functions. At `7cfcc89` and fixed.
+- **SMI2**: i: the last undo ending each way: two files moved together, by «Undo last action(s)»; a missing file dropped
+  through the single box; two dropped through the batch box; the menus' «Undo file action»; a new action after it,
+  listed and undone; two single moves, by «Undo actions for the selection»; `Count()` after each. At `7cfcc89`, on i's
+  own text (`-fixI`) and fixed.
+- **SMC**: c: Ctrl+double-click on a rename's row; on an «Impossible» row, the box answered «No», then «Yes». At
+  `7cfcc89`, on c's own text (`-fixIJC`) and fixed.
+
+The menus were built as the app builds them, and not shown: the menu bar's «Edit» by `InvokeMenuBarEdit(0, 1)`, the
+files menu by `createMenuCurrentFilesActs()`, the part of the main context menu that holds «Undo history» by
+`createMenuBonusNoImageOpened()`, and in the thumbnails, which `MenuDummyToggleThumbsMode()` entered, the main context
+menu by `BuildMainMenu()` with `mustPreventMenus=1`, Quick search's way, which records the items in `kMenu()`'s lists
+without adding them to the menu: the kit read those lists.
+
+`fix/run-fixijkl.sh regress` runs the 36 earlier batches on the text of `eb7d34c` (`-fixIJCKL`). Compared by
+`fix/normdiff2.sh` with their logs on the text of `3b94de5` (`-fixEFKL`), whose undo code `7cfcc89` keeps, 25 log the
+same, and the other eleven differ only as follows: UG.2 and UG.3 (c: the list filled again, the undone row gone); UK.1
+and UZ.9 (i: `Count()` 0 with no record left); UE3.9, whose filter types the time of the run; SPE and UX, whose conflict
+box showed the image sizes before its answer in one run and not in the other; SPK, whose Recycle Bin names its item with
+a random suffix; SPL, SPY, UI and UY, in the images shown after a random pick or a list opened again.
+
+Not run: Windows; the menus shown; a held Ctrl.
