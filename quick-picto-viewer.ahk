@@ -27412,7 +27412,7 @@ addFolderSldATfavorites(givenPath) {
    FileRead, OutputVar, % " *t " folderFavesFile
    Sleep, 5
    FileDelete, % folderFavesFile
-   If ErrorLevel
+   If (ErrorLevel && FileExist(folderFavesFile))
       Return msgBeepTimer("ERROR: Failed to access the folder favourites list file.")
 
    Sleep, 5
