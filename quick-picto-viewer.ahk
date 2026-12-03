@@ -97138,7 +97138,7 @@ batchUndoFileActs(modus) {
    doStartLongOpDance()
    backCurrentSLD := CurrentSLD
    CurrentSLD := ""
-   failedFiles := failedRecoverFiles := overwrittenFiles := skippedFiles := failedDBfiles := alreadyBackFiles := missingFiles := 0
+   failedFiles := failedRecoverFiles := overwrittenFiles := skippedFiles := failedDBfiles := alreadyBackFiles := missingFiles := keptCopies := 0
    showTOOLtip("Performing UNDO " thisuType "on " groupDigits(totalu) " files, please wait")
    If (SLDtypeLoaded=3)
       activeSQLdb.Exec("BEGIN TRANSACTION;")
@@ -97167,6 +97167,8 @@ batchUndoFileActs(modus) {
             etaTime .= "`nFiles already at their initial paths: " groupDigits(alreadyBackFiles)
          If missingFiles
             etaTime .= "`nMissing files: " groupDigits(missingFiles)
+         If keptCopies
+            etaTime .= "`nNon-identical copies kept: " groupDigits(keptCopies)
 
          showTOOLtip("Performing UNDO " thisuType "on " groupDigits(totalu) " files, please wait" etaTime, 0, 0, A_Index/totalu)
          prevMSGdisplay := A_TickCount
@@ -97307,9 +97309,16 @@ batchUndoFileActs(modus) {
             ksB := GetFileAttributesEx(imgPath)
             isSame := (ksA.size!=ksB.size || ksA.wtime!=ksB.wtime) ? 0 : 1
             If isSame
+            {
                FileDelete, % otherFile
-            Else If (userUndoDeleteNonIdenticalCopy=1)
+            } Else If (userUndoDeleteNonIdenticalCopy=1)
+            {
                FileRecycle, % otherFile
+            } Else
+            {
+               keptCopies++
+               Continue
+            }
 
             If ErrorLevel
             {
@@ -97399,6 +97408,8 @@ batchUndoFileActs(modus) {
       msgu .= "`nFiles already at their initial paths: " groupDigits(alreadyBackFiles)
    If missingFiles
       msgu .= "`nMissing files: " groupDigits(missingFiles) ((dropMissing="Yes") ? ", removed from the history" : "")
+   If keptCopies
+      msgu .= "`nNon-identical copies kept: " groupDigits(keptCopies)
    If failedDBfiles
       msgu .= "`nFailed to update the database entries of " groupDigits(failedDBfiles) " files"
 
