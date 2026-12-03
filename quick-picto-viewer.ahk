@@ -96484,6 +96484,9 @@ BTNundoFileActu() {
    If !RowNumber
       RowNumber := LV_GetNext(0, "F")
 
+   If !RowNumber
+      Return msgBeepTimer("WARNING: No action is selected.")
+
    LV_GetText(indexu, RowNumber, 7)
    If indexu
       Value := fileActsHistoryArray[indexu]
@@ -96496,7 +96499,21 @@ BTNundoFileActu() {
    }
    ; ToolTip, % indexu "|" value , , , 2
    corefileUndoAction(0, 0, indexu)
-   SetTimer, PopulateFileActsHistory, -50
+   PopulateFileActsHistory()
+   If (AnyWindowOpen!=87 || !fileActsHistoryArray[indexu])
+      Return
+
+   Gui, SettingsGUIA: Default
+   Gui, SettingsGUIA: ListView, LViewOthers
+   Loop, % LV_GetCount()
+   {
+      LV_GetText(thisIndex, A_Index, 7)
+      If (thisIndex=indexu)
+      {
+         LV_Modify(A_Index, "Select Focus Vis")
+         Break
+      }
+   }
 }
 
 BtnHelpUndoFiles() {
