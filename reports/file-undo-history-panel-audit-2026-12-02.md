@@ -113,7 +113,7 @@ Runs at `e12077d`, before the fix, each ending in «Undo MOVE succeeded» and th
   pointed at the missing st\a\x.png. The «(read)» above holds.
 - **UM.3**: an empty x.png at the first place, the row «Maybe»: finding 4's box skips an empty file
   (`FileRexists(…, 0)`), and nothing moved.
-- **UM.4**: a folder named x.png at the record's path, the row «Yes»: nothing moved, since `FileMove` skips folders.
+- **UM.4**: a folder named x.png at the record's path, the row «Yes»: nothing moved; `FileMove` skips a folder (read).
 
 **Status: fixed in `cc40606`.** The single undo of a move or a rename first looks for the file at the record's path, before
 the conflict box, the folder creation and the move. With no file there, or a folder, it asks (decision 1):
@@ -407,8 +407,8 @@ l. **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never set
 - **B. «Undo last action(s)» takes the actions of one second for one** (run UQ.3, UR.1): it groups the records by their
   time stamp, which counts whole seconds (`identifyLastUndoFileAct()` :96255). x.png moved by QPV from st\a to st\b and
   on to st\c within one second, then to st\d: the first «Undo last action(s)» takes it back to st\c; the second opens
-  the multiple undo panel for «2 files» and takes it back to st\a in one step. With a second between the moves (UR.1)
-  each step undoes one move.
+  the multiple undo panel, and «Perform operation» takes it back to st\a in one step («Finished performing undo on 2
+  files.»). With a second between the moves (UR.1) each step undoes one move.
 
 ---
 
