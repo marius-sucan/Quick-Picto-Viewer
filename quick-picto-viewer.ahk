@@ -96723,7 +96723,7 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
    }
 
    otherFile := obj.initialu
-   If (!FileExist(imgPath) && FileRexists(otherFile, 0))
+   If (obj.typu="copy" && !FileExist(imgPath) && FileRexists(otherFile, 0))
    {
       zPlitPath(otherFile, 1, OutFileName, OutDir, extname)
       zPlitPath(imgPath, 1, sOutFileName, sOutDir, extname)
@@ -96790,15 +96790,25 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
          {
             zPlitPath(imgPath, 1, OutFileName, OutDir, extname)
             msgu := "The selected file is missing from:`n" OutFileName "`n" OutDir "\"
+            msgq := "The action cannot be undone."
+            msgo := "ERROR: Undo " Format("{:U}", obj.typu) " failed. "
+            If FileRexists(otherFile, 0)
+            {
+               zPlitPath(otherFile, 1, OutFileName, OutDir, extname)
+               msgu .= "`nA file exists at its initial path:`n" OutFileName "`n" OutDir "\"
+               msgq := "The action seems already undone."
+               msgo := "WARNING: Undo " Format("{:U}", obj.typu) " skipped. "
+            }
+
             choice := missingFileChoice
             If !choice
             {
-               msgResult := msgBoxWrapper(appTitle ": Undo confirmation", msgu "`n`nThe action cannot be undone. Remove it from the history?", "&Yes|&No|&Cancel", 2, "question", "Do not ask again in this session")
+               msgResult := msgBoxWrapper(appTitle ": Undo confirmation", msgu "`n`n" msgq " Remove it from the history?", "&Yes|&No|&Cancel", 2, "question", "Do not ask again in this session")
                choice := msgResult.btn
                If (msgResult.check=1 && (choice="Yes" || choice="No"))
                   missingFileChoice := choice
             } Else
-               msgBeepTimer("ERROR: Undo " Format("{:U}", obj.typu) " failed. " msgu ((choice="Yes") ? "`nThe action was removed from the history." : ""))
+               msgBeepTimer(msgo msgu ((choice="Yes") ? "`nThe action was removed from the history." : ""))
 
             If (choice="Yes")
                undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
@@ -96969,7 +96979,7 @@ batchUndoFileActs(modus) {
    doStartLongOpDance()
    backCurrentSLD := CurrentSLD
    CurrentSLD := ""
-   failedFiles := failedRecoverFiles := overwrittenFiles := skippedFiles := failedDBfiles := 0
+   failedFiles := failedRecoverFiles := overwrittenFiles := skippedFiles := failedDBfiles := alreadyBackFiles := 0
    showTOOLtip("Performing UNDO " thisuType "on " groupDigits(totalu) " files, please wait")
    If (SLDtypeLoaded=3)
       activeSQLdb.Exec("BEGIN TRANSACTION;")
@@ -96994,6 +97004,8 @@ batchUndoFileActs(modus) {
             etaTime .= "`nFiles overwritten: " groupDigits(overwrittenFiles)
          If skippedFiles
             etaTime .= "`nSkipped files: " groupDigits(skippedFiles)
+         If alreadyBackFiles
+            etaTime .= "`nFiles already at their initial paths: " groupDigits(alreadyBackFiles)
 
          showTOOLtip("Performing UNDO " thisuType "on " groupDigits(totalu) " files, please wait" etaTime, 0, 0, A_Index/totalu)
          prevMSGdisplay := A_TickCount
@@ -97011,7 +97023,8 @@ batchUndoFileActs(modus) {
          Continue
       } Else If (obj.restora="maybe")
       {
-         skippedFiles++
+         processedFilesArray[imgPath] := 1
+         alreadyBackFiles++
          Continue
       } Else If (obj.restora="conflict")
       {
@@ -97274,6 +97287,8 @@ batchUndoFileActs(modus) {
       msgu .= "`nFiles overwritten: " groupDigits(overwrittenFiles)
    If skippedFiles
       msgu .= "`nSkipped files: " groupDigits(skippedFiles)
+   If alreadyBackFiles
+      msgu .= "`nFiles already at their initial paths: " groupDigits(alreadyBackFiles)
    If failedDBfiles
       msgu .= "`nFailed to update the database entries of " groupDigits(failedDBfiles) " files"
 
@@ -97357,7 +97372,7 @@ friendlyFileUndoInfos(imgPath, uiMode:=1, indexu:=0) {
   Else If (o.typu="delete")
      o.restora := FileExist(imgPath) ? "Conflict" : "Yes"
   Else If !FileExist(imgPath)
-     o.restora := FileExist(o.initialu) ? "Maybe" : "Impossible"
+     o.restora := FileRexists(o.initialu, 0) ? "Maybe" : "Impossible"
   Else If (FileExist(o.initialu) && !isSameFileOtherCase(imgPath, o.initialu))
      o.restora := "Conflict"
   Else
