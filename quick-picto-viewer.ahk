@@ -95842,8 +95842,8 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
   thisFilter := "i)(" JEE_StrRegExLiteral(thisString) ")"
   isStrFilter := StrLen(thisString)>1 ? 1 : 0
   FilterSimple := (InStr(thisString, "|") || InStr(thisString, "*") || InStr(thisString, "?")) ? 0 : 1
-  rowsCounter := counter := skippedFiles := wordSkipped := 0
-  maxu := (StrLen(filesFilter)>1) ? bckpMaxFilesIndex : maxFilesIndex
+  rowsCounter := counter := wordSkipped := 0
+  filesCounted := keywordsList[3]
   rowsList := []     ; the rows to add, in creation order: [keywords text, files count, percent, index of the first keyword]
   rowsByCount := []  ; per files count: [row index in rowsList, keywords already in that row]
   abandonAll := 0
@@ -95873,10 +95873,9 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
 
      Key := keys[A_Index]
      Value := counts[A_Index]
-     If (Value<thresholdKeywords || Value>=maxFilesIndex - 1 && Value<=maxFilesIndex || StrLen(Key)<minKeywordLength)
+     If (Value<thresholdKeywords || Value>=filesCounted - 1 && Value<=filesCounted || StrLen(Key)<minKeywordLength)
      {
         wordSkipped++
-        skippedFiles += Value
         Continue
      }
 
@@ -95885,7 +95884,6 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
         If !inStr(Key, thisString)
         {
            wordSkipped++
-           skippedFiles += Value
            Continue
         }
      } Else If (isStrFilter=1)
@@ -95893,7 +95891,6 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
         If !RegExMatch(Key, thisFilter)
         {
            wordSkipped++
-           skippedFiles += Value
            Continue
         }
      }
@@ -95904,7 +95901,6 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
         If (doXtra<8 || !dictionary[SubStr(Key, 1, doXtra - 1)] && !dictionary[SubStr(Key, 2)] || !dictionary[SubStr(Key, doXtra//2)] && !dictionary[SubStr(Key, 1, doXtra//2)])
         {
            wordSkipped++
-           skippedFiles += Value
            Continue
         }
      }
@@ -95916,7 +95912,7 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
         ; a new row for this files count; up to six keywords share one row
         rowsCounter++
         rowsByCount[Value] := [rowsCounter, 1]
-        rowsList[rowsCounter] := [thisKey, Value, Round((Value/maxu)*100, 1), A_Index]
+        rowsList[rowsCounter] := [thisKey, Value, Round((Value/filesCounted)*100, 1), A_Index]
      } Else
      {
         ; append the keyword to the row this files count is still filling
@@ -95944,7 +95940,6 @@ UIpopulateKeywordsListPanel(listFilter:=0, regenList:=0) {
       LV_ModifyCol(A_Index, "AutoHdr Left")
   LV_ModifyCol(2, "SortDesc")
 
-  fperc := Round((skippedFiles/maxu)*100, 1)
   wperc := Round((wordSkipped/thisMaxCount)*100, 1)
   GuiControl, SettingsGUIA:, txtLine1, % "Keywords omitted: " groupDigits(wordSkipped) " ( " wperc "% )"
   EM_SETCUEBANNER(hEditField, "Type a string here to filter the keywords list. " groupDigits(counter) " keywords are listed", 1)
@@ -95972,11 +95967,11 @@ GenerateKeywordsListNow(modus, ByRef abandonAll) {
 }
 
 countFilesListKeywords(ByRef abandonAll) {
-; returns [keywords, counts], sorted by keyword; the words of each folder are counted once, weighted by its files
+; returns [keywords, counts, files counted], sorted by keyword; the words of each folder are counted once, weighted by its files
    nameChunks := []
    dirChunks := []
    names := dirs := prevDir := ""
-   runCount := 0
+   runCount := filesCounted := 0
    prevMSGdisplay := startOperation := A_TickCount
    Loop, % maxFilesIndex
    {
@@ -96003,6 +95998,7 @@ countFilesListKeywords(ByRef abandonAll) {
       }
 
       runCount++
+      filesCounted++
       names .= SubStr(imgPath, p + 1) "`n"
       If (StrLen(names)>32000)
       {
@@ -96127,7 +96123,7 @@ countFilesListKeywords(ByRef abandonAll) {
       prev := k
       n := w
    }
-   Return [keys, counts]
+   Return [keys, counts, filesCounted]
 }
 
 joinStrChunks(chunks, lastChunk) {
