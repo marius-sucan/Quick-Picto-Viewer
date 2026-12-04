@@ -42,15 +42,23 @@ then at :96709, `restoreDeletedFile()` at :96977, `batchUndoFileActs()` at :9704
 `friendlyFileUndoInfos()` at :97459. At `eb7d34c`, after the fixes of small things c, i, j, k and l,
 `PanelFileUndoHistory()` stays at :96382; `undoFileActUpdateIMGindex()` is then at :96416, `BTNundoFileActu()` at
 :96495, `uiLVundoFileActsResponder()` at :96565, `PopulateFileActsHistory()` at :96602, `corefileUndoAction()` at
-:96707, `restoreDeletedFile()` at :96974, `batchUndoFileActs()` at :97045 and `friendlyFileUndoInfos()` at :97456.
+:96707, `restoreDeletedFile()` at :96974, `batchUndoFileActs()` at :97045 and `friendlyFileUndoInfos()` at :97456. At
+`a6190b3`, after the fixes of seen in passing N, O, Q, R and S, `undoFileActUpdateIMGindex()` is at :96444, the new
+`dropRecordOfBinnedFile()` at :96474, `BTNundoFileActu()` at :96557, `PopulateFileActsHistory()` at :96664,
+`corefileUndoAction()` at :96805, `restoreDeletedFile()` at :97094, `batchUndoFileActs()` at :97166 and
+`friendlyFileUndoInfos()` at :97638; `askAboutFileCollision()` is then at :44947, the new `restoredFileSQLrow()` at
+:35004 and `coreAddNewFiles()` at :67543. At `c1f18a0`, after the fixes of seen in passing T, U and V,
+`PopulateFileActsHistory()` is at :96665, `corefileUndoAction()` at :96807, `restoreDeletedFile()` at :97104,
+`batchUndoFileActs()` at :97176, the new `fileActsTouchedPaths()` at :97665 and `friendlyFileUndoInfos()` at :97684;
+`addSQLdbEntry()` stays at :34655 and `coreAddNewFiles()` at :67543.
 
-Nine findings, a list of small things and nineteen things seen in passing, B to S found while fixing. Each one says how
+Nine findings, a list of small things and twenty-three things seen in passing, B to W found while fixing. Each one says how
 it was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
 **read** means it follows from the code and was not run. Nothing was run on Windows. Each run carries a tag such as UA.1
 or UK.4: the letters name its batch (listed under «How this was checked»), and the tag marks its lines in the kit's
 logs.
 
-**Status, 2026-12-03.** Findings 1 and 2 are fixed, on Marius's answers to decisions 1 and 2: finding 2 in `e70306b`,
+**Status, 2026-12-04.** Findings 1 and 2 are fixed, on Marius's answers to decisions 1 and 2: finding 2 in `e70306b`,
 finding 1 in `cc40606`. Before the fixes both were run again at `e7970a4` (UA, UK, UL), whose undo code `e12077d` keeps,
 and held as written; new runs at `e12077d` found both wider (UM, UN, UQ). Each of the two ends with those runs, what
 changed and its runs with the fix. The runs of moves undone in order (UQ, UR), which Marius asked for, found seen in
@@ -76,8 +84,16 @@ L, whose batch half needs it. Small things c, i, j, k and l are fixed as well, o
 `f87a500`, j in `c7f6bc6`, c in `4874ed6`, k in `47df2c6` and l in `eb7d34c`. All five were checked at `7cfcc89` before
 the fixes: i, j and k by the new batch SMI, c by UG and the new batch SMC, l by reading; all held as written, and the
 menus of i ran for the first time. Checking j found seen in passing S: Quick search does not find the history's items by
-«delete». The other small things, b (its right-click half), d, e, f and h, and seen in passing N, O, Q, R and S are
-open.
+«delete». Seen in passing N, O, Q, R and S are fixed as well, on Marius's answers to decision 13: N in `e497519` and
+`fdd3795`, O in `8001ae0`, Q in `9cfaca6`, R in `45d6ca6` and S in `a6190b3`. All five were run at `0bfe788` before the
+fixes (SPN, SPN2, SPO, SPQ, SPR, SPS), N and S for the first time; all held as written, and N, O and S were found wider.
+Those runs, and the runs of the fixes, found three more faults, seen in passing T, U and V: a database list gives each
+file it adds the row number of the next one; the panel lists as «Yes» an older rename whose file a later rename moved
+on; the batch undo sends to the Recycle Bin the only copies of files whose sources are gone. All three were run at
+`8001ae0`, whose code for them is that of `0bfe788` (SPT), and are fixed as well, on Marius's answers to decision 14: T in
+`854c0e3`, U in `5619897` and V in `c1f18a0`. Their runs met a fourth, seen in passing W: the check that
+`addSQLdbEntry()` makes of a new row can refuse it in a database saved at a list's path again. The other small things,
+b (its right-click half), d, e, f and h, and seen in passing W are open.
 
 ## Terms
 
@@ -727,17 +743,39 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
   fails for a missing file as well (read). Found by the run of A at `ba6f1a5`. Fixed in `e6de1ee`: a missing file counts
   as an empty one; a file that exists and cannot be deleted still gives the error (SPA2.6, a read-only file).
 
-- **N. Rows the batch undo keeps for other reasons still stop «Undo last action(s)» at their action** (read): seen in
-  passing C's fix covers missing files only. A conflict skipped («Skip files», or «Skip file» in the conflict box), a
-  folder at the initial path of a move or rename, a move or a restore that fails, and a copy whose copy is gone, which
-  no count shows, keep their records: each «Undo last action(s)» takes the same files again and never reaches older
-  actions. The panel's single undo still takes older records one at a time.
+- ✅ **N. Rows the batch undo keeps for other reasons still stop «Undo last action(s)» at their action** (read; run
+  SPN, SPN2): seen in passing C's fix covers missing files only. A conflict skipped («Skip files», or «Skip file» in the
+  conflict box), a folder at the initial path of a move or rename, a move or a restore that fails, and a copy whose copy
+  is gone, which no count shows, keep their records: each «Undo last action(s)» takes the same files again and never
+  reaches older actions. The panel's single undo still takes older records one at a time. First run at `0bfe788` (SPN):
+  as written for eight causes, two files kept at each press and an older move never reached: «Skip files», «Skip file»
+  in the box, folders at the first places, files held open, both copies deleted («Finished performing undo on 2
+  files.» with no count), non-identical copies kept, deleted files whose paths are taken, and deleted files gone from
+  the Recycle Bin. Wider (SPN2): when one record is left, the press runs the single undo, which keeps it on «Cancel» in
+  its conflict box, a folder at the first place, a file gone from the bin or a copy deleted, so each press meets the
+  same record again. Fixed in `e497519` and `fdd3795`, as Marius chose (decision 13). The batch drops the record of a
+  copy whose copy is gone, as it drops moves already back, and counts «Copies already gone: N»; the single undo asks
+  for such a copy with the missing-file box (SGC). After a press that kept records, a box lists their counts and asks
+  «Remove them from the history? No file is moved or deleted.», with «Yes», «No» (the default) and «Do not ask again
+  in this session», whose answer is remembered apart from the missing-file boxes'; the summary adds «, removed from the
+  history» to the lines counted, and an aborted batch asks nothing (SKD.1-SKD.4, SKD2.1, SKD2.2). When the press runs
+  the single undo, its conflict box offers «Skip file», without the checkbox, and a record it keeps, by «Skip file», an
+  error or «No» to a copy's question, gets the same box, naming the reason; «Cancel» asks nothing, and the panel's own
+  undo has no «Skip file» (SKD.5-SKD.10, SKD2.3). In the batch, something other than a file at a copy's path now counts
+  as failed.
 
-- **O. «Overwrite» sends a file to the bin and keeps its record** (run SPX.3 for the undo of a delete; read for the move
-  undo): a record of the file in the way, such as the rename that put it there, stays in the panel with «Safe to undo»
-  «Yes», and names the restored file now: undone, it renamed the restored «b.png» to «c.png» (SPX.3). The move undo's
-  «Overwrite» and the batch undo's leave such records the same way (read). A copy's record is kept under its source:
-  undone, it would take the restored file for a non-identical copy and offer to delete it (read).
+- ✅ **O. «Overwrite» sends a file to the bin and keeps its record** (run SPX.3, SPO): a record of the file in the way,
+  such as the rename that put it there, stays in the panel with «Safe to undo» «Yes», and names the restored file now:
+  undone, it renamed the restored «b.png» to «c.png» (SPX.3). The move undo's «Overwrite» and the batch undo's leave
+  such records the same way (read). A copy's record is kept under its source: undone, it would take the restored file
+  for a non-identical copy and offer to delete it (read). First run in full at `0bfe788` (SPO): as written for the undo
+  of a delete, of a rename and «Undo actions for the selection» (SPO.1-SPO.3), and wider for the copy: on «Yes» its
+  undo sent the restored file to the Recycle Bin (SPO.4). Fixed in `8001ae0`, as Marius chose (decision 13):
+  `dropRecordOfBinnedFile()` drops the record of the action that put the binned file there, a rename or move onto the
+  path or the copy made there, wherever an undo's «Overwrite» bins a file (SOD.1-SOD.4). It reads the records newest
+  first; one that moved a file away from the path, deleted one there or that the batch already undid ends the search,
+  so a file in the way that no record put there, or that a later rename moved on, leaves the history as it is (SOD.5,
+  SOD.6).
 
 - ✅ **P. The batch undo of a delete finds the restored file's entry only while it is selected** (run SPX.1, SPL.3, SPY):
   with no entry selected, it looked for the path without the «||» of a deleted file (`detectFileID(imgPath, 1)`), so the
@@ -747,22 +785,72 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
   batch looks for «||» and the path, as the single undo does; the entries come back, and in a database list their rows
   are live again (SPX.1, SPL.3, SPY).
 
-- **Q. In a database list, a restored file can be left with no row** (run SPL.4, SPL.5): a QPV rename or move onto the
-  path of a deleted file deletes that file's row (`moveSQLdbEntry()`), and the undo of the delete then updates the row by
-  its number, which changes nothing and counts as done (`updateSQLdbEntry()`). After «Auto-rename» the entry «b [1].png»
-  names a row that no longer exists, and the database holds none for the file (SPL.5), so it drops out of the list when
-  the list is opened again (read); after «Overwrite» the row of the file sent to the bin stays live for the path, with
-  that file's size (SPL.4).
+- ✅ **Q. In a database list, a restored file can be left with no row** (run SPL.4, SPL.5, SPQ): a QPV rename or move onto
+  the path of a deleted file deletes that file's row (`moveSQLdbEntry()`), and the undo of the delete then updates the
+  row by its number, which changes nothing and counts as done (`updateSQLdbEntry()`). After «Auto-rename» the entry
+  «b [1].png» names a row that no longer exists, and the database holds none for the file (SPL.5), so it drops out of
+  the list when the list is opened again (read); after «Overwrite» the row of the file sent to the bin stays live for
+  the path, with that file's size (SPL.4). Run again at `0bfe788` with the list opened again (SPQ.1, SPQ.2): as written,
+  and «b [1].png» drops out of the list then; after «Overwrite» the list shows b.png with the binned file's row and
+  size. Fixed in `9cfaca6`, as Marius chose (decision 13): `restoredFileSQLrow()`, which both undos of a delete use,
+  moves the file's own row as before and, when that row is gone, deletes the row another file holds at the path and
+  writes a new one with the file's size and dates, numbered above the deleted row, whose number the binned file's entry
+  keeps (SQR.1-SQR.3); a restored file whose row is there gets that row back (SQR.4).
 
-- **R. In a database list, adding a file at a deleted entry's path adds no entry** (run SPL.6): `coreAddNewFiles()` says
-  «Adding 1 files to the current files list», but the list keeps only the entry marked deleted, and the database insert
-  (`ON CONFLICT(fullPath) DO UPDATE SET isDeleted=0`) makes the deleted file's row live again, with that file's size. Why
-  no entry is added was not traced. The panel is not involved; found by the runs of L.
+- ✅ **R. In a database list, adding a file at a deleted entry's path adds no entry** (run SPL.6, SPQ.3, SPR):
+  `coreAddNewFiles()` says «Adding 1 files to the current files list», but the list keeps only the entry marked deleted,
+  and the database insert (`ON CONFLICT(fullPath) DO UPDATE SET isDeleted=0`) makes the deleted file's row live again,
+  with that file's size. The panel is not involved; found by the runs of L. Traced at `0bfe788` (SPR): the insert takes
+  its conflict branch, the last inserted row number does not change, so `addSQLdbEntry()` returns «err» and the file is
+  taken for a duplicate; opened again, the list shows the file with the deleted file's size (SPQ.3). Fixed in
+  `45d6ca6`, as Marius chose (decision 13): a row marked deleted at the path is deleted before the insert, so the file
+  gets a new row and a new entry, as in a plain list, and the entry marked deleted stays for the undo of the delete; a
+  listed file added again still adds nothing (SQR.5, SQR.6). The new entry names the wrong row: seen in passing T.
 
-- **S. Quick search does not find the history's items by «delete»** (read): the keywords of «Undo history» and the «Undo
-  previous/last action(s)» items name rename, move and copy, not delete (`kMenu()` at `eb7d34c`: :69426, :69552, :69554,
-  :71437, :72686), though the history lists deletions and those items undo them. Offered with small thing j and not
-  chosen; found while checking j.
+- ✅ **S. Quick search does not find the history's items by «delete»** (read; run SPS): the keywords of «Undo history» and
+  the «Undo previous/last action(s)» items name rename, move and copy, not delete (`kMenu()` at `eb7d34c`: :69426,
+  :69552, :69554, :71437, :72686), though the history lists deletions and those items undo them. Offered with small
+  thing j and not chosen; found while checking j. First run at `0bfe788` (SPS): as written, in the image view and the
+  thumbnails, and wider: the main menu's «Undo history» (:70552), the one Quick search lists, has no action word among
+  its keywords, so «rename» misses it too. Fixed in `a6190b3`, as Marius chose (decision 13): the six items have
+  «delete», and that «Undo history» has «rename move copy delete», as the menu bar's has; «delete» and «rename» list
+  them (SPS).
+
+- ✅ **T. A database list gives each file it adds the row number of the next one** (run SPT.1): `coreAddNewFiles()` puts
+  `sqlDBrowID` in the new entry after `addSQLdbEntry()` has counted it up, so the entry names the row the next added
+  file gets, or none. c.png and d.png added to a database list got rows 3 and 4 and entries naming 4 and 5; QPV's delete
+  of c.png then marked d.png's row deleted and left c.png's live. «Paste» of files, drops, «Add files», Quick search's
+  «Import image into list» and the import of a plain-text list add files this way, and R's fix adds its entries so.
+  Found by the runs of R's fix. Fixed in `854c0e3`, as Marius chose (decision 14): the entry takes the number of the row
+  just written; the delete of c.png marks c.png's row (STU.1); a file added at a deleted file's path names its row, and
+  after the undo of that delete with «Overwrite» no two entries name one row, where two did before the fix (STR.1).
+
+- ✅ **U. The panel lists as «Yes» an older rename whose file a later rename moved on** (run SPT.2): «Safe to undo» reads
+  each record alone. b.png deleted, x.png renamed b.png and then c.png, the deleted b.png restored: the rename x.png →
+  b.png reads «Yes», and undone, it renamed the restored b.png to x.png, though x.png's file is c.png. Found by the
+  check of O's fix that keeps such a record (SOD.6). Fixed in `5619897`, as Marius chose (decision 14): «Safe to undo»
+  reads «No» for a rename, move or copy whose file a later action moved away, replaced or deleted, and its undo refuses:
+  «ERROR: Undo RENAME refused. A later action moved, replaced or deleted the file at: … Undo it first: RENAME, <date>,
+  #3.» (STU.3; a copy whose copy a later rename moved, STU.4); «Undo actions for the selection» counts such a record
+  failed (STU.5). `fileActsTouchedPaths()` maps each path to the newest record that put a file there, moved one away or
+  deleted one there; a later record of the same action does not count, so names swapped in one action undo together
+  as before (STU.6). The panel builds the map once for its list, and the batch once for its run.
+
+- ✅ **V. The batch undo bins the only copies of files whose sources are gone** (run SPT.3): with «Delete non-identical
+  copies» ticked, it takes a copy whose source is missing for a non-identical copy, sends it to the Recycle Bin and
+  drops the record. x.png and y.png copied together, both sources deleted outside QPV: «Finished performing undo on 2
+  files.» and both copies in the bin. The single undo offers to make the source again from the copy (finding 4); with
+  the option off the batch keeps the copies (seen in passing K). Found while reading N's fix. Fixed in `c1f18a0`, as
+  Marius chose (decision 14): the batch keeps such copies and counts «Copies kept, sources missing: N», and their
+  records go to N's box (STU.7).
+
+- **W. A database saved again at a list's path can refuse a new row** (run STU.2; read): `addSQLdbEntry()` takes a
+  row for a duplicate unless the last inserted row number, with the list's path, differs from the one it noted at its
+  previous insert (a `Static`). In STU, STU.1 added rows 3 and 4 to a database list; STU.2 saved another database at
+  the same path and added a file, whose row got number 4: the row was written, the file was taken for a duplicate and
+  got no entry, so it shows only once the list is opened again. The same could happen when a database list is saved
+  over another's file in one session. In its own process the same steps add the entry (STR.1). Found by the runs of
+  T.
 
 ---
 
@@ -831,6 +919,19 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
     box and the bin show the file in the way by its own name; how should the summary count a non-identical copy kept;
     should L's fix cover P, the batch's lookup it needs, and Q? **Answered** in `4c1b96a`, `8756835`, `6c20778` and
     `3b94de5`: a ticked answer only; both the box and the bin; «Non-identical copies kept: N»; L and P, with Q left open.
+13. Seen in passing N, O, Q, R and S: should «Undo last action(s)» pass over the records it keeps or ask to drop them,
+    which records, with what remembered answer, and how should a one-file action's conflict be skipped; what of a copy
+    whose copy is gone; should «Overwrite» drop the record of the file it bins or make it a deletion; should a restored
+    file get a row of its own; should a file added at a deleted file's path get a new row and entry or take the deleted
+    entry; which keywords? **Answered** in `e497519`, `fdd3795`, `8001ae0`, `9cfaca6`, `45d6ca6` and `a6190b3`: ask to
+    drop them (not my recommendation, which was to pass over them), every record kept, with an answer remembered apart
+    from the missing-file boxes', and «Skip file» in the one-file box; drop the gone copy and count it; drop the record;
+    a row of its own; a new row and entry; «delete» on the six items and the action words on the main menu's «Undo
+    history».
+14. Seen in passing T, U and V, found while fixing N to S: fix the row number of an added file now; mark a record whose
+    file a later action moved on and refuse its undo, or ask; keep a copy whose source is gone, or make the source again
+    from it? **Answered** in `854c0e3`, `5619897` and `c1f18a0`: fix it now; «No» and a refusal that names the later
+    action; keep such copies and count them.
 
 ---
 
@@ -1059,3 +1160,70 @@ box showed the image sizes before its answer in one run and not in the other; SP
 a random suffix; SPL, SPY, UI and UY, in the images shown after a random pick or a list opened again.
 
 Not run: Windows; the menus shown; a held Ctrl.
+
+**The runs of seen in passing N to V, 2026-12-04.** The same kit, on the text of `0bfe788` (before; the code of
+`eb7d34c`, `fix/qpv-fixIJCKL.ahk`, `-head`) and on those of the fixes: `fix/qpv-fixN1.ahk` (`e497519`),
+`fix/qpv-fixN2.ahk` (`fdd3795`), `fix/qpv-fixN2O.ahk` (`8001ae0`), `fix/qpv-fixQ.ahk` (`9cfaca6`), `fix/qpv-fixQR.ahk`
+(`45d6ca6`), `fix/qpv-fixQRS.ahk` (`a6190b3`, `-fixNOQRS`), `fix/qpv-fixT.ahk` (`854c0e3`), `fix/qpv-fixTU.ahk`
+(`5619897`) and `fix/qpv-fixTUV.ahk` (`c1f18a0`, `-fixTUV`); `fix/loadcheck-wt.sh` loads the nine in stock AutoHotkey
+1.1.37.02. `fix/run-fixnoqrs.sh new|regress` runs the batches of N to S and the earlier ones on the text of `a6190b3`,
+and `fix/run-fixtuv.sh new|regress` those of T to V and every earlier one on the text of `c1f18a0`. `patch-uh.py` takes
+either signature of `corefileUndoAction()`. New batches:
+
+- **SPN**: N at `0bfe788`: z.png moved alone, a second later x.png and y.png moved, copied or deleted together and kept
+  by each of eight causes, made outside QPV (files or folders at the first places, the files held open, the copies
+  deleted or changed, the Recycle Bin emptied); «Undo last action(s)» twice each.
+- **SPN2**: N's single undo at `0bfe788`: three files moved together, one first place taken, «Skip files», then the record
+  left, its conflict box «Cancel»; one-file actions kept by «Cancel» in the conflict box, a folder at the first place, a
+  file gone from the bin and a copy deleted; «Undo last action(s)» twice each.
+- **SPO**: O at `0bfe788`: SPX.3; q.png renamed r.png, x.png renamed y.png and w.png renamed x.png, the second rename
+  undone with «Overwrite» from the panel and through «Undo actions for the selection», then the third; a move undone
+  with «Overwrite» onto a copy made at its first place, then the copy's record.
+- **SPQ**: Q and R at `0bfe788`: SPL.4-SPL.6, the database list opened again after each; R in a plain list.
+- **SPR**: R's cause at `0bfe788`: `addSQLdbEntry()` called as `coreAddNewFiles()` calls it, at a deleted file's path and at
+  a new path; its return, the row numbers and the rows.
+- **SPS**: S: «rename», «history», «undo», «delete», «deleted», «undelete», «restore deleted», «recover deleted» and «undo
+  delete» typed into Quick search, in the image view and in the thumbnails; at `0bfe788` and fixed.
+- **SGC**: N's gone copies fixed: two copies gone, «Undo last action(s)» twice; one copy gone, its box «Yes», then the
+  older move; from the panel, «No» and «Cancel».
+- **SKD**, **SKD2**: N's box fixed: after skipped conflicts («No», then «Yes»), kept copies, folders and an aborted batch;
+  the one-file conflict box with «Skip file» («No», then «Yes»), «Cancel», the panel's own box, a folder in the way, a
+  file gone from the bin and a deleted file whose path is taken; ticked answers in the batch and in the single path, and
+  the missing-file box's own answer (SKD2). A native timer read the conflict box's buttons (`uhArmBoxBtns()`).
+- **SOD**: O fixed: SPO's four cases; a file in the way that no record put there, with an unrelated rename; an older
+  rename whose file a later rename moved on.
+- **SQR**: Q and R fixed: SPQ's database cases, opened again; the batch undo of two deleted files, one of whose rows a
+  rename had deleted before that rename was undone; a deleted file whose row is there; a listed file added again. On
+  Q's own text and with R's fix.
+- **SPT**: T, U and V on the text of `8001ae0`, where the code that makes them runs as at `0bfe788`: two files added to a
+  database list, then one deleted by QPV; SOD.6's state, then the older rename undone; two copies whose sources are
+  gone, «Undo last action(s)» with «Delete non-identical copies» ticked.
+- **STU**: T, U and V fixed: SPT's three states; a file added at a deleted file's path in a database list (W met it in
+  this batch, STU.2); a copy whose copy a later rename moved, its record from the panel; «Undo actions for the
+  selection» of a superseded rename and another; two names swapped through a third in one action, the panel and «Undo
+  last action(s)». On the texts of `854c0e3`, `5619897` and `c1f18a0`.
+- **STR**: T with R in its own process: a file added at a deleted file's path in a database list, then the delete
+  undone with «Overwrite» and the list opened again; on the texts of `a6190b3` and `c1f18a0`.
+
+The box of the records kept answers with no question once an answer is remembered, so the earlier batches run with a
+remembered «No» (`uhKeptPreset()`), which keeps their records as before; UH.2 answers the new box of the gone copy «No».
+
+On the text of `a6190b3`, compared by `fix/normdiff2.sh` with their logs on that of `eb7d34c` (`-fixIJCKL`), 21 of the 39
+earlier batches log the same, and the other eighteen differ only as follows: the kit's log line of the single undo that
+«Undo last action(s)» runs names «lastMode=1» (UM, UN, UQ, UR, US, UT, UX, SPC2, SPC3); UH.2 meets the box of the gone
+copy where it met a warning (N); SPL.1, SPL.4 and SPX.3 drop the rename's record on «Overwrite», so the rename no longer
+renames the restored file away (O); SPL.4 and SPL.5 give the restored file a row of its own (Q); SPL.6 adds the file at
+the deleted file's path (R); and timing noise: the date of the run in UE and UE3, the conflict box shown with or without
+the image sizes in UX and SPE, the Recycle Bin's random suffix in SPK, and the image shown after a random pick in UI, UY
+and SPL. SGC, SKD, SKD2, SOD, SQR and SPS log on it as on their commits' own texts, but for the «lastMode=1» line (SGC)
+and the image shown (SQR).
+
+On the text of `c1f18a0`, compared with their logs on that of `a6190b3` (`-fixNOQRS`), 32 of those 45 batches log the
+same, and the other thirteen differ only as follows: an older rename or move of a file that later records moved on
+reads «No» where it read «Impossible», «Maybe» or «Yes» (UI, UL, UM, UN, UQ, SOD.6), and its undo is refused, naming
+the later action, where UL.1 and UM.1 met the missing-file box and UN.1 moved the file back while the newer records
+stayed (U); an added file's entry names its own row (SPL.6, SQR.5: T); and timing noise: the time typed in UE3, the
+conflict box's image sizes in SPF, the Recycle Bin's suffix in SPK, and the image shown in SPL, SPY and UY.
+
+Not run: Windows; the real Recycle Bin (the kit's stand-in restores); a file held open on Windows (SPN.4 held it open
+under Wine).
