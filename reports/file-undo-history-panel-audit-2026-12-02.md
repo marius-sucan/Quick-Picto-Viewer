@@ -52,7 +52,7 @@ then at :96709, `restoreDeletedFile()` at :96977, `batchUndoFileActs()` at :9704
 `batchUndoFileActs()` at :97176, the new `fileActsTouchedPaths()` at :97665 and `friendlyFileUndoInfos()` at :97684;
 `addSQLdbEntry()` stays at :34655 and `coreAddNewFiles()` at :67543.
 
-Nine findings, a list of small things and twenty-three things seen in passing, B to W found while fixing. Each one says how
+Nine findings, a list of small things and twenty-four things seen in passing, B to X found while fixing. Each one says how
 it was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
 **read** means it follows from the code and was not run. Nothing was run on Windows. Each run carries a tag such as UA.1
 or UK.4: the letters name its batch (listed under «How this was checked»), and the tag marks its lines in the kit's
@@ -92,8 +92,11 @@ file it adds the row number of the next one; the panel lists as «Yes» an older
 on; the batch undo sends to the Recycle Bin the only copies of files whose sources are gone. All three were run at
 `8001ae0`, whose code for them is that of `0bfe788` (SPT), and are fixed as well, on Marius's answers to decision 14: T in
 `854c0e3`, U in `5619897` and V in `c1f18a0`. Their runs met a fourth, seen in passing W: the check that
-`addSQLdbEntry()` makes of a new row can refuse it in a database saved at a list's path again. The other small things,
-b (its right-click half), d, e, f and h, and seen in passing W are open.
+`addSQLdbEntry()` makes of a new row can refuse it in a database saved at a list's path again. R's fix went too far for
+a listed file the data collection could not read, and for a list opened again; `ee0736d` narrows it to R's case. Reading
+for T's other sites found seen in passing X, read only: the folder scans may give their entries the same wrong row
+numbers. The other
+small things, b (its right-click half), d, e, f and h, and seen in passing W and X are open.
 
 ## Terms
 
@@ -116,7 +119,9 @@ b (its right-click half), d, e, f and h, and seen in passing W are open.
 - **Safe to undo**: the sixth column (`friendlyFileUndoInfos()` :97327-97338): «Yes»; «Conflict», a file sits where the
   undo would put one; «Maybe», the file is gone from the record's path but a file of its name sits at its origin;
   «Impossible», neither; «No idea», for the type «None». A copy always reads «Yes». Since `3219013` «Maybe» needs a file
-  that is not empty at the origin; a folder or an empty file there reads «Impossible».
+  that is not empty at the origin; a folder or an empty file there reads «Impossible». Since `5619897` a rename, move or
+  copy whose file a later action moved away, replaced or deleted reads «No», before any other value, so a copy reads
+  «Yes» or «No» (seen in passing U).
 - **The single undo**: `corefileUndoAction()` (:96657), behind «Undo selected action», Ctrl+double-click and the menus'
   «Undo file action». **The batch undo**: `batchUndoFileActs()` (:96881), behind «Undo last action(s)» (Ctrl+Shift+Z)
   and the «Undo actions for the selection» option of the multiple undo panel. A batch of one file goes to the single
@@ -580,7 +585,9 @@ c. ✅ **Ctrl+double-click undoes without filling the list again** (run UG.2, UG
 
 d. **«Safe to undo» reads «Yes» for every copy** (`friendlyFileUndoInfos()` :97329-97330; run UH.2, UH.3): also when the
    copy is gone, where the undo fails («The copy of the selected file is missing or access denied.») and the record
-   stays, and when the source is gone, where finding 4's box comes up.
+   stays, and when the source is gone, where finding 4's box comes up. Since `e497519` a copy whose copy is gone gets the
+   missing-file box (seen in passing N), and since `5619897` a copy whose copy a later action moved reads «No» (seen in
+   passing U); the other copies still read «Yes».
 
 e. **«See all as files list» lists in no order, with paths no file has** (run UI.4): the list follows the hash table's
    order (`For … in fileActsHistoryArray`, :96434), e2, c, j2, o2, d2 … for records made in the order a, b, c, d …;
@@ -806,6 +813,12 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
   `45d6ca6`, as Marius chose (decision 13): a row marked deleted at the path is deleted before the insert, so the file
   gets a new row and a new entry, as in a plain list, and the entry marked deleted stays for the undo of the delete; a
   listed file added again still adds nothing (SQR.5, SQR.6). The new entry names the wrong row: seen in passing T.
+  `45d6ca6` went too far: the same mark stands for a file the data collection could not read, whose entry stays listed,
+  and a list opened again loads a deleted file's entry unmarked; adding such a file again, or a file at such a path,
+  gave a second entry, and the first named a row that was gone (SRB1, SRB2 on the text of `c1f18a0`). Since `ee0736d`
+  the row goes only when the list holds the path as an entry marked deleted, R's case; elsewhere the insert revives the
+  row, as before (SRB1, SRB2, STR.1). The database is asked first, so the list is read only for a path whose row is
+  marked deleted.
 
 - ✅ **S. Quick search does not find the history's items by «delete»** (read; run SPS): the keywords of «Undo history» and
   the «Undo previous/last action(s)» items name rename, move and copy, not delete (`kMenu()` at `eb7d34c`: :69426,
@@ -851,6 +864,14 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
   got no entry, so it shows only once the list is opened again. The same could happen when a database list is saved
   over another's file in one session. In its own process the same steps add the entry (STR.1). Found by the runs of
   T.
+
+- **X. A folder added to a database list may give its files the row numbers of the next ones** (read): `GetFilesList()`
+  (:90921 at `ee0736d`) and `oldGetFilesList()` (:90560, :90598) put `sqlDBrowID` in the new entry after
+  `addSQLdbEntry()` has counted it up, as `coreAddNewFiles()` did before T's fix, in a database list where they add the
+  entries themselves (their `factCheck` not 0). Which routes reach that branch was not traced: where a database list
+  reads its entries back from the database after the scan, as the folder import of a .SLDB does, the numbers are right.
+  `SaveDBfilesList()` gives the number before counting it up. Found while checking that T's site was the only one; not
+  run.
 
 ---
 
@@ -1203,7 +1224,11 @@ either signature of `corefileUndoAction()`. New batches:
   selection» of a superseded rename and another; two names swapped through a third in one action, the panel and «Undo
   last action(s)». On the texts of `854c0e3`, `5619897` and `c1f18a0`.
 - **STR**: T with R in its own process: a file added at a deleted file's path in a database list, then the delete
-  undone with «Overwrite» and the list opened again; on the texts of `a6190b3` and `c1f18a0`.
+  undone with «Overwrite» and the list opened again; on the texts of `a6190b3`, `c1f18a0` and `ee0736d`.
+- **SRB1**, **SRB2**: R's limits, each in its own process: a listed file whose row is marked deleted as the data
+  collection marks a file it cannot read (`markSQLdbEntryDeleted()`), added again; a file deleted by QPV, the list
+  opened again, another file put at its path and added. On the texts of `c1f18a0` and of `ee0736d`
+  (`fix/qpv-fixTUVR2.ahk`), on which SQR and SPL log as on `c1f18a0`'s, but for the image shown.
 
 The box of the records kept answers with no question once an answer is remembered, so the earlier batches run with a
 remembered «No» (`uhKeptPreset()`), which keeps their records as before; UH.2 answers the new box of the gone copy «No».
