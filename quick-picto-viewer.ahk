@@ -96704,6 +96704,22 @@ undoMissingFileChoice(newChoice:="") {
    Return choice
 }
 
+undoAskDropMissing(msgu, msgq, msgo, imgPath, undoHistoIndex) {
+; the single undo's box for a record whose file is missing or back where it was; a remembered answer shows the OSD
+   choice := undoMissingFileChoice()
+   If !choice
+   {
+      msgResult := msgBoxWrapper(appTitle ": Undo confirmation", msgu "`n`n" msgq " Remove it from the history?", "&Yes|&No|&Cancel", 2, "question", "Do not ask again in this session")
+      choice := msgResult.btn
+      If (msgResult.check=1 && (choice="Yes" || choice="No"))
+         undoMissingFileChoice(choice)
+   } Else
+      msgBeepTimer(msgo msgu ((choice="Yes") ? "`nThe action was removed from the history." : ""))
+
+   If (choice="Yes")
+      undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
+}
+
 corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
    Critical, on
    If (undoHistoIndex>0)
@@ -96840,6 +96856,9 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
          } Else
             msgBeepTimer("ERROR: Undo COPY failed. Unable to delete the copy of the selected file.`n" OutFileName "`n" OutDir "\")
          Sleep, 25   
+      } Else If (imgPath!=otherFile && !FileExist(otherFile))
+      {
+         undoAskDropMissing("The copy of the selected file is missing from:`n" OutFileName "`n" OutDir "\", "The action seems already undone.", "WARNING: Undo COPY skipped. ", imgPath, undoHistoIndex)
       } Else If (imgPath!=otherFile)
          msgBeepTimer("WARNING: Undo COPY failed. The copy of the selected file is missing or access denied.`n" OutFileName "`n" OutDir "\")
    } Else If (obj.typu="move" || obj.typu="rename")
@@ -96861,18 +96880,7 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
                msgo := "WARNING: Undo " Format("{:U}", obj.typu) " skipped. "
             }
 
-            choice := undoMissingFileChoice()
-            If !choice
-            {
-               msgResult := msgBoxWrapper(appTitle ": Undo confirmation", msgu "`n`n" msgq " Remove it from the history?", "&Yes|&No|&Cancel", 2, "question", "Do not ask again in this session")
-               choice := msgResult.btn
-               If (msgResult.check=1 && (choice="Yes" || choice="No"))
-                  undoMissingFileChoice(choice)
-            } Else
-               msgBeepTimer(msgo msgu ((choice="Yes") ? "`nThe action was removed from the history." : ""))
-
-            If (choice="Yes")
-               undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
+            undoAskDropMissing(msgu, msgq, msgo, imgPath, undoHistoIndex)
             Return
          }
 
@@ -97136,7 +97144,7 @@ batchUndoFileActs(modus) {
    doStartLongOpDance()
    backCurrentSLD := CurrentSLD
    CurrentSLD := ""
-   failedFiles := failedRecoverFiles := overwrittenFiles := skippedFiles := failedDBfiles := alreadyBackFiles := missingFiles := keptCopies := 0
+   failedFiles := failedRecoverFiles := overwrittenFiles := skippedFiles := failedDBfiles := alreadyBackFiles := missingFiles := keptCopies := goneCopies := 0
    showTOOLtip("Performing UNDO " thisuType "on " groupDigits(totalu) " files, please wait")
    If (SLDtypeLoaded=3)
       activeSQLdb.Exec("BEGIN TRANSACTION;")
@@ -97163,6 +97171,8 @@ batchUndoFileActs(modus) {
             etaTime .= "`nSkipped files: " groupDigits(skippedFiles)
          If alreadyBackFiles
             etaTime .= "`nFiles already at their initial paths: " groupDigits(alreadyBackFiles)
+         If goneCopies
+            etaTime .= "`nCopies already gone: " groupDigits(goneCopies)
          If missingFiles
             etaTime .= "`nMissing files: " groupDigits(missingFiles)
          If keptCopies
@@ -97334,6 +97344,10 @@ batchUndoFileActs(modus) {
                      failedRecoverFiles++
                }
             }
+         } Else If !FileExist(otherFile)
+         {
+            processedFilesArray[imgPath] := 1
+            goneCopies++
          }
       } Else If (obj.typu="delete")
       {
@@ -97405,6 +97419,8 @@ batchUndoFileActs(modus) {
       msgu .= "`nSkipped files: " groupDigits(skippedFiles)
    If alreadyBackFiles
       msgu .= "`nFiles already at their initial paths: " groupDigits(alreadyBackFiles)
+   If goneCopies
+      msgu .= "`nCopies already gone: " groupDigits(goneCopies)
    If missingFiles
       msgu .= "`nMissing files: " groupDigits(missingFiles) ((dropMissing="Yes") ? ", removed from the history" : "")
    If keptCopies
