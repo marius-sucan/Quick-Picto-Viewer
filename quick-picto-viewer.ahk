@@ -32096,14 +32096,14 @@ UIcoreFolderDelete(thisFolder) {
             allGood := "deleted"
          } Else If (r["error"] || r["aborted"])
          {
-            If r["error"]
-            {
-               showTOOLtip("Failed to delete selected folder:`n" thisFolder "\")
-               allGood := "error"
-            } Else
+            If r["aborted"]
             {
                showTOOLtip("Operation aborted: delete folder`n" thisFolder "\")
                allGood := "abort"
+            } Else
+            {
+               showTOOLtip("Failed to delete selected folder:`n" thisFolder "\")
+               allGood := "error"
             }
             SoundBeep , 300, 100
          }
@@ -32260,7 +32260,7 @@ UIcoreFolderPasteFoldersInto(thisFolder, dummy:="", gactu:="", fSrc:="", fDest:=
               movedAway .= line "`n"
            If (r["aborted"] || r["error"])
            {
-              zr := r["error"] ? 1 : 2
+              zr := r["aborted"] ? 2 : 1
               Break
            }
         } Else If (line!="")
