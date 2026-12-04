@@ -96686,6 +96686,7 @@ PopulateFileActsHistory() {
     startOperation := A_TickCount
     totalSelected := fileActsHistoryArray.Count()
     realTotal := 0
+    touches := fileActsTouchedPaths()
     Loop, % totalSelected + 2
     {
         If (determineTerminateOperation()=1)
@@ -96704,7 +96705,7 @@ PopulateFileActsHistory() {
            prevMSGdisplay := A_TickCount
         }
 
-        o := friendlyFileUndoInfos(0, 1, thisIndex)
+        o := friendlyFileUndoInfos(0, 1, thisIndex, touches)
         za := o.initialu, zb := o.keyu
         If (za="recycle-bin" || o.typu="copy")
            flipVars(za, zb)
@@ -96821,6 +96822,14 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="", lastMode:=0) {
    If (!imgPath || !IsObject(obj) || obj.typu="none")
    {
       ; SoundBeep 300, 100
+      Return
+   }
+
+   If (obj.restora="no")
+   {
+      later := friendlyFileUndoInfos(0, 0, obj.later)
+      zPlitPath((obj.typu="copy") ? obj.initialu : imgPath, 1, OutFileName, OutDir, extname)
+      undoKeptRecord("ERROR: Undo " Format("{:U}", obj.typu) " refused. ", "A later action moved, replaced or deleted the file at:`n" OutFileName "`n" OutDir "\`nUndo it first: " Format("{:U}", later.typu) ", " later.date ", #" obj.later ".", lastMode, imgPath, undoHistoIndex)
       Return
    }
 
@@ -97226,9 +97235,10 @@ batchUndoFileActs(modus) {
    }
 
    missingTotal := 0
+   touches := fileActsTouchedPaths()
    Loop, % totalu
    {
-      obj := friendlyFileUndoInfos(filesListArray[A_Index, 1], 0)
+      obj := friendlyFileUndoInfos(filesListArray[A_Index, 1], 0,, touches)
       If (obj.restora="impossible")
          missingTotal++
    }
@@ -97298,11 +97308,16 @@ batchUndoFileActs(modus) {
       }
 
       imgPath := filesListArray[A_Index, 1]
-      obj := friendlyFileUndoInfos(imgPath, 0)
+      obj := friendlyFileUndoInfos(imgPath, 0,, touches)
       If (!imgPath || !IsObject(obj) || obj.typu="none")
          Continue
 
-      If (obj.restora="impossible")
+      If (obj.restora="no")
+      {
+         failedFiles++
+         keptFiles.Push(imgPath)
+         Continue
+      } Else If (obj.restora="impossible")
       {
          If (dropMissing="Yes")
             processedFilesArray[imgPath] := 1
@@ -97636,7 +97651,27 @@ hasFileIndexUndo(indexu, imgPath:=0) {
    Return k
 }
 
-friendlyFileUndoInfos(imgPath, uiMode:=1, indexu:=0) {
+fileActsTouchedPaths() {
+; lowered path -> the number of the newest record that put a file there, moved one away or deleted one there; a
+; copy's source is not touched
+   touches := new hashtable()
+   Loop, % fileActsHistoryArray.Count() + 2
+   {
+      Value := fileActsHistoryArray[A_Index]
+      If !Value
+         Continue
+
+      kp := StrSplit(Value, "|")
+      If !InStr(kp[3], "?")
+         touches[Format("{:L}", kp[1])] := A_Index
+      If (kp[3]!="recycle-bin")
+         touches[Format("{:L}", StrReplace(StrReplace(kp[3], "?"), "*"))] := A_Index
+   }
+   Return touches
+}
+
+friendlyFileUndoInfos(imgPath, uiMode:=1, indexu:=0, touches:=0) {
+  ; touches: fileActsTouchedPaths(), made once by callers that go through many records
   If !indexu
   {
      imgPath := Format("{:L}", imgPath)
@@ -97670,12 +97705,25 @@ friendlyFileUndoInfos(imgPath, uiMode:=1, indexu:=0) {
      }
   } Else o.typu := "None"
 
+  ; a later action that moved, replaced or deleted the file of this record: undoing it would act on another file
+  o.later := 0
+  If (o.typu="move" || o.typu="rename" || o.typu="copy")
+  {
+     If !IsObject(touches)
+        touches := fileActsTouchedPaths()
+     laterNum := touches[Format("{:L}", (o.typu="copy") ? o.initialu : imgPath)]
+     If (laterNum>(indexu ? indexu : k) && StrSplit(fileActsHistoryArray[laterNum], "|")[2]!=ju[1])
+        o.later := laterNum
+  }
+
   datu := SubStr(ju[1], 1, 14)
   o.ovr := InStr(ju[2], "*") ? "Yes" : "No"
   Try FormatTime, datu, % datu, yyyy-MM-dd, HH:mm
   o.date := datu
   If (o.typu="none")
      o.restora := "No idea"
+  Else If o.later
+     o.restora := "No"
   Else If (o.typu="copy")
      o.restora := "Yes"
   Else If (o.typu="delete")
