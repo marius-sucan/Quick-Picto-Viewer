@@ -67586,6 +67586,7 @@ coreAddNewFiles(imgsListu, countFiles, SelectedDir, selectNewOnes:=0) {
              whereu := " WHERE fullPath='" SQLescapeStr(Format("{:L}", line)) "' AND isDeleted=1"
              activeSQLdb.Exec("DELETE FROM imagesPixels WHERE imgidu IN (SELECT imgidu FROM images" whereu ");")
              activeSQLdb.Exec("DELETE FROM images" whereu ";")
+             newID := sqlDBrowID
              erru := addSQLdbEntry(OutFileName, OutDir, 0, 0, 0, 1)
           }
 
@@ -67601,7 +67602,7 @@ coreAddNewFiles(imgsListu, countFiles, SelectedDir, selectNewOnes:=0) {
                 resultedFilesList[maxFilesIndex, 5] := 1
 
              If (SLDtypeLoaded=3 && maxFilesIndex>0)
-                resultedFilesList[maxFilesIndex, 12] := sqlDBrowID
+                resultedFilesList[maxFilesIndex, 12] := newID
           }
        }
     }
