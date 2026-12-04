@@ -69454,7 +69454,7 @@ InvokeMenuBarEdit(manuID:=0, justBuild:=0) {
    If (!AnyWindowOpen && maxFileIndex && CurrentSLD)
    {
       If hasFileIndexUndo(currentFileIndex)
-         kMenu("pvMenuBarEdit", "Add", "&Undo file action`tCtrl+Z", "ImgUndoAction", "history restore actions records")
+         kMenu("pvMenuBarEdit", "Add", "&Undo file action on focused item`tCtrl+Z", "ImgUndoAction", "history restore actions records")
 
       If (fileActsHistoryArray.Count()>0)
       {
