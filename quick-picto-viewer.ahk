@@ -67582,6 +67582,10 @@ coreAddNewFiles(imgsListu, countFiles, SelectedDir, selectNewOnes:=0) {
           If (SLDtypeLoaded=3 && maxFilesIndex>0)
           {
              zPlitPath(line, 1, OutFileName, OutDir)
+             ; the insert would revive a deleted file's row at this path and take the file for a duplicate
+             whereu := " WHERE fullPath='" SQLescapeStr(Format("{:L}", line)) "' AND isDeleted=1"
+             activeSQLdb.Exec("DELETE FROM imagesPixels WHERE imgidu IN (SELECT imgidu FROM images" whereu ");")
+             activeSQLdb.Exec("DELETE FROM images" whereu ";")
              erru := addSQLdbEntry(OutFileName, OutDir, 0, 0, 0, 1)
           }
 
