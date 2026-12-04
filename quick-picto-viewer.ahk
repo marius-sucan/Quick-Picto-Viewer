@@ -35756,6 +35756,9 @@ SaveFilesList(enforceFile:=0) {
 
       wasErrorC := 0    ; set when any write below fails [disk full, access denied]
       startOperation := A_TickCount
+      thisTmpFile := !newTmpFile ? CurrentSLD : newTmpFile
+      ; ToolTip, % thisTmpFile "=" , , , 2
+      saveDynaFolders := getDynamicFoldersList(thisTmpFile)
       backCurrentSLD := CurrentSLD
       CurrentSLD := ""
       setImageLoading()
@@ -35766,9 +35769,6 @@ SaveFilesList(enforceFile:=0) {
       Else
          showTOOLtip("Saving folders index as:`n" fileNamu "`n" folderu "\")
 
-      thisTmpFile := !newTmpFile ? backCurrentSLD : newTmpFile
-      ; ToolTip, % thisTmpFile "=" , , , 2
-      saveDynaFolders := getDynamicFoldersList(thisTmpFile)
       If !mainFile.Write("`n[DynamicFolderz]`n")
          wasErrorC := 1
       whileLoopExec := 1
