@@ -32197,13 +32197,33 @@ UIcoreFolderPasteFoldersInto(thisFolder, dummy:="", gactu:="", fSrc:="", fDest:=
       SetTimer, RemoveTooltip, -200
    }
 
-   If (StrLen(listu)<2)
+   foldersList := ""
+   foldersCount := 0
+   Loop, Parse, listu, `n,`r
+   {
+      line := Trimmer(Trimmer(A_LoopField), "\")
+      ; whole paths only, never an entire drive: a relative name would be found in QPV's own folder
+      If (RegExMatch(line, "^.:\\.") && FolderExist(line))
+      {
+         foldersList .= line "`n"
+         foldersCount++
+      }
+   }
+
+   If (!foldersCount && quickMode=1)
+      Return msgBeepTimer("WARNING: Found no folder to " (InStr(msgResult, "Copy") ? "COPY" : "MOVE"))
+   Else If !foldersCount
       Return msgBeepTimer("WARNING: Found no folders in the clipboard")
-   
+
    If (quickMode!=1)  
    {
+      If (foldersCount=1)
+         foundu := "The folder " RTrim(foldersList, "`n") "\ from the clipboard"
+      Else
+         foundu := "The " groupDigits(foldersCount) " folders from the clipboard"
+
       isExplorerModeA := IsClipboardFormatAvailable(15)
-      msgResult := msgBoxWrapper(appTitle ": Paste folders", "The folders from the clipboard will be pasted into the selected folder. Please choose what operation to perform. Destination folder:`n`n" thisFolder "\", "&Copy|&Move|C&ancel", 1, "question")
+      msgResult := msgBoxWrapper(appTitle ": Paste folders", foundu " will be pasted into the selected folder. Please choose what operation to perform. Destination folder:`n`n" thisFolder "\", "&Copy|&Move|C&ancel", 1, "question")
       SetTimer, RemoveTooltip, -200
    }
 
@@ -32227,12 +32247,9 @@ UIcoreFolderPasteFoldersInto(thisFolder, dummy:="", gactu:="", fSrc:="", fDest:=
    destroyGDIfileCache()
    zr := loopsCount := 0
    whileLoopExec := 1
-   Loop, Parse, listu, `n,`r
+   Loop, Parse, foldersList, `n
    {
-        line := Trimmer(Trimmer(A_LoopField), "\")
-        If (StrLen(line)<3 && SubStr(line, 2, 1)=":")
-           Continue   ; entire drives are never copied or moved
-
+        line := A_LoopField
         If FolderExist(line)
         {
            loopsCount++
