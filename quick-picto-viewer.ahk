@@ -96444,6 +96444,40 @@ undoFileActUpdateIMGindex(givenPath, undoHistoIndex:="") {
    }
 }
 
+dropRecordOfBinnedFile(binnedPath, processed:="") {
+; an undo's «Overwrite» sent the file at binnedPath to the Recycle Bin: the record of the action that put it there
+; goes. Read newest first, a record that moved a file away from that path, deleted one there or that the batch
+; undid [processed] ends the search
+   totalu := fileActsHistoryArray.Count()
+   Loop, % totalu + 2
+   {
+      thisIndex := totalu - A_Index + 1
+      Value := fileActsHistoryArray[thisIndex]
+      If !Value
+         Continue
+
+      kp := StrSplit(Value, "|")
+      isCopy := InStr(kp[3], "?")
+      initialu := StrReplace(StrReplace(kp[3], "?"), "*")
+      If (isCopy ? (initialu=binnedPath) : (kp[1]=binnedPath && kp[3]!="recycle-bin"))
+      {
+         ; the batch's keys are list paths, of any letter case
+         If IsObject(processed)
+         {
+            For keyu in processed
+            {
+               If (keyu=kp[1])
+                  Return
+            }
+         }
+         Return undoFileActUpdateIMGindex(kp[1], thisIndex)
+      }
+
+      If (!isCopy && (initialu=binnedPath || kp[1]=binnedPath))
+         Return
+   }
+}
+
 BTNhistoFileActsList() {
    thisIndex := 0
    tempus := new hashtable()
@@ -96813,6 +96847,8 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="", lastMode:=0) {
 
       If isInRange(r, 1, 3)
       {
+         If (r=2)
+            dropRecordOfBinnedFile(imgPath)
          undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
          If (indexu>0)
          {
@@ -96994,6 +97030,8 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="", lastMode:=0) {
 
             zPlitPath(otherFile, 1, OutFileName, OutDir, extname)
             msgBeepTimer("Undo " Format("{:U}", obj.typu) " succeeded for the selected file:`n" OutFileName "`n" OutDir "\" w, 0)
+            If mustReplace
+               dropRecordOfBinnedFile(otherFile)
             undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
             currentFilesListModified := 1
             If (indexu>0)
@@ -97314,7 +97352,10 @@ batchUndoFileActs(modus) {
          If !moveFailed
          {
             If mustReplace
+            {
                overwrittenFiles++
+               dropRecordOfBinnedFile(otherFile, processedFilesArray)
+            }
 
             Sleep, 1
             processedFilesArray[imgPath] := 1
@@ -97427,7 +97468,10 @@ batchUndoFileActs(modus) {
          } Else If isInRange(r, 1, 3)
          {
             If (r=2)
+            {
                overwrittenFiles++
+               dropRecordOfBinnedFile(imgPath, processedFilesArray)
+            }
 
             currentFilesListModified := 1
             processedFilesArray[imgPath] := 1
