@@ -96782,12 +96782,15 @@ undoChoiceKeepRecords(newChoice:="", baciu:="") {
    }
 }
 
-undoKeepRecordsPrompt(outcome, cause, askDrop, imgPath, undoHistoIndex, question:="The action was not undone. Remove it from the history? No file is moved or deleted.") {
+undoKeepRecordsPrompt(outcome, cause, askDrop, imgPath, undoHistoIndex, question:=0) {
    If !askDrop
    {
       msgBeepTimer(outcome cause)
       Return
    }
+
+   If !question
+      question := "The action was not undone. Remove it from the history? No file is moved or deleted."
 
    choice := undoChoiceKeepRecords()
    If !choice
