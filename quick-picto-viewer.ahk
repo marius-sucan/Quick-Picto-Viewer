@@ -31321,6 +31321,9 @@ FolderTreeResponder(a, b, c) {
          externTooltiput("-hide-")
          src := folderTreeGetSelectedPath(c)
          dest := OmniBoxGetSelectedFolder()
+         If folderTreeIsDriveRoot(src)
+            r := ""
+
          If (doNotAskAgain=0 && src!=dest && InStr(src, ":\") && InStr(dest, ":\") && r)
          {
             msgResult := msgBoxWrapper(appTitle ": Drag and drop action", "You have performed a drag and drop action from the folders tree panel into the omnibox: " SubStr(r, 3, 4) ". Please confirm with Yes that this was not accidental.`n`nSource: " Trimmer(src, "\") "\`nDestination: " Trimmer(dest, "\") "\", "&Yes|&No", 2, "question", "Do not ask again in this session")
@@ -31345,6 +31348,9 @@ FolderTreeResponder(a, b, c) {
          externTooltiput("-hide-")
          src := folderTreeGetSelectedPath(c)
          dest := folderTreeGetSelectedPath(nc)
+         If folderTreeIsDriveRoot(src)
+            r := ""
+
          If (TV_GetParent(nc) = TV_GetParent(c))
          {
             TV_GetText(sr, c)
