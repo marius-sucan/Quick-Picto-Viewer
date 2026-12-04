@@ -97268,7 +97268,7 @@ batchUndoFileActs(modus) {
    doStartLongOpDance()
    backCurrentSLD := CurrentSLD
    CurrentSLD := ""
-   failedFiles := failedRecoverFiles := overwrittenFiles := skippedFiles := failedDBfiles := alreadyBackFiles := missingFiles := keptCopies := goneCopies := 0
+   failedFiles := failedRecoverFiles := overwrittenFiles := skippedFiles := failedDBfiles := alreadyBackFiles := missingFiles := keptCopies := goneCopies := sourcelessCopies := 0
    keptFiles := []
    showTOOLtip("Performing UNDO " thisuType "on " groupDigits(totalu) " files, please wait")
    If (SLDtypeLoaded=3)
@@ -97302,6 +97302,8 @@ batchUndoFileActs(modus) {
             etaTime .= "`nMissing files: " groupDigits(missingFiles)
          If keptCopies
             etaTime .= "`nNon-identical copies kept: " groupDigits(keptCopies)
+         If sourcelessCopies
+            etaTime .= "`nCopies kept, sources missing: " groupDigits(sourcelessCopies)
 
          showTOOLtip("Performing UNDO " thisuType "on " groupDigits(totalu) " files, please wait" etaTime, 0, 0, A_Index/totalu)
          prevMSGdisplay := A_TickCount
@@ -97452,7 +97454,12 @@ batchUndoFileActs(modus) {
       } Else If (obj.typu="copy")
       {
          otherFile := obj.initialu
-         If FileRexists(otherFile, 0)
+         If (FileRexists(otherFile, 0) && !FileExist(imgPath))
+         {
+            ; the copy is all that is left of its source
+            sourcelessCopies++
+            keptFiles.Push(imgPath)
+         } Else If FileRexists(otherFile, 0)
          {
             ksA := GetFileAttributesEx(otherFile)
             ksB := GetFileAttributesEx(imgPath)
@@ -97576,6 +97583,8 @@ batchUndoFileActs(modus) {
             msgu .= "`nFailed to perform UNDO for " groupDigits(failedFiles) " files"
          If keptCopies
             msgu .= "`nNon-identical copies kept: " groupDigits(keptCopies) ", left on the disk"
+         If sourcelessCopies
+            msgu .= "`nCopies kept, sources missing: " groupDigits(sourcelessCopies) ", left on the disk"
          msgResult := msgBoxWrapper(appTitle ": Undo confirmation", msgu "`n`nRemove " ((keptTotal=1) ? "it" : "them") " from the history? No file is moved or deleted.", "&Yes|&No", 2, "question", "Do not ask again in this session")
          dropKept := msgResult.btn
          If (msgResult.check=1 && (dropKept="Yes" || dropKept="No"))
@@ -97607,6 +97616,8 @@ batchUndoFileActs(modus) {
       msgu .= "`nMissing files: " groupDigits(missingFiles) ((dropMissing="Yes") ? ", removed from the history" : "")
    If keptCopies
       msgu .= "`nNon-identical copies kept: " groupDigits(keptCopies) dropNote
+   If sourcelessCopies
+      msgu .= "`nCopies kept, sources missing: " groupDigits(sourcelessCopies) dropNote
    If failedDBfiles
       msgu .= "`nFailed to update the database entries of " groupDigits(failedDBfiles) " files"
 
