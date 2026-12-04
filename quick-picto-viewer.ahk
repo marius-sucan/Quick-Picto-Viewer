@@ -32312,8 +32312,8 @@ UIcoreFolderPasteFoldersInto(thisFolder, dummy:="", gactu:="", fSrc:="", fDest:=
          msgBeepTimer("Operation aborted while " friendly " the folder:`n" line "\")
    } Else
    {
-      nstamp := DllCall("GetClipboardSequenceNumber", "UInt")
-      If (filesActu="FO_MOVE" && isExplorerModeA=1 && quickMode!=1 && !skipped && clipStamp=nstamp)
+      nStamp := DllCall("GetClipboardSequenceNumber", "UInt")
+      If (filesActu="FO_MOVE" && isExplorerModeA=1 && quickMode!=1 && !skipped && clipStamp=nStamp)
          Try Clipboard := ""
       
       friendly2 := (quickMode!=1) ? "from the clipboard " : ""
@@ -32747,7 +32747,7 @@ PasteFilesIntoGivenFolder(folderPath) {
    CurrentSLD := ""
    Loop, Parse, listu, `n,`r
    {
-      If !A_LoopField
+      If (!RegExMatch(A_loopField, "^(.:\\.)") || !A_LoopField)
          Continue
 
       countTFilez++
@@ -32869,7 +32869,8 @@ PasteFilesIntoGivenFolder(folderPath) {
 
    If (filesActu=2)
    {
-      If (abandonAll!=1 && !failedFiles && !skippedFiles && isExplorerModeA=1 && clipStamp=DllCall("GetClipboardSequenceNumber", "UInt"))
+      nStamp := DllCall("GetClipboardSequenceNumber", "UInt")
+      If (abandonAll!=1 && !failedFiles && !skippedFiles && isExplorerModeA=1 && clipStamp=nStamp)
          Try Clipboard := ""
 
       If (abandonAll=1)
