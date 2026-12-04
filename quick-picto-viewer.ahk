@@ -35004,7 +35004,7 @@ moveSQLdbEntry(oldEntry, newEntry, updateDates, dbIndex) {
 restoredFileSQLrow(oldEntry, newEntry, indexu) {
 ; the database row of a deleted file that undo put back at newEntry, for the list's entry indexu: its own row, or a
 ; new one when a move onto its path deleted that row; a row another file holds at newEntry goes first. 0 on failure
-   If (SLDtypeLoaded!=3 || !CurrentSLD)
+   If (SLDtypeLoaded!=3)
       Return 0
 
    r := moveSQLdbEntry(oldEntry, newEntry, 0, resultedFilesList[indexu, 12])
