@@ -44941,7 +44941,8 @@ askAboutFileCollision(srcFile, destFile, allowSkip, doLastOption, forceOption, B
    Else If (doLastOption=1)
       useLastOption := 0
 
-   skipBtn := (allowSkip=1) ? "&Skip file|" : ""
+   ; allowSkip=2: «Skip file» without the checkbox, for a single file
+   skipBtn := allowSkip ? "&Skip file|" : ""
    checkBtn := (allowSkip=1) ? "&Do not prompt again; apply the same option to all subsequent conflicts" : ""
    If (useLastOption=1 && lastOption)
    {
@@ -96704,15 +96705,28 @@ undoMissingFileChoice(newChoice:="") {
    Return choice
 }
 
-undoAskDropMissing(msgu, msgq, msgo, imgPath, undoHistoIndex) {
-; the single undo's box for a record whose file is missing or back where it was; a remembered answer shows the OSD
-   choice := undoMissingFileChoice()
+undoKeptRecordChoice(newChoice:="") {
+   Static choice := ""
+   If newChoice
+      choice := newChoice
+   Return choice
+}
+
+undoAskDropRecord(msgu, msgq, msgo, imgPath, undoHistoIndex, kept:=0) {
+; the single undo's box for a record whose file is missing or back where it was, or [kept=1] that it could not
+; undo; each kind has its own remembered answer, which shows the OSD instead
+   choice := kept ? undoKeptRecordChoice() : undoMissingFileChoice()
    If !choice
    {
-      msgResult := msgBoxWrapper(appTitle ": Undo confirmation", msgu "`n`n" msgq " Remove it from the history?", "&Yes|&No|&Cancel", 2, "question", "Do not ask again in this session")
+      msgResult := msgBoxWrapper(appTitle ": Undo confirmation", msgu "`n`n" msgq " Remove it from the history?" (kept ? " No file is moved or deleted." : ""), kept ? "&Yes|&No" : "&Yes|&No|&Cancel", 2, "question", "Do not ask again in this session")
       choice := msgResult.btn
       If (msgResult.check=1 && (choice="Yes" || choice="No"))
-         undoMissingFileChoice(choice)
+      {
+         If kept
+            undoKeptRecordChoice(choice)
+         Else
+            undoMissingFileChoice(choice)
+      }
    } Else
       msgBeepTimer(msgo msgu ((choice="Yes") ? "`nThe action was removed from the history." : ""))
 
@@ -96720,7 +96734,15 @@ undoAskDropMissing(msgu, msgq, msgo, imgPath, undoHistoIndex) {
       undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
 }
 
-corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
+undoKeptRecord(msgo, msgu, lastMode, imgPath, undoHistoIndex) {
+   If lastMode
+      undoAskDropRecord(msgu, "The action was not undone.", msgo, imgPath, undoHistoIndex, 1)
+   Else
+      msgBeepTimer(msgo msgu)
+}
+
+corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="", lastMode:=0) {
+   ; lastMode=1: run by «Undo last action(s)»; the conflict boxes offer «Skip file», and a record kept is offered for removal
    Critical, on
    If (undoHistoIndex>0)
    {
@@ -96757,27 +96779,37 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
       setImageLoading()
       zPlitPath(imgPath, 1, OutFileName, OutDir, extname)
       showTOOLtip("Searching for the selected file in the Recycle Bin, please wait...`n" OutFileName "`n" OutDir "\`nFile size: " fileSizeFriendly(obj.fsize))
-      r := restoreDeletedFile(imgPath, obj.fsize, 0, performOverwrite, newPath)
+      r := restoreDeletedFile(imgPath, obj.fsize, lastMode ? 2 : 0, performOverwrite, newPath)
       ResetImgLoadStatus()
       If (r=3)
          zPlitPath(newPath, 1, OutFileName, OutDir, extname)
 
+      fileu := "`n" OutFileName "`n" OutDir "\"
+      msgo := "ERROR: Undo DELETE action failed. "
+      msgu := ""
       If isInRange(r, 1, 3)
-         msgBeepTimer("Undo DELETE file action. File successfully recovered" ((r=3) ? " as" : "") ":`n" OutFileName "`n" OutDir "\" ((r=2) ? "`nThe file found at its path went to the Recycle Bin." : ""), 900)
+         msgBeepTimer("Undo DELETE file action. File successfully recovered" ((r=3) ? " as" : "") ":" fileu ((r=2) ? "`nThe file found at its path went to the Recycle Bin." : ""), 900)
       Else If (r=0)
-         msgBeepTimer("ERROR: Undo DELETE action failed. File not found in the Recycle Bin.`nUnable to recover:`n" OutFileName "`n" OutDir "\")
+         msgu := "File not found in the Recycle Bin.`nUnable to recover:" fileu
       Else If (r=-1)
-         msgBeepTimer("ERROR: Undo DELETE action failed. File found in the Recycle Bin, but it could not be restored.`n" OutFileName "`n" OutDir "\")
+         msgu := "File found in the Recycle Bin, but it could not be restored." fileu
       Else If (r=-2)
-         msgBeepTimer("ERROR: Undo DELETE action failed. COM object error.")
+         msgu := "COM object error."
       Else If (r=-3)
-         msgBeepTimer("ERROR: Undo DELETE action failed. A file exists at its path:`n" OutFileName "`n" OutDir "\")
+         msgu := "A file exists at its path:" fileu
       Else If (r=-4)
-         msgBeepTimer("ERROR: Undo DELETE action failed. A folder has the name of the file:`n" OutFileName "`n" OutDir "\")
+         msgu := "A folder has the name of the file:" fileu
       Else If (r=-5)
-         msgBeepTimer("ERROR: Undo DELETE action failed. A file at its path could not be moved:`n" OutFileName "`n" OutDir "\")
-      Else If (r!=4 && r!=5)
-         msgBeepTimer("ERROR: Undo DELETE action failed. An undefined error occurred.")
+         msgu := "A file at its path could not be moved:" fileu
+      Else If (r=4)
+      {
+         msgo := "WARNING: Undo DELETE skipped. "
+         msgu := "A file exists at its path:" fileu
+      } Else If (r!=5)
+         msgu := "An undefined error occurred."
+
+      If (msgu!="")
+         undoKeptRecord(msgo, msgu, lastMode, imgPath, undoHistoIndex)
 
       If isInRange(r, 1, 3)
       {
@@ -96815,12 +96847,13 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
             undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
          } Else
          {
-            msgBeepTimer("ERROR: Failed to restore the selected file:`n" sOutFileName "`n" sOutDir "\")
+            undoKeptRecord("ERROR: ", "Failed to restore the selected file:`n" sOutFileName "`n" sOutDir "\", lastMode, imgPath, undoHistoIndex)
          }
          ForceRefreshNowThumbsList()
          dummyTimerDelayiedImageDisplay(50)
-         Return
-      } Else Return
+      } Else If lastMode
+         undoKeptRecord("WARNING: Undo COPY skipped. ", "The selected file is missing from:`n" sOutFileName "`n" sOutDir "\", 1, imgPath, undoHistoIndex)
+      Return
    }
 
    If (obj.typu="copy")
@@ -96835,7 +96868,11 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
          {
             msgResult := msgBoxWrapper(appTitle ": Undo confirmation", "The copy of the selected file is not identical to its source.`n`nAre you sure you want to undo the copy operation for the selected file? If you choose yes, the non-identical copy of the selected file will be deleted.`n`nFile to be deleted:`n" OutFileName "`n" OutDir "\", 4, 0, "question")
             If (msgResult!="Yes")
+            {
+               If lastMode
+                  undoKeptRecord("WARNING: Undo COPY skipped. ", "The copy of the selected file is not identical to its source:`n" OutFileName "`n" OutDir "\", 1, imgPath, undoHistoIndex)
                Return
+            }
          }
 
          If isSame
@@ -96854,13 +96891,13 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
             msgBeepTimer("Undo COPY succeeded. The copy of the selected file was deleted." w "`n" OutFileName "`n" OutDir "\", 0)
             undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
          } Else
-            msgBeepTimer("ERROR: Undo COPY failed. Unable to delete the copy of the selected file.`n" OutFileName "`n" OutDir "\")
+            undoKeptRecord("ERROR: Undo COPY failed. ", "Unable to delete the copy of the selected file.`n" OutFileName "`n" OutDir "\", lastMode, imgPath, undoHistoIndex)
          Sleep, 25   
       } Else If (imgPath!=otherFile && !FileExist(otherFile))
       {
-         undoAskDropMissing("The copy of the selected file is missing from:`n" OutFileName "`n" OutDir "\", "The action seems already undone.", "WARNING: Undo COPY skipped. ", imgPath, undoHistoIndex)
+         undoAskDropRecord("The copy of the selected file is missing from:`n" OutFileName "`n" OutDir "\", "The action seems already undone.", "WARNING: Undo COPY skipped. ", imgPath, undoHistoIndex)
       } Else If (imgPath!=otherFile)
-         msgBeepTimer("WARNING: Undo COPY failed. The copy of the selected file is missing or access denied.`n" OutFileName "`n" OutDir "\")
+         undoKeptRecord("WARNING: Undo COPY failed. ", "The copy of the selected file is missing or access denied.`n" OutFileName "`n" OutDir "\", lastMode, imgPath, undoHistoIndex)
    } Else If (obj.typu="move" || obj.typu="rename")
    {
       If !(imgPath==otherFile)
@@ -96880,7 +96917,7 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
                msgo := "WARNING: Undo " Format("{:U}", obj.typu) " skipped. "
             }
 
-            undoAskDropMissing(msgu, msgq, msgo, imgPath, undoHistoIndex)
+            undoAskDropRecord(msgu, msgq, msgo, imgPath, undoHistoIndex)
             Return
          }
 
@@ -96895,15 +96932,25 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
          If InStr(FileExist(otherFile), "D")
          {
             k := InStr(otherFile, "\", 0, -1)
-            msgBeepTimer("ERROR: Undo " Format("{:U}", obj.typu) " failed. A folder has the name of the file:`n" SubStr(otherFile, k + 1) "`n" SubStr(otherFile, 1, k))
+            undoKeptRecord("ERROR: Undo " Format("{:U}", obj.typu) " failed. ", "A folder has the name of the file:`n" SubStr(otherFile, k + 1) "`n" SubStr(otherFile, 1, k), lastMode, imgPath, undoHistoIndex)
             Return
          }
 
          If (caseOnly!=1 && FileRexists(otherFile, 0))
          {
-            otherFile := askAboutFileCollision(imgPath, otherFile, 0, 1, 0, performOverwrite, 1, "Undo " obj.typu " operation. ")
-            If (otherFile="abort" || !otherFile)
+            otherFile := askAboutFileCollision(imgPath, otherFile, lastMode ? 2 : 0, 1, 0, performOverwrite, 1, "Undo " obj.typu " operation. ")
+            If (otherFile="abort")
                Return
+
+            If !otherFile
+            {
+               If lastMode
+               {
+                  zPlitPath(obj.initialu, 1, OutFileName, OutDir, extname)
+                  undoKeptRecord("WARNING: Undo " Format("{:U}", obj.typu) " skipped. ", "A file exists at its initial path:`n" OutFileName "`n" OutDir "\", 1, imgPath, undoHistoIndex)
+               }
+               Return
+            }
 
             z := FileRexists(otherFile, 0)
             If (performOverwrite=1 && z=1)
@@ -96969,7 +97016,7 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
          } Else
          {
             zPlitPath(imgPath, 1, OutFileName, OutDir, extname)
-            msgBeepTimer("ERROR: Undo " Format("{:U}", obj.typu) " failed for the selected file:`n" OutFileName "`n" OutDir "\")
+            undoKeptRecord("ERROR: ", "Undo " Format("{:U}", obj.typu) " failed for the selected file:`n" OutFileName "`n" OutDir "\", lastMode, imgPath, undoHistoIndex)
          }
       } 
    }
@@ -96981,8 +97028,9 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="") {
 
 restoreDeletedFile(imgPath, fileSize, batchMode, ByRef performOverwrite, ByRef newPath) {
 ; restoreFileFromRecycleBin() for the undo of a delete: a file at the path is set aside meanwhile and the conflict
-; box decides. Returns 1 restored, 2 restored and that file recycled, 3 restored as newPath, 4 skipped, 5 cancelled
-; [4 and 5 leave all as before], -4 a folder at the path, -5 a file there not moved, else the restore's value
+; box decides [batchMode=2: a single undo whose box offers «Skip file»]. Returns 1 restored, 2 restored and that file
+; recycled, 3 restored as newPath, 4 skipped, 5 cancelled [4 and 5 leave all as before], -4 a folder at the path, -5 a
+; file there not moved, else the restore's value
    newPath := imgPath
    zAttr := FileExist(imgPath)
    If !zAttr
@@ -97003,7 +97051,7 @@ restoreDeletedFile(imgPath, fileSize, batchMode, ByRef performOverwrite, ByRef n
    r := restoreFileFromRecycleBin(imgPath, fileSize)
    If (r=1)
    {
-      otherFile := askAboutFileCollision(imgPath, asidePath, batchMode, !batchMode, batchMode ? userUndoMustDoOverwrite : 0, performOverwrite, 1, "Undo delete: source file is the file from the Recycle Bin, to be restored.`n", imgPath)
+      otherFile := askAboutFileCollision(imgPath, asidePath, batchMode, batchMode!=1, (batchMode=1) ? userUndoMustDoOverwrite : 0, performOverwrite, 1, "Undo delete: source file is the file from the Recycle Bin, to be restored.`n", imgPath)
       If (otherFile && otherFile!="abort" && performOverwrite=1)
       {
          ; the restored file steps aside, so that the other one goes to the bin under its own name
@@ -97104,9 +97152,9 @@ batchUndoFileActs(modus) {
       If indexu
       {
          currentFileIndex := indexu
-         corefileUndoAction(indexu)
+         corefileUndoAction(indexu,,, modus="last")
       } Else
-         corefileUndoAction(0, imgPath)
+         corefileUndoAction(0, imgPath,, modus="last")
 
       Return
    }
@@ -97145,6 +97193,7 @@ batchUndoFileActs(modus) {
    backCurrentSLD := CurrentSLD
    CurrentSLD := ""
    failedFiles := failedRecoverFiles := overwrittenFiles := skippedFiles := failedDBfiles := alreadyBackFiles := missingFiles := keptCopies := goneCopies := 0
+   keptFiles := []
    showTOOLtip("Performing UNDO " thisuType "on " groupDigits(totalu) " files, please wait")
    If (SLDtypeLoaded=3)
       activeSQLdb.Exec("BEGIN TRANSACTION;")
@@ -97201,6 +97250,7 @@ batchUndoFileActs(modus) {
       } Else If (obj.restora="conflict" && obj.typu="delete" && (userUndoMustDoOverwrite=1 || InStr(askAboutFileCollision(0, 0, 0, 4, 0, nullvar), "skip")))
       {
          skippedFiles++
+         keptFiles.Push(imgPath)
          Continue
       }
 
@@ -97213,6 +97263,7 @@ batchUndoFileActs(modus) {
          If InStr(destAttr, "D")
          {
             failedFiles++
+            keptFiles.Push(imgPath)
             Continue
          }
 
@@ -97223,6 +97274,7 @@ batchUndoFileActs(modus) {
          If !otherFile
          {
             skippedFiles++
+            keptFiles.Push(imgPath)
             Continue
          } Else If (otherFile="abort")
          {
@@ -97235,6 +97287,7 @@ batchUndoFileActs(modus) {
          If (thisFileExists=1 && !mustReplace)
          {
             skippedFiles++
+            keptFiles.Push(imgPath)
             Continue
          }
 
@@ -97307,7 +97360,11 @@ batchUndoFileActs(modus) {
             ; the entry of the file the move had replaced, now back from the recycle bin
             If recoveredOld
                markReplacedListEntry(imgPath, 0, listPathsMap, 1)
-         } Else failedFiles++
+         } Else
+         {
+            failedFiles++
+            keptFiles.Push(imgPath)
+         }
       } Else If (obj.typu="copy")
       {
          otherFile := obj.initialu
@@ -97325,12 +97382,14 @@ batchUndoFileActs(modus) {
             } Else
             {
                keptCopies++
+               keptFiles.Push(imgPath)
                Continue
             }
 
             If ErrorLevel
             {
                failedFiles++
+               keptFiles.Push(imgPath)
             } Else
             {
                processedFilesArray[imgPath] := 1
@@ -97348,6 +97407,10 @@ batchUndoFileActs(modus) {
          {
             processedFilesArray[imgPath] := 1
             goneCopies++
+         } Else
+         {
+            failedFiles++
+            keptFiles.Push(imgPath)
          }
       } Else If (obj.typu="delete")
       {
@@ -97360,6 +97423,7 @@ batchUndoFileActs(modus) {
          } Else If (r=4)
          {
             skippedFiles++
+            keptFiles.Push(imgPath)
          } Else If isInRange(r, 1, 3)
          {
             If (r=2)
@@ -97383,7 +97447,10 @@ batchUndoFileActs(modus) {
                updateMainUnfilteredList(indexu, 1, zp)
             }
          } Else
+         {
             failedFiles++
+            keptFiles.Push(imgPath)
+         }
       }
    }
 
@@ -97408,15 +97475,43 @@ batchUndoFileActs(modus) {
    SetTimer, ResetImgLoadStatus, -100
    dummyTimerDelayiedImageDisplay(100)
 
+   ; records kept stop the next «Undo last action(s)» at this action
+   keptTotal := keptFiles.Length()
+   If (modus="last" && abandonAll!=1 && keptTotal)
+   {
+      dropKept := undoKeptRecordChoice()
+      If !dropKept
+      {
+         msgu := (keptTotal=1) ? "The action of a file was not undone." : "The actions of " groupDigits(keptTotal) " files were not undone."
+         If skippedFiles
+            msgu .= "`nSkipped files: " groupDigits(skippedFiles)
+         If failedFiles
+            msgu .= "`nFailed to perform UNDO for " groupDigits(failedFiles) " files"
+         If keptCopies
+            msgu .= "`nNon-identical copies kept: " groupDigits(keptCopies) ", left on the disk"
+         msgResult := msgBoxWrapper(appTitle ": Undo confirmation", msgu "`n`nRemove " ((keptTotal=1) ? "it" : "them") " from the history? No file is moved or deleted.", "&Yes|&No", 2, "question", "Do not ask again in this session")
+         dropKept := msgResult.btn
+         If (msgResult.check=1 && (dropKept="Yes" || dropKept="No"))
+            undoKeptRecordChoice(dropKept)
+      }
+
+      If (dropKept="Yes")
+      {
+         For i, imgPath in keptFiles
+            undoFileActUpdateIMGindex(imgPath)
+      }
+   }
+
+   dropNote := (dropKept="Yes") ? ", removed from the history" : ""
    msgu := (abandonAll=1) ? "Undo file operations aborted. " groupDigits(thisIndex) " files processed so far." : "Finished performing undo on " groupDigits(totalu) " files."
    If failedFiles
-      msgu .= "`nFailed to perform UNDO for " groupDigits(failedFiles) " files"
+      msgu .= "`nFailed to perform UNDO for " groupDigits(failedFiles) " files" dropNote
    If failedRecoverFiles
       msgu .= "`nFailed to recover " groupDigits(failedRecoverFiles) " overwritten files"
    If overwrittenFiles
       msgu .= "`nFiles overwritten: " groupDigits(overwrittenFiles)
    If skippedFiles
-      msgu .= "`nSkipped files: " groupDigits(skippedFiles)
+      msgu .= "`nSkipped files: " groupDigits(skippedFiles) dropNote
    If alreadyBackFiles
       msgu .= "`nFiles already at their initial paths: " groupDigits(alreadyBackFiles)
    If goneCopies
@@ -97424,7 +97519,7 @@ batchUndoFileActs(modus) {
    If missingFiles
       msgu .= "`nMissing files: " groupDigits(missingFiles) ((dropMissing="Yes") ? ", removed from the history" : "")
    If keptCopies
-      msgu .= "`nNon-identical copies kept: " groupDigits(keptCopies)
+      msgu .= "`nNon-identical copies kept: " groupDigits(keptCopies) dropNote
    If failedDBfiles
       msgu .= "`nFailed to update the database entries of " groupDigits(failedDBfiles) " files"
 
