@@ -96782,22 +96782,22 @@ undoChoiceKeepRecords(newChoice:="", baciu:="") {
    }
 }
 
-undoKeepRecordsPrompt(msgo, msgu, askDrop, imgPath, undoHistoIndex, msgq:="The action was not undone. Remove it from the history? No file is moved or deleted.") {
+undoKeepRecordsPrompt(outcome, cause, askDrop, imgPath, undoHistoIndex, question:="The action was not undone. Remove it from the history? No file is moved or deleted.") {
    If !askDrop
    {
-      msgBeepTimer(msgo msgu)
+      msgBeepTimer(outcome cause)
       Return
    }
 
    choice := undoChoiceKeepRecords()
    If !choice
    {
-      msgResult := msgBoxWrapper(appTitle ": Undo confirmation", msgu "`n`n" msgq, "&Yes|&No", 2, "question", "Do not ask again in this session")
+      msgResult := msgBoxWrapper(appTitle ": Undo confirmation", cause "`n`n" question, "&Yes|&No", 2, "question", "Do not ask again in this session")
       choice := msgResult.btn
       If (msgResult.check=1 && (choice="Yes" || choice="No"))
          undoChoiceKeepRecords(choice)
    } Else
-      msgBeepTimer(msgo msgu ((choice="Yes") ? "`nThe action was removed from the history." : ""))
+      msgBeepTimer(outcome cause ((choice="Yes") ? "`nThe action was removed from the history." : ""))
 
    If (choice="Yes")
       undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
@@ -96855,31 +96855,31 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="", lastMode:=0) {
          zPlitPath(newPath, 1, OutFileName, OutDir, extname)
 
       fileu := "`n" OutFileName "`n" OutDir "\"
-      msgo := "ERROR: Undo DELETE action failed. "
-      msgu := ""
+      outcome := "ERROR: Undo DELETE action failed. "
+      cause := ""
       If isInRange(r, 1, 3)
          msgBeepTimer("Undo DELETE file action. File successfully recovered" ((r=3) ? " as" : "") ":" fileu ((r=2) ? "`nThe file found at its path went to the Recycle Bin." : ""), 900)
       Else If (r=0)
-         msgu := "File not found in the Recycle Bin.`nUnable to recover:" fileu
+         cause := "File not found in the Recycle Bin.`nUnable to recover:" fileu
       Else If (r=-1)
-         msgu := "File found in the Recycle Bin, but it could not be restored." fileu
+         cause := "File found in the Recycle Bin, but it could not be restored." fileu
       Else If (r=-2)
-         msgu := "COM object error."
+         cause := "COM object error."
       Else If (r=-3)
-         msgu := "A file exists at its path:" fileu
+         cause := "A file exists at its path:" fileu
       Else If (r=-4)
-         msgu := "A folder has the name of the file:" fileu
+         cause := "A folder has the name of the file:" fileu
       Else If (r=-5)
-         msgu := "A file at its path could not be moved:" fileu
+         cause := "A file at its path could not be moved:" fileu
       Else If (r=4)
       {
-         msgo := "WARNING: Undo DELETE skipped. "
-         msgu := "A file exists at its path:" fileu
+         outcome := "WARNING: Undo DELETE skipped. "
+         cause := "A file exists at its path:" fileu
       } Else If (r!=5)
-         msgu := "An undefined error occurred."
+         cause := "An undefined error occurred."
 
-      If (msgu!="")
-         undoKeepRecordsPrompt(msgo, msgu, lastMode, imgPath, undoHistoIndex)
+      If (cause!="")
+         undoKeepRecordsPrompt(outcome, cause, lastMode, imgPath, undoHistoIndex)
 
       If isInRange(r, 1, 3)
       {
@@ -96983,18 +96983,18 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="", lastMode:=0) {
          If (!zAttr || InStr(zAttr, "D"))
          {
             zPlitPath(imgPath, 1, OutFileName, OutDir, extname)
-            msgu := "The selected file is missing from:`n" OutFileName "`n" OutDir "\"
-            msgq := "The action cannot be undone. Remove it from the history?"
-            msgo := "ERROR: Undo " Format("{:U}", obj.typu) " failed. "
+            cause := "The selected file is missing from:`n" OutFileName "`n" OutDir "\"
+            question := "The action cannot be undone. Remove it from the history?"
+            outcome := "ERROR: Undo " Format("{:U}", obj.typu) " failed. "
             If FileRexists(otherFile, 0)
             {
                zPlitPath(otherFile, 1, OutFileName, OutDir, extname)
-               msgu .= "`nA file exists at its initial path:`n" OutFileName "`n" OutDir "\"
-               msgq := "The action seems already undone. Remove it from the history?"
-               msgo := "WARNING: Undo " Format("{:U}", obj.typu) " skipped. "
+               cause .= "`nA file exists at its initial path:`n" OutFileName "`n" OutDir "\"
+               question := "The action seems already undone. Remove it from the history?"
+               outcome := "WARNING: Undo " Format("{:U}", obj.typu) " skipped. "
             }
 
-            undoKeepRecordsPrompt(msgo, msgu, 1, imgPath, undoHistoIndex, msgq)
+            undoKeepRecordsPrompt(outcome, cause, 1, imgPath, undoHistoIndex, question)
             Return
          }
 
