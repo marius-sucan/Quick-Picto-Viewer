@@ -35001,6 +35001,29 @@ moveSQLdbEntry(oldEntry, newEntry, updateDates, dbIndex) {
    Return 0
 }
 
+restoredFileSQLrow(oldEntry, newEntry, indexu) {
+; the database row of a deleted file that undo put back at newEntry, for the list's entry indexu: its own row, or a
+; new one when a move onto its path deleted that row; a row another file holds at newEntry goes first. 0 on failure
+   r := moveSQLdbEntry(oldEntry, newEntry, 0, resultedFilesList[indexu, 12])
+   If (r && activeSQLdb.Changes>0)
+      Return r
+
+   ; the new id stays above that of the row deleted, which the other file's entry keeps
+   getMaxRowIDsqlDB()
+   newID := sqlDBrowID
+   whereu := " WHERE fullPath='" SQLescapeStr(Format("{:L}", newEntry)) "'"
+   activeSQLdb.Exec("DELETE FROM imagesPixels WHERE imgidu IN (SELECT imgidu FROM images" whereu ");")
+   activeSQLdb.Exec("DELETE FROM images" whereu ";")
+   zPlitPath(newEntry, 1, fileNamu, folderu)
+   obju := GetFileAttributesEx(newEntry)
+   If (addSQLdbEntry(fileNamu, folderu, obju.size, obju.wtime, obju.ctime, 0, 0)="err")
+      Return 0
+
+   resultedFilesList[indexu, 12] := newID
+   updateMainUnfilteredList(indexu, 12, newID)
+   Return 1
+}
+
 updateSQLdbEntryPath(dbIndex, newFolder, newFileu, oldEntry:="", deadOnly:=0) {
 ; Writes the path of a single record back, split over the two columns it is stored in. The
 ; record is named by its imgidu; the path it holds right now is the fallback for the rare
@@ -96856,7 +96879,7 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="", lastMode:=0) {
             resultedFilesList[indexu, 1] := newPath
             resultedFilesList[indexu, 4] := 1
             If (SLDtypeLoaded=3)
-               updateSQLdbEntry(imgPath, newPath, 0, resultedFilesList[indexu, 12])
+               restoredFileSQLrow(imgPath, newPath, indexu)
 
             updateMainUnfilteredList(indexu, 1, newPath)
          }
@@ -97485,8 +97508,8 @@ batchUndoFileActs(modus) {
                markReplacedListEntry(zp, indexu, listPathsMap, 0, r=2)
                resultedFilesList[indexu, 1] := zp
                resultedFilesList[indexu, 4] := 1
-               If (SLDtypeLoaded=3)
-                  updateSQLdbEntry(imgPath, zp, 0, resultedFilesList[indexu, 12])
+               If (SLDtypeLoaded=3 && !restoredFileSQLrow(imgPath, zp, indexu))
+                  failedDBfiles++
 
                updateMainUnfilteredList(indexu, 1, zp)
             }
