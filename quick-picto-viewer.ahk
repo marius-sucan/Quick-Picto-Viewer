@@ -69451,7 +69451,7 @@ InvokeMenuBarEdit(manuID:=0, justBuild:=0) {
             kMenu("pvMenuBarEdit", "Add", "&Undo file action", "MenuFileUndoAction", "history restore actions records")
     
          If (fileActsHistoryArray.Count()>0)
-            kMenu("pvMenuBarEdit", "Add", "Undo previous file action(s) (chronologically)`tCtrl+Shift+Z", "doUndoFileActsChronos", "records actions files rename move copy history restore")
+            kMenu("pvMenuBarEdit", "Add", "Undo previous file action(s) (chronologically)`tCtrl+Shift+Z", "doUndoFileActsChronos", "records actions files rename move copy delete history restore")
 
          If (hasFileIndexUndo(currentFileIndex) || fileActsHistoryArray.Count()>0)
             kMenu("pvMenuBarEdit", "AddSeparator", 0)
@@ -69577,9 +69577,9 @@ InvokeMenuBarEdit(manuID:=0, justBuild:=0) {
       If hasFileIndexUndo(currentFileIndex)
          kMenu("pvMenuBarEdit", "Add", "&Undo file action`tCtrl+Z", "ImgUndoAction", "history restore actions records")
 
-      kMenu("pvMenuBarEdit", "Add", "Undo history", "PanelFileUndoHistory", "records actions files rename move copy restore")
+      kMenu("pvMenuBarEdit", "Add", "Undo history", "PanelFileUndoHistory", "records actions files rename move copy delete restore")
       If (fileActsHistoryArray.Count()>0)
-         kMenu("pvMenuBarEdit", "Add", "Undo last action(s) (chronologically)`tCtrl+Shift+Z", "doUndoFileActsChronos", "records actions files rename move copy history restore")
+         kMenu("pvMenuBarEdit", "Add", "Undo last action(s) (chronologically)`tCtrl+Shift+Z", "doUndoFileActsChronos", "records actions files rename move copy delete history restore")
 
       kMenu("pvMenuBarEdit", "AddSeparator", 0)
       createMenuCopyFile("pvMenuBarEdit")
@@ -70577,7 +70577,7 @@ createMenuBonusNoImageOpened() {
       kMenu("PVmenu", "Add", "Undo file action", "BtnUndoSingleFileAct", "history restore actions records")
 
    If (undoLevelsRecorded<1 && fileActsHistoryArray.Count()>0)
-      kMenu("PVmenu", "Add", "Undo history", "PanelFileUndoHistory", "history restore actions records")
+      kMenu("PVmenu", "Add", "Undo history", "PanelFileUndoHistory", "history restore actions records rename move copy delete")
 
    kMenu("PVmenu", "Add/Uncheck", "Allow WIC loader", "ToggleWICloader")
    If (allowWICloader=1)
@@ -71462,7 +71462,7 @@ createMenuCurrentFilesActs(dummy:=0) {
       kMenu("PVfilesActs", "Add", "&Undo file action`tCtrl+Z", "MenuFileUndoAction", "history restore actions records")
 
    If (fileActsHistoryArray.Count()>0)
-      kMenu("PVfilesActs", "Add", "Undo previous action(s) (chronologically)`tCtrl+Shift+Z", "doUndoFileActsChronos", "records actions files rename move copy history restore")
+      kMenu("PVfilesActs", "Add", "Undo previous action(s) (chronologically)`tCtrl+Shift+Z", "doUndoFileActsChronos", "records actions files rename move copy delete history restore")
 
    kMenu("PVfilesActs", "AddSeparator", 0)
    kMenu("PVfilesActs", "Add", "&Copy", ":PVcopy")
@@ -72711,7 +72711,7 @@ BuildMainMenu(dummy:=0, givenCoords:=0) {
          kMenu("PVmenu", "Add", "&Undo file action`tCtrl+Z", "ImgUndoAction", "history restore actions records")
 
       If (fileActsHistoryArray.Count()>0)
-         kMenu("PVmenu", "Add", "Undo last action(s)`tCtrl+Shift+Z", "doUndoFileActsChronos", "records actions files rename move copy history restore")
+         kMenu("PVmenu", "Add", "Undo last action(s)`tCtrl+Shift+Z", "doUndoFileActsChronos", "records actions files rename move copy delete history restore")
    }
 
    If ((validBMP(UserMemBMP) || currentImgModified=1 && viewportQPVimage.imgHandle) && thumbsDisplaying!=1 && (showMainMenuBar!=1 || mustPreventMenus=1))
