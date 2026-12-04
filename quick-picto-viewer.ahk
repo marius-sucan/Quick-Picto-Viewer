@@ -32194,11 +32194,12 @@ UIcoreFolderPasteFoldersInto(thisFolder, dummy:="", gactu:="", fSrc:="", fDest:=
    {
       showTOOLtip("Importing clipboard content...")
       Try listu := Clipboard
+      clipStamp := DllCall("GetClipboardSequenceNumber", "UInt")
       SetTimer, RemoveTooltip, -200
    }
 
    foldersList := ""
-   foldersCount := 0
+   foldersCount := skipped := 0
    Loop, Parse, listu, `n,`r
    {
       line := Trimmer(Trimmer(A_LoopField), "\")
@@ -32207,7 +32208,8 @@ UIcoreFolderPasteFoldersInto(thisFolder, dummy:="", gactu:="", fSrc:="", fDest:=
       {
          foldersList .= line "`n"
          foldersCount++
-      }
+      } Else If (line!="")
+         skipped++
    }
 
    If (!foldersCount && quickMode=1)
@@ -32261,7 +32263,8 @@ UIcoreFolderPasteFoldersInto(thisFolder, dummy:="", gactu:="", fSrc:="", fDest:=
               zr := r["error"] ? 1 : 2
               Break
            }
-        }
+        } Else If (line!="")
+           skipped++
    }
 
    If hfdTreeWinGui
@@ -32303,8 +32306,7 @@ UIcoreFolderPasteFoldersInto(thisFolder, dummy:="", gactu:="", fSrc:="", fDest:=
          msgBeepTimer("Operation aborted while " friendly " the folder:`n" line "\")
    } Else
    {
-      isExplorerModeB := IsClipboardFormatAvailable(15)
-      If (filesActu="FO_MOVE" && isExplorerModeA=1 && isExplorerModeB=1 && quickMode!=1)
+      If (filesActu="FO_MOVE" && isExplorerModeA=1 && quickMode!=1 && !skipped && clipStamp=DllCall("GetClipboardSequenceNumber", "UInt"))
          Try Clipboard := ""
       
       friendly2 := (quickMode!=1) ? "from the clipboard " : ""
@@ -32694,6 +32696,7 @@ folderTreePasteClippy() {
 PasteFilesIntoGivenFolder(folderPath) {
    showTOOLtip("Importing clipboard content...")
    Try listu := Clipboard
+   clipStamp := DllCall("GetClipboardSequenceNumber", "UInt")
    If (StrLen(listu)<5)
       Return msgBeepTimer("WARNING: Found no files in the clipboard")
    
@@ -32859,8 +32862,7 @@ PasteFilesIntoGivenFolder(folderPath) {
 
    If (filesActu=2)
    {
-      isExplorerModeB := IsClipboardFormatAvailable(15)
-      If (abandonAll!=1 && isExplorerModeA=1 && isExplorerModeB=1)
+      If (abandonAll!=1 && !failedFiles && !skippedFiles && isExplorerModeA=1 && clipStamp=DllCall("GetClipboardSequenceNumber", "UInt"))
          Try Clipboard := ""
 
       If (abandonAll=1)
