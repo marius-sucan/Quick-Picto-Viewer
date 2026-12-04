@@ -69446,28 +69446,32 @@ InvokeMenuBarFile(manuID:=0, justBuild:=0) {
       showThisMenu("pvMenuBarFile", 0, 1, manuID)
 }
 
+addUndoMenuItems(whichMenu) {
+   If (!AnyWindowOpen && maxFilesIndex && CurrentSLD)
+   {
+      kk := (thumbsDisplaying-1) ? "`tCtrl+Z" : ""
+      If hasFileIndexUndo(currentFileIndex)
+         kMenu(whichMenu, "Add", "&Undo file action on focused item" kk, "MenuFileUndoAction", "history restore actions records")
+
+      If (fileActsHistoryArray.Count()>0)
+      {
+         kMenu(whichMenu, "Add", "Undo last action(s) (chronologically)`tCtrl+Shift+Z", "doUndoFileActsChronos", "records actions files rename move copy delete history restore")
+         kMenu(whichMenu, "Add", "Undo history manager", "PanelFileUndoHistory", "records actions files rename move copy delete restore")
+      }
+
+      If (hasFileIndexUndo(currentFileIndex) || fileActsHistoryArray.Count()>0)
+         kMenu(whichMenu, "AddSeparator", 0)
+   }
+}
+
 InvokeMenuBarEdit(manuID:=0, justBuild:=0) {
    deleteMenus()
    Try Menu, pvMenuBarEdit, DeleteAll
 
    infoImgEditingNow := isImgEditingNow()
-   If (!AnyWindowOpen && maxFileIndex && CurrentSLD)
-   {
-      If hasFileIndexUndo(currentFileIndex)
-         kMenu("pvMenuBarEdit", "Add", "&Undo file action on focused item`tCtrl+Z", "ImgUndoAction", "history restore actions records")
-
-      If (fileActsHistoryArray.Count()>0)
-      {
-         kMenu("pvMenuBarEdit", "Add", "Undo last action(s) (chronologically)`tCtrl+Shift+Z", "doUndoFileActsChronos", "records actions files rename move copy delete history restore")
-         kMenu("pvMenuBarEdit", "Add", "Undo history manager", "PanelFileUndoHistory", "records actions files rename move copy delete restore")
-      }
-
-      If (hasFileIndexUndo(currentFileIndex) || fileActsHistoryArray.Count()>0)
-         kMenu("pvMenuBarEdit", "AddSeparator", 0)
-   }
-
    If (thumbsDisplaying!=1)
    {
+      addUndoMenuItems("pvMenuBarEdit")
       kMenu("pvMenuBarEdit", "Add", "&Undo`tCtrl+Z", "ImgUndoAction", "image edit")
       kMenu("pvMenuBarEdit", "Add", "&Redo`tCtrl+Y", "ImgRedoAction", "image edit")
       If (viewportQPVimage.imgHandle)
@@ -69587,6 +69591,7 @@ InvokeMenuBarEdit(manuID:=0, justBuild:=0) {
    {
       createMenuCopyFile("pvMenuBarEdit")
       kMenu("pvMenuBarEdit", "AddSeparator", 0)
+      addUndoMenuItems("pvMenuBarEdit")
       kMenu("pvMenuBarEdit", "Add", "&Paste file(s) to list`tCtrl+V", "MenuPasteHDropFiles", "index list clipboard")
       If markedSelectFile
       {
@@ -71461,8 +71466,9 @@ createMenuCurrentFilesActs(dummy:=0) {
 
    Try Menu, PVcopy, Delete
    createMenuCopyFile("PVcopy")
+   kk := (thumbsDisplaying-1) ? "`tCtrl+Z" : ""
    If hasFileIndexUndo(currentFileIndex)
-      kMenu("PVfilesActs", "Add", "&Undo file action`tCtrl+Z", "MenuFileUndoAction", "history restore actions records")
+      kMenu("PVfilesActs", "Add", "&Undo file action" kk, "MenuFileUndoAction", "history restore actions records")
 
    If (fileActsHistoryArray.Count()>0)
       kMenu("PVfilesActs", "Add", "Undo previous action(s) (chronologically)`tCtrl+Shift+Z", "doUndoFileActsChronos", "records actions files rename move copy delete history restore")
@@ -96921,13 +96927,13 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="", lastMode:=0) {
             msgBeepTimer("The selected file was restored as:`n" sOutFileName "`n" sOutDir "\", 0)
             undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
          } Else
-         {
             undoKeptRecord("ERROR: ", "Failed to restore the selected file:`n" sOutFileName "`n" sOutDir "\", lastMode, imgPath, undoHistoIndex)
-         }
+
          ForceRefreshNowThumbsList()
          dummyTimerDelayiedImageDisplay(50)
       } Else If lastMode
          undoKeptRecord("WARNING: Undo COPY skipped. ", "The selected file is missing from:`n" sOutFileName "`n" sOutDir "\", 1, imgPath, undoHistoIndex)
+
       Return
    }
 
@@ -96954,6 +96960,7 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="", lastMode:=0) {
             FileDelete, % otherFile
          Else
             FileRecycle, % otherFile
+
          If !ErrorLevel
          {
             If (obj.ovr="yes")
@@ -96963,16 +96970,19 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="", lastMode:=0) {
                   rsz := restoreFileFromRecycleBin(otherFile, obj.fsize)
                w := (rsz=1) ? "`nThe original file was restored successfully." : "`nFailed to restore the original file."
             }
+
             msgBeepTimer("Undo COPY succeeded. The copy of the selected file was deleted." w "`n" OutFileName "`n" OutDir "\", 0)
             undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
          } Else
             undoKeptRecord("ERROR: Undo COPY failed. ", "Unable to delete the copy of the selected file.`n" OutFileName "`n" OutDir "\", lastMode, imgPath, undoHistoIndex)
+
          Sleep, 25   
       } Else If (imgPath!=otherFile && !FileExist(otherFile))
       {
          undoAskDropRecord("The copy of the selected file is missing from:`n" OutFileName "`n" OutDir "\", "The action seems already undone.", "WARNING: Undo COPY skipped. ", imgPath, undoHistoIndex)
       } Else If (imgPath!=otherFile)
          undoKeptRecord("WARNING: Undo COPY failed. ", "The copy of the selected file is missing or access denied.`n" OutFileName "`n" OutDir "\", lastMode, imgPath, undoHistoIndex)
+
    } Else If (obj.typu="move" || obj.typu="rename")
    {
       If !(imgPath==otherFile)
