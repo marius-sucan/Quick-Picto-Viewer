@@ -193,7 +193,9 @@ with «Yes», «No» (the default) and «Cancel», and the box «Do not ask agai
 «No» and «Cancel» keep it; nothing on disk changes. With the box ticked, «Yes» or «No» holds until QPV closes: the next
 such undo does the same and only says so, «ERROR: Undo MOVE failed. The selected file is missing from: …», adding «The
 action was removed from the history.» after a «Yes». «Cancel» and a closed box remember nothing. The batch undo of two
-files or more still counts such files as failed, with no question.
+files or more still counts such files as failed, with no question. Since `86d34e9`, at Marius's word (decision 15), the
+box has «Yes» and «No» alone; Escape or closing it keeps the record and remembers nothing, as «Cancel» did, and its
+remembered answer is the one every box that offers to drop a record shares (SOA1, SOA2).
 
 Runs with the fix: **UK.4**, «No»: no folder made, the record kept. **UL.1** and **UM.1**, «No», then #2 undone: #1
 reads «Yes» and brings a.png back (UM.1's third step). **UM.2**, «Yes»: the record cleared, no folder made, the list's
@@ -675,8 +677,10 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
   missing from the paths their actions left them at. Their actions cannot be undone. Remove them from the history?»,
   with «Yes», «No» (the default), «Cancel» and «Do not ask again in this session». «Yes» drops them and «No» keeps them;
   «Cancel», Escape or closing the box stops the undo before any file is touched and remembers nothing (since `91d2ae1`,
-  at Marius's word; SPC2.2, SPC2.5c, SPC2.5e, SPC2.5t). The remembered answer is the single undo's, now kept by
-  `undoMissingFileChoice()`, so a ticked answer in either box answers both (SPC2.7, SPC3). The summary says «Missing
+  at Marius's word; SPC2.2, SPC2.5c, SPC2.5e, SPC2.5t); since `86d34e9` «Abort» stands in place of «Cancel», with the
+  same effect (SOA3.1). The remembered answer is the single undo's, then kept by `undoMissingFileChoice()`, so a ticked
+  answer in either box answers both (SPC2.7, SPC3); since `86d34e9` `undoKeptRecordChoice()` keeps it for every box that
+  offers to drop a record (decision 15). The summary says «Missing
   files: N», with «, removed from the history» when they were, in place of «Failed to perform UNDO for N files». The
   same box serves «Undo actions for the selection» (SPC2.6). The batch's files are read twice, once to count them. Rows
   kept for other reasons still stop «Undo last action(s)»: seen in passing N.
@@ -764,8 +768,9 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
   copy whose copy is gone, as it drops moves already back, and counts «Copies already gone: N»; the single undo asks
   for such a copy with the missing-file box (SGC). After a press that kept records, a box lists their counts and asks
   «Remove them from the history? No file is moved or deleted.», with «Yes», «No» (the default) and «Do not ask again
-  in this session», whose answer is remembered apart from the missing-file boxes'; the summary adds «, removed from the
-  history» to the lines counted, and an aborted batch asks nothing (SKD.1-SKD.4, SKD2.1, SKD2.2). When the press runs
+  in this session», whose answer is remembered apart from the missing-file boxes' (one answer for both since `86d34e9`:
+  a ticked answer in the missing-files box answers this box in the same press, SOA3.2); the summary adds «, removed
+  from the history» to the lines counted, and an aborted batch asks nothing (SKD.1-SKD.4, SKD2.1, SKD2.2). When the press runs
   the single undo, its conflict box offers «Skip file», without the checkbox, and a record it keeps, by «Skip file», an
   error or «No» to a copy's question, gets the same box, naming the reason; «Cancel» asks nothing, and the panel's own
   undo has no «Skip file» (SKD.5-SKD.10, SKD2.3). In the batch, something other than a file at a copy's path now counts
@@ -898,8 +903,8 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
 1. Finding 1: should the single undo refuse «Impossible» rows as the batch undo does, keep the record and say why, or
    offer to drop the record? Should it test that the file exists before the move in any case, and create no folder
    then? **Answered** in `cc40606`: it tests for the file before anything else and makes no folder; when the file is
-   missing, it asks whether to drop the record («Yes», «No», «Cancel»), and «Do not ask again in this session» repeats
-   «Yes» or «No» until QPV closes.
+   missing, it asks whether to drop the record («Yes», «No», «Cancel»; «Yes» and «No» alone since `86d34e9`), and «Do
+   not ask again in this session» repeats «Yes» or «No» until QPV closes.
 2. Finding 2: should the clean-up clear exactly the record undone, and point the path key at the newest record left
    (the search stopping at its first match from the top)? **Answered** in `e70306b`: yes.
 3. Finding 3: should `friendlyFileUndoInfos()` and `identifyLastUndoFileAct()` compare with `==`? A case-only rename then
@@ -935,7 +940,8 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
     from another; should the batch undo drop its «Impossible» records, ask, or pass over them? And M, found while
     checking A: fix it now? **Answered** in `3c23830`, `cbab8cf`, `06b0c89` and `e6de1ee`: refuse it, and «Remove
     inexistent entries» drops a stored one; the time stamp and a number counted in the session; ask once, sharing the
-    single undo's remembered answer, and with «Cancel» since `91d2ae1`, which he asked for after the fix; M fixed.
+    single undo's remembered answer, and with «Cancel» since `91d2ae1`, which he asked for after the fix («Abort» since
+    `86d34e9`); M fixed.
 12. Seen in passing E, F, K and L: should only a ticked «Skip file» skip with no box, or every conflict ask; should the
     box and the bin show the file in the way by its own name; how should the summary count a non-identical copy kept;
     should L's fix cover P, the batch's lookup it needs, and Q? **Answered** in `4c1b96a`, `8756835`, `6c20778` and
@@ -946,13 +952,20 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
     file get a row of its own; should a file added at a deleted file's path get a new row and entry or take the deleted
     entry; which keywords? **Answered** in `e497519`, `fdd3795`, `8001ae0`, `9cfaca6`, `45d6ca6` and `a6190b3`: ask to
     drop them (not my recommendation, which was to pass over them), every record kept, with an answer remembered apart
-    from the missing-file boxes', and «Skip file» in the one-file box; drop the gone copy and count it; drop the record;
-    a row of its own; a new row and entry; «delete» on the six items and the action words on the main menu's «Undo
-    history».
+    from the missing-file boxes' (shared since `86d34e9`, decision 15), and «Skip file» in the one-file box; drop the
+    gone copy and count it; drop the record; a row of its own; a new row and entry; «delete» on the six items and the
+    action words on the main menu's «Undo history».
 14. Seen in passing T, U and V, found while fixing N to S: fix the row number of an added file now; mark a record whose
     file a later action moved on and refuse its undo, or ask; keep a copy whose source is gone, or make the source again
     from it? **Answered** in `854c0e3`, `5619897` and `c1f18a0`: fix it now; «No» and a refusal that names the later
     action; keep such copies and count them.
+15. After the fixes, Marius asked for one function in place of `undoAskDropRecord()` and `undoKeptRecord()`, one
+    remembered answer in place of `undoMissingFileChoice()` and `undoKeptRecordChoice()`, «Yes» and «No» alone when
+    «Undo file action on focused item» asks, and «Abort» in place of «Cancel» in batch mode. Asked: which single undos;
+    one box helper for the single box and the batch's two; the box's closing words; which batch boxes. **Answered** in
+    `86d34e9`: every single undo; no helper around `msgBoxWrapper()` (the batch's boxes stay written out), and
+    `undoKeptRecord()` kept as the one function once he heard of its 12 calls; each box's words as they were, the calls
+    passing the whole question; «Abort» in the missing-files box alone, the conflict boxes keeping «Cancel».
 
 ---
 
@@ -1249,6 +1262,32 @@ reads «No» where it read «Impossible», «Maybe» or «Yes» (UI, UL, UM, UN,
 the later action, where UL.1 and UM.1 met the missing-file box and UN.1 moved the file back while the newer records
 stayed (U); an added file's entry names its own row (SPL.6, SQR.5: T); and timing noise: the time typed in UE3, the
 conflict box's image sizes in SPF, the Recycle Bin's suffix in SPK, and the image shown in SPL, SPY and UY.
+
+One remembered answer (decision 15, `86d34e9`): `fix/run-fixone.sh new|regress` runs SOA1-SOA3 and the 50 earlier
+batches at `228ec79` (`fix/qpv-head-228ec79.ahk`, `-head228`), where Marius's four commits after `56d9dc9` leave
+`markReplacedListEntry()` unused and drop the list test of `ee0736d`, and on the text of `86d34e9`
+(`fix/qpv-fixONE.ahk`, `-fixONE`). New batches, each in its own process:
+
+- **SOA1**: «Undo file action on focused item» on a missing file, the box «No»; from the panel, the box closed by
+  Escape, ticked and closed by Escape, ticked «Yes»; then, with no box, the other missing record, a one-file «Undo last
+  action(s)» kept by a folder at the first place, the batch's missing-files box and its records-kept box («Skip
+  files»), each followed by the older move.
+- **SOA2**: a one-file «Undo last action(s)» kept by a folder at the first place, the box ticked «No»; then, with no
+  box, a one-file move whose file is gone, the panel's undo of a missing file and the batch's missing-files box, every
+  record kept.
+- **SOA3**: the batch's missing-files box answered «Abort», closed by Escape and ticked «Abort»: no file moved, every
+  record kept, and the box asked again; then «No»; then one press with a missing file and a skipped one, the box ticked
+  «Yes»: no records-kept box, both records dropped, and the older move next.
+
+At `228ec79` both boxes have «Cancel», and a records-kept box asks after a ticked answer in a missing-file box, and the
+other way round (SOA1.5, SOA1.7, SOA2.2-SOA2.4, SOA3.2). On the text of `86d34e9` the kit's records-kept boxes read
+its preset (`uhKeptPreset()`, through `patch-uh.py`), as `undoKeptRecordChoice()` did alone before, so the earlier
+batches keep their records as at `228ec79` while their missing-file boxes ask. Compared by `fix/normdiff2.sh`, 22 of
+the 50 log the same, and the other 28 differ only as follows: the single undo's box has no «Cancel» (SGC, SMC, SMI2,
+SPC3, UH, UK, UM, UO, UP, US, UT, UU, UV, UZ); the batch box has «Abort» (SMI2, SPC2, UT); in SKD2.4, SKD2.1's ticked
+«Yes» in the records-kept box now answers the missing-file box, which drops the record with the message alone; and
+timing noise: the image shown (SGX, SPY, SQR, SRB2, STR, STU, UI, UY), the conflict box's image sizes (SPE, UX), the
+Recycle Bin's suffix (SPK) and the time typed in UE3.
 
 Not run: Windows; the real Recycle Bin (the kit's stand-in restores); a file held open on Windows (SPN.4 held it open
 under Wine).
