@@ -95,8 +95,12 @@ on; the batch undo sends to the Recycle Bin the only copies of files whose sourc
 `addSQLdbEntry()` makes of a new row can refuse it in a database saved at a list's path again. R's fix went too far for
 a listed file the data collection could not read, and for a list opened again; `ee0736d` narrows it to R's case. Reading
 for T's other sites found seen in passing X, read only: the folder scans may give their entries the same wrong row
-numbers. The other
-small things, b (its right-click half), d, e, f and h, and seen in passing W and X are open.
+numbers. At his word, `86d34e9` gives the boxes that offer to drop a record one function and one remembered answer
+(decision 15). His own `0c5e680` comments out every `markReplacedListEntry()` call, so L's marking no longer runs, drops
+`ee0736d`'s narrowing of R, and makes `restoredFileSQLrow()` refuse to run while `CurrentSLD` is empty, which the batch
+undo empties: seen in passing Y, which his `5d16f13` fixes. His `30cf0a0` gives the batch's two boxes their own
+remembered answer again. The other small things, b (its right-click half), d, e, f and h, and seen in passing W and X
+are open.
 
 ## Terms
 
@@ -195,7 +199,8 @@ such undo does the same and only says so, «ERROR: Undo MOVE failed. The selecte
 action was removed from the history.» after a «Yes». «Cancel» and a closed box remember nothing. The batch undo of two
 files or more still counts such files as failed, with no question. Since `86d34e9`, at Marius's word (decision 15), the
 box has «Yes» and «No» alone; Escape or closing it keeps the record and remembers nothing, as «Cancel» did, and its
-remembered answer is the one every box that offers to drop a record shares (SOA1, SOA2).
+remembered answer is the one every box that offers to drop a record shares (SOA1, SOA2); since Marius's `30cf0a0` the
+single undo's boxes share it, the batch's two boxes keeping one of their own.
 
 Runs with the fix: **UK.4**, «No»: no folder made, the record kept. **UL.1** and **UM.1**, «No», then #2 undone: #1
 reads «Yes» and brings a.png back (UM.1's third step). **UM.2**, «Yes»: the record cleared, no folder made, the list's
@@ -680,7 +685,8 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
   at Marius's word; SPC2.2, SPC2.5c, SPC2.5e, SPC2.5t); since `86d34e9` «Abort» stands in place of «Cancel», with the
   same effect (SOA3.1). The remembered answer is the single undo's, then kept by `undoMissingFileChoice()`, so a ticked
   answer in either box answers both (SPC2.7, SPC3); since `86d34e9` `undoKeptRecordChoice()` keeps it for every box that
-  offers to drop a record (decision 15). The summary says «Missing
+  offers to drop a record (decision 15), and since Marius's `30cf0a0` the batch's two boxes keep an answer of their own
+  (`undoChoiceKeepRecords(…, "b")`), apart from the single undo's. The summary says «Missing
   files: N», with «, removed from the history» when they were, in place of «Failed to perform UNDO for N files». The
   same box serves «Undo actions for the selection» (SPC2.6). The batch's files are read twice, once to count them. Rows
   kept for other reasons still stop «Undo last action(s)»: seen in passing N.
@@ -744,7 +750,9 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
   (SPL.4). In the batch undo the restored files' own entries stayed marked deleted, and the entries of the files in the
   way took their place (SPL.3, seen in passing P). Fixed in `3b94de5` with P, as Marius chose (decision 12): both undos
   mark the entry of the file «Overwrite» sends to the bin as deleted, as the move undo does (SPL.1-SPL.4). In a database
-  list the rows stay as they were (seen in passing Q).
+  list the rows stay as they were (seen in passing Q). Since Marius's `0c5e680` every `markReplacedListEntry()` call is
+  commented out, these two and the move undo's among them: no undo marks the entry of the file in the way, and two
+  entries name one file again (SPL.1-SPL.4, SPL.6, SOD.1, SOD.2, SPX.3, SQR.1, SQR.5, STR.1 at `228ec79`).
 
 - ✅ **M. The first favourite cannot be added while no favourites file exists** (run SPA.2, SPA2.3-SPA2.5): adding a
   folder or a list to the folder favourites (`addFolderSldATfavorites()` :27398, from the favourites menu, the omnibox
@@ -768,8 +776,9 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
   copy whose copy is gone, as it drops moves already back, and counts «Copies already gone: N»; the single undo asks
   for such a copy with the missing-file box (SGC). After a press that kept records, a box lists their counts and asks
   «Remove them from the history? No file is moved or deleted.», with «Yes», «No» (the default) and «Do not ask again
-  in this session», whose answer is remembered apart from the missing-file boxes' (one answer for both since `86d34e9`:
-  a ticked answer in the missing-files box answers this box in the same press, SOA3.2); the summary adds «, removed
+  in this session», whose answer is remembered apart from the missing-file boxes' (one answer for all since `86d34e9`,
+  and since Marius's `30cf0a0` one for the batch's two boxes, apart from the single undo's: a ticked answer in the
+  missing-files box answers this box in the same press, SOA3.2); the summary adds «, removed
   from the history» to the lines counted, and an aborted batch asks nothing (SKD.1-SKD.4, SKD2.1, SKD2.2). When the press runs
   the single undo, its conflict box offers «Skip file», without the checkbox, and a record it keeps, by «Skip file», an
   error or «No» to a copy's question, gets the same box, naming the reason; «Cancel» asks nothing, and the panel's own
@@ -795,7 +804,8 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
   listed file at the path, that file's entry took the restored file's place (SPL.3). With the entries still selected, as
   right after a batch delete, they came back (SPX.2). Found by the runs of L at `6e80101`. Fixed in `3b94de5` with L: the
   batch looks for «||» and the path, as the single undo does; the entries come back, and in a database list their rows
-  are live again (SPX.1, SPL.3, SPY).
+  are live again (SPX.1, SPL.3, SPY). At `228ec79` the entries still come back (SPX.1), but L's marking is off (SPL.3),
+  and the rows stay marked deleted: seen in passing Y (SPY.1).
 
 - ✅ **Q. In a database list, a restored file can be left with no row** (run SPL.4, SPL.5, SPQ): a QPV rename or move onto
   the path of a deleted file deletes that file's row (`moveSQLdbEntry()`), and the undo of the delete then updates the
@@ -823,7 +833,9 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
   gave a second entry, and the first named a row that was gone (SRB1, SRB2 on the text of `c1f18a0`). Since `ee0736d`
   the row goes only when the list holds the path as an entry marked deleted, R's case; elsewhere the insert revives the
   row, as before (SRB1, SRB2, STR.1). The database is asked first, so the list is read only for a path whose row is
-  marked deleted.
+  marked deleted. Since Marius's `0c5e680` the list test is gone: every row marked deleted at the path goes before the
+  insert, as at `45d6ca6`, and SRB1.1 and SRB2.1 give the second entry again, the first naming a row that is gone (at
+  `228ec79`).
 
 - ✅ **S. Quick search does not find the history's items by «delete»** (read; run SPS): the keywords of «Undo history» and
   the «Undo previous/last action(s)» items name rename, move and copy, not delete (`kMenu()` at `eb7d34c`: :69426,
@@ -877,6 +889,14 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
   reads its entries back from the database after the scan, as the folder import of a .SLDB does, the numbers are right.
   `SaveDBfilesList()` gives the number before counting it up. Found while checking that T's site was the only one; not
   run.
+
+- ✅ **Y. In a database list, the batch undo of a delete leaves the restored files' rows marked deleted** (run SPY.1,
+  SQR.3 at `228ec79`): Marius's `0c5e680` makes `restoredFileSQLrow()` return 0 when `CurrentSLD` is empty, and
+  `batchUndoFileActs()` empties `CurrentSLD` while it runs (:97275 at `30cf0a0`). So the files come back, the summary
+  adds «Failed to update the database entries of 2 files», and their rows stay marked deleted (SPY.1, where `c1f18a0`
+  made them live); a file whose row a rename had deleted gets none, and drops out when the list is opened again
+  (SQR.3). The single undo keeps `CurrentSLD` and writes its row (read). Found by comparing the runs at `228ec79` with
+  those at `c1f18a0` and `ee0736d`. Fixed by Marius in `5d16f13`: the guard tests `SLDtypeLoaded` alone (not run).
 
 ---
 
@@ -940,8 +960,8 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
     from another; should the batch undo drop its «Impossible» records, ask, or pass over them? And M, found while
     checking A: fix it now? **Answered** in `3c23830`, `cbab8cf`, `06b0c89` and `e6de1ee`: refuse it, and «Remove
     inexistent entries» drops a stored one; the time stamp and a number counted in the session; ask once, sharing the
-    single undo's remembered answer, and with «Cancel» since `91d2ae1`, which he asked for after the fix («Abort» since
-    `86d34e9`); M fixed.
+    single undo's remembered answer (the batch's own since `30cf0a0`), and with «Cancel» since `91d2ae1`, which he asked
+    for after the fix («Abort» since `86d34e9`); M fixed.
 12. Seen in passing E, F, K and L: should only a ticked «Skip file» skip with no box, or every conflict ask; should the
     box and the bin show the file in the way by its own name; how should the summary count a non-identical copy kept;
     should L's fix cover P, the batch's lookup it needs, and Q? **Answered** in `4c1b96a`, `8756835`, `6c20778` and
@@ -952,9 +972,9 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
     file get a row of its own; should a file added at a deleted file's path get a new row and entry or take the deleted
     entry; which keywords? **Answered** in `e497519`, `fdd3795`, `8001ae0`, `9cfaca6`, `45d6ca6` and `a6190b3`: ask to
     drop them (not my recommendation, which was to pass over them), every record kept, with an answer remembered apart
-    from the missing-file boxes' (shared since `86d34e9`, decision 15), and «Skip file» in the one-file box; drop the
-    gone copy and count it; drop the record; a row of its own; a new row and entry; «delete» on the six items and the
-    action words on the main menu's «Undo history».
+    from the missing-file boxes' (shared since `86d34e9`, with the batch's missing-files box alone since `30cf0a0`,
+    decision 15), and «Skip file» in the one-file box; drop the gone copy and count it; drop the record; a row of its
+    own; a new row and entry; «delete» on the six items and the action words on the main menu's «Undo history».
 14. Seen in passing T, U and V, found while fixing N to S: fix the row number of an added file now; mark a record whose
     file a later action moved on and refuse its undo, or ask; keep a copy whose source is gone, or make the source again
     from it? **Answered** in `854c0e3`, `5619897` and `c1f18a0`: fix it now; «No» and a refusal that names the later
@@ -965,7 +985,11 @@ l. ✅ **Dead code** (read): the list's option `"Count" p` (:96392; `p` is never
     one box helper for the single box and the batch's two; the box's closing words; which batch boxes. **Answered** in
     `86d34e9`: every single undo; no helper around `msgBoxWrapper()` (the batch's boxes stay written out), and
     `undoKeptRecord()` kept as the one function once he heard of its 12 calls; each box's words as they were, the calls
-    passing the whole question; «Abort» in the missing-files box alone, the conflict boxes keeping «Cancel».
+    passing the whole question; «Abort» in the missing-files box alone, the conflict boxes keeping «Cancel». Then
+    Marius's `30cf0a0` renamed them `undoKeepRecordsPrompt()` and `undoChoiceKeepRecords()` and gave the batch's two
+    boxes an answer of their own (`undoChoiceKeepRecords(…, "b")`): a ticked answer in the single undo's boxes no
+    longer answers the batch's, nor the other way round. At his word the parameters `msgo`, `msgu` and `msgq` became
+    `outcome`, `cause` and `question` (`d1296c4`).
 
 ---
 
