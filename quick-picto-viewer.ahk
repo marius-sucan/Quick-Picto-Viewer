@@ -32248,9 +32248,7 @@ UIcoreFolderPasteFoldersInto(thisFolder, dummy:="", gactu:="", fSrc:="", fDest:=
       friendly := "MOVING"
       filesActu := "FO_MOVE"
    } Else
-   {
       Return 1
-   }
 
    line := ""
    changeMcursor()
@@ -32314,7 +32312,8 @@ UIcoreFolderPasteFoldersInto(thisFolder, dummy:="", gactu:="", fSrc:="", fDest:=
          msgBeepTimer("Operation aborted while " friendly " the folder:`n" line "\")
    } Else
    {
-      If (filesActu="FO_MOVE" && isExplorerModeA=1 && quickMode!=1 && !skipped && clipStamp=DllCall("GetClipboardSequenceNumber", "UInt"))
+      nstamp := DllCall("GetClipboardSequenceNumber", "UInt")
+      If (filesActu="FO_MOVE" && isExplorerModeA=1 && quickMode!=1 && !skipped && clipStamp=nstamp)
          Try Clipboard := ""
       
       friendly2 := (quickMode!=1) ? "from the clipboard " : ""
