@@ -66181,7 +66181,7 @@ OpenFolders(dummy:="", noDialog:=0) {
       newStaticFoldersListCache := []
       prevOpenFolderPath := StrReplace(SelectedDir, "|")
       INIaction(1, "prevOpenFolderPath", "General")
-      coreOpenFolder(SelectedDir, 1, 1, 1)
+      coreOpenFolder(SelectedDir, 1, 1)
       If (maxFilesIndex>0)
          SLDtypeLoaded := 1
       ; Else resetMainWin2Welcome()
@@ -66460,7 +66460,7 @@ FileExploreSiblingsNav(direction, isInLoop:=0, returnObj:=0, ByRef iLevel:=0, fo
    }
 }
 
-coreOpenFolder(thisFolder, doOptionals:=1, openFirst:=0, doReset:=0, safeMode:=0) {
+coreOpenFolder(thisFolder, doOptionals:=1, openFirst:=0, safeMode:=0) {
    testThis := StrReplace(thisFolder, "|")
    mustOpenStartFolder := ""
    If FolderExist(testThis)
@@ -66475,11 +66475,7 @@ coreOpenFolder(thisFolder, doOptionals:=1, openFirst:=0, doReset:=0, safeMode:=0
       r := GetFilesList(thisFolder "\*")
       If (maxFilesIndex<1 || !maxFilesIndex) && (safeMode=0)
       {
-         If (!CurrentSLD || doReset=1)
-            resetMainWin2Welcome()
-         Else
-            FadeMainWindow()
-
+         resetMainWin2Welcome()
          msgBeepTimer("ERROR: Found no recognized image files in the folder`n" thisFolder "\")
          setWindowTitle(appTitle " v" appVersion, 1)
          Return
@@ -66719,14 +66715,14 @@ OpenDialogFiles() {
          Return
       } Else 
       {
-         coreOpenFolder(doNotRecursive SelectedDir, 0, 0, 1)
+         coreOpenFolder(doNotRecursive SelectedDir, 0)
          currentFilesListModified := 0
          SlidesMusicSong := ""
          If (doNotRecursive && maxFilesIndex<1)
          {
             msgResult := msgBoxWrapper(appTitle ": Confirmation", "You have selected " SelectedDir "\ to open without recursive scanning. QPV found no supported image files.`n`nWould you like to recursively scan the given folder?", 4, 0, "question")
             If (msgResult="Yes")
-               coreOpenFolder(SelectedDir, 0, 0, 1)
+               coreOpenFolder(SelectedDir, 0)
          }
       }
 
@@ -73998,7 +73994,7 @@ OpenRecentEntry(menuItem, modus:=0) {
         If FolderExist(prevOpenFolderPath)
            INIaction(1, "prevOpenFolderPath", "General")
 
-        coreOpenFolder(newEntry, 1, 0, 1)
+        coreOpenFolder(newEntry, 1)
         currentFilesListModified := 0
         SlidesMusicSong := ""
         If (maxFilesIndex>0)
@@ -74732,7 +74728,7 @@ tryOpenGivenFolder(thisFolder, oldFolder, oldIndex, askFirst:=0, recursive:=0) {
    maxFilesIndex := 0
    SLDtypeLoaded := 1
    prefixu := (recursive=1) ? "" : "|"
-   coreOpenFolder(prefixu thisFolder, 0, 0, 0, 1)
+   coreOpenFolder(prefixu thisFolder, 0, 0, 1)
    If (maxFilesIndex<1 && recursive!=1)
    {
       addJournalEntry("Failed to find image files in: |" thisFolder)
@@ -74748,7 +74744,7 @@ tryOpenGivenFolder(thisFolder, oldFolder, oldIndex, askFirst:=0, recursive:=0) {
 
       If (btnu="Yes")
       {
-         coreOpenFolder(thisFolder, 0, 0, 0, 1)
+         coreOpenFolder(thisFolder, 0, 0, 1)
          CurrentSLD := thisFolder
       } Else
          hasDeclined := 1
@@ -74759,7 +74755,7 @@ tryOpenGivenFolder(thisFolder, oldFolder, oldIndex, askFirst:=0, recursive:=0) {
    If (maxFilesIndex<1 && FolderExist(oldFolderu))
    {
       addJournalEntry("Failed to recursively find image files in: " thisFolder "\`nReopening initial folder: " oldFolder)
-      coreOpenFolder(oldFolder, 0, 0, 0, 1)
+      coreOpenFolder(oldFolder, 0, 0, 1)
       CurrentSLD := oldFolder
       hasFailed := 1
    } Else If (maxFilesIndex<1 && canReopen=1 && reopenList=1)
