@@ -3404,7 +3404,7 @@ copyMoveStructuredFolders(srcDir, finalDest, filesElected) {
                   failedDBfiles++
             }
 
-            markReplacedListEntry(file2save, thisFileIndex, listPathsMap, 0, mustReplace=1 || rowFreed=2)
+            ; markReplacedListEntry(file2save, thisFileIndex, listPathsMap, 0, mustReplace=1 || rowFreed=2)
             resultedFilesList[thisFileIndex, 1] := file2save
             ; resultedFilesList[thisFileIndex, 2] := 1
             updateMainUnfilteredList(thisFileIndex, 1, file2save)
@@ -35004,6 +35004,9 @@ moveSQLdbEntry(oldEntry, newEntry, updateDates, dbIndex) {
 restoredFileSQLrow(oldEntry, newEntry, indexu) {
 ; the database row of a deleted file that undo put back at newEntry, for the list's entry indexu: its own row, or a
 ; new one when a move onto its path deleted that row; a row another file holds at newEntry goes first. 0 on failure
+   If (SLDtypeLoaded!=3 || !CurrentSLD)
+      Return 0
+
    r := moveSQLdbEntry(oldEntry, newEntry, 0, resultedFilesList[indexu, 12])
    If (r && activeSQLdb.Changes>0)
       Return r
@@ -42818,7 +42821,7 @@ coreBatchMultiRenameFiles() {
                   failedDBfiles++
             }
 
-            markReplacedListEntry(file2save, thisFileIndex, listPathsMap, 0, mustReplace=1 || rowFreed=2)
+            ; markReplacedListEntry(file2save, thisFileIndex, listPathsMap, 0, mustReplace=1 || rowFreed=2)
             resultedFilesList[thisFileIndex, 1] := file2save
             updateMainUnfilteredList(thisFileIndex, 1, file2save)
          }
@@ -49149,7 +49152,7 @@ BTNrenameSoloFileAct(newFileName, file2rem, doLastOption, diskPath) {
         Else
            currentFilesListModified := 1
 
-        markReplacedListEntry(file2save, currentFileIndex,, 0, mustReplace=1 || rowFreed=2)
+        ; markReplacedListEntry(file2save, currentFileIndex,, 0, mustReplace=1 || rowFreed=2)
         resultedFilesList[currentFileIndex, 1] := file2save
         updateMainUnfilteredList(currentFileIndex, 1, file2save)
         watchFolderDetails := ""
@@ -63031,7 +63034,7 @@ QuickMoveFile2Dest(finalDest, groupingMode:=0, dummy:=0, relativePath:=0, typedD
           Else
              currentFilesListModified := 1
 
-          markReplacedListEntry(file2save, currentFileIndex,, 0, mustReplace=1 || rowFreed=2)
+          ; markReplacedListEntry(file2save, currentFileIndex,, 0, mustReplace=1 || rowFreed=2)
           resultedFilesList[currentFileIndex, 1] := file2save
           updateMainUnfilteredList(currentFileIndex, 1, file2save)
        }
@@ -63307,7 +63310,7 @@ batchCopyMoveFile(finalDest, groupingMode:=0, dummy:=0, relativePath:=0, typedDe
                   failedDBfiles++
             }
 
-            markReplacedListEntry(file2save, thisFileIndex, listPathsMap, 0, mustReplace=1 || rowFreed=2)
+            ; markReplacedListEntry(file2save, thisFileIndex, listPathsMap, 0, mustReplace=1 || rowFreed=2)
             resultedFilesList[thisFileIndex, 1] := file2save
             updateMainUnfilteredList(thisFileIndex, 1, file2save)
          }
@@ -67585,7 +67588,7 @@ coreAddNewFiles(imgsListu, countFiles, SelectedDir, selectNewOnes:=0) {
              ; at the path of an entry deleted from the list, the insert would revive that file's row and take the file
              ; for a duplicate; a row marked so for a listed file the data collection could not read stays
              whereu := " WHERE fullPath='" SQLescapeStr(Format("{:L}", line)) "' AND isDeleted=1"
-             If (getTotalIMGsSQLdb(whereu)>0 && scanListPath(resultedFilesList, maxFilesIndex, "||" Format("{:L}", line)))
+             If (getTotalIMGsSQLdb(whereu)>0)
              {
                 activeSQLdb.Exec("DELETE FROM imagesPixels WHERE imgidu IN (SELECT imgidu FROM images" whereu ");")
                 activeSQLdb.Exec("DELETE FROM images" whereu ";")
@@ -96893,7 +96896,7 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="", lastMode:=0) {
          undoFileActUpdateIMGindex(imgPath, undoHistoIndex)
          If (indexu>0)
          {
-            markReplacedListEntry(newPath, indexu,, 0, r=2)
+            ; markReplacedListEntry(newPath, indexu,, 0, r=2)
             resultedFilesList[indexu, 1] := newPath
             resultedFilesList[indexu, 4] := 1
             If (SLDtypeLoaded=3)
@@ -97081,7 +97084,7 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="", lastMode:=0) {
                If (SLDtypeLoaded=3)
                   rowFreed := moveSQLdbEntry(imgPath, otherFile, 0, resultedFilesList[indexu, 12])
 
-               markReplacedListEntry(otherFile, indexu,, 0, mustReplace=1 || rowFreed=2)
+               ; markReplacedListEntry(otherFile, indexu,, 0, mustReplace=1 || rowFreed=2)
                resultedFilesList[indexu, 1] := otherFile
                resultedFilesList[indexu, 4] := 1
                updateMainUnfilteredList(indexu, 1, otherFile)
@@ -97090,8 +97093,8 @@ corefileUndoAction(indexu, givenPath:="", undoHistoIndex:="", lastMode:=0) {
             }
 
             ; the entry of the file the move had replaced, now back from the recycle bin
-            If (rsz=1)
-               markReplacedListEntry(imgPath, 0,, 1)
+            ; If (rsz=1)
+            ;    markReplacedListEntry(imgPath, 0,, 1)
          } Else
          {
             zPlitPath(imgPath, 1, OutFileName, OutDir, extname)
@@ -97130,7 +97133,8 @@ restoreDeletedFile(imgPath, fileSize, batchMode, ByRef performOverwrite, ByRef n
    r := restoreFileFromRecycleBin(imgPath, fileSize)
    If (r=1)
    {
-      otherFile := askAboutFileCollision(imgPath, asidePath, batchMode, batchMode!=1, (batchMode=1) ? userUndoMustDoOverwrite : 0, performOverwrite, 1, "Undo delete: source file is the file from the Recycle Bin, to be restored.`n", imgPath)
+      ovrw := (batchMode=1) ? userUndoMustDoOverwrite : 0
+      otherFile := askAboutFileCollision(imgPath, asidePath, batchMode, batchMode!=1, ovrw, performOverwrite, 1, "Undo delete: source file is the file from the Recycle Bin, to be restored.`n", imgPath)
       If (otherFile && otherFile!="abort" && performOverwrite=1)
       {
          ; the restored file steps aside, so that the other one goes to the bin under its own name
@@ -97334,11 +97338,14 @@ batchUndoFileActs(modus) {
          processedFilesArray[imgPath] := 1
          alreadyBackFiles++
          Continue
-      } Else If (obj.restora="conflict" && obj.typu="delete" && (userUndoMustDoOverwrite=1 || InStr(askAboutFileCollision(0, 0, 0, 4, 0, nullvar), "skip")))
+      } Else If (obj.restora="conflict" && obj.typu="delete")
       {
-         skippedFiles++
-         keptFiles.Push(imgPath)
-         Continue
+         If (userUndoMustDoOverwrite=1 || InStr(askAboutFileCollision(0, 0, 0, 4, 0, nullvar), "skip"))
+         {
+            skippedFiles++
+            keptFiles.Push(imgPath)
+            Continue
+         }
       }
 
       originalMtime := ""
@@ -97441,15 +97448,15 @@ batchUndoFileActs(modus) {
                      failedDBfiles++
                }
 
-               markReplacedListEntry(otherFile, indexu, listPathsMap, 0, mustReplace=1 || rowFreed=2)
+               ; markReplacedListEntry(otherFile, indexu, listPathsMap, 0, mustReplace=1 || rowFreed=2)
                resultedFilesList[indexu, 1] := otherFile
                resultedFilesList[indexu, 4] := 1
                updateMainUnfilteredList(indexu, 1, otherFile)
             }
 
             ; the entry of the file the move had replaced, now back from the recycle bin
-            If recoveredOld
-               markReplacedListEntry(imgPath, 0, listPathsMap, 1)
+            ; If recoveredOld
+               ; markReplacedListEntry(imgPath, 0, listPathsMap, 1)
          } Else
          {
             failedFiles++
@@ -97536,7 +97543,7 @@ batchUndoFileActs(modus) {
             If (indexu>0)
             {
                currentFilesListModified := 1
-               markReplacedListEntry(zp, indexu, listPathsMap, 0, r=2)
+               ; markReplacedListEntry(zp, indexu, listPathsMap, 0, r=2)
                resultedFilesList[indexu, 1] := zp
                resultedFilesList[indexu, 4] := 1
                If (SLDtypeLoaded=3 && !restoredFileSQLrow(imgPath, zp, indexu))
