@@ -32182,14 +32182,6 @@ UIcoreFolderPasteFoldersInto(thisFolder, dummy:="", gactu:="", fSrc:="", fDest:=
       listu := fSrc "`n"
    }
 
-   thisFolder := folderTreeNormalizePath(thisFolder)
-   If !FolderExist(thisFolder)
-   {
-      friendly_name := (quickMode!=1) ? "paste the folder(s) inside it" : "perform the intended folder action"
-      If !askRecreateFolder(thisFolder, friendly_name)
-         Return
-   }
-
    If (quickMode!=1)
    {
       showTOOLtip("Importing clipboard content...")
@@ -32218,6 +32210,14 @@ UIcoreFolderPasteFoldersInto(thisFolder, dummy:="", gactu:="", fSrc:="", fDest:=
       Return msgBeepTimer("WARNING: Found no folder to " (InStr(msgResult, "Copy") ? "COPY" : "MOVE"))
    Else If !foldersCount
       Return msgBeepTimer("WARNING: Found no folders in the clipboard")
+
+   thisFolder := folderTreeNormalizePath(thisFolder)
+   If !FolderExist(thisFolder)
+   {
+      friendly_name := (quickMode!=1) ? "paste the folder(s) inside it" : "perform the intended folder action"
+      If !askRecreateFolder(thisFolder, friendly_name)
+         Return
+   }
 
    If (quickMode!=1)  
    {
