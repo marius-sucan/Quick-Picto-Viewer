@@ -32198,6 +32198,8 @@ UIcoreFolderPasteFoldersInto(thisFolder, dummy:="", gactu:="", fSrc:="", fDest:=
       SetTimer, RemoveTooltip, -200
    }
 
+   ; Explorer's «Copy as path» puts each path in quotation marks
+   listu := StrReplace(listu, """")
    foldersList := ""
    foldersCount := skipped := 0
    Loop, Parse, listu, `n,`r
