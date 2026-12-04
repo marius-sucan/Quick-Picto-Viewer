@@ -1248,6 +1248,28 @@ Class SQLiteDB {
       Return True
    }
    ; ===================================================================================================================
+   ; METHOD SetLastInsertRowID   Set the value LastInsertRowID() returns until the next row is inserted
+   ; Parameters:                 RowID       - The value to set
+   ; Return values:              On success  - True
+   ;                             On failure  - False, ErrorMsg / ErrorCode contain additional information
+   ; ===================================================================================================================
+   SetLastInsertRowID(RowID := 0) {
+      This.ErrorMsg := ""
+      This.ErrorCode := 0
+      This.SQL := ""
+      If !(This._Handle) {
+         This.ErrorMsg := "Invalid database handle!"
+         Return False
+      }
+      DllCall("SQLite3.dll\sqlite3_set_last_insert_rowid", "UPtr", This._Handle, "Int64", RowID, "Cdecl")
+      If (ErrorLevel) {
+         This.ErrorMsg := "DllCall sqlite3_set_last_insert_rowid failed!"
+         This.ErrorCode := ErrorLevel
+         Return False
+      }
+      Return True
+   }
+   ; ===================================================================================================================
    ; METHOD TotalChanges   Get the number of changed rows since connecting to the database
    ; Parameters:           ByRef Rows  - Variable to store the number of rows
    ; Return values:        On success  - True, Rows contains the number of rows

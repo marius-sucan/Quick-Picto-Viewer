@@ -34653,7 +34653,6 @@ remCurrentEntry(silentus:=0, whichIndex:=0) {
 }
 
 addSQLdbEntry(fileNamu, imgPath, fileSizu, fileMdate, fileCdate, simple:=0, factCheck:=1) {
-   Static prevIDu := 0
    fileNamu := Format("{:L}", fileNamu)
    imgPath := Format("{:L}", imgPath)
    fileMdate := SubStr(fileMdate, 1, 12)
@@ -34664,6 +34663,8 @@ addSQLdbEntry(fileNamu, imgPath, fileSizu, fileMdate, fileCdate, simple:=0, fact
       SQLstr := "INSERT INTO images (imgidu, isDeleted, imgfile, imgfolder, fsize, fmodified, fcreated) VALUES (" sqlDBrowID ", 0, '" fileNamu "', '" imgPath "', '" fileSizu "', '" fileMdate "', '" fileCdate "') ON CONFLICT(fullPath) DO UPDATE SET isDeleted=0;"
 
       ; ToolTip, % activeSQLdb.ErrorMsg " === " sqlDBrowID , , , 2
+   If (factCheck=1)
+      activeSQLdb.SetLastInsertRowID(0)   ; an upsert that updates a row leaves it at 0
    If !activeSQLdb.Exec(SQLStr)
    {
       If InStr(activeSQLdb.ErrorMsg, "constraint failed")
@@ -34683,14 +34684,10 @@ addSQLdbEntry(fileNamu, imgPath, fileSizu, fileMdate, fileCdate, simple:=0, fact
    If (factCheck=1)
    {
       activeSQLdb.LastInsertRowID(alolu)
-      thisIDu := alolu CurrentSLD
-      ; ToolTip, % prevIDu "==" thisIDu "==" sqlDBrowID , , , 2
-      If (thisIDu!=prevIDu && alolu)
-      {
-         prevIDu := thisIDu
-         sqlDBrowID++
-      } Else Return "err"
-   } Else sqlDBrowID++
+      If !alolu
+         Return "err"
+   }
+   sqlDBrowID++
 }
 
 updateSQLdbEntryImgRes(fullPath, imgResu, fileInfos, dbIndex, indexu:=0) {
