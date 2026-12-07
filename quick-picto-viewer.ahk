@@ -55515,7 +55515,7 @@ PanelPrintImage() {
     GuiAddEdit("x+5 w" EditWid " hp gupdateUIprintPreview r1 limit2 +number -multi -wantTab -wrap veditFc", PrintCopies, "Copies")
     Gui, Add, UpDown, vPrintCopies gupdateUIprintPreview Range1-99, % PrintCopies
     Gui, Add, Text, x+5 hp +0x200, copies to print
-    If (RegExMatch(getIDimage(currentFileIndex), "i)(.\.pdf|tiff|tif)$") && totalFramesIndex>1 || (InStr(filesFilter, "i)(QPV:PAGES:")=1))
+    If (RegExMatch(getIDimage(currentFileIndex), "i)(.\.pdf|tiff|tif)$") && totalFramesIndex>0 || (InStr(filesFilter, "i)(QPV:PAGES:")=1))
     {
        Gui, Add, Text, xs y+10 +0x200 +hwndhTemp, Pages to print
        GuiAddDropDownList("x+5 wp gupdateUIprintPreview AltSubmit Choose" PrintPDFpagesRange " vPrintPDFpagesRange", "Current|All|Given range", [hTemp])
@@ -55722,10 +55722,10 @@ BtnStartPrintingNow(a, b) {
    showTOOLtip("Please wait, preparing to print the image")
    zPlitPath(imgPath, 0, OutFileName, OutDir)
    Sleep, 2
-   multiFramesMode := (RegExMatch(imgPath, "i)(.\.pdf|tiff|tif)$") && totalFramesIndex>1) ? 1 : 0
+   multiFramesMode := (RegExMatch(imgPath, "i)(.\.pdf|tiff|tif)$") && totalFramesIndex>0) ? 1 : 0
    If (multiFramesMode=1 && markedSelectFile<2 && PrintPDFpagesRange>1)
    || (multiFramesMode=1 && InStr(c, "active") && PrintPDFpagesRange>1)
-      batchImgPrinting(PrintOptions, 1, imgPath, totalFramesIndex)
+      batchImgPrinting(PrintOptions, 1, imgPath, totalFramesIndex + 1)
    Else If (InStr(filesFilter, "i)(QPV:PAGES:")=1 && PrintPDFpagesRange>1)
       batchImgPrinting(PrintOptions, 1, imgPath, maxFilesIndex)
    Else If (markedSelectFile>1 && !InStr(c, "active"))
@@ -55743,17 +55743,17 @@ batchImgPrinting(PrintOptions, multiFramesMode:=0, givenFile:=0, totalPages:=0) 
       imgPath := givenFile
       If (PrintPDFpagesRange=3)
       {
-         kk := Trimmer(PrintPDFpagesGivenEdit)
-         pp := StrReplace(PrintPDFpagesGivenEdit, "-",, dashes)
-         pp := StrSplit(PrintPDFpagesGivenEdit, "-")
-         pp[1] := Trimmer(pp[1])
-         pp[2] := Trimmer(pp[2])
-         If (dashes!=1 || !isNumber(pp[1]) || !isNumber(pp[2]) )
+         If !RegExMatch(PrintPDFpagesGivenEdit, "^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$", pp)
          {
-            msgBoxWrapper(appTitle ": ERROR", "Incorrect range provided. Please provide two numbers separated by one dash (-).", 0, 0, "warning")
+            msgBoxWrapper(appTitle ": ERROR", "Incorrect range provided. Please provide a page number, or two numbers separated by one dash (-).", 0, 0, "warning")
             SetTimer, PanelPrintImage, -250
             Return
          }
+
+         If (pp2="")
+            pp2 := pp1
+         startIndex := clampInRange(Min(pp1, pp2), 1, totalPages)
+         endIndex := clampInRange(Max(pp1, pp2), 1, totalPages)
       }
    }
 
@@ -55766,16 +55766,10 @@ batchImgPrinting(PrintOptions, multiFramesMode:=0, givenFile:=0, totalPages:=0) 
    doStartLongOpDance()
    backCurrentSLD := CurrentSLD
    CurrentSLD := ""
-   startIndex := (PrintPDFpagesRange=3) ? min(pp[1], pp[2]) : 0
-   endIndex := (PrintPDFpagesRange=3) ? max(pp[1], pp[2]) : totalPages
-   If (PrintPDFpagesRange=3 && endIndex>totalPages)
-      endIndex := totalPages
-   If (PrintPDFpagesRange=3 && startIndex<0)
-      startIndex := 0
 
    filesElected := (multiFramesMode=1) ? totalPages : getSelectedFiles(0, 1)
    If (multiFramesMode=1 && PrintPDFpagesRange=3)
-      filesElected := endIndex - startIndex
+      filesElected := endIndex - startIndex + 1
 
    labelu := (multiFramesMode=1) ? "pages" : "images"
    alabelu := (multiFramesMode=1) ? "pages" : "files"
