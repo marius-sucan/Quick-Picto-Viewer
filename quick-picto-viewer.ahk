@@ -105101,6 +105101,8 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
    If (!gPrint || E="fail")
    {
       addJournalEntry(A_ThisFunc "(): failed to create Graphics object")
+      Gdip_DeleteGraphics(gPrint)
+      trGdip_DisposeImage(pBitmap, 1)
       Return -3
    }
 
@@ -105128,6 +105130,10 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
       If !validBMP(mainBMP)
       {
          addJournalEntry(A_ThisFunc "(). ERROR: invalid bitmap.")
+         Gdip_DeleteGraphics(gPrint)
+         trGdip_DisposeImage(pBitmap, 1)
+         Gdip_DisposeImageAttributes(imageAttribs)
+         Gdip_DisposeEffect(pEffect)
          Return -1
       }
 
