@@ -298,17 +298,27 @@ SGDIPrint_GetHDCfromPrintDlg(hwndOwner) {
      return 0
 
   ansiUnicodeOffSet := (A_IsUnicode=1) ? 32 : 0
-  if (hDevNames := NumGet(PRINTDIALOG_STRUCT, A_PtrSize * 3))
+  if (hDevNames := NumGet(PRINTDIALOG_STRUCT, A_PtrSize * 3, "UPtr"))
+  {
+     If (pDevNames := DllCall("GlobalLock", "uptr", hDevNames, "uptr"))
+     {
+        ; DEVNAMES.wDeviceOffset, in characters
+        SGDIPrint.HDC_PrinterName := StrGet(pDevNames + NumGet(pDevNames + 0, 2, "UShort") * (A_IsUnicode ? 2 : 1))
+        DllCall("GlobalUnlock", "uptr", hDevNames)
+     }
      DllCall("GlobalFree", "uptr", hDevNames)
-  
-  if (hDevModeOutput := NumGet(PRINTDIALOG_STRUCT, A_PtrSize * 2))
-  { 
-     pDevModeOutput := DllCall("GlobalLock", "uptr", hDevModeOutput)
-     SGDIPrint.HDC_PrinterName := StrGet(NumGet(hDevModeOutput + 0, 0, "uptr"))
-     SGDIPrint.HDC_Orientation := NumGet(pDevModeOutput + 0, 44 + ansiUnicodeOffSet, "Short")
-     SGDIPrint.HDC_Color := NumGet(pDevModeOutput + 0, 60 + ansiUnicodeOffSet, "Short")
-     SGDIPrint.HDC_Copies := NumGet(pDevModeOutput + 0, 54 + ansiUnicodeOffSet, "Short")
-     DllCall("GlobalFree","uptr",hDevModeOutput)
+  }
+
+  if (hDevModeOutput := NumGet(PRINTDIALOG_STRUCT, A_PtrSize * 2, "UPtr"))
+  {
+     If (pDevModeOutput := DllCall("GlobalLock", "uptr", hDevModeOutput, "uptr"))
+     {
+        SGDIPrint.HDC_Orientation := NumGet(pDevModeOutput + 0, 44 + ansiUnicodeOffSet, "Short")
+        SGDIPrint.HDC_Color := NumGet(pDevModeOutput + 0, 60 + ansiUnicodeOffSet, "Short")
+        SGDIPrint.HDC_Copies := NumGet(pDevModeOutput + 0, 54 + ansiUnicodeOffSet, "Short")
+        DllCall("GlobalUnlock", "uptr", hDevModeOutput)
+     }
+     DllCall("GlobalFree", "uptr", hDevModeOutput)
   }
 
    ; Get the newly created printer device context.
