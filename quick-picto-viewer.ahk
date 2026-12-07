@@ -48616,7 +48616,12 @@ SearchIndexSelectAll(modus:="") {
             dropFilesSelection(1)
 
          thisIndex++
+         lastMatch := A_Index
          resultedFilesList[A_Index, 2] := (msgResult="add" || !msgResult) ? 1 : 0
+      } Else If (msgResult="subtract" && resultedFilesList[A_Index, 2]=1)
+      {
+         keptCount++
+         lastKept := A_Index
       }
    }
 
@@ -48626,11 +48631,23 @@ SearchIndexSelectAll(modus:="") {
    updateFilesSelectionInfos()
    ForceRefreshNowThumbsList()
    If (abandonAll=1)
+   {
       showDelayedTooltip("User abandoned the search.`n" friendly)
-   Else If !thisIndex
+   } Else If !thisIndex
+   {
       showDelayedTooltip("No matches found for:`n" userSearchString "`n" friendly)
-   Else If (modus!="quick" && wasReplace=1)
+   } Else If (modus!="quick" && wasReplace=1 && thisIndex=1)
+   {
+      currentFileIndex := lastMatch
+      showDelayedTooltip("One file matched the search criteria.`nIt is now the focused file.")
+   } Else If (modus!="quick" && keptCount=1)
+   {
+      currentFileIndex := lastKept
+      showDelayedTooltip("One file remains.`nIt is now the focused file.")
+   } Else If (modus!="quick" && wasReplace=1)
+   {
       navSelectedFiles(1)
+   }
 
    dummyTimerDelayiedImageDisplay(50)
    SetTimer, RemoveTooltip, % -msgDisplayTime
