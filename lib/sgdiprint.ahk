@@ -180,7 +180,7 @@ SGDIPrint_OpenPrintingOptions(pPrinterName, ByRef pDevModeOutput, MainhWnd) {
   return out
 }
 
-SGDIPrint_GetHDCfromPrinterName(pPrinterName, dmOrientation:=0, dmColor:=0, dmCopies:=0, MainhWnd:=0, printDevMode:=0) {
+SGDIPrint_GetHDCfromPrinterName(pPrinterName, dmOrientation:=0, dmColor:=0, dmCopies:=0, MainhWnd:=0, ByRef printDevMode:=0) {
   Static dmSize := A_IsUnicode ? 68 : 36
   Static dmFields := dmSize + 4
        , DM_COPIES := "0x100"
@@ -197,6 +197,7 @@ SGDIPrint_GetHDCfromPrinterName(pPrinterName, dmOrientation:=0, dmColor:=0, dmCo
   If !out
      Return 0
 
+  ansiUnicodeOffSet := (A_IsUnicode=1) ? 32 : 0
   givenDevMode := 1
   If (!printDevMode)
   {
@@ -205,7 +206,6 @@ SGDIPrint_GetHDCfromPrinterName(pPrinterName, dmOrientation:=0, dmColor:=0, dmCo
       VarSetCapacity(pDevModeOutput, sizeDevMode, 0)
       out2 := DllCall("Winspool.drv\DocumentProperties", "Ptr", MainhWnd, "Ptr", pPrinter, "Ptr", &pPrinterName, "UPtr", &pDevModeOutput, "Ptr", 0, "UInt", 2, "Int")
 
-      ansiUnicodeOffSet := (A_IsUnicode=1) ? 32 : 0
       if (dmOrientation=1 || dmOrientation=2)
          NumPut(dmOrientation, pDevModeOutput, 44 + ansiUnicodeOffSet, "Short")
 
@@ -222,13 +222,14 @@ SGDIPrint_GetHDCfromPrinterName(pPrinterName, dmOrientation:=0, dmColor:=0, dmCo
       NumPut(updateFields, pDevModeOutput, dmFields, "UInt")
 
       out3 := DllCall("Winspool.drv\DocumentProperties", "UPtr", MainhWnd, "Ptr", pPrinter, "Ptr", &pPrinterName, "UPtr", &pDevModeOutput, "UPtr", &pDevModeOutput, "UInt", 10, "Int") 
-  } else pDevModeOutput := printDevMode
+      pDevMode := &pDevModeOutput
+  } else pDevMode := &printDevMode
 
   SGDIPrint.HDC_PrinterName := pPrinterName
-  SGDIPrint.HDC_Orientation := NumGet(pDevModeOutput, 44 + ansiUnicodeOffSet, "Short")
-  SGDIPrint.HDC_Color := NumGet(pDevModeOutput, 60 + ansiUnicodeOffSet, "Short")
-  SGDIPrint.HDC_Copies := NumGet(pDevModeOutput, 54 + ansiUnicodeOffSet , "Short")
-  hDC := DllCall("Gdi32.dll\CreateDC", "Ptr", 0, "WStr", pPrinterName, "Ptr", 0, "UPtr", &pDevModeOutput, "UPtr")
+  SGDIPrint.HDC_Orientation := NumGet(pDevMode + 0, 44 + ansiUnicodeOffSet, "Short")
+  SGDIPrint.HDC_Color := NumGet(pDevMode + 0, 60 + ansiUnicodeOffSet, "Short")
+  SGDIPrint.HDC_Copies := NumGet(pDevMode + 0, 54 + ansiUnicodeOffSet , "Short")
+  hDC := DllCall("Gdi32.dll\CreateDC", "Ptr", 0, "WStr", pPrinterName, "Ptr", 0, "UPtr", pDevMode, "UPtr")
 
   ; MsgBox, % dmColor "=" SGDIPrint.HDC_Color "|" SGDIPrint.HDC_Orientation
   If !givenDevMode
