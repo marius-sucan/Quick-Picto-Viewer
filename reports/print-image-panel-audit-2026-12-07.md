@@ -404,8 +404,8 @@ toggle, while a shape is drawn, or with a start folder it cannot open) is droppe
 
 Runs at `2a81959`, before the fix: PH as written (three questions in 7976 ms); PS and PS2 as above. With the fixes:
 PH2.1, one «Cancel»: one question, the thumbnails stay, no panel; PH2.2, asked again and answered «Discard»: the panel
-opens on the focused file; PH: one question, and its two other answers found no box; PS and PS2, «Save» five times: the
-save panel each time, and no print panel.
+opens on the focused file; PH: one question, its second answer found no box, and its third was never given; PS and PS2,
+«Save» five times: the save panel each time, and no print panel.
 
 Not run: Windows.
 
@@ -554,7 +554,9 @@ and the batch would load them itself.
 a. ✅ **The default printer is listed twice** (run PA.1): `SGDIPrint_GetDefaultPrinter() "||" SGDIPrint_EnumPrinters("|")`
    (:55406) puts the default first, chosen, and again among all the printers: «Brother_HL_L2350DW_series» twice, the
    machine's only printer. Fixed in `68f9834` with seen in passing E, on Marius's answer: the list holds each printer
-   once, the default chosen, else the first printer (PA.1 with the fix: «Brother_HL_L2350DW_series» once).
+   once, the default chosen, else the first printer (PA.1 with the fix: «Brother_HL_L2350DW_series» once). Run PV, with
+   the kit's printer queries answering three names: the default, second of the three, comes first, chosen, and each name
+   once; with no default the first is chosen; a default missing from the three comes first, chosen, before them.
 
 b. **«Set as default» says nothing** (run PA.8, the Windows call stubbed) and the list keeps the old default at its top
    (read: the list is not built again). The button changes the default printer of Windows, for every program, with no
@@ -623,14 +625,18 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
   blank, and `userMonitorImgPos` has no value at all, so on a new profile the wallpaper panel's «Adapt to desktop mode»
   list still opens with nothing chosen.
 
-- ✅ **B. The thumbnails' retry of finding 8 in four more functions** (read, not run): `PanelAutoColors()` (:62126),
-  `PanelAdjustColorsSimpleWindow()` (:93488) and `PanelImgAutoCrop()` (:101943) call themselves again after 150 ms,
-  `MenuPreviewFramesFilterList()` (:99705) after 300 ms, whether or not `ToggleThumbsMode()` left the thumbnails. Run PT
-  at `2a81959`: the three panels, from the thumbnails with an unsaved edit and another file focused, asked three times
-  in about 7 s each, ended only by «Discard». Fixed in `4c08d09` with finding 8, by the same rule: with the fix (PT2),
-  one «Cancel» gives one question and the thumbnails stay; asked again and answered «Discard», the panel opens.
-  `MenuPreviewFramesFilterList()` enters the thumbnails, where no save question comes, and calls itself again only if it
-  entered them; its usual route ran in PD.0.
+- ✅ **B. The thumbnails' retry of finding 8 in four more functions** (run for the first three, read for the fourth):
+  `PanelAutoColors()` (:62126), `PanelAdjustColorsSimpleWindow()` (:93488) and `PanelImgAutoCrop()` (:101943) call
+  themselves again after 150 ms, `MenuPreviewFramesFilterList()` (:99705) after 300 ms, whether or not
+  `ToggleThumbsMode()` left the thumbnails. Run PT at `2a81959`: the three panels, from the thumbnails with an unsaved
+  edit and another file focused, asked three times in about 7 s each, ended only by «Discard». With «Save» (PT3, at
+  `2a81959`), `PanelAutoColors()` and `PanelImgAutoCrop()` opened their own panel and dropped the save panel, as in
+  finding 8; `PanelAdjustColorsSimpleWindow()` opened its own as well, and the save panel replaced it 2.4 s after the
+  call, that panel having taken long enough to open for the second in which `CloseWindow()` refuses to pass. Fixed in
+  `4c08d09` with finding 8, by the same rule: with the fix, one «Cancel» gives one question and the thumbnails stay, and
+  asked again and answered «Discard», the panel opens (PT2); «Save» opens the save panel alone, for each of the three
+  (PT3). `MenuPreviewFramesFilterList()` enters the thumbnails, where no save question comes, and calls itself again
+  only if it entered them; its usual route ran in PD.0.
 
 - **C. `totalFramesIndex>1` elsewhere** (read): eleven more tests read the last page's index as a count, as finding 4's
   did, so a two-page document or a two-frame animation is left out: the swipe between frames (`winSwipeAction()` :5694),
@@ -652,13 +658,16 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
   small thing a: the first printer is chosen (PF2.4 with the fix: «Brother_HL_L2350DW_series», the page sent).
 
 - **F. `PrintPosX` is two variables in one** (run PR, read for the cause): the print panel's X slider writes the
-  super-global `PrintPosX`, which the viewport keeps its own state in: `ResizeImageGDIwin()` and
-  `toggleFreeIMGpanning()` set it to «C», `PanIMGonScreen()` to a direction, and `ToggleImageSizingMode()`,
-  `ToggleIMGalign()`, `HugeImagesCropResizeRotate()`, `ResizeIMGviewportSelection()` and
-  `CropImageInViewPortToSelection()` to «X». In PR the preview's X reads blank from the panel's second opening on, after
-  a print, at `2a81959` and with the fixes alike (and in the second kit's `F-PR`, not its `B-PR`). With «Automatically
+  super-global `PrintPosX`, which the viewport also uses, as a one-shot hint of how to place the image:
+  `ToggleImageSizingMode()`, `ToggleIMGalign()`, `HugeImagesCropResizeRotate()`, `ResizeIMGviewportSelection()` and
+  `CropImageInViewPortToSelection()` set it to «X», `toggleFreeIMGpanning()` and `ResizeImageGDIwin()` to «C», and
+  `PanIMGonScreen()` to a direction; `ResizeImageGDIwin()` and `calcIMGcoordsInVP()` read it, and `calcIMGcoordsInVP()`
+  blanks it at its end, each time the viewport places the image. In PR the preview's X reads blank from the panel's
+  second opening on, after a print redrew the viewport, at `2a81959` and with the fixes alike. With «Automatically
   adapt» unticked the image would then be placed at the left edge, and a saved «|0|50|50» reads back as the default, so
-  Y, W and H would be lost too (read). Not traced to the one call that blanks it.
+  Y, W and H would be lost too (read). The panel's numbers never match the viewport's letters, so the viewport is not
+  misled (read). `PrintPosY`, `PrintPosW` and `PrintPosH` are written by the print panel alone; `ResizeImageGDIwin()`
+  also tests `PrintPosY="D"`, which a number never matches (read).
 
 ---
 
@@ -815,8 +824,8 @@ either; PJ's DCs carry its 3 copies until the panel is built again (small thing 
 Kit of findings 5 to 10: `.claude/scratch/print-fixes-5-10-2026-12-07/` (README.txt), a copy of the second. Its
 `patch-pr.py` also finds the `CreateDC()` line written with «uptr» (Marius's `6ec8b4a`); logs the ErrorLevel of
 `printSettingsObj()`'s `ClosePrinter` call, each call of `PanelSaveImg()` and each panel `createSettingsGUI()` gives up
-on; and can blank the default-printer query alone. Its `prState` logs the print panel's text box under its own name. New
-batches, in its `tests-pr.ahk`:
+on; can blank the default-printer query alone; and can have both printer queries answer given names. Its `prState` logs
+the print panel's text box under its own name. New batches, in its `tests-pr.ahk`:
 
 - **PS**, **PS2**: as PH, the answer «Save», once and four times: which panels open.
 - **PT**: seen in passing B: the three panels from the thumbnails with an unsaved edit; «Cancel», «Cancel», «Discard».
@@ -825,6 +834,9 @@ batches, in its `tests-pr.ahk`:
 - **PH2**, **PT2**: one «Cancel», then the request again, answered «Discard».
 - **PF2**: a refused print and a batch of three refused jobs, with the printer DCs left alive; no printer; no default
   printer; a printer added to the list that cannot be reached; a print after them.
+- **PV**: the printer queries answering three names: the default second of the three; no default; a default missing from
+  the three.
+- **PT3**: «Save» in the three panels of seen in passing B.
 
 Its results: `R-*`, at `2a81959`; `F6-*`, on the first text of fixes 5 to 10, before the answer about «Save» and small
 thing a; `F-*`, on the final text (`steps/out/s7.ahk`, the last code commit). Its `steps/mkfix.py` built the text after
@@ -832,9 +844,11 @@ each fix (`steps/out/s1.ahk` to `s7.ahk`), and `steps/loadcheck.sh` loaded each 
 and in full. The batches PB1, PB2, PE, PE2, PI, PJ, PK, PL, PM, PN and PR ran at `2a81959` and with the fixes: apart
 from timings and paths, their logs differ only where the fixes act: `ClosePrinter`'s ErrorLevel, the default printer
 listed once, and PI's late preview, which stops at the DC check (a journal line) instead of drawing a page of 496×1 for
-a box that no longer exists. PT left a queued answer that no question took, so with the fix its next panel's question
-waited for the watchdog; PT2 replaces it. Copies of the Wine prefix and of the app folder (`app2/`) ran two batches at
-once.
+a box that no longer exists; and in two things of the kit's own: its name for the text box (`PrintUserText` where it was
+`UserTextArea`, empty in both), and the order in which PR's preview lines and print lines interleave (the same pages and
+messages at each step). PT left a queued answer that no question took, so with the fix its next panel's question waited
+unanswered until the run was stopped by hand, at 193 s; PT2 replaces it. Copies of the Wine prefix and of the app folder
+(`app2/`) ran two batches at once.
 
 **A Wine note for anyone running it again.** Wine's PostScript driver merges a DEVMODE given to `DocumentProperties()`
 with `DM_IN_BUFFER` into its own defaults for the rest of the process (probes D2 and D3: after one such call, a DEVMODE
