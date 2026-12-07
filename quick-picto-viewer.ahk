@@ -48599,8 +48599,6 @@ SearchIndexSelectAll(modus:="") {
       wasReplace := 1
       If (msgResult="replace")
          msgResult := ""
-
-      dropFilesSelection(1)
    }
 
    Loop, % maxFilesIndex
@@ -48614,6 +48612,9 @@ SearchIndexSelectAll(modus:="") {
       imgPath := resultedFilesList[A_Index, 1]
       If coreSearchIndex(imgPath, thisSearchString, userSearchWhat)
       {
+         If (!thisIndex && wasReplace=1)
+            dropFilesSelection(1)
+
          thisIndex++
          resultedFilesList[A_Index, 2] := (msgResult="add" || !msgResult) ? 1 : 0
       }
