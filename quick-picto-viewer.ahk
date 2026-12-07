@@ -55460,8 +55460,10 @@ PanelPrintImage() {
     If (thumbsDisplaying=1)
     {
        lastOtherWinClose := 1
+       focusedIndex := currentFileIndex
        ToggleThumbsMode()
-       SetTimer, PanelPrintImage, -300
+       If (thumbsDisplaying!=1 && currentFileIndex=focusedIndex)
+          SetTimer, PanelPrintImage, -300
        Return
     }
 
@@ -62227,8 +62229,10 @@ PanelAutoColors() {
        If !markedSelectFile
        {
           lastOtherWinClose := 1
+          focusedIndex := currentFileIndex
           ToggleThumbsMode()
-          SetTimer, PanelAutoColors, -150
+          If (thumbsDisplaying!=1 && currentFileIndex=focusedIndex)
+             SetTimer, PanelAutoColors, -150
           Tooltip
           Return
        }
@@ -93604,8 +93608,10 @@ PanelAdjustColorsSimpleWindow() {
     {
        Tooltip, Please wait...
        lastOtherWinClose := 1
+       focusedIndex := currentFileIndex
        ToggleThumbsMode()
-       SetTimer, PanelAdjustColorsSimpleWindow, -150
+       If (thumbsDisplaying!=1 && currentFileIndex=focusedIndex)
+          SetTimer, PanelAdjustColorsSimpleWindow, -150
        Tooltip
        Return
     }
@@ -99822,7 +99828,8 @@ MenuPreviewFramesFilterList() {
         thumbsListViewMode := 2
         lastOtherWinClose := 1
         ToggleThumbsMode()
-        Settimer, MenuPreviewFramesFilterList, -300
+        If (thumbsDisplaying=1)
+           Settimer, MenuPreviewFramesFilterList, -300
         Return
      }
 
@@ -102059,8 +102066,10 @@ PanelImgAutoCrop() {
        If (!markedSelectFile || viewportQPVimage.imgHandle)
        {
           lastOtherWinClose := 1
+          focusedIndex := currentFileIndex
           ToggleThumbsMode()
-          SetTimer, PanelImgAutoCrop, -150
+          If (thumbsDisplaying!=1 && currentFileIndex=focusedIndex)
+             SetTimer, PanelImgAutoCrop, -150
           Tooltip
           Return
        }
