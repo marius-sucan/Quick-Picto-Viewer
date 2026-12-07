@@ -42162,6 +42162,8 @@ UIgenericComboAction(a:=0, b:=0, c:=0) {
       SetTimer, dummyUIpopulateHelpKbdShortcutsList, -200
    Else If (AnyWindowOpen=6)
       SetTimer, updateUIFiltersPanel, -150
+   Else If (AnyWindowOpen=29)
+      UIsearchIndexEntryPicked(a)
 }
 
 dummyUIpopulateHelpKbdShortcutsList() {
@@ -48836,7 +48838,7 @@ PanelSearchIndex(dummy:="") {
 
     Gui, SettingsGUIA: +Delimiter`n
     Gui, Add, Picture, x20 y20 h%thisBtnHeight% Icon%iconNum% w-1, %iconFile%
-    Gui, Add, Text, x+20 w%txtWid% Section, %infou%. Use | as the OR operator. Wildcards ? and * are supported as well.
+    Gui, Add, Text, x+20 w%txtWid% Section, %infou%. Use | as the OR operator. Wildcards ? and * are supported as well. Prefixes in the list: / begins with, > ends with, \> RegEx.
     Gui, Add, Text, y+7 wp h1 Hide, Search string
     Gui, Add, ComboBox, yp wp Choose%rowu% gUIgenericComboAction vUsrEditSearch, % listu
     GuiAddButton("x+1 w" sml " hp gEraseSearchEdit", "X", "Discard search criteria")
@@ -48856,6 +48858,19 @@ PanelSearchIndex(dummy:="") {
     w := (PrefsLargeFonts=1) ? 85 : 55
     Gui, Add, Button, x+5 hp wp-40 gOpenFilterPanelBTNaction, &Filter list
     Gui, Add, Button, x+5 hp w%w% gBtnCloseWindow, C&ancel
+    If (userSearchString!="")
+    {
+       plainu := userSearchString
+       If stripSearchIndexMarker(plainu)
+       {
+          GuiControl, Text, UsrEditSearch, % plainu
+          GuiControlGet, hTemp, Hwnd, UsrEditSearch
+          z := GetComboBoxInfo(hTemp)
+          hList := z[2]
+          SendMessage, 0x186, rowu - 1, 0,, ahk_id %hList%   ; LB_SETCURSEL
+       }
+    }
+
     infou := (dummy="select") ? "Select files by a given string" : "Search indexed files"
     repositionWindowCenter("SettingsGUIA", hSetWinGui, PVhwnd, infou ": " appTitle)
 }
@@ -48870,7 +48885,7 @@ BtnPerformSearchNow(a, b, c) {
    GuiControlGet, newMark,, markSearchMatches
    GuiControlGet, newWhat,, userSearchWhat
    GuiControlGet, newPos,, userSearchPos
-   GuiControlGet, UsrEditSearch
+   GuiControlGet, UsrEditSearch,, UsrEditSearch, Text
    ControlGetText, btnText,, ahk_id %a%
 
    newSearch := ""
@@ -48880,14 +48895,20 @@ BtnPerformSearchNow(a, b, c) {
    ; fnOutputDebug(A_ThisFunc "(1): " thisString)
    If (thisString!="")
    {
+      markPos := stripSearchIndexMarker(thisString)
+      If markPos
+         newPos := markPos
+
       If (newPos!=4)
       {
          thisString := StrReplace(thisString, "\>")
          thisString := StrReplace(thisString, "/")
          thisString := StrReplace(thisString, ">")
-      } Else If (SubStr(thisString, 1, 2)="\>")   ; a past search, refilled or picked from the list, keeps its «\>»
-         thisString := SubStr(thisString, 3)
+      }
+   }
 
+   If (thisString!="")
+   {
       If (newPos=2)
          thisString := "/" thisString
       Else If (newPos=3)
@@ -48928,6 +48949,32 @@ BtnPerformSearchNow(a, b, c) {
       }
    } Else
       msgBeepTimer(invalidRegEx ? "WARNING: The regular expression you provided is invalid.`nPlease correct the pattern before searching." : "WARNING: no valid search criteria were given.")
+}
+
+stripSearchIndexMarker(ByRef givenString) {
+   If (SubStr(givenString, 1, 2)="\>")
+      modeu := 4
+   Else If (SubStr(givenString, 1, 1)="/")
+      modeu := 2
+   Else If (SubStr(givenString, 1, 1)=">")
+      modeu := 3
+   Else
+      Return 0
+
+   givenString := SubStr(givenString, (modeu=4) ? 3 : 2)
+   Return modeu
+}
+
+UIsearchIndexEntryPicked(hCombo) {
+   ControlGet, rowText, Choice,,, ahk_id %hCombo%
+   GuiControlGet, boxText, SettingsGUIA:, UsrEditSearch, Text
+   If (rowText="" || !(("\" rowText)==("\" boxText)))
+      Return
+
+   modeu := stripSearchIndexMarker(boxText)
+   GuiControl, SettingsGUIA: Choose, userSearchPos, % modeu ? modeu : 1
+   If modeu
+      GuiControl, SettingsGUIA: Text, UsrEditSearch, % boxText
 }
 
 OpenFilterPanelBTNaction() {
