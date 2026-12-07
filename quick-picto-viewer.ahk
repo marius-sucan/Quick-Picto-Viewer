@@ -55462,7 +55462,11 @@ PanelPrintImage() {
     filesElected := getSelectedFiles(0, 1)
     viewportStampBMP := trGdip_DisposeImage(viewportStampBMP, 1)
     vpWinClientSize(mainWidth, mainHeight)
-    If validBMP(useGdiBitmap())
+    If (viewportQPVimage.imgHandle)
+    {
+       calcIMGdimensions(viewportQPVimage.Width, viewportQPVimage.Height, 450, 450, stampW, stampH)
+       viewportStampBMP := viewportQPVimage.ImageGetResizedRect(0, 0, viewportQPVimage.Width, viewportQPVimage.Height, stampW, stampH, 1)
+    } Else If validBMP(useGdiBitmap())
        viewportStampBMP := trGdip_ResizeBitmap(A_ThisFunc, useGdiBitmap(), 450, 450, 1, 3, -1)
 
     If !validBMP(viewportStampBMP)
@@ -55725,7 +55729,7 @@ BtnStartPrintingNow(a, b) {
    Else If (markedSelectFile>1 && !InStr(c, "active"))
       batchImgPrinting(PrintOptions)
    Else
-      printImageNow(useGdiBitmap(), PrintOptions, 0, 0, OutFileName)
+      printImageNow(viewportQPVimage.imgHandle ? viewportQPVimage : useGdiBitmap(), PrintOptions, 0, 0, OutFileName)
 
    Sleep, 2
    RemoveTooltip()
@@ -105045,7 +105049,7 @@ watchExternalCoreAbort() {
 }
 
 printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
-   If !validBMP(mainBMP)
+   If (!IsObject(mainBMP) && !validBMP(mainBMP))
    {
       addJournalEntry(A_ThisFunc "(). ERROR: invalid bitmap.")
       Return -1
@@ -105112,6 +105116,14 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
       imgNewH := pageH
       imgNewW := pageW
       imgPosX := imgPosY := 0
+   }
+
+   If IsObject(mainBMP)
+   {
+      hugeImg := mainBMP
+      copySize := Max(imgNewW, imgNewH)
+      calcIMGdimensions(hugeImg.Width, hugeImg.Height, copySize, copySize, hugeW, hugeH)
+      mainBMP := hugeCopy := hugeImg.ImageGetResizedRect(0, 0, hugeImg.Width, hugeImg.Height, hugeW, hugeH, 1)
    }
 
    ; mainBMP := useGdiBitmap()
@@ -105258,6 +105270,7 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
    Gdip_DeleteGraphics(gPrint)
    trGdip_DisposeImage(pBitmap, 1)
    trGdip_DisposeImage(imgToPrint, 1)
+   trGdip_DisposeImage(hugeCopy, 1)
 }
 
 AcquireWIAimage() {
