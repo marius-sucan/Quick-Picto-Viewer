@@ -333,7 +333,11 @@ follows a match (GI.5) the info box was not redrawn (`drawinfoBox ran 0x`), so t
 thumbnails «X» redrew it with the stale line (GI.6). Runs with the fixes: the line reads `File matched search
 criteria: b1` (SG.1, GI.2); after «X», the menu item and a search with no match the info box is redrawn at once
 (`ran 1x`) without the line (`its search line evaluated 0x`: SG.2, SG.3, GI.3 to GI.5), in the thumbnails too
-(GI.6); a refused search keeps the search and its line (SG.4); a files filter as before (SG.5).
+(GI.6); a refused search keeps the search and its line (SG.4); a files filter as before (SG.5). The redraw after a
+search with no match leaves its warning on screen, since it pushes only the info box's layer: GL logs every layered
+window push, and with the fixes `CreateOSDinfoLine -> hGDIinfosWin` (the warning) comes first, then
+`additionalHUDelements -> hGDIselectWin` (the redraw), and 1.2 s later the warning is still up; at `01befc5` the same
+without the redraw.
 
 ---
 
@@ -428,8 +432,9 @@ Runs at `01befc5`, before the fix: SD as above; GR.1, «a1», «b1», «c1» and
 its last row preselected; GH, «\\>\\D+» after «\\>\\d+» and «zz»: the history `\>\d+|zz`, the list
 `<\>\d+><zz><\>\D+>`. Runs with the fixes: SD.1 and SD.2 list «a1» once, and SD.4 ends with the history
 `a1|bobcat|zz|cat`; GR.1 lists `<a1><b1><c1>` with «b1» preselected (row 1, counted from 0), and GR.2 keeps «00» and
-«0» apart and preselects «0» (row 4); the active search is listed once in SF.2, SI.1, SP.3, FC.3 (preselected),
-FI.1 and FJ.2; GH.2 still `\>\d+|zz`, as chosen.
+«0» apart and preselects «0» (row 4); the active search is listed once in SF.2, SI.1, FC.3 (preselected), FI.1 and
+FJ.2, and SP.3, with no active search, lists «c» once where the history had taken it twice; GH.2 still `\>\d+|zz`, as
+chosen.
 
 ---
 
@@ -474,12 +479,13 @@ answer (decision 9), `BtnPerformSearchNow()` reads the box as shown (`GuiControl
 only when the selected row equals the box's text: typing while the list is dropped down, which selects the first row
 that starts with the text typed, leaves the mode alone (GM.7). The same read fixes seen in passing F.
 
-Runs at `01befc5`, before the fix: SE as above; GM.2, the row «/a» picked after the mode was set to Anywhere: the
-mode stays, and «Search next» from b2.png lands on xa.png; GM.4, the row «b» picked under «Begins with»: the mode
+Runs at `01befc5`, before the fix: SE as above; GM.2, the panel reopens with the box «/a» and the list `<b></a></a>`,
+its last row selected, and the row «/a» picked after the mode was set to Anywhere leaves the mode, and «Search next» from b2.png lands on xa.png; GM.4, the row «b» picked under «Begins with»: the mode
 stays; GM.5, «>png» typed under Anywhere: `userSearchString=<png>`. Runs with the fixes: SE.2 opens with the box «a»
 and «Begins with» (the test then sets RegEx, so the search is RegEx «a»: a2.png); SE.5, «/a» typed under Anywhere, is
-a «Begins with» search (a1.png); GM.2, the row «/a» picked under Anywhere sets «Begins with», and «Search next» from
-b2.png lands on a1.png; GM.3, the mode set to Anywhere after the pick: xa.png; GM.4, the row «b» picked under «Begins
+a «Begins with» search (a1.png); GM.2, the panel reopens with the box «a», «Begins with» and the list `<b></a>`, its
+row «/a» selected (row 1), and the row picked again under Anywhere sets «Begins with», and «Search next» from b2.png
+lands on a1.png; GM.3, the mode set to Anywhere after the pick: xa.png; GM.4, the row «b» picked under «Begins
 with» sets Anywhere; GM.5, «>png» typed under Anywhere: `userSearchString=<>png>`, «Ends with»; GM.6, Down in the
 closed box picks the highlighted row «>png» and sets «Ends with»; GM.7, «/» typed under «Ends with» with the list
 dropped down leaves the mode, and the «a» after it, which makes the box equal the row «/a», sets «Begins with»; SN.1,
@@ -690,7 +696,8 @@ Kit of findings 6 to 10: `.claude/scratch/search-index-fixes-6-10-2026-12-07/` (
 function> [revision | source file]` runs the same application under the same Wine, with the audit kit's
 `tests-si.ahk`, the fixes kit's `tests-fx.ahk` and its own `tests-gx.ahk` appended by `patch-gx.py`: the two earlier
 patches in one, which also logs the info box's match line whatever it prints, counts the highlight's fills in the
-list modes, the thumbnails grid and the status bar, and reads the box as shown (`GuiControlGet, …, Text`). Its
+list modes, the thumbnails grid and the status bar, reads the box as shown (`GuiControlGet, …, Text`), and, for GL,
+logs every layered window push with its caller. Its
 batches ran at `01befc5` (`results/h01-*.txt`, the confirmation runs, and `results/h02-*.txt`, with the box read as
 shown), and every batch of the three kits ran with the five fixes (`results/fx-*.txt`). Its `compare.sh` lays each of
 those against its earlier log: every difference is one the fixes describe, except one timer value in FA. Its
@@ -739,6 +746,7 @@ the touch screen mode on.
 | GH | a RegEx that differs from an earlier one only by case | 8 |
 | GR | a past search searched again; «00» and «0»; «A1» typed after «a1» | 8, seen F |
 | GM | past searches picked from the list; the mode changed after a pick; a typed marker; Down in the closed box; typing with the list dropped down; the panel's text | 9 |
+| GL | the warning of a search with no match and the info box's redraw after it, every layered window push logged | 6 |
 
 Two runs were void and are not used: SB.4 and SN.3 searched «c» on full paths, and the kit's own folder path holds a
 «c». SP repeats them on file names. SN.1 checked a guess that RegEx «\\>» alone would match every file: it is taken
