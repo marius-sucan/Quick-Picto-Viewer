@@ -55774,8 +55774,9 @@ batchImgPrinting(PrintOptions, multiFramesMode:=0, givenFile:=0, totalPages:=0) 
    If (multiFramesMode=1 && PrintPDFpagesRange=3)
       filesElected := endIndex - startIndex + 1
 
-   labelu := (multiFramesMode=1) ? "pages" : "images"
-   alabelu := (multiFramesMode=1) ? "pages" : "files"
+   framePreviewsMode := (InStr(filesFilter, "i)(QPV:PAGES:")=1) ? 1 : 0
+   labelu := (multiFramesMode=1 || framePreviewsMode=1) ? "pages" : "images"
+   alabelu := (multiFramesMode=1 || framePreviewsMode=1) ? "pages" : "files"
    showTOOLtip("Printing " groupDigits(filesElected) A_Space labelu ", please wait")
    Loop
    {
@@ -55815,7 +55816,7 @@ batchImgPrinting(PrintOptions, multiFramesMode:=0, givenFile:=0, totalPages:=0) 
             countTFilez++
          }
 
-         frameLoad := (multiFramesMode=1) ? thisFileIndex - 1 : 0
+         frameLoad := (multiFramesMode=1 || framePreviewsMode=1) ? thisFileIndex - 1 : 0
          oBitmap := LoadBitmapFromFileu(imgPath, 0, 0, frameLoad)
          If !validBMP(oBitmap)
          {
