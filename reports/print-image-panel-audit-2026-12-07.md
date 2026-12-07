@@ -1,0 +1,573 @@
+# «Print image» panel audit, 2026-12-07
+
+Scope: `PanelPrintImage()` (:55355), which builds the panel «Print image» (panel 57), with everything its controls run and
+the routes that open it. The audit covers:
+
+- the «General» tab: the printer list and «Set as default» (`BtnSetPrinterDefault()` :55486), «Page orientation»,
+  «Copies», «Pages to print» with its range box (multi-page documents only, :55420-55425), «Automatically adapt image to
+  cover page», the X, Y, W and H sliders, «Stretch to given dimensions», «Flip V», «Flip H», the angle slider, «Print
+  with colours» and «Apply viewport colour adjustments»;
+- the «Text line» tab: the text box, the font list, the size, the colour button (`InvokeStandardDialogColorPicker()`
+  :60507) and the pipette (`StartPickingColor()` :50456), the opacity slider, the two alignment lists and the bold,
+  italic and underline buttons;
+- the preview box, its clicks (`UIresponderPrintPreview()` :55304) and the preview drawn after every change
+  (`updateUIprintPreview()` :55591, `printSettingsObj()` :55497);
+- the buttons «Print now» («Print all» and «Active only» when files are selected, `BtnStartPrintingNow()` :55619),
+  «More options» (`BtnOpenPrinterOptions()` :55476) and «Cancel»;
+- what a print runs: `batchImgPrinting()` :55643, `printImageNow()` :104944 and `lib/sgdiprint.ahk`; the settings,
+  `ReadSettingsPrintPanel()` :55283, through `RegAction()` and `INIaction()` :74091-74130;
+- the panel's right-click menu (`invokePrefsPanelsContextMenu()` :27678), whose «Dark mode UI» and «Large UI fonts»
+  build the panel again;
+- the routes in: Ctrl+P (:1035-1038), «Print image(s)» in the File menu (:69377, :69419) and the Edit menu (:72698), the
+  toolbar's print button (`BTNprintAcquire` :108172-108173), Quick search and F8 (`openPreviousPanel()`).
+
+Line numbers are `quick-picto-viewer.ahk`, and `lib/` where named, on `development` at `4cf1e35`. The audit changed no
+code.
+
+Sixteen findings, a list of small things and two things seen in passing. Each one says how it was checked: **run** means
+the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means it follows from the
+code and was not run. Nothing was run on Windows. Each run carries a tag such as PA.7 or PC.3: the letters name its batch
+(listed under «How this was checked»), and the tag marks its lines in the kit's logs.
+
+**No run printed anything.** Wine lists a real printer of this machine, so the kit replaced every Windows call that
+starts a print job, opens the printer's dialog or changes the default printer with a stub that logs, and saved each page
+that would have gone to the printer as a PNG instead.
+
+**Status, 2026-12-07.** All open.
+
+## Terms
+
+- **The panel**: «Print image», panel 57 (`AnyWindowOpen=57`), with the tabs «General» and «Text line». It is a regular
+  panel: while it is open, the main window refuses its clicks, keys, menus and toolbar.
+- **The preview**: the box at the panel's left. After every change of a control, at most once every 350 ms,
+  `printImageNow()` draws the page into it, at up to 496×702 pixels (`previewMode=1`), from a copy of the image of at
+  most 450×450 (`viewportStampBMP`, :55371-55374).
+- **The printer DC**: the device context `CreateDC()` makes for a printer (`SGDIPrint_GetHDCfromPrinterName()`,
+  `lib/sgdiprint.ahk`:183). Its size gives the printable page in printer dots. The preview asks for one each time, to
+  learn the page's size.
+- **The DEVMODE**: Windows' record of a printer's settings for a job: paper size, orientation, copies, colour, paper
+  tray, print quality, two-sided printing and the driver's own options. The panel keeps one in `printerDevModeOptions`
+  (:181). «More options» opens the printer's own dialog on it (`SGDIPrint_OpenPrintingOptions()`, sgdiprint :156).
+- **A multi-page document**: a PDF or TIFF file, the only types the panel's test accepts (:55420). `totalFramesIndex` is
+  the index of its last page, counted from 0: 2 for three pages.
+- **The pages list**: «Frames / pages list», made by `MenuPreviewFramesFilterList()` (:99684): one entry for each page of
+  one file; the files filter starts with `i)(QPV:PAGES:`.
+- **Huge-image mode**: the image held by FreeImage (`viewportQPVimage.imgHandle`) instead of GDI+, for images too large
+  for GDI+.
+- **A batch**: `batchImgPrinting()`, which sends the selected files, or a document's pages, one print job each.
+- **A new profile**: no values under `HKCU\Software\Quick Picto Viewer\PanelOptions`, where the panels keep their
+  settings: at the first start, and after «Restore ALL defaults».
+
+## Summary
+
+| # | Finding | Harm | Checked | Status |
+|---|---------|------|---------|--------|
+| 1 | The settings chosen under «More options» never reach the printer: paper size, tray, quality and two-sided printing are dropped; only the orientation, the copies and the colour survive | high | run (the DEVMODE dropped), read (the effect on Windows) | open |
+| 2 | In huge-image mode the panel previews and prints an empty page | high | run | open |
+| 3 | On a new profile the image's position and size are blank: with «Automatically adapt» unticked the page prints empty, and the panel saves the blanks, so it stays so | high | run | open |
+| 4 | Multi-page documents: «All» never prints the last page; «Given range» cannot reach it, miscounts, and prints a page outside some ranges; two-page documents offer no choice | high | run | open |
+| 5 | In the pages list, «Print all» prints the first page once for each page selected | medium | run | open |
+| 6 | The text of the «Insert text» panel is printed on the page, from a tab the panel does not show | medium | run | open |
+| 7 | A print that fails says nothing, a batch counts failed jobs as printed, and with no printer the error speaks of an internal bitmap | medium | run | open |
+| 8 | From the thumbnails with an unsaved edit, «Cancel» at the save question brings the question back until «Save» or «Discard» | medium | run | open |
+| 9 | Each preview update leaks a printer DC | medium | run | open |
+| 10 | «Pages to print» opens blank once the panel was used on a single-page image | low | run | open |
+| 11 | A batch keeps a processor core busy while it waits between jobs | low | run | open |
+| 12 | Landscape is forgotten at the next start | low | run | open |
+| 13 | «Flip V» and «Flip H» are never remembered | low | run | open |
+| 14 | The preview stretches the page to its box: a landscape page looks squashed | low | run | open |
+| 15 | A colour chosen with the colour button or the pipette does not update the preview | low | run (button), read (pipette) | open |
+| 16 | A focused file that cannot be shown stops the panel, also with other files selected | low | run | open |
+
+---
+
+## 1. The settings chosen under «More options» never reach the printer
+
+`printImageNow()` :104968; `SGDIPrint_GetHDCfromPrinterName()` sgdiprint :183-253; `BtnOpenPrinterOptions()` :55476-55484
+
+Every printer DC, for the preview and for the print, comes from one call (:104968):
+
+```
+hdcObj := SGDIPrint_GetHDCfromPrinterName(pPrinterName, paperOrient, Round(colorsMode + 1), copiez, PVhwnd, printerDevModeOptions)
+```
+
+The last parameter, `printDevMode` (sgdiprint :183), is passed by value. `printerDevModeOptions` holds a DEVMODE written by
+`DllCall` into a buffer made with `VarSetCapacity()`, and AutoHotkey's stored length of such a variable stays 0. A
+parameter passed by value copies that length, so the function gets an empty variable, `If (!printDevMode)` (sgdiprint
+:201) is true every time, and the DC is made from the driver's default DEVMODE with only the panel's orientation, colour
+and copies set on it. The DEVMODE that «More options» edited (`SGDIPrint_OpenPrintingOptions()` takes it ByRef, :55481)
+is never handed on. The orientation, the copies and the colour survive because «More options» reads them back into the
+panel's own controls (`updateUIprintPreview("extern")` :55599-55611), which the panel passes separately.
+
+- **Probe P1** (a bare script): a 220-byte buffer filled through `DllCall`. The caller reads it (`!dm` is 0, `NumGet` at
+  offsets 76 and 78 gives 2 and 9); a function receiving it by value gets an empty variable (capacity 0, `NumGet`
+  blank); ByRef, it gets the bytes.
+- **PA.7**: «More options», with the printer's dialog replaced by a stub that leaves the panel's DEVMODE as the dialog
+  would after choosing A5 and landscape: `printerDevModeOptions` then reads `dmPaperSize=11` (A5), but the preview's DC
+  that follows was made with `givenDevMode=0` from paper 1 (Letter), and «Page details» stayed at 10.7 × 8.2 in, the
+  printable area of a Letter page. **Probe D4**: the same kind of DEVMODE given straight to `CreateDC()` gives an A5
+  page (3292 × 4756 dots at 600 DPI).
+- All 80 printer DCs of the runs were made with `givenDevMode=0`.
+
+On Windows (read): `DocumentProperties()` merges a DEVMODE given with `DM_IN_BUFFER` into its answer only, and the
+printer's defaults stay as they were. So the paper size, the tray, the print quality, two-sided printing and every option
+of the driver's own, chosen under «More options», are dropped without a word. «More options» is the panel's only way to
+choose a paper size. Under Wine the real dialog would hide the defect: see the Wine note under «How this was checked».
+
+---
+
+## 2. In huge-image mode the panel previews and prints an empty page
+
+`PanelPrintImage()` :55371-55377; `useGdiBitmap()` :14581-14586; `LoadBitmapForScreen()` :78446-78454
+
+In huge-image mode the image lives in FreeImage, and `gdiBitmap`, which `useGdiBitmap()` returns, is a stand-in for the
+screen code: a blank bitmap. The panel takes it for the image: its preview copy is made from it (:55373-55374), and
+«Print now» prints it (:55637).
+
+- **PE2**: photo-a.png (480×320) shown, then moved to huge-image mode (`MenuPerformTeleportToFIM()`): `gdiBitmap` is
+  still 480×320, but every pixel read is transparent (`0x00000000`), where before the move the centre was the black
+  arrow and the top-left area red. With the panel open, its preview copy is a transparent 450×450 bitmap.
+- **PE**: the same; «Print now» sends a page, and the saved page is blank. No message at any point.
+
+An image opened in huge-image mode from disk gets a blank stand-in of at most 300×300 (`LoadBitmapForScreen()`
+:78446-78454, read), so it prints the same empty page. «Print all» on selected files is not affected: the batch loads
+each file from disk (read, :55725).
+
+---
+
+## 3. On a new profile the image's position and size are blank
+
+`ReadSettingsPrintPanel()` :55293; `INIaction()` :74095-74130; `PanelPrintImage()` :55386-55390; `printImageNow()`
+:105003-105006
+
+The position and size of the image on the page, as percentages of the page, are kept as one string,
+`PrintDimensionsXYWH`, read with `RegAction(act, "PrintDimensionsXYWH",, 5)` (:55293), type 5. `INIaction()` reads a
+registry setting with `RegRead, %var%` (:74110), which blanks the variable when the value does not exist. The default
+comes back through the type checks of types 1 to 4 (:74121-74123); a type 5 setting gets it back only when it reads
+«error» (:74127). So on a new profile `PrintDimensionsXYWH` is blank, and so are X, Y, W and H (:55386-55390). The first
+preview update writes «|||» back (:55572, saved by the timer of :55583), which reads blank again, so it never mends.
+
+- **PK.0, PK.1**: no value in the registry; the panel opens with X, Y, W and H blank, and `PrintDimensionsXYWH` is «|||».
+- **PK.2, PK.3**: «Automatically adapt image to cover page» unticked; the preview shows no image, and «Print now» prints
+  a page whose only ink is one pixel at the top left. The width and height come out 0 (`Round(pageW*(""/100))`,
+  :105005-105006). No message.
+- **PK.4**: the panel opened again: still «|||», still blank.
+
+With «Automatically adapt» ticked, the default, the position and size are not used and the page is right, so the defect
+shows only once the box is unticked. It mends one value at a time, as the user moves each slider; a click in the preview
+sets X and Y, a Ctrl+click W and H (`UIresponderPrintPreview()` :55332-55344) (read).
+
+The same gap blanks the font name, `TextInAreaFontName`, also type 5 (:55288; PK.1): the font list starts on an empty
+entry, and the text falls back to the generic font (`Gdip_TextToGraphics()` `lib/Gdip_All.ahk`:4676-4679, read). Seen
+in passing A lists the other settings it reaches.
+
+---
+
+## 4. Multi-page documents: the last page cannot be printed, and the ranges go wrong
+
+`PanelPrintImage()` :55420; `BtnStartPrintingNow()` :55628-55633; `batchImgPrinting()` :55647-55681, :55702, :55718;
+`isInRange()` :104523
+
+`totalFramesIndex` is the last page's index, counted from 0 (2 for a three-page TIFF, PC.1), but the panel takes it for
+the number of pages:
+
+- **Two pages get no choice.** «Pages to print» is added only when `totalFramesIndex>1` (:55420), that is from three
+  pages. A two-page document prints its current page only (**PC.6**: two.tif, no «Pages to print», one page sent).
+- **«All» drops the last page.** It calls `batchImgPrinting(PrintOptions, 1, imgPath, totalFramesIndex)` (:55631), and
+  the loop prints pages 1 to that number (:55702), frames 0 to the count minus 2. **PC.3**: three.tif, «All»:
+  «Printing 2 pages», frames 0 and 1 sent, the third (blue) page never; then «2 out of 2 selected pages were processed
+  for printing.». «All» with «Active only» does the same (**PD.3**).
+- **«Given range» cannot reach the last page either**: the end is cut to the same number (:55674-55675). And the count
+  shown is end minus start (:55681), one short. **PC.4**: «1-3»: «Printing 1 pages», frames 0 and 1 sent, then the
+  progress line «2 / 1 (200.0%)», «Estimated time left: -1h -1m -3s», and «2 out of 1 selected pages were processed for
+  printing.».
+- **A range that starts past that end prints a page outside it.** The end is cut but the start is not, and `isInRange()`
+  takes its two bounds in either order (:104523-104527), so the range turns around. **PC.5**: «5-9» on three pages:
+  «Printing -3 pages», page 2 sent, «1 out of -3 selected pages». **PL.2**: «3-3», the last page alone: page 2 sent,
+  «Printing -1 pages», «1 out of -1».
+
+PDFs take the same lines as TIFFs (read; the runs used TIFFs). In the pages list, «All» with «Print all» goes through
+the pages list's branch (:55632-55633), which passes the list's count, `maxFilesIndex`, and prints every page (PD.2);
+«Active only» there goes through the branch above and drops the last page (PD.3), and so does «Print now» with no page
+selected (read, :55629).
+
+---
+
+## 5. In the pages list, «Print all» prints the first page once for each page selected
+
+`BtnStartPrintingNow()` :55634-55635; `batchImgPrinting()` :55705-55725
+
+In the pages list every entry is a page of the same file (`FilterFilesListuIndex()` :34213-34226), and the viewer shows
+the page of the entry's number (`desiredFrameIndex := currentFileIndex - 1`, :77414). With pages selected and «Pages to
+print» on «Current», «Print all» runs `batchImgPrinting(PrintOptions)` (:55634-55635), which loads each selected entry
+as a plain file, frame 0 (:55724).
+
+- **PD.1**: three.tif's pages list, pages 2 and 3 selected, the panel opened from the thumbnails, «Print all»: two jobs,
+  both the red first page; «2 out of 2 selected files were processed for printing.».
+
+The rest of the code knows the pages list: where it loads a frame, it takes the entry's number minus one when the
+filter is `QPV:PAGES:` (for instance :2873, :49627, :59100).
+
+---
+
+## 6. The text of the «Insert text» panel is printed on the page
+
+`PanelPrintImage()` :55443; `printSettingsObj()` :55525-55532; `PanelInsertTextArea()` :59443;
+`updateUIInsertTextPanel()` :59685
+
+The «Text line» tab's box shows `UserTextArea` (:55443), the variable of the «Insert text» panel's text box (:59443),
+and each panel writes it: the print panel at every change (:55525-55532), «Insert text» at every change through `Gui,
+Submit` (:59685), whether its text is applied or not. The print panel opens on its «General» tab, where nothing shows the
+text.
+
+- **PG.1, PG.2**: in «Insert text», the text set to «Hello from Insert text», then «Cancel». The print panel, opened on
+  photo-a.png, has the text in its «Text line» box, the preview draws it, and «Print now», pressed without a visit to
+  that tab, prints it at the top of the page (the saved page carries 7271 text-coloured pixels).
+
+The other way round holds too (read): text typed in the print panel comes up in «Insert text».
+
+---
+
+## 7. A print that fails says nothing; a batch counts failed jobs as printed
+
+`printImageNow()` :104968-104996, :105114-105121; `BtnStartPrintingNow()` :55637; `batchImgPrinting()` :55733-55739
+
+`printImageNow()` returns nothing when the page went to the printer, and nothing too when it did not: the print job
+refused (`SGDIPrint_BeginDocument()` 0), the image not resized, or not drawn (:105114-105121). Its error codes (-1 to
+-3) cover only the bitmaps it could not make. And it never checks that a printer DC was made (:104968).
+
+- **PF.1**: one image, the job refused: the tooltip «Please wait, preparing to print the image», then nothing.
+  `BtnStartPrintingNow()` ignores the result (:55637). Nothing is said when the job is sent either (read).
+- **PF.2**: three files, every job refused: «3 out of 3 selected files were processed for printing.».
+  `batchImgPrinting()` counts a blank result as printed (:55736-55739).
+- **PF.3**: no printer (both printer queries answering blank): the panel opens with an empty printer list and «Page
+  details: 0.0 x 0.0 in, 0 x 0 mm, 0 DPI»; «Print now» then shows «Unable to create internal bitmap to apply operations
+  on image... Error occurred in Gdip_CreateBitmap() invoked by printImageNow(). GDI+ ERROR: Invalid_Parameter»: no
+  printer DC, so a page of no size.
+
+---
+
+## 8. «Cancel» at the save question brings the question back
+
+`PanelPrintImage()` :55362-55368; `ToggleThumbsMode()` :4837-4847; `askAboutFileSave()` :66835, :66844
+
+From the thumbnails, the panel asks `ToggleThumbsMode()` to show the focused file, and calls itself again 300 ms later
+(:55362-55368). With an edited image left unsaved and another file focused, `ToggleThumbsMode()` first asks «Would you
+like to save the current image?» (`askAboutFileSave()` :66844). «Cancel» returns without leaving the thumbnails
+(:4840-4846). The panel's call, 300 ms later, asks again, since `askAboutFileSave()` remembers an answer for 300 ms only
+(:66835).
+
+- **PH**: an edited image left unsaved (the state an edit leaves, set by the kit), the thumbnails, another file focused,
+  the panel asked for: «Cancel», «Cancel», then «Discard»: three questions in 7.9 s. Only «Discard» ended it, and the
+  panel then opened on the other file.
+
+So «Cancel» cannot cancel: the user must save or discard the edit to get out. «Save» sets the save panel to open 350 ms
+later (:4844) and lets the switch to the image go on, so the print panel opens at 300 ms and the save panel replaces it
+50 ms later (read). Seen in passing B lists four more functions with the same retry.
+
+---
+
+## 9. Each preview update leaks a printer DC
+
+`printImageNow()` :104968, :105114-105158; `SGDIPrint_EndDocument()` sgdiprint :398-403
+
+The preview makes a printer DC (:104968) to learn the page's size and never deletes it; only a print deletes its DC,
+through `SGDIPrint_EndDocument()` (:105120). Each preview update leaks one: each change of a control, and one every 150
+to 350 ms while the preview is dragged in. A print that stops before `SGDIPrint_BeginDocument()`, or whose job is
+refused, leaks its DC too (read).
+
+- **PA.9**: six printer DCs made in the batch, five still alive after the panel closed; the one deleted was «Print
+  now»'s. **Probe D5**: a DC left undeleted stays alive (`GetObjectType` 3), and `DeleteDC` frees it.
+
+A printer DC holds the printer driver's state for that DC; a long session of previews piles them up until QPV exits.
+
+---
+
+## 10. «Pages to print» opens blank once the panel was used on a single-page image
+
+`printSettingsObj()` :55508-55509; `PanelPrintImage()` :55420-55425
+
+`printSettingsObj()` reads every control with `GuiControlGet`, the two of «Pages to print» too (:55508-55509), and those
+exist only for multi-page documents. `GuiControlGet` on a control that does not exist blanks its output variable
+(AutoHotkey's `Line::GuiControlGet`; **probe P2**: a «1-5» left blank), and the two are super-globals
+(`PrintPDFpagesRange` :391, `PrintPDFpagesGivenEdit` :392).
+
+- **PC.2**: the panel on photo-a.png, a box ticked: both variables blank; then three.tif's panel: «Pages to print» with
+  no item chosen and an empty range box. Against **PC.1**, before: «Current» and «1-5».
+
+The preview is updated as the panel opens (PA.1), so every opening on an ordinary image does it. With no item chosen, a
+print sends the current page (read).
+
+---
+
+## 11. A batch keeps a processor core busy while it waits between jobs
+
+`batchImgPrinting()` :55686-55752; `determineTerminateOperation()` :36167-36177
+
+The batch spaces its jobs (3.5 s apart for the first ten, then 1.5, 1 and 0.5 s, :55695-55697) in a loop with no
+`Sleep`, around `determineTerminateOperation()`, which returns at once.
+
+- **PL.1**: three files: 17,690 ms of processor time in 17,788 ms. Five seconds idle just before: 110 ms.
+
+A batch of twenty files keeps a core busy for about 50 seconds.
+
+---
+
+## 12. Landscape is forgotten at the next start
+
+`ReadSettingsPrintPanel()` :55301; `INIsettingsValueChecker()` :74134-74136
+
+The orientation is read as `RegAction(act, "PrintPaperOrient",, 1)` (:55301), type 1, a setting of 0 or 1; landscape is
+2. `INIsettingsValueChecker()` refuses 2 and keeps the value in memory instead: in the same session that is the
+landscape just saved, after a restart the script's default, portrait.
+
+- **PB.1**: «Landscape» chosen: the registry holds 2. **PB.2**, a new start: the panel shows «Portrait», and its first
+  preview update writes 1 back.
+
+---
+
+## 13. «Flip V» and «Flip H» are never remembered
+
+`PanelPrintImage()` :55356-55357, :55432-55433; `printSettingsObj()` :55514-55515; `ReadSettingsPrintPanel()`
+:55295-55296
+
+`PrintDoFlipuH` and `PrintDoFlipuV` are declared `Global` inside `PanelPrintImage()` only (:55356), not in the script's
+Global block. `printSettingsObj()` reads the two boxes into variables of its own (:55514-55515), which the preview and
+the print use, while `WriteSettingsPrintPanel()` saves the globals, unchanged since the panel opened.
+
+- **PA.2**: «Flip V» ticked: the preview flips; the registry keeps 0. **PA.3**: «Print now» prints it flipped.
+  **PA.4**: the panel opened again: «Flip V» unticked.
+
+---
+
+## 14. The preview stretches the page to its box
+
+`printImageNow()` :105124-105140; `Gdip_SetPbitmapCtrl()` `lib/Gdip_All.ahk`:345-366
+
+`Gdip_SetPbitmapCtrl()` fits the page into the 186×263 box without keeping its proportions (`KeepRatio=0`). The page,
+with the margins drawn around it, is 516×670 in portrait (proportion 0.770, against the box's 0.707) and 512×396 in
+landscape (1.293).
+
+- **PA.5**: «Landscape»: the landscape page is squeezed into the portrait box, and the image on it looks about 1.8 times
+  taller than it is.
+
+Clicks in the preview follow the stretched picture (`UIresponderPrintPreview()` :55330-55331), so the position set
+matches what was clicked, but the shapes are wrong, and the margins drawn around the page shift a click by about 2 % of
+the page (read).
+
+---
+
+## 15. A colour picked does not update the preview
+
+`InvokeStandardDialogColorPicker()` :60571-60589; `StartPickingColor()` :50555-50564
+
+The colour button and the pipette update only the panels they know (:60571-60589, :50555-50564), and the print panel is
+not one of them.
+
+- **PA.6**: «Text colour» set to FF0000 through the button (the dialog stubbed): stored and saved, no preview update.
+
+The preview catches up at the next change of another control. The pipette was not run (read).
+
+---
+
+## 16. A focused file that cannot be shown stops the panel
+
+`PanelPrintImage()` :55362-55377
+
+From the thumbnails the panel needs the focused file shown before it opens (:55373-55377), also when files are selected
+and the batch would load them itself.
+
+- **PL.5**: a-photo.png and b-photo.png selected, the focus on a broken file: «ERROR: Unable to display the image», then
+  «ERROR: Unable to load or prepare the image. Unable to print the image.»; no panel, and the user is left in the image
+  view, the selection kept.
+
+---
+
+## Small things
+
+✅ marks a fixed one.
+
+a. **The default printer is listed twice** (run PA.1): `SGDIPrint_GetDefaultPrinter() "||" SGDIPrint_EnumPrinters("|")`
+   (:55406) puts the default first, chosen, and again among all the printers: «Brother_HL_L2350DW_series» twice, the
+   machine's only printer.
+
+b. **«Set as default» says nothing** (run PA.8, the Windows call stubbed) and the list keeps the old default at its top
+   (read: the list is not built again). The button changes the default printer of Windows, for every program, with no
+   question (:55493, read).
+
+c. **«Dark mode UI» and «Large UI fonts» reset the copies and the flips**: the panel's right-click menu builds the panel
+   again (`ToggleLargeUIfonts()` :75181, `ToggleDarkModus()` :75239), and the copies go back to 1 and the flips untick
+   (run PJ: copies 3 and «Flip H» before, 1 and unticked after). The copies are never kept between openings either:
+   `PrintCopies` is not among the settings saved (:55283-55302, read).
+
+d. **A preview update still waiting when the panel closes runs after it** (run PI.1): two boxes ticked 100 ms apart, the
+   panel closed at once; 500 ms later `printImageNow()` ran with no settings (`PrintOptions` blank) and drew a 496×1
+   page for a box that no longer exists. The timer set at :55595 is not stopped at closing. Harmless today: with no
+   printer named, nothing can print.
+
+e. **The panel raises the shared text opacity to 10 and saves it** (run PL.4: 5 in the registry before, 10 after):
+   `PanelPrintImage()` clamps it to 10-255 (:55391); the «Insert text» panel and the thumbnails sheet panel, which share
+   it, allow 3 (:59375, :55264).
+
+f. **One page alone must be written as a range**: «3» is refused with «Incorrect range provided. Please provide two
+   numbers separated by one dash (-).», and the panel opens again (run PL.3). «2-2» is counted as 0 pages (read, :55681;
+   finding 4 for «3-3»).
+
+g. **«Automatically adapt image to cover page» fits the image to the page; it does not cover it** (run PA.3: the 3:2
+   photo fills the page's width, with blank paper above and below).
+
+h. **The «{fname}» hint shows only when several files are selected** (:55460-55461), but a single print replaces
+   «{fname}» too (:105099) (read).
+
+i. **«More options» on an empty DEVMODE gives the printer's dialog a structure of zeros** (read, sgdiprint :170-177):
+   after a change of printer, before any preview update. And its read-back, `updateUIprintPreview("extern")`, is lost
+   when the 350 ms throttle catches it: the timer the throttle sets calls the function without «extern» (:55593-55596,
+   read), and the next update writes the panel's old orientation, copies and colour over the dialog's.
+
+j. **A failed resize after a rotation disposes the rotated bitmap twice** (read): `trGdip_DisposeImage(imgToPrint, 1)`
+   (:105038) does not clear `imgToPrint`, which the effects, the flips and the drawing then use (:105046-105073), and
+   :105157 disposes it again. It takes a resize that fails, for want of memory for instance.
+
+k. **«Print all» prints only the first page of each multi-page document selected**, whatever «Pages to print» says
+   (read: frame 0, :55724).
+
+l. **The text size is counted in printer dots** (read): the text is drawn on the page bitmap in pixels (:105102), so the
+   same size prints twice as large at 300 DPI as at 600 DPI. The preview follows it (:105075), but another printer or
+   resolution changes the size printed.
+
+## Seen in passing
+
+✅ marks a fixed one.
+
+- **A. `INIaction()` blanks other registry settings too** (read): the gap of finding 3 reaches every setting read from
+  the registry with type 5 or with no type: `mainWinPos` and `mainWinSize` (:39952-39953), `TextInAreaFontName` in the
+  thumbnails sheet panel (:55265) and the «Insert text» panel (:59373), and `userOCRlanguage` (:58835, no type).
+
+- **B. The thumbnails' retry of finding 8 in four more functions** (read, not run): `PanelAutoColors()` (:62126),
+  `PanelAdjustColorsSimpleWindow()` (:93488) and `PanelImgAutoCrop()` (:101943) call themselves again after 150 ms,
+  `MenuPreviewFramesFilterList()` (:99705) after 300 ms, whether or not `ToggleThumbsMode()` left the thumbnails.
+
+---
+
+## Checked and found correct
+
+- **«Flip V» flips upside down and «Flip H» left to right** (run PA.3: the saved page has the photo's red block at the
+  bottom left): the variable names are crossed twice, in the boxes (:55432-55433) and in `printSettingsObj()`
+  (:55568-55569), which cancel out.
+- **The preview is drawn when the panel opens** (run PA.1: one preview within 1.5 s, before any control was touched).
+  With «Automatically adapt» ticked, X, Y, W, H and «Stretch to given dimensions» are greyed out from the start, and
+  come back once it is unticked (PA.1, PK.2).
+- **The range box** is greyed out unless «Given range» is chosen (run PC.1).
+- **The copies box starts at 1** (run PA.1): its UpDown, given a blank text, starts at its minimum.
+- **«All» in the pages list** prints every page (run PD.2).
+- **A page sent**: the image fitted to the printable area and centred (PA.3), the text drawn over it (PG.2), the printer
+  DC deleted after the job (PA.3) (run).
+- **«Print now» saves the settings** before the panel closes (:55622, read).
+- **A text colour with an opacity of 10 to 15**, one hex digit before the colour (:105100), is read right by
+  `Gdip_TextToGraphics()` (read).
+
+---
+
+## Decisions to make before fixing
+
+1. Finding 1: pass the DEVMODE by reference (`ByRef printDevMode` in `SGDIPrint_GetHDCfromPrinterName()`, a change in
+   `lib/sgdiprint.ahk`), or have `printImageNow()` give its address? Should the panel keep the dialog's DEVMODE for each
+   printer, also from one opening to the next? Should «More options» start from the driver's settings when the panel
+   has none yet (small thing i)?
+2. Finding 2: in huge-image mode, refuse with a message, or print from the FreeImage image (a page-sized copy made through
+   FreeImage)?
+3. Finding 3: mend `INIaction()` for every registry setting of type 5 and with no type (seen in passing A), or only check
+   `PrintDimensionsXYWH` in `ReadSettingsPrintPanel()` (four numbers, else «0|0|50|50»)? A stored «|||» would then read
+   as the default.
+4. Finding 4: count the pages as `totalFramesIndex + 1`, and offer «Pages to print» from two pages. For «Given range»:
+   accept a single number (small thing f); refuse, with a message, a range outside the document instead of turning it
+   around; count end minus start plus one.
+5. Finding 5: in the pages list, print the selected pages, each entry's page as the viewer shows it?
+6. Finding 6: give the print panel its own text variable (kept or not between openings), keep it shared but show it on
+   the «General» tab, or start the print panel with an empty text?
+7. Finding 7: should `printImageNow()` say whether the page was sent, so that «Print now» can report a failure and the
+   batch can count right? Anything after a single print that worked? With no printer: refuse to open with a message, or
+   open with a warning line?
+8. Finding 8: after `ToggleThumbsMode()`, call again only if the thumbnails were left? The same for the four functions
+   of seen in passing B?
+9. Finding 9: delete the preview's DC once its sizes are read, or keep one DC for each printer and DEVMODE?
+10. Finding 10: read the two «Pages to print» controls only when they exist?
+11. Finding 11: a `Sleep` in the batch's wait, keeping the spacing of 3.5, 1.5, 1 and 0.5 s?
+12. Finding 12: read the orientation as a range of 1 to 2 (type 2)?
+13. Finding 13: declare the two flips `Global` in `printSettingsObj()` too, or add them to the script's Global block (two
+    new super-globals)?
+14. Finding 14: keep the page's proportions in the box, and map clicks to the page inside it, margins left out?
+15. Finding 15: add the print panel to the refresh branches of the colour button and the pipette?
+16. Finding 16: from the thumbnails with files selected, open the panel on the first selected file that loads, or
+    without leaving the thumbnails?
+17. Small things: which to fix, and for g, which label (for instance «Automatically fit image to page»)?
+
+---
+
+## How this was checked
+
+Kit: `.claude/scratch/print-panel-2026-12-07/` (README.txt; `.claude/scratch/` is not in git). The real application
+under headless Wine (the private Wine of the FreeImage fork), on the stock AutoHotkey 1.1.37.02; the source is
+`quick-picto-viewer.ahk` at `4cf1e35` (sha256 `01c9ad7e5cfa56e1…`), with `lib/` at the same commit. Another session was
+running a kit in the shared Wine prefix, so the runs used a private copy of it; `QPV_PREFIX=<prefix>` picks one, and the
+kit's scripts default to the shared one.
+
+- `run.sh <tag> <test function> [source]` copies the source into `app/`, links the repository's DLLs, programs and
+  resources, restores the INIs from `ini-snap/` (custom keys off), makes the test images (`mkimages.py`), deletes the
+  registry key `PanelOptions` (kept with `QPV_KEEPREG=1`), applies `patch-pr.py`, runs one batch, and writes
+  `results/<tag>.txt` and the saved pages in `results/<tag>-pages/`. The tags H-… are the runs at `4cf1e35`.
+- `patch-pr.py`: log lines for the OSD messages, the tooltips, the journal's errors, each call of `printImageNow()` with
+  its settings, the files and frames a batch loads, and each printer DC made with the DEVMODE it used; the colour
+  dialog answers FF0000. In the scratch `lib/sgdiprint.ahk`: `SGDIPrint_BeginDocument()` starts no job and answers 1,
+  or 0 where a run says the job was refused; the page is saved as a PNG at a fifth of its size instead of being drawn on
+  the printer; `SGDIPrint_EndDocument()` deletes the DC; «Set as default», the printer's properties and the print
+  dialog only log; `SGDIPrint_OpenPrintingOptions()` shows no dialog and sets the panel's DEVMODE to A5 and landscape,
+  as the dialog would. The script stops if any call that could start a job, open a printer dialog or change the default
+  printer is left in the scratch application.
+- `check-pages.py`: for each saved page, the area inked, the main colour and the white bars of a TIFF page (pages 1, 2
+  and 3 are red, green and blue, with one, two and three white bars), where the photo's red and blue blocks lie (a flip
+  moves them), and the count of text-coloured pixels.
+- `probe1.ahk`, `probe2.ahk` (`runbare.sh`), bare scripts. P1: a buffer filled through `DllCall`, passed by value and
+  ByRef; P2: `GuiControlGet` on a control that does not exist; P3: `Round("")`; P4: the printers Wine lists. D1 to D5:
+  the printer's default page; a DEVMODE set to A5; that DEVMODE passed as `printImageNow()` passes it, and straight to
+  `CreateDC()`; whether a DC left undeleted stays alive. These call only `DocumentProperties()`, `CreateDC()`,
+  `GetDeviceCaps()` and `DeleteDC()`: no job.
+- The test images: three 480×320 photos, each with a red block at the top left, a blue block at the bottom right and a
+  black arrow; TIFFs of two and three pages; a folder with a broken PNG.
+
+The batches, in `tests-pr.ahk`:
+
+- **PA**: the panel on a photo: its controls; «Flip V»; «Print now»; the panel again; «Landscape»; the colour button;
+  «More options»; «Set as default»; the printer DCs left alive.
+- **PB**: «Landscape» chosen (PB1), then a new start with the registry kept (PB2).
+- **PC**: three.tif's panel; the panel on a photo with a box ticked, then three.tif's again; «All»; «Given range» 1-3
+  and 5-9; two.tif.
+- **PD**: three.tif's pages list, pages 2 and 3 selected, the panel from the thumbnails: «Current» with «Print all»;
+  «All» with «Print all»; «All» with «Active only».
+- **PE**, **PE2**: a photo moved to huge-image mode (`MenuPerformTeleportToFIM()`): the panel and «Print now»; the
+  bitmaps' sizes and pixels.
+- **PF**: a single print and a batch of three with every job refused; no printer (both printer queries blank).
+- **PG**: «Insert text» with a text, then «Cancel»; the print panel and «Print now».
+- **PH**: an edited image left unsaved, the thumbnails, another file focused, the panel; the answers «Cancel», «Cancel»
+  and «Discard».
+- **PI**: two boxes ticked 100 ms apart, the panel closed at once.
+- **PJ**: copies 3 and «Flip H», then «Large UI fonts».
+- **PK**: a new profile: the panel, «Automatically adapt» unticked, «Print now», the panel again.
+- **PL**: the processor time of a batch of three against five idle seconds; «3-3» and «2» on three.tif; the shared
+  opacity; the thumbnails with two files selected and a broken one focused.
+
+What the kit stood in for: buttons and boxes got a `WM_COMMAND` posted to the panel (BN_CLICKED, after BM_SETCHECK for a
+box); lists were set with `GuiControl, Choose` and their g-label; edit boxes with `GuiControl` and an EN_CHANGE; the tab
+with `GuiControl, Choose` on the tab control. The routes in, the pages list, huge-image mode, the two toggles and «Insert
+text» were reached by calling their functions. QPV's own question boxes were answered through `MsgBox2Result`,
+AutoHotkey's boxes by pressing their first button. The edited image of PH is the state an edit leaves (an image in
+memory, five undo levels, `currentImgModified=1`), set by the kit, as earlier kits do.
+
+**A Wine note for anyone running it again.** Wine's PostScript driver merges a DEVMODE given to `DocumentProperties()`
+with `DM_IN_BUFFER` into its own defaults for the rest of the process (probes D2 and D3: after one such call, a DEVMODE
+taken from the defaults came out A5). Windows does not. A real «More options» dialog would therefore hide finding 1
+under Wine; the kit's stand-in builds its DEVMODE without that flag.
+
+Not run: Windows; a real print; the printer's own dialog; the pipette, whose loop follows the real mouse; Escape during
+a batch; a PDF (the runs used TIFFs, which take the same lines); an image opened in huge-image mode from disk (only one
+moved there); the title bar's «X»; the layouts in dark mode.
