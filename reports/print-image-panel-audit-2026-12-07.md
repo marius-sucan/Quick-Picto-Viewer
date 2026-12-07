@@ -33,7 +33,14 @@ code and was not run. Nothing was run on Windows. Each run carries a tag such as
 starts a print job, opens the printer's dialog or changes the default printer with a stub that logs, and saved each page
 that would have gone to the printer as a PNG instead.
 
-**Status, 2026-12-07.** All open.
+**Status, 2026-12-07.** Findings 1 to 4 are fixed, on Marius's answers to decisions 1 to 4: finding 1 in `b0d70cf`, with
+small thing i in `07a3214`; finding 2 in `87db84b`; finding 3 in `8dc41c8`, which fixes seen in passing A with it;
+finding 4 in `f618ec4`, which fixes small thing f with it. Before the fixes the four were run again at `0b0adf3`, whose
+print code and `lib/` are those of `4cf1e35`, and held as written; the batches of a second kit (under «How this was
+checked») also ran what had only been read: «More options» after a change of printer and just after a preview (small
+thing i), more ranges, and a profile that already holds «|||». Each of the four ends with what changed and its runs at
+`0b0adf3` and with the fixes. The other findings, small things and seen in passing entries are open; seen in passing C
+is new. Line numbers stay those of `4cf1e35`.
 
 ## Terms
 
@@ -62,10 +69,10 @@ that would have gone to the printer as a PNG instead.
 
 | # | Finding | Harm | Checked | Status |
 |---|---------|------|---------|--------|
-| 1 | The settings chosen under «More options» never reach the printer: paper size, tray, quality and two-sided printing are dropped; only the orientation, the copies and the colour survive | high | run (the DEVMODE dropped), read (the effect on Windows) | open |
-| 2 | In huge-image mode the panel previews and prints an empty page | high | run | open |
-| 3 | On a new profile the image's position and size are blank: with «Automatically adapt» unticked the page prints empty, and the panel saves the blanks, so it stays so | high | run | open |
-| 4 | Multi-page documents: «All» never prints the last page; «Given range» cannot reach it, miscounts, and prints a page outside some ranges; two-page documents offer no choice | high | run | open |
+| 1 | The settings chosen under «More options» never reach the printer: paper size, tray, quality and two-sided printing are dropped; only the orientation, the copies and the colour survive | high | run (the DEVMODE dropped), read (the effect on Windows) | **fixed**, `b0d70cf` |
+| 2 | In huge-image mode the panel previews and prints an empty page | high | run | **fixed**, `87db84b` |
+| 3 | On a new profile the image's position and size are blank: with «Automatically adapt» unticked the page prints empty, and the panel saves the blanks, so it stays so | high | run | **fixed**, `8dc41c8` |
+| 4 | Multi-page documents: «All» never prints the last page; «Given range» cannot reach it, miscounts, and prints a page outside some ranges; two-page documents offer no choice | high | run | **fixed**, `f618ec4` |
 | 5 | In the pages list, «Print all» prints the first page once for each page selected | medium | run | open |
 | 6 | The text of the «Insert text» panel is printed on the page, from a tab the panel does not show | medium | run | open |
 | 7 | A print that fails says nothing, a batch counts failed jobs as printed, and with no printer the error speaks of an internal bitmap | medium | run | open |
@@ -114,6 +121,25 @@ printer's defaults stay as they were. So the paper size, the tray, the print qua
 of the driver's own, chosen under «More options», are dropped without a word. «More options» is the panel's only way to
 choose a paper size. Under Wine the real dialog would hide the defect: see the Wine note under «How this was checked».
 
+**Status: fixed in `b0d70cf`**, on Marius's answer to decision 1: ByRef, with the DEVMODE kept as before, one for the
+printer last used until QPV exits or the printer changes. `SGDIPrint_GetHDCfromPrinterName()` takes `printDevMode` ByRef
+and hands `CreateDC()` its address: a plain copy inside the function, as `pDevModeOutput := printDevMode` made, comes
+out empty too (**probe P5**: length 0, capacity 0). `printSettingsObj()` fills the panel's DEVMODE before the first
+preview, so every DC is now made from it, and the panel's orientation, copies and colour reach the printer through it
+(:55552-55554). Small thing i, fixed in `07a3214`, keeps the dialog's own choice of those three.
+
+Runs at `0b0adf3`, before the fix: PA.7 as written; PM.3, the same with the panel set to landscape, 2 copies and colour;
+PM.4, «Print now» after it: the print's DC made from Letter (`givenDevMode=0`) while the DEVMODE said A5. Runs with the
+fixes:
+
+- PA.1 to PA.7, PM.1 to PM.6: every DC made from the panel's DEVMODE (`givenDevMode=1`); PM.2: its landscape, 2 copies
+  and colour reach the DC.
+- PA.7 and PM.3: after «More options» the preview's DC is A5 landscape, 4756 × 3292 dots, «Page details: 7.9 x 5.5 in»;
+  PM.4: «Print now» prints on it, 2 copies in colour.
+
+Not run on Windows, nor with a real printer dialog: that the paper size, tray, quality and two-sided printing reach a
+real printer is owed a Windows check.
+
 ---
 
 ## 2. In huge-image mode the panel previews and prints an empty page
@@ -132,6 +158,23 @@ screen code: a blank bitmap. The panel takes it for the image: its preview copy 
 An image opened in huge-image mode from disk gets a blank stand-in of at most 300×300 (`LoadBitmapForScreen()`
 :78446-78454, read), so it prints the same empty page. «Print all» on selected files is not affected: the batch loads
 each file from disk (read, :55725).
+
+**Status: fixed in `87db84b`**, on Marius's answer to decision 2: print from the FreeImage image. In huge-image mode the
+panel makes its preview copy from `viewportQPVimage` at 450 pixels, and «Print now» (or «Active only») passes
+`viewportQPVimage` to `printImageNow()`, which makes a copy sized to the larger side of the image's box on the page, so
+that a rotation loses nothing, and disposes it after the page. Both copies come from `ImageGetResizedRect()` at high
+quality, which for a very large image makes the panel slower to open than the viewport's own copies, made at the
+viewport's quality (read, not timed).
+
+Runs at `0b0adf3`, before the fix: PE and PE2 as written; PE.2, the panel again with «Flip H»: a blank page too. Runs
+with the fixes:
+
+- PE2.2: the preview copy is 450 × 300, its centre black and its top-left area red, like the photo.
+- PE.1: «Print now» prints the photo fitted to the page's width, its red block at the top left; PE.2, with «Flip H», at
+  the top right.
+
+Not run: an image opened in huge-image mode from disk (its stand-in is smaller, but both copies take their size from
+`viewportQPVimage`), an image held by WIC, Windows.
 
 ---
 
@@ -160,6 +203,21 @@ sets X and Y, a Ctrl+click W and H (`UIresponderPrintPreview()` :55332-55344) (r
 The same gap blanks the font name, `TextInAreaFontName`, also type 5 (:55288; PK.1): the font list starts on an empty
 entry, and the text falls back to the generic font (`Gdip_TextToGraphics()` `lib/Gdip_All.ahk`:4676-4679, read). Seen
 in passing A lists the other settings it reaches.
+
+**Status: fixed in `8dc41c8`**, on Marius's answer to decision 3: both, and an empty value too. `INIaction()` reads a
+registry value that is missing or empty as the default, whatever the type (types 1 to 4 already gave it), and
+`ReadSettingsPrintPanel()` takes `PrintDimensionsXYWH` only as four whole numbers, else «0|0|50|50», which mends a
+stored «|||». This fixes seen in passing A with it.
+
+Runs at `0b0adf3`, before the fix: PK as written; PN, a profile that holds «|||» and an empty font name, as the panel
+saves them: «Insert text» read the font blank, the print panel «|||» and blank X, Y, W and H, and both were saved back
+so. Runs with the fixes:
+
+- PK.1: a new profile opens on «0|0|50|50» (X 0, Y 0, W 50, H 50) and Arial; PK.2 and PK.3, «Automatically adapt»
+  unticked: the page carries the photo at the top left, at half the page's width; PK.4: the same at the next opening.
+- PN.1: «Insert text» reads Arial; PN.2: the print panel «0|0|50|50» and Arial; PN.3: both saved back.
+
+Not run on Windows.
 
 ---
 
@@ -190,6 +248,27 @@ PDFs take the same lines as TIFFs (read; the runs used TIFFs). In the pages list
 the pages list's branch (:55632-55633), which passes the list's count, `maxFilesIndex`, and prints every page (PD.2);
 «Active only» there goes through the branch above and drops the last page (PD.3), and so does «Print now» with no page
 selected (read, :55629).
+
+**Status: fixed in `f618ec4`**, on Marius's answers to decision 4: both ends clamped to the document's pages, a single
+page number, whole numbers only. The panel counts `totalFramesIndex + 1` pages and offers «Pages to print» from two
+pages; for «Given range», `batchImgPrinting()` takes «3» as page 3 alone (small thing f), refuses anything but whole
+numbers with «Incorrect range provided. Please provide a page number, or two numbers separated by one dash (-).», clamps
+both ends to the document's pages and counts end minus start plus one. The pages list's own branch, which passes a
+count, is unchanged.
+
+Runs at `0b0adf3`, before the fix: PC, PD and PL as written; PR: «2-9» printed page 2 alone, as «1 out of 0»; «3-1»
+pages 1 and 2, as «2 out of 1»; « 2 - 3 » page 2, as «1 out of 0»; «1.5-2» page 2, as «0. 500 000 pages»; two.tif
+offered no choice. Runs with the fixes:
+
+- PC.3, «All»: pages 1 to 3, «3 out of 3»; PD.3, «All» with «Active only» in the pages list: the three pages; PD.2, the
+  pages list's own branch: unchanged.
+- PC.4, «1-3»: the three pages, «3 out of 3»; PR.2, «2-9»: pages 2 and 3; PC.5 and PR.3, «5-9»: page 3; PR.4, «0-1»:
+  page 1; PR.5, «3-1»: the three pages; PR.7, « 2 - 3 »: pages 2 and 3; PL.2, «3-3»: page 3, «1 out of 1».
+- PL.3 and PR.1, «2»: page 2, with no box; PR.6, «1.5-2»: refused with the message above, the panel open again.
+- PR.8: two.tif offers «Pages to print», and «All» prints both pages; PC.6 printed two.tif's page 2 through «Given
+  range» «5-9», kept from PC.5.
+
+Not run: a PDF (it takes the same lines), Windows.
 
 ---
 
@@ -409,9 +488,10 @@ e. **The panel raises the shared text opacity to 10 and saves it** (run PL.4: 5 
    `PanelPrintImage()` clamps it to 10-255 (:55391); the «Insert text» panel and the thumbnails sheet panel, which share
    it, allow 3 (:59375, :55264).
 
-f. **One page alone must be written as a range**: «3» is refused with «Incorrect range provided. Please provide two
+f. ✅ **One page alone must be written as a range**: «3» is refused with «Incorrect range provided. Please provide two
    numbers separated by one dash (-).», and the panel opens again (run PL.3). «2-2» is counted as 0 pages (read, :55681;
-   finding 4 for «3-3»).
+   finding 4 for «3-3»). Fixed in `f618ec4` with finding 4: «2» prints page 2 alone, with no box (PL.3, PR.1), and «2-2»
+   counts one page.
 
 g. **«Automatically adapt image to cover page» fits the image to the page; it does not cover it** (run PA.3: the 3:2
    photo fills the page's width, with blank paper above and below).
@@ -419,10 +499,17 @@ g. **«Automatically adapt image to cover page» fits the image to the page; it 
 h. **The «{fname}» hint shows only when several files are selected** (:55460-55461), but a single print replaces
    «{fname}» too (:105099) (read).
 
-i. **«More options» on an empty DEVMODE gives the printer's dialog a structure of zeros** (read, sgdiprint :170-177):
+i. ✅ **«More options» on an empty DEVMODE gives the printer's dialog a structure of zeros** (read, sgdiprint :170-177):
    after a change of printer, before any preview update. And its read-back, `updateUIprintPreview("extern")`, is lost
    when the 350 ms throttle catches it: the timer the throttle sets calls the function without «extern» (:55593-55596,
-   read), and the next update writes the panel's old orientation, copies and colour over the dialog's.
+   read), and the next update writes the panel's old orientation, copies and colour over the dialog's. Fixed in
+   `07a3214`, on Marius's answer to decision 1: `SGDIPrint_OpenPrintingOptions()` fills an empty DEVMODE from the driver
+   (`DocumentProperties()`, `DM_OUT_BUFFER`) before the dialog, and `BtnOpenPrinterOptions()` reads the three values
+   back itself, before the preview update. Its test is `If (!printerDevModeOptions)`: `If (printerDevModeOptions)` is
+   false even for a filled DEVMODE (**probe P6**). Runs at `0b0adf3`: PM.6, the dialog got a DEVMODE of zeros
+   (`dmSize=0`, no printer name); PM.5, «More options» pressed within 350 ms of a preview, the dialog's landscape was
+   lost. With the fixes: PM.6, the driver's DEVMODE (`dmSize=220`, the printer's name, Letter); PM.5, the landscape
+   stays in the panel and the DEVMODE.
 
 j. **A failed resize after a rotation disposes the rotated bitmap twice** (read): `trGdip_DisposeImage(imgToPrint, 1)`
    (:105038) does not clear `imgToPrint`, which the effects, the flips and the drawing then use (:105046-105073), and
@@ -439,13 +526,23 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
 
 ✅ marks a fixed one.
 
-- **A. `INIaction()` blanks other registry settings too** (read): the gap of finding 3 reaches every setting read from
+- ✅ **A. `INIaction()` blanks other registry settings too** (read): the gap of finding 3 reaches every setting read from
   the registry with type 5 or with no type: `mainWinPos` and `mainWinSize` (:39952-39953), `TextInAreaFontName` in the
-  thumbnails sheet panel (:55265) and the «Insert text» panel (:59373), and `userOCRlanguage` (:58835, no type).
+  thumbnails sheet panel (:55265) and the «Insert text» panel (:59373), and `userOCRlanguage` (:58835, no type). It also
+  reaches the wallpaper panel's `userMonitorImgPos` and `monitorBgrColor` (`PanelSetWallpaper()` :46608-46609, no type),
+  which read blank on a new profile. Fixed in `8dc41c8` with finding 3 (run for the font name, PN.1; the others read).
 
 - **B. The thumbnails' retry of finding 8 in four more functions** (read, not run): `PanelAutoColors()` (:62126),
   `PanelAdjustColorsSimpleWindow()` (:93488) and `PanelImgAutoCrop()` (:101943) call themselves again after 150 ms,
   `MenuPreviewFramesFilterList()` (:99705) after 300 ms, whether or not `ToggleThumbsMode()` left the thumbnails.
+
+- **C. `totalFramesIndex>1` elsewhere** (read): eleven more tests read the last page's index as a count, as finding 4's
+  did, so a two-page document or a two-frame animation is left out: the swipe between frames (`winSwipeAction()` :5694),
+  the restart of a GIF's playback (`restartGIFplayback()` :12432), «Skip to frame or page number» in the «Jump to index»
+  panel (`PanelJump2index()` :60947, :60949), the multi-page items of three menus (`MenuOpenLastImg()` :66935,
+  `InvokeMenuBarImage()` :69904, `BuildMainMenu()` :72724), the viewport's help map (`drawViewportHelpMap()` :91536,
+  :91561, :91566) and `drawLiveViewportSection()` (:101670). Not checked one by one: some may mean three frames or more
+  on purpose.
 
 ---
 
@@ -472,16 +569,19 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
 
 1. Finding 1: pass the DEVMODE by reference (`ByRef printDevMode` in `SGDIPrint_GetHDCfromPrinterName()`, a change in
    `lib/sgdiprint.ahk`), or have `printImageNow()` give its address? Should the panel keep the dialog's DEVMODE for each
-   printer, also from one opening to the next? Should «More options» start from the driver's settings when the panel
-   has none yet (small thing i)?
-2. Finding 2: in huge-image mode, refuse with a message, or print from the FreeImage image (a page-sized copy made through
-   FreeImage)?
-3. Finding 3: mend `INIaction()` for every registry setting of type 5 and with no type (seen in passing A), or only check
-   `PrintDimensionsXYWH` in `ReadSettingsPrintPanel()` (four numbers, else «0|0|50|50»)? A stored «|||» would then read
-   as the default.
+   printer, also from one opening to the next? Should «More options» start from the driver's settings when the panel has
+   none yet (small thing i)? **Answered** in `b0d70cf` and `07a3214`: ByRef; the DEVMODE kept as before; and yes, from
+   the driver's settings, with the dialog's read-back moved out of the throttle (small thing i, both halves).
+2. Finding 2: in huge-image mode, refuse with a message, or print from the FreeImage image (a page-sized copy made
+   through FreeImage)? **Answered** in `87db84b`: print from the FreeImage image.
+3. Finding 3: mend `INIaction()` for every registry setting of type 5 and with no type (seen in passing A), or only
+   check `PrintDimensionsXYWH` in `ReadSettingsPrintPanel()` (four numbers, else «0|0|50|50»)? A stored «|||» would then
+   read as the default. **Answered** in `8dc41c8`: both, and `INIaction()` reads an empty registry value as the default
+   too.
 4. Finding 4: count the pages as `totalFramesIndex + 1`, and offer «Pages to print» from two pages. For «Given range»:
    accept a single number (small thing f); refuse, with a message, a range outside the document instead of turning it
-   around; count end minus start plus one.
+   around; count end minus start plus one. **Answered** in `f618ec4`: as written, except that a range past the document
+   is clamped at both ends, not refused; whole page numbers only.
 5. Finding 5: in the pages list, print the selected pages, each entry's page as the viewer shows it?
 6. Finding 6: give the print panel its own text variable (kept or not between openings), keep it shared but show it on
    the «General» tab, or start the print panel with an empty text?
@@ -562,6 +662,28 @@ with `GuiControl, Choose` on the tab control. The routes in, the pages list, hug
 text» were reached by calling their functions. QPV's own question boxes were answered through `MsgBox2Result`,
 AutoHotkey's boxes by pressing their first button. The edited image of PH is the state an edit leaves (an image in
 memory, five undo levels, `currentImgModified=1`), set by the kit, as earlier kits do.
+
+Kit of findings 1 to 4: `.claude/scratch/print-fixes-1-4-2026-12-07/` (README.txt), a copy of the audit kit. Its
+`run.sh` also takes the lib folder (`QPV_LIB`) and the app folder (`QPV_APP`). Its `patch-pr.py` finds the `CreateDC()`
+line by a pattern, so that it patches the text before and after the fix of finding 1, and logs the paper, orientation,
+copies and colour of the DEVMODE each DC is made from; it replaces only the dialog's call in
+`SGDIPrint_OpenPrintingOptions()` (`AdvancedDocumentProperties()`) by a stand-in that logs the DEVMODE the dialog would
+get and leaves A5 and landscape, so the rest of the function runs; and it also refuses a `DocumentProperties()` call
+that prompts. New batches, in its `tests-pr.ahk`:
+
+- **PM**: the panel's DEVMODE: «Landscape», 2 copies and colour; «More options»; «Print now»; «More options» pressed
+  within 350 ms of a preview, and after a change of printer.
+- **PR**: «Given range» «2», «2-9», «5-9», «0-1», «3-1», «1.5-2» and « 2 - 3 » on three.tif; two.tif's «All».
+- **PN**: «Insert text», then the print panel, on a profile that holds «|||» and an empty font name.
+- **PE.2**: a page printed in huge-image mode with «Flip H».
+
+Its results: `C-*`, the audit kit's batches at `0b0adf3`, before this kit was changed; `B-*`, this kit's new and
+changed batches at `0b0adf3`; `F-*`, all ten with the five fixes. `superseded-cfcd2ce5/` holds a first run of a text
+whose read-back test was `If (printerDevModeOptions)`, which found the quirk of probe P6. Its `steps/mkfix.py` built
+the text after each fix (`steps/out/s1` to `steps/out/s5`), and `steps/loadcheck.sh` loaded each on the stock
+AutoHotkey, with `/iLib` and in full. Probes P5 (a ByRef function's plain copy of a DEVMODE) and P6 (`If (dm)`, `If
+dm`, `If !dm`, `If (!dm)` and the ternary on such a buffer) are `probe3.ahk` and `probe4.ahk`. A second runner used
+copies of the Wine prefix and of the app folder (`app2/`).
 
 **A Wine note for anyone running it again.** Wine's PostScript driver merges a DEVMODE given to `DocumentProperties()`
 with `DM_IN_BUFFER` into its own defaults for the rest of the process (probes D2 and D3: after one such call, a DEVMODE
