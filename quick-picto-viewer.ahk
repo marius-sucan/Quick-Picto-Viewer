@@ -2245,11 +2245,11 @@ processDefaultKbdCombos(givenKey, thisWin, abusive, Az, simulacrum, deepSim) {
     } Else If (givenKey="^Home")
     {
        If HKifs("imgsLoaded", deepSim)
-          func2Call := ["jumpToFilesSelBorder", -1]
+          func2Call := ["jumpToFilesSelBorderFirst"]
     } Else If (givenKey="^End")
     {
        If HKifs("imgsLoaded", deepSim)
-          func2Call := ["jumpToFilesSelBorder", 1]
+          func2Call := ["jumpToFilesSelBorderLast"]
     } Else If (givenKey="!End")
     {
        If ((HKifs("imgEditSolo", deepSim) || HKifs("imgsLoaded", deepSim)) && editingSelectionNow=1 && thumbsDisplaying!=1)
@@ -40751,14 +40751,14 @@ markThisFileNow(thisFileIndex:=0) {
 }
 
 jumpToFilesSelBorderFirst() {
-   jumpToFilesSelBorder(-1)
+   jumpToFilesSelBorder(-1, 1)
 }
 
 jumpToFilesSelBorderLast() {
-   jumpToFilesSelBorder(1)
+   jumpToFilesSelBorder(1, 1)
 }
 
-jumpToFilesSelBorder(destination) {
+jumpToFilesSelBorder(destination, askSave:=0) {
   Static prevImgIndex, prevIndexu
   stopSlideshow()
   totalCount := getSelectedFiles(0, 1)
@@ -40767,21 +40767,28 @@ jumpToFilesSelBorder(destination) {
 
   theFirst := getSelectedFiles(1)
   theLast := getSelectedFiles("L")
-  currentFileIndex := (destination=-1) ? theFirst : theLast
+  newIndex := (destination=-1) ? theFirst : theLast
+  If (askSave=1 && thumbsDisplaying!=1 && newIndex!=currentFileIndex)
+  {
+     If askAboutFileSave(" and another image will be loaded")
+        Return
+  }
+
+  currentFileIndex := newIndex
   FriendlyName := (destination=-1) ? "First" : "Last"
   dummyTimerDelayiedImageDisplay(50)
   msgBeepTimer(FriendlyName " selected element index: " groupDigits(currentFileIndex) "`n" groupDigits(markedSelectFile) " total images selected", 0)
 }
 
 navSelectedFilesNext() {
-   navSelectedFiles(1)
+   navSelectedFiles(1, 1)
 }
 
 navSelectedFilesPrev() {
-   navSelectedFiles(-1)
+   navSelectedFiles(-1, 1)
 }
 
-navSelectedFiles(direction) {
+navSelectedFiles(direction, askSave:=0) {
    backCurrentSLD := CurrentSLD
    CurrentSLD := ""
    If !markedSelectFile
@@ -40813,12 +40820,18 @@ navSelectedFiles(direction) {
    whileLoopExec := owle
    If (!newIndex && direction=-1)
    {
-      jumpToFilesSelBorderLast()
+      jumpToFilesSelBorder(1, askSave)
       Return
    } Else If (!newIndex && direction=1)
    {
-      jumpToFilesSelBorderFirst()
+      jumpToFilesSelBorder(-1, askSave)
       Return
+   }
+
+   If (askSave=1 && thumbsDisplaying!=1)
+   {
+      If askAboutFileSave(" and another image will be loaded")
+         Return
    }
 
    currentFileIndex := (newIndex) ? newIndex : startIndex
