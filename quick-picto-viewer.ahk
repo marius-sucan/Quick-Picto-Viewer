@@ -68972,10 +68972,22 @@ addMenuBonusesSelectionArea() {
 }
 
 MenuSearchNextIndex() {
+   If (thumbsDisplaying!=1 && userSearchString!="")
+   {
+      If askAboutFileSave(" and another image will be loaded")
+         Return
+   }
+
    searchNextIndex(1)
 }
 
 MenuSearchPrevIndex() {
+   If (thumbsDisplaying!=1 && userSearchString!="")
+   {
+      If askAboutFileSave(" and another image will be loaded")
+         Return
+   }
+
    searchNextIndex(-1)
 }
 
