@@ -82,7 +82,7 @@ each says how.
 | 3 | «Select matches» with exactly one match selects nothing, leaves the focus where it was, and says «No files are currently selected» | medium | run | **fixed**, `83a2d25` |
 | 4 | The untouched box holds a space: «Search next» and «Select matches» search for it, and every file whose path holds a space gets selected | medium | run | **fixed**, `4b728fd` |
 | 5 | A refused search (an invalid RegEx, no criteria) discards the active search, and «Cancel» keeps the changed mode and limit | low | run | **fixed**, `772b52d` |
-| 6 | The info box goes on reporting «File matched search criteria» after «X», «Erase search criteria» and a refused search, and shows the compiled pattern | low | run | open |
+| 6 | The info box goes on reporting «File matched search criteria» after «X» and «Erase search criteria» (after a refused search too, until `772b52d`), and shows the compiled pattern | low | run | open |
 | 7 | A search whose text reads as the number zero («00»; «0» and «000» by the same rule) counts as no search for the menus, the refill, the highlight and the delete panel | low | run | open |
 | 8 | The history lists entries twice and loses a text that ends an earlier entry | low | run | open |
 | 9 | Past searches keep their markers, which the panel never explains; under another mode a picked entry changes meaning or finds nothing | low | run | open |
@@ -128,10 +128,10 @@ route and the wrap-around call (:41011) would reach the question a second time; 
 
 **Status: fixed in `c2c393b`**, on Marius's answer to decision 1. `MenuSearchNextIndex()` and `MenuSearchPrevIndex()`
 ask «… and another image will be loaded» before the search, as the Right arrow does: in the image view only, and only
-while a search is active. That covers F3, Shift+F3, the Find menu's two items, Quick search and the bar's two buttons.
-With no active search F3 opens the panel, whose «Search next» asks, so there is one question in all. «Save» opens the
-save panel and the search does not run, as with every other caller of `askAboutFileSave()`; «Cancel» keeps the image;
-«Discard» searches.
+while a search is active. That covers F3, Shift+F3 and the bar's two buttons, which were run, and the Find menu's two
+items and Quick search, which call the same two functions (read). With no active search F3 opens the panel, whose
+«Search next» asks, so there is one question in all. «Save» opens the save panel and the search does not run, as with
+every other caller of `askAboutFileSave()`; «Cancel» keeps the image; «Discard» searches.
 
 Runs at `76c239f`, before the fix (FA, with the bar's own buttons pressed): no box on any route, and the edits lost each
 time (FA.1, FA.2, FA.4, FA.5); F3 with no active search raised one box in all, the panel's (FA.3). Runs with the fixes:
@@ -144,6 +144,10 @@ time (FA.1, FA.2, FA.4, FA.5); F3 with no active search raised one box in all, t
 - FA.4, the bar's «Next match» answered «Cancel»: the image is kept; FA.5, its «Previous match» answered «Discard»:
   c2.png loads.
 - In the thumbnails nothing is asked: F3 goes to the next «b» (SI.3, FI.3).
+
+One case asks needlessly (read): in a file's pages list, where `searchNextIndex()` refuses any search
+(`warnFramesActionPrevented()`), F3 or Shift+F3 over an edited image with a search still active now asks first, then
+refuses; nothing is lost.
 
 ---
 
@@ -272,7 +276,9 @@ with», «Folder paths» and the highlight box unticked: `userSearchString=<>`, 
 the INI at 0 (FI.1), all kept after «Cancel» (FI.2), and F3 opened the panel (FI.3); the select variant's refused RegEx
 «(a» left `pos=4` (FI.4). Runs with the fixes: SI.1 and SI.2 keep `userSearchString=<b> what=1 pos=1`, and F3 goes to
 b2.png (SI.3); FI.1 and FI.2 keep `<b>`, `what=3 pos=1`, the highlight at 1 and the INI at 1, and F3 goes to b2.png
-(FI.3); the select variant keeps them too (FI.4).
+(FI.3); the select variant keeps them too (FI.4). An accepted search still sets them: FJ.1, «b» with «Begins with»,
+«File names» and the highlight box unticked, gives `userSearchString=</b> what=3 pos=2 markSearchMatches=0` and the INI
+at 0, and the panel opens again with them (FJ.2), as at `76c239f`.
 
 ---
 
@@ -297,8 +303,8 @@ file, so it shows nothing (read).
 Since `772b52d`, the fix of finding 5, a refused search keeps the active search, so two routes are left. With the fixes,
 SG.4 logs the line with `userSearchString=<b1>`, the search still active, while SG.2 and SG.3 log it as above.
 
-Fix direction: empty `thisSearchString` along with `userSearchString` at :48761, :41019 and :48842, or test the active
-search in `drawinfoBox()`; and print the active search, not the pattern.
+Fix direction: empty `thisSearchString` along with `userSearchString` at :48761 and :41019 (the third site, :48842, is
+gone since `772b52d`), or test the active search in `drawinfoBox()`; and print the active search, not the pattern.
 
 ---
 
@@ -557,9 +563,10 @@ Fixes kit: `.claude/scratch/search-index-fixes-2026-12-07/`. Its `run.sh <tag> <
 application under the same Wine, with the audit kit's `tests-si.ahk` and its own `tests-fx.ahk` appended by
 `patch-fx.py`, which adds two things to `patch-si.py`: it logs the bar's taps (`BAR click`), and `tsForceAbort` stops
 the loop of «Select matches» at a given entry, in place of Escape. Its batches FA, FB, FC, FI and FQ ran at `76c239f`
-(`results/old-*.txt`) and with the five fixes (`results/fix-*.txt`); the audit kit's SA, SB, SC, SF, SG, SH and SI ran
-again with the fixes (`results/fix-*.txt` there). Its `loadcheck.sh` loaded the text after each fix on the stock
-AutoHotkey, with `/iLib` and in full.
+(`results/old-*.txt`) and with the five fixes (`results/fix-*.txt`), and so did FJ; the audit kit's batches all ran
+again with the fixes except SK and SQ (`results/fix-*.txt` there). Against the audit's logs, SD, SE, SJ, SN and SP
+differ only in the box, `<>` for `< >`, and in the rows of its list. Its `loadcheck.sh` loaded the text after each fix
+on the stock AutoHotkey, with `/iLib` and in full.
 
 In the log lines quoted: text between «<» and «>» is a variable's value; `idx` is the focused file's index
 (`currentFileIndex`); `what` and `pos` are «Limit search to» and «Search matching mode» by position (`userSearchWhat`,
@@ -591,6 +598,7 @@ the touch screen mode on.
 | FC | the box and its list in five states; Enter in the untouched box; the select variant | 4, small a |
 | FI | «\|\|» with no criteria and the highlight's INI value, then «Cancel» and F3; the select variant | 5 |
 | FQ | the «E» quick select, which runs the code of «Select matches» | 2, 3 |
+| FJ | an accepted «Search next» under «Begins with» and «File names», the highlight box unticked | 5 |
 
 Two runs were void and are not used: SB.4 and SN.3 searched «c» on full paths, and the kit's own folder path holds a
 «c». SP repeats them on file names. SN.1 checked a guess that RegEx «\\>» alone would match every file: it is taken
