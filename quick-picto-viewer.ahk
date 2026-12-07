@@ -34521,7 +34521,7 @@ InListMultiEntriesRemover(dummy:=0, dontAsk:=0) {
       thisFileIndex := A_Index ; - countTFilez
       isSelected := resultedFilesList[thisFileIndex, 2]
       imgPath := resultedFilesList[thisFileIndex, 1]
-      If (preventDeleteMatchingSearch=1 && imgPath && userSearchString)
+      If (preventDeleteMatchingSearch=1 && imgPath && userSearchString!="")
       {
          If coreSearchIndex(imgPath, thisSearchString, userSearchWhat)
             isSelected := 0
@@ -40863,7 +40863,7 @@ processSearchIndexString(inputu) {
    } Else If (InStr(inputu, ">") && StrLen(inputu)>1)
    {
       thisFilter := StrReplace(inputu, ">")
-      If thisFilter
+      If (thisFilter!="")
          thisFilter := "i)(" JEE_StrRegExLiteral(thisFilter) ")$"
    } Else If (InStr(inputu, "/") && StrLen(inputu)>1)
    {
@@ -41088,7 +41088,7 @@ PanelMultiFileDelete() {
     If (A_TickCount - lastInvoked>10500)
        move2recycler := 1 
 
-    If !userSearchString
+    If (userSearchString="")
        preventDeleteMatchingSearch := 0
 
     If !protectedFolderPath
@@ -41120,7 +41120,7 @@ PanelMultiFileDelete() {
        GuiControl, Disable, btnFldr
     }
 
-    If !userSearchString
+    If (userSearchString="")
        GuiControl, Disable, preventDeleteMatchingSearch
 
     Gui, Add, Button, xs y+15 h%thisBtnHeight% w%btnWid% gBTNactiveFileDel, &Delete focused file only
@@ -41403,7 +41403,7 @@ batchFileDelete(dontAlterIndex:=0) {
       countTFilez++
       thisFileIndex := A_Index
       file2rem := StrReplace(getIDimage(thisFileIndex), "||")
-      If (preventDeleteMatchingSearch=1 && file2rem && userSearchString)
+      If (preventDeleteMatchingSearch=1 && file2rem && userSearchString!="")
       {
          If coreSearchIndex(file2rem, thisSearchString, userSearchWhat)
          {
@@ -45227,7 +45227,7 @@ PanelSetThumbColumnOptions() {
     If (mustRecordSeenImgs!=1)
        GuiControl, SettingsGUIA: Disable, highlightAlreadySeenImages
 
-    If (StrLen(userSearchString)<2)
+    If (userSearchString="")
        GuiControl, SettingsGUIA: Disable, markSearchMatches
 
     If (minimizeMemUsage=1)
@@ -48819,7 +48819,7 @@ PanelSearchIndex(dummy:="") {
     sml := (PrefsLargeFonts=1) ? 30 : 20
     iconFile := "imageres.dll", iconNum := 169
     listu := SearchedStringz
-    If userSearchString
+    If (userSearchString!="")
        listu .= (listu!="" ? "`n" : "") userSearchString "`n`n"
 
     Gui, SettingsGUIA: +Delimiter`n
@@ -70019,7 +70019,7 @@ InvokeMenuBarFind(manuID:=0, justBuild:=0) {
   If (maxFilesIndex>1)
   {
      kMenu("pvMenuBarFind", "Add", "Searc&h index`tCtrl+F3", "PanelSearchIndex", "files list")
-     If userSearchString
+     If (userSearchString!="")
      {
         kMenu("pvMenuBarFind", "Add", "S&earch next`tF3", "MenuSearchNextIndex")
         kMenu("pvMenuBarFind", "Add", "Search p&revious`tShift+F3", "MenuSearchPrevIndex")
@@ -73803,7 +73803,7 @@ createMenuFilesIndexOptions() {
 
       kMenu("PVfList", "Add", "&Keywords indexer", "PanelKeywordsDetector")
       kMenu("PVfList", "Add", "Searc&h index`tCtrl+F3", "PanelSearchIndex", "files list")
-      If (mustPreventMenus=1 && userSearchString)
+      If (mustPreventMenus=1 && userSearchString!="")
       {
          kMenu("PVfList", "Add", "S&earch next`tF3", "MenuSearchNextIndex")
          kMenu("PVfList", "Add", "Search p&revious`tShift+F3", "MenuSearchPrevIndex")
@@ -74361,7 +74361,7 @@ toggleListViewModeThumbs() {
    ForceRefreshNowThumbsList()
    dummyTimerDelayiedImageDisplay(50)
    friendly := defineListViewModes()
-   If (StrLen(userSearchString)>1)
+   If (userSearchString!="")
       friendly .= "`nFiles matching search criteria are highlighted:`n" userSearchString
 
    If (ShowAdvToolbar=1)
@@ -87158,7 +87158,7 @@ QPV_listThumbnailsGridMode(forceMode, thisGu, thisHDC, thisHwnd) {
         {
            ; no details mode
            entireString := (userPrivateMode=1) ? "******.***`n*:\***\******\`n" : fileNamu "`n" sfolderu "\"
-           If (userSearchString && markSearchMatches=1 && listedFrames=0)
+           If (userSearchString!="" && markSearchMatches=1 && listedFrames=0)
            {
               If coreSearchIndex(imgPath, thisSearchString, userSearchWhat)
                  Gdip_FillRectangle(thisGu, pBrushD, DestPosX + thumbsW - Ceil(thumbsW*0.05) - 4, DestPosY + 4, Ceil(thumbsW*0.05), thumbsH - 8)
@@ -87179,7 +87179,7 @@ QPV_listThumbnailsGridMode(forceMode, thisGu, thisHDC, thisHwnd) {
            If (ofileSizu<50 && !InStr(fileMsg, "error"))
            {
               Gdip_FillRectangle(thisGu, zBru, DestPosX + thumbsW - Ceil(thumbsW*0.05) - 4, DestPosY + 4, Ceil(thumbsW*0.05), thumbsH - 8)
-           } Else If (userSearchString && markSearchMatches=1 && listedFrames=0)
+           } Else If (userSearchString!="" && markSearchMatches=1 && listedFrames=0)
            {
               If coreSearchIndex(imgPath, thisSearchString, userSearchWhat)
                  Gdip_FillRectangle(thisGu, pBrushD, DestPosX + thumbsW - Ceil(thumbsW*0.05) - 4, DestPosY + 4, Ceil(thumbsW*0.05), thumbsH - 8)
@@ -87214,7 +87214,7 @@ QPV_listThumbnailsGridMode(forceMode, thisGu, thisHDC, thisHwnd) {
            If ((Width<2 || Height<2 || ofileSizu<50) && !InStr(fileMsg, "error"))
            {
               Gdip_FillRectangle(thisGu, zBru, DestPosX + thumbsW - Ceil(thumbsW*0.05) - 4, DestPosY + 4, Ceil(thumbsW*0.05), thumbsH - 8)
-           } Else If (userSearchString && markSearchMatches=1)
+           } Else If (userSearchString!="" && markSearchMatches=1)
            {
               If coreSearchIndex(imgPath, thisSearchString, userSearchWhat)
                  Gdip_FillRectangle(thisGu, pBrushD, DestPosX + thumbsW - Ceil(thumbsW*0.05) - 4, DestPosY + 4, Ceil(thumbsW*0.05), thumbsH - 8)
@@ -87571,7 +87571,7 @@ QPV_ListViewGridHUDoverlay(mustDestroyBrushes:=0, simpleMode:=0, listMap:=0, act
        If (simpleMode=0)
        {
           ; theMSG2 := theMSG
-          If (markSearchMatches=1 && userSearchString && modus!="all")
+          If (markSearchMatches=1 && userSearchString!="" && modus!="all")
           {
              If coreSearchIndex(getIDimage(currentFileIndex), thisSearchString, userSearchWhat)
              {
@@ -88473,7 +88473,7 @@ QPV_ShowThumbnails(modus:=0, allStarter:=0, allStartZeit:=0) {
              }
           }
 
-          If (markSearchMatches=1 && userSearchString && modus!="all")
+          If (markSearchMatches=1 && userSearchString!="" && modus!="all")
           {
              If coreSearchIndex(imgPath, thisSearchString, userSearchWhat)
                 Gdip_FillRectangle(G2, pBrushD, DestPosX - thumbsW//2, DestPosY - thumbsH//2, Ceil(thumbsW*0.05), thumbsH - 8)
