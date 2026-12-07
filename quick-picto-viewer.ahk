@@ -48854,21 +48854,20 @@ BtnPerformSearchNow(a, b, c) {
       Return
 
    Gui, SettingsGUIA: Default
-   GuiControlGet, markSearchMatches
-   GuiControlGet, userSearchWhat
-   GuiControlGet, userSearchPos
+   GuiControlGet, newMark,, markSearchMatches
+   GuiControlGet, newWhat,, userSearchWhat
+   GuiControlGet, newPos,, userSearchPos
    GuiControlGet, UsrEditSearch
    ControlGetText, btnText,, ahk_id %a%
 
-   userSearchString := ""
-   INIaction(1, "markSearchMatches", "General")
+   newSearch := ""
    thisString := StrReplace(UsrEditSearch, "||", "|")
    thisString := Trim(thisString, "|")
 
    ; fnOutputDebug(A_ThisFunc "(1): " thisString)
    If (thisString!="")
    {
-      If (userSearchPos!=4)
+      If (newPos!=4)
       {
          thisString := StrReplace(thisString, "\>")
          thisString := StrReplace(thisString, "/")
@@ -48876,23 +48875,31 @@ BtnPerformSearchNow(a, b, c) {
       } Else If (SubStr(thisString, 1, 2)="\>")   ; a past search, refilled or picked from the list, keeps its «\>»
          thisString := SubStr(thisString, 3)
 
-      If (userSearchPos=2)
+      If (newPos=2)
          thisString := "/" thisString
-      Else If (userSearchPos=3)
+      Else If (newPos=3)
          thisString := ">" thisString
-      Else If (userSearchPos=4)
+      Else If (newPos=4)
          thisString := "\>" thisString
 
       ; RegEx options alone, as in «i)», are no search criteria
-      userSearchString := (RegExMatch(thisString, "^\\>[[:alnum:] \t]*\)\s*$") && isValidRegEx(SubStr(thisString, 3))) ? "" : thisString
-      If (userSearchPos=4 && userSearchString!="" && !isValidRegEx(processSearchIndexString(userSearchString)))
-         userSearchString := "", invalidRegEx := 1
+      newSearch := (RegExMatch(thisString, "^\\>[[:alnum:] \t]*\)\s*$") && isValidRegEx(SubStr(thisString, 3))) ? "" : thisString
+      If (newPos=4 && newSearch!="" && !isValidRegEx(processSearchIndexString(newSearch)))
+      {
+         newSearch := ""
+         invalidRegEx := 1
+      }
       ; givenRegEx := processSearchIndexString(thisString)
    }
 
-   ; fnOutputDebug(A_ThisFunc "(2): " userSearchString)
-   If (userSearchString!="")
+   ; fnOutputDebug(A_ThisFunc "(2): " newSearch)
+   If (newSearch!="")
    {
+      markSearchMatches := newMark
+      userSearchWhat := newWhat
+      userSearchPos := newPos
+      userSearchString := newSearch
+      INIaction(1, "markSearchMatches", "General")
       If !InStr(SearchedStringz, userSearchString "`n")
       {
          SearchedStringz .= "`n" userSearchString "`n"
