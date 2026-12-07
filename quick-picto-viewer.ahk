@@ -55448,7 +55448,7 @@ UIresponderPrintPreview(a, m_event) {
 
 PanelPrintImage() {
     Global PrintCopies, SelectedPrinteru, PrintDoFlipuH, PrintDoFlipuV, PrinterPageInfos
-         , UserTextArea, editF1, PickuTextInAreaFontColor
+         , PrintUserText, editF1, PickuTextInAreaFontColor
 
     If AnyWindowOpen
        Return
@@ -55541,7 +55541,7 @@ PanelPrintImage() {
     Gui, Tab, 2
     EditWid2 := (PrefsLargeFonts!=1) ? 290 : 450
     Gui, Add, Text, x+15 y+15 Section, Text to insert on the page:
-    hEditField := GuiAddEdit("xs y+5 w" EditWid2 " r3 gupdateUIprintPreview vUserTextArea limit2048", UserTextArea)
+    hEditField := GuiAddEdit("xs y+5 w" EditWid2 " r3 gupdateUIprintPreview vPrintUserText limit2048", PrintUserText)
     Gui, Add, Text, xs y+15 wp, Font name:
     GuiAddDropDownList("xs y+5 wp Sort gupdateUIprintPreview Choose1 vTextInAreaFontName", TextInAreaFontName)
     Gui, Add, Text, xs y+15, Text size and colour:
@@ -55609,6 +55609,7 @@ BtnSetPrinterDefault() {
 }
 
 printSettingsObj() {
+   Global PrintUserText
    Static dmSize := A_IsUnicode ? 68 : 36
         , dmFields := dmSize + 4
         , DM_COPIES := "0x100" , DM_COLOR := "0x800" , DM_ORIENTATION := "0x1"
@@ -55636,14 +55637,14 @@ printSettingsObj() {
    GuiControlGet, TextInAreaFontUline
    GuiControlGet, PrintTxtSize
    GuiControlGet, PrintStrechedSize
-   GuiControlGet, UserTextArea
+   GuiControlGet, PrintUserText
 
    PrintOptions := []
    If (lastSelPrinterName!=SelectedPrinteru)
       printerDevModeOptions := ""
 
-   UserTextArea := Trimmer(UserTextArea)
-   UserTextArea := allowCtrlBkspEdit(hEditField, UserTextArea)
+   PrintUserText := Trimmer(PrintUserText)
+   PrintUserText := allowCtrlBkspEdit(hEditField, PrintUserText)
    If (!printerDevModeOptions)
    {
       pPrinterName := Trim(SelectedPrinteru)
@@ -55682,7 +55683,7 @@ printSettingsObj() {
    PrintOptions.flipuV := PrintDoFlipuH
    PrintOptions.flipuH := PrintDoFlipuV
    PrintOptions.applyFX := PrintUseViewportColors
-   PrintOptions.text := Trimmer(UserTextArea)
+   PrintOptions.text := Trimmer(PrintUserText)
    PrintDimensionsXYWH := PrintPosX "|" PrintPosY "|" PrintPosW "|" PrintPosH
 
    uiSlidersArray["PrintPosX", 10] := !PrintAdaptToFit
