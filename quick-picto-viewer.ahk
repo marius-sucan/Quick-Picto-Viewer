@@ -55625,8 +55625,13 @@ printSettingsObj() {
 
    Gui, SettingsGUIA: Default
    GuiControlGet, PrintAdaptToFit
-   GuiControlGet, PrintPDFpagesRange
-   GuiControlGet, PrintPDFpagesGivenEdit
+   GuiControlGet, hasPagesRange, Hwnd, PrintPDFpagesRange
+   If hasPagesRange
+   {
+      GuiControlGet, PrintPDFpagesRange
+      GuiControlGet, PrintPDFpagesGivenEdit
+   }
+
    GuiControlGet, PrintColorMode
    GuiControlGet, PrintCopies
    GuiControlGet, SelectedPrinteru
@@ -55698,8 +55703,12 @@ printSettingsObj() {
    GuiRefreshSliders()
    act := (PrintAdaptToFit=1) ? "SettingsGUIA: Disable" : "SettingsGUIA: Enable"
    GuiControl, % act, PrintStrechedSize
-   act := (PrintPDFpagesRange!=3) ? "SettingsGUIA: Disable" : "SettingsGUIA: Enable"
-   GuiControl, % act, PrintPDFpagesGivenEdit
+   If hasPagesRange
+   {
+      act := (PrintPDFpagesRange!=3) ? "SettingsGUIA: Disable" : "SettingsGUIA: Enable"
+      GuiControl, % act, PrintPDFpagesGivenEdit
+   }
+
    SetTimer, WriteSettingsPrintPanel, -200
    Return PrintOptions
 }
