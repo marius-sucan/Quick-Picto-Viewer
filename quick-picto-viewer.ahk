@@ -55453,8 +55453,17 @@ PanelPrintImage() {
     If AnyWindowOpen
        Return
 
-    printerlist := SGDIPrint_GetDefaultPrinter() "||" SGDIPrint_EnumPrinters("|")
-    If (printerlist="||")
+    allPrinters := SGDIPrint_GetDefaultPrinter() "|" SGDIPrint_EnumPrinters("|")
+    printerlist := ""
+    Loop, Parse, allPrinters, |
+    {
+       If (A_LoopField="" || InStr("|" printerlist, "|" A_LoopField "|"))
+          Continue
+
+       printerlist .= (printerlist="") ? A_LoopField "||" : A_LoopField "|"
+    }
+
+    If (printerlist="")
        Return msgBeepTimer("ERROR: No printer was found.`nUnable to print the image.")
 
     If (thumbsDisplaying=1)
