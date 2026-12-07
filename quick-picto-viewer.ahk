@@ -72664,7 +72664,7 @@ BuildSecondMenu(givenCoords:=0) {
       Menu, PVmenu, Add
       If (maxFilesIndex>1)
       {
-         kMenu("PVmenu", "Add", "Searc&h index`tF3", "PanelSearchIndex")
+         kMenu("PVmenu", "Add", "Searc&h index`tCtrl+F3", "PanelSearchIndex")
          kMenu("PVmenu", "Add", "&Jump to`tJ", "PanelJump2index")
       }
 
