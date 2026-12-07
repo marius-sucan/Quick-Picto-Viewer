@@ -48817,12 +48817,15 @@ PanelSearchIndex(dummy:="") {
 
     sml := (PrefsLargeFonts=1) ? 30 : 20
     iconFile := "imageres.dll", iconNum := 169
-    this := userSearchString ? userSearchString : A_Space
+    listu := SearchedStringz
+    If userSearchString
+       listu .= (listu!="" ? "`n" : "") userSearchString "`n`n"
+
     Gui, SettingsGUIA: +Delimiter`n
     Gui, Add, Picture, x20 y20 h%thisBtnHeight% Icon%iconNum% w-1, %iconFile%
     Gui, Add, Text, x+20 w%txtWid% Section, %infou%. Use | as the OR operator. Wildcards ? and * are supported as well.
     Gui, Add, Text, y+7 wp h1 Hide, Search string
-    Gui, Add, ComboBox, yp wp gUIgenericComboAction vUsrEditSearch, % SearchedStringz "`n" this "`n`n"
+    Gui, Add, ComboBox, yp wp gUIgenericComboAction vUsrEditSearch, % listu
     GuiAddButton("x+1 w" sml " hp gEraseSearchEdit", "X", "Discard search criteria")
     GuiAddDropDownList("xs y+10 w" lst " AltSubmit Choose" userSearchPos " vuserSearchPos", "Anywhere`nBegins with`nEnds with`nRegEx", "Search matching mode")
     GuiAddDropDownList("x+2 wp AltSubmit Choose" userSearchWhat " vuserSearchWhat", "Full paths`nFolder paths`nFile names`nParent folders", "Limit search to...")
