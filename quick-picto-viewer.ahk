@@ -55572,7 +55572,20 @@ BtnOpenPrinterOptions() {
 
    SGDIPrint_OpenPrintingOptions(SelectedPrinteru, printerDevModeOptions, hSetWinGui)
    lastSelPrinterName := SelectedPrinteru
-   updateUIprintPreview("extern")
+   If (!printerDevModeOptions)   ; If (printerDevModeOptions) is false even for a filled DEVMODE
+      Return updateUIprintPreview()
+
+   ansiUnicodeOffSet := (A_IsUnicode=1) ? 32 : 0
+   DC_Orientation := NumGet(printerDevModeOptions, 44 + ansiUnicodeOffSet, "Short")
+   DC_Copies := NumGet(printerDevModeOptions, 54 + ansiUnicodeOffSet, "Short")
+   DC_Color := NumGet(printerDevModeOptions, 60 + ansiUnicodeOffSet , "Short")
+   PrintCopies := DC_Copies
+   PrintPaperOrient := DC_Orientation
+   PrintColorMode := DC_Color - 1
+   GuiControl, SettingsGUIA: Choose, PrintPaperOrient, % DC_Orientation
+   GuiControl, SettingsGUIA:, PrintCopies, % DC_Copies
+   GuiControl, SettingsGUIA:, PrintColorMode, % DC_Color - 1
+   updateUIprintPreview()
 }
 
 BtnSetPrinterDefault() {
@@ -55686,20 +55699,6 @@ updateUIprintPreview(dummy:=0) {
    {
       SetTimer, updateUIprintPreview, -500
       Return
-   }
-
-   If (dummy="extern")
-   {
-      ansiUnicodeOffSet := (A_IsUnicode=1) ? 32 : 0
-      DC_Orientation := NumGet(printerDevModeOptions, 44 + ansiUnicodeOffSet, "Short")
-      DC_Copies := NumGet(printerDevModeOptions, 54 + ansiUnicodeOffSet, "Short")
-      DC_Color := NumGet(printerDevModeOptions, 60 + ansiUnicodeOffSet , "Short")
-      PrintCopies := DC_Copies
-      PrintPaperOrient := DC_Orientation
-      PrintColorMode := DC_Color - 1
-      GuiControl, SettingsGUIA: Choose, PrintPaperOrient, % DC_Orientation
-      GuiControl, SettingsGUIA:, PrintCopies, % DC_Copies
-      GuiControl, SettingsGUIA:, PrintColorMode, % DC_Color - 1
    }
 
    PrintOptions := printSettingsObj()

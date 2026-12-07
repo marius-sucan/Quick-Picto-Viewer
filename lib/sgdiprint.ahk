@@ -171,6 +171,7 @@ SGDIPrint_OpenPrintingOptions(pPrinterName, ByRef pDevModeOutput, MainhWnd) {
   {
      sizeDevMode := DllCall("Winspool.drv\DocumentProperties", "Ptr", MainhWnd, "Ptr", pPrinter, "Ptr", &pPrinterName, "Ptr", 0, "Ptr", 0, "UInt", 0, "Int")
      VarSetCapacity(pDevModeOutput, sizeDevMode, 0)
+     DllCall("Winspool.drv\DocumentProperties", "Ptr", MainhWnd, "Ptr", pPrinter, "Ptr", &pPrinterName, "UPtr", &pDevModeOutput, "Ptr", 0, "UInt", 2, "Int")   ; DM_OUT_BUFFER
   }
 
   ; out := DllCall("Winspool.drv\DocumentProperties", "UPtr", MainhWnd, "Ptr", pPrinter, "Ptr", &pPrinterName, "UPtr", &pDevModeOutput, "UPtr", &pDevModeOutput, "UInt", 4|8, "Int") 
