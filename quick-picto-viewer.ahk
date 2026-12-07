@@ -55391,6 +55391,8 @@ ReadSettingsPrintPanel(act:=0) {
     RegAction(act, "PrintUseViewportColors",, 1)
     RegAction(act, "PrintStrechedSize",, 1)
     RegAction(act, "PrintPaperOrient",, 1)
+    If (act=0 && !RegExMatch(PrintDimensionsXYWH, "^\d+\|\d+\|\d+\|\d+$"))
+       PrintDimensionsXYWH := "0|0|50|50"
 }
 
 UIresponderPrintPreview(a, m_event) {
@@ -74219,7 +74221,7 @@ INIaction(act, var, section, type:=0, mini:=0, maxy:=0, forcedDef:="", iniFile:=
          IniRead, %var%, % thisIniFile, %section%, %var%, %varValue%
 
       loadedValue := %var%
-      If ((ErrorLevel && loadedValue="") || (ErrorLevel && storeReg=1) || (storeReg=1 && type=1 && loadedValue=""))
+      If ((ErrorLevel && loadedValue="") || (ErrorLevel && storeReg=1) || (storeReg=1 && loadedValue=""))
          loadedValue := defaultu
 
       If (ErrorLevel && (A_TickCount - scriptStartTime<2500) && var!="userAddedFavesCount")
@@ -74232,7 +74234,10 @@ INIaction(act, var, section, type:=0, mini:=0, maxy:=0, forcedDef:="", iniFile:=
       {
          %var% := defaultu
       } Else If (loadedValue="error" && type=5)
+      {
          %var% := defaultu
+      } Else If (storeReg=1)
+         %var% := loadedValue
    }
 }
 
