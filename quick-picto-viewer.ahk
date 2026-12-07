@@ -48645,9 +48645,7 @@ SearchIndexSelectAll(modus:="") {
       currentFileIndex := lastKept
       showDelayedTooltip("One file remains.`nIt is now the focused file.")
    } Else If (modus!="quick" && wasReplace=1)
-   {
       navSelectedFiles(1)
-   }
 
    dummyTimerDelayiedImageDisplay(50)
    SetTimer, RemoveTooltip, % -msgDisplayTime
