@@ -74424,7 +74424,7 @@ toggleListViewModeThumbs() {
    ForceRefreshNowThumbsList()
    dummyTimerDelayiedImageDisplay(50)
    friendly := defineListViewModes()
-   If (userSearchString!="")
+   If (userSearchString!="" && markSearchMatches=1)
       friendly .= "`nFiles matching search criteria are highlighted:`n" userSearchString
 
    If (ShowAdvToolbar=1)
