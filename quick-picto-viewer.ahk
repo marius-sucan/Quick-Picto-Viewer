@@ -41017,6 +41017,7 @@ searchNextIndex(direction, inLoop:=0) {
       msgBeepTimer("WARNING: No indexed file matched the search criteria:`n" userSearchString, 900)
       CreateTempGuiButton("Search again,,PanelSearchIndex", 0)
       userSearchString := ""
+      SetTimer, dummyRefreshImgSelectionWindow, -50
       Return
    }
 
@@ -48778,6 +48779,8 @@ EraseSearchEdit() {
    ForceRefreshNowThumbsList()
    If (thumbsDisplaying=1)
       RefreshThumbsList()
+   Else
+      SetTimer, dummyRefreshImgSelectionWindow, -50
 }
 
 PanelSearchIndex(dummy:="") {
@@ -77823,10 +77826,10 @@ drawinfoBox(mainWidth, mainHeight, directRefresh, Gu, bonusInfo:=0) {
 
     memInfos := getMemUsage()
     memUsage := "`nMemory usage: " memInfos.appMem " / " memInfos.sysMem " (" memInfos.appPrcMem " %) | System load: " memInfos.prcSys " %"
-    If (userPrivateMode!=1)
+    If (userPrivateMode!=1 && userSearchString!="")
     {
        If coreSearchIndex(imgPath, thisSearchString, userSearchWhat)
-          memUsage .= "`nFile matched search criteria: " thisSearchString
+          memUsage .= "`nFile matched search criteria: " userSearchString
     }
 
     sliSpeed := Round(slideShowDelay/1000, 2) " sec."
