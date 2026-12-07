@@ -39,8 +39,14 @@ finding 4 in `f618ec4`, which fixes small thing f with it. Before the fixes the 
 print code and `lib/` are those of `4cf1e35`, and held as written; the batches of a second kit (under «How this was
 checked») also ran what had only been read: «More options» after a change of printer and just after a preview (small
 thing i), more ranges, and a profile that already holds «|||». Each of the four ends with what changed and its runs at
-`0b0adf3` and with the fixes. The other findings, small things and seen in passing entries are open; seen in passing C
-is new. Line numbers stay those of `4cf1e35`.
+`0b0adf3` and with the fixes. Findings 5 to 10 are fixed too, on Marius's answers to decisions 5 to 10: finding 5 in
+`5764c46`; finding 6 in `e84149c`; finding 9 in `7971a5b`, with seen in passing D, new; finding 7 in `bcaa62b`; finding
+8 in `4c08d09`, with seen in passing B; finding 10 in `f98855a`. Small thing a is fixed in `68f9834`, with seen in
+passing E, new. Before those fixes each finding was run again at `2a81959` with a third kit (under «How this was
+checked»), and held; finding 10 only in its range box, since Marius's `6ec8b4a` had made «Pages to print» open on
+«Current» again. Those runs also took up what had only been read: «Save» at finding 8's question, which turned out to
+drop the save panel, and the three panels of seen in passing B. Seen in passing F is new and open. Findings 11 to 16,
+the small things but a, f and i, and seen in passing C are open too. Line numbers stay those of `4cf1e35`.
 
 ## Terms
 
@@ -73,12 +79,12 @@ is new. Line numbers stay those of `4cf1e35`.
 | 2 | In huge-image mode the panel previews and prints an empty page | high | run | **fixed**, `87db84b` |
 | 3 | On a new profile the image's position and size are blank: with «Automatically adapt» unticked the page prints empty, and the panel saves the blanks, so it stays so | high | run | **fixed**, `8dc41c8` |
 | 4 | Multi-page documents: «All» never prints the last page; «Given range» cannot reach it, miscounts, and prints a page outside some ranges; two-page documents offer no choice | high | run | **fixed**, `f618ec4` |
-| 5 | In the pages list, «Print all» prints the first page once for each page selected | medium | run | open |
-| 6 | The text of the «Insert text» panel is printed on the page, from a tab the panel does not show | medium | run | open |
-| 7 | A print that fails says nothing, a batch counts failed jobs as printed, and with no printer the error speaks of an internal bitmap | medium | run | open |
-| 8 | From the thumbnails with an unsaved edit, «Cancel» at the save question brings the question back until «Save» or «Discard» | medium | run | open |
-| 9 | Each preview update leaks a printer DC | medium | run | open |
-| 10 | «Pages to print» opens blank once the panel was used on a single-page image | low | run | open |
+| 5 | In the pages list, «Print all» prints the first page once for each page selected | medium | run | **fixed**, `5764c46` |
+| 6 | The text of the «Insert text» panel is printed on the page, from a tab the panel does not show | medium | run | **fixed**, `e84149c` |
+| 7 | A print that fails says nothing, a batch counts failed jobs as printed, and with no printer the error speaks of an internal bitmap | medium | run | **fixed**, `bcaa62b` |
+| 8 | From the thumbnails with an unsaved edit, «Cancel» at the save question brings the question back until «Save» or «Discard» | medium | run | **fixed**, `4c08d09` |
+| 9 | Each preview update leaks a printer DC | medium | run | **fixed**, `7971a5b` |
+| 10 | «Pages to print» opens blank once the panel was used on a single-page image | low | run | **fixed**, `f98855a` |
 | 11 | A batch keeps a processor core busy while it waits between jobs | low | run | open |
 | 12 | Landscape is forgotten at the next start | low | run | open |
 | 13 | «Flip V» and «Flip H» are never remembered | low | run | open |
@@ -287,6 +293,16 @@ as a plain file, frame 0 (:55724).
 The rest of the code knows the pages list: where it loads a frame, it takes the entry's number minus one when the
 filter is `QPV:PAGES:` (for instance :2873, :49627, :59100).
 
+**Status: fixed in `5764c46`**, on Marius's answer to decision 5: in the pages list, «Print all» prints each selected
+entry's page, the page the viewer shows for it, and its messages count pages. Small thing k (multi-page files in an
+ordinary list) is unchanged.
+
+Runs at `2a81959`, before the fix: PD.1 as written, two red pages. With the fixes: PD.1 printed the green and the blue
+page (frames 1 and 2), with «Printing 2 pages» and «2 out of 2 selected pages were processed for printing.»; PD.2 and
+PD.3 are unchanged.
+
+Not run: a PDF, Windows.
+
 ---
 
 ## 6. The text of the «Insert text» panel is printed on the page
@@ -304,6 +320,18 @@ text.
   that tab, prints it at the top of the page (the saved page carries 7271 text-coloured pixels).
 
 The other way round holds too (read): text typed in the print panel comes up in «Insert text».
+
+**Status: fixed in `e84149c`**, on Marius's answer to decision 6: the print panel has its own text, `PrintUserText`,
+declared `Global` in `PanelPrintImage()` and `printSettingsObj()` (no new super-global). It keeps its text between
+openings until QPV closes and is not saved, as the shared one did.
+
+Runs at `2a81959`, before the fix: PG as written (7271 text-coloured pixels). With the fixes (PG, and PG2 with a
+positive control): after «Hello from Insert text» was typed in «Insert text» and cancelled, the print panel's box is
+empty and the page carries no text-coloured pixel (PG.2, PG2.2); «Hello from the print panel» typed on «Text line» is
+printed (PG2.3: 8679 text-coloured pixels), shows again at the next opening (PG2.4), and «Insert text» still holds its
+own text (PG2.5).
+
+Not run: Windows.
 
 ---
 
@@ -324,6 +352,25 @@ refused (`SGDIPrint_BeginDocument()` 0), the image not resized, or not drawn (:1
   on image... Error occurred in Gdip_CreateBitmap() invoked by printImageNow(). GDI+ ERROR: Invalid_Parameter»: no
   printer DC, so a page of no size.
 
+**Status: fixed in `bcaa62b`**, on Marius's answers to decision 7: errors only, and no panel without a printer.
+`printImageNow()` returns -4 when no printer DC could be made, -6 when the printer refused the job (`StartDoc()` or
+`StartPage()`, whose answer is now tested as above 0; the job is aborted) and -5 when the image could not be resized or
+drawn on the page; a page sent still returns blank, which the batch counts as printed. «Print now» reports each with
+«ERROR: The printer is unreachable», «ERROR: The printer refused the print job» or «ERROR: Unable to prepare the image
+for printing», then «The image was not printed.»; the bitmap box of -2 is not doubled. A preview with no printer DC
+writes «the printer is unreachable» in the page details. With no printer found, the panel does not open: «ERROR: No
+printer was found. Unable to print the image.».
+
+Runs at `2a81959`, before the fix: PF as written. With the fixes: PF.1 and PF2.1, «ERROR: The printer refused the print
+job: Brother_HL_L2350DW_series»; PF.2 and PF2.2, «0 out of 3 selected files were processed for printing. For 3 files,
+printing failed»; PF.3 and PF2.3, with no printer, the panel refused with its message; PF2.5, a printer added to the
+list that cannot be reached: «the printer is unreachable» in the page details, and «ERROR: The printer is unreachable:
+QPV kit ghost printer» at «Print now»; PF2.6, a print after them: the page sent. PF2.4, with no default printer, is seen
+in passing E.
+
+The kit's stand-in for `SGDIPrint_BeginDocument()` starts no job, so the abort of a job that `StartDoc()` began was
+read, not run. Not run: Windows.
+
 ---
 
 ## 8. «Cancel» at the save question brings the question back
@@ -340,9 +387,27 @@ like to save the current image?» (`askAboutFileSave()` :66844). «Cancel» retu
   the panel asked for: «Cancel», «Cancel», then «Discard»: three questions in 7.9 s. Only «Discard» ended it, and the
   panel then opened on the other file.
 
-So «Cancel» cannot cancel: the user must save or discard the edit to get out. «Save» sets the save panel to open 350 ms
-later (:4844) and lets the switch to the image go on, so the print panel opens at 300 ms and the save panel replaces it
-50 ms later (read). Seen in passing B lists four more functions with the same retry.
+So «Cancel» cannot cancel: the user must save or discard the edit to get out. «Save» fails as well: it sets the save
+panel to open 350 ms later (:4844) and lets the switch to the image go on, and the panel's own call, armed just after,
+comes 300 ms later. Whichever comes first opens, and the other cannot replace it: `msgBoxWrapper()` makes
+`CloseWindow()` refuse for a second after any box (`lastLongOperationAbort`), so `createSettingsGUI()` gives up. **PS**
+and **PS2** (at `2a81959`, and with the first text of fixes 5 to 10): in 8 runs of 10 the print panel came first, on the
+edited image, and the save panel was dropped. The audit had read this case wrong: it had the save panel replace the
+print panel. Seen in passing B lists four more functions with the same retry.
+
+**Status: fixed in `4c08d09`**, on Marius's answer to decision 8 and, after PS2, on his answer about «Save»: the panel
+calls itself again only if `ToggleThumbsMode()` left the thumbnails and the image shown is still the one focused before
+it; after «Save» the edited image is shown instead, so only the save panel opens, and the panel is asked for again after
+saving. The same in the three panels of seen in passing B; `MenuPreviewFramesFilterList()` calls itself again only if it
+entered the thumbnails. A request that `ToggleThumbsMode()` turns away for another reason (within 190 ms of a thumbnails
+toggle, while a shape is drawn, or with a start folder it cannot open) is dropped instead of retried.
+
+Runs at `2a81959`, before the fix: PH as written (three questions in 7976 ms); PS and PS2 as above. With the fixes:
+PH2.1, one «Cancel»: one question, the thumbnails stay, no panel; PH2.2, asked again and answered «Discard»: the panel
+opens on the focused file; PH: one question, and its two other answers found no box; PS and PS2, «Save» five times: the
+save panel each time, and no print panel.
+
+Not run: Windows.
 
 ---
 
@@ -360,6 +425,16 @@ refused, leaks its DC too (read).
 
 A printer DC holds the printer driver's state for that DC; a long session of previews piles them up until QPV exits.
 
+**Status: fixed in `7971a5b`**, on Marius's answer to decision 9: the preview deletes its DC as soon as the page's sizes
+are read; a print deletes it on every exit before the job ends, and aborts the job when the printer refused it
+(`SGDIPrint_AbortDocument()`). The same commit fixes seen in passing D.
+
+Runs at `2a81959`, before the fix: PA.9 as written (6 made, 5 alive after the panel closed). With the fixes: PA.9, 6
+made, none alive; PF2: none alive after a refused print, a batch of three refused jobs, a printer that cannot be reached
+and a page sent (11 made).
+
+Not run: Windows.
+
 ---
 
 ## 10. «Pages to print» opens blank once the panel was used on a single-page image
@@ -376,6 +451,16 @@ exist only for multi-page documents. `GuiControlGet` on a control that does not 
 
 The preview is updated as the panel opens (PA.1), so every opening on an ordinary image does it. With no item chosen, a
 print sends the current page (read).
+
+**Status: fixed in `f98855a`**, on Marius's answer to decision 10: `printSettingsObj()` reads the two controls, and
+greys out the range box, only when the panel has the list (`GuiControlGet` of its handle). Marius's `If
+!PrintPDFpagesRange` of `6ec8b4a` stays.
+
+Runs at `2a81959`, before the fix: PC.2, both variables blank after the photo's panel, and three.tif's panel on
+«Current» (`6ec8b4a`) with an empty range box. With the fixes: PC.2, the two keep «1» and «1-5», and three.tif's panel
+opens on «Current» and «1-5».
+
+Not run: Windows.
 
 ---
 
@@ -466,9 +551,10 @@ and the batch would load them itself.
 
 ✅ marks a fixed one.
 
-a. **The default printer is listed twice** (run PA.1): `SGDIPrint_GetDefaultPrinter() "||" SGDIPrint_EnumPrinters("|")`
+a. ✅ **The default printer is listed twice** (run PA.1): `SGDIPrint_GetDefaultPrinter() "||" SGDIPrint_EnumPrinters("|")`
    (:55406) puts the default first, chosen, and again among all the printers: «Brother_HL_L2350DW_series» twice, the
-   machine's only printer.
+   machine's only printer. Fixed in `68f9834` with seen in passing E, on Marius's answer: the list holds each printer
+   once, the default chosen, else the first printer (PA.1 with the fix: «Brother_HL_L2350DW_series» once).
 
 b. **«Set as default» says nothing** (run PA.8, the Windows call stubbed) and the list keeps the old default at its top
    (read: the list is not built again). The button changes the default printer of Windows, for every program, with no
@@ -537,9 +623,14 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
   blank, and `userMonitorImgPos` has no value at all, so on a new profile the wallpaper panel's «Adapt to desktop mode»
   list still opens with nothing chosen.
 
-- **B. The thumbnails' retry of finding 8 in four more functions** (read, not run): `PanelAutoColors()` (:62126),
+- ✅ **B. The thumbnails' retry of finding 8 in four more functions** (read, not run): `PanelAutoColors()` (:62126),
   `PanelAdjustColorsSimpleWindow()` (:93488) and `PanelImgAutoCrop()` (:101943) call themselves again after 150 ms,
-  `MenuPreviewFramesFilterList()` (:99705) after 300 ms, whether or not `ToggleThumbsMode()` left the thumbnails.
+  `MenuPreviewFramesFilterList()` (:99705) after 300 ms, whether or not `ToggleThumbsMode()` left the thumbnails. Run PT
+  at `2a81959`: the three panels, from the thumbnails with an unsaved edit and another file focused, asked three times
+  in about 7 s each, ended only by «Discard». Fixed in `4c08d09` with finding 8, by the same rule: with the fix (PT2),
+  one «Cancel» gives one question and the thumbnails stay; asked again and answered «Discard», the panel opens.
+  `MenuPreviewFramesFilterList()` enters the thumbnails, where no save question comes, and calls itself again only if it
+  entered them; its usual route ran in PD.0.
 
 - **C. `totalFramesIndex>1` elsewhere** (read): eleven more tests read the last page's index as a count, as finding 4's
   did, so a two-page document or a two-frame animation is left out: the swipe between frames (`winSwipeAction()` :5694),
@@ -548,6 +639,26 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
   `InvokeMenuBarImage()` :69904, `BuildMainMenu()` :72724), the viewport's help map (`drawViewportHelpMap()` :91536,
   :91561, :91566) and `drawLiveViewportSection()` (:101670). Not checked one by one: some may mean three frames or more
   on purpose.
+
+- ✅ **D. `printSettingsObj()` never closed its printer handle** (run): it called `DllCall("ClosePrinter")` without
+  «Winspool.drv\», which AutoHotkey looks up only in user32, kernel32, comctl32 and gdi32: the bug `194e287` fixed in
+  `lib/sgdiprint.ahk`. Every run at `2a81959` logged ErrorLevel -4 after it, each time the panel built its DEVMODE: the
+  first preview after a change of printer, and every preview while no printer could be opened. Fixed in `7971a5b` with
+  finding 9: ErrorLevel 0.
+
+- ✅ **E. With no default printer, the panel chose an empty printer** (run PF2.4): with printers installed but no default
+  printer, the list was «» + «||» + the printers, so it began with an empty item, chosen. The preview had no printer to
+  ask, and with finding 7's fix «Print now» said «The printer is unreachable» with no name. Fixed in `68f9834` with
+  small thing a: the first printer is chosen (PF2.4 with the fix: «Brother_HL_L2350DW_series», the page sent).
+
+- **F. `PrintPosX` is two variables in one** (run PR, read for the cause): the print panel's X slider writes the
+  super-global `PrintPosX`, which the viewport keeps its own state in: `ResizeImageGDIwin()` and
+  `toggleFreeIMGpanning()` set it to «C», `PanIMGonScreen()` to a direction, and `ToggleImageSizingMode()`,
+  `ToggleIMGalign()`, `HugeImagesCropResizeRotate()`, `ResizeIMGviewportSelection()` and
+  `CropImageInViewPortToSelection()` to «X». In PR the preview's X reads blank from the panel's second opening on, after
+  a print, at `2a81959` and with the fixes alike (and in the second kit's `F-PR`, not its `B-PR`). With «Automatically
+  adapt» unticked the image would then be placed at the left edge, and a saved «|0|50|50» reads back as the default, so
+  Y, W and H would be lost too (read). Not traced to the one call that blanks it.
 
 ---
 
@@ -587,16 +698,22 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
    accept a single number (small thing f); refuse, with a message, a range outside the document instead of turning it
    around; count end minus start plus one. **Answered** in `f618ec4`: as written, except that a range past the document
    is clamped at both ends, not refused; whole page numbers only.
-5. Finding 5: in the pages list, print the selected pages, each entry's page as the viewer shows it?
+5. Finding 5: in the pages list, print the selected pages, each entry's page as the viewer shows it? **Answered** in
+   `5764c46`: yes, and the messages say «pages».
 6. Finding 6: give the print panel its own text variable (kept or not between openings), keep it shared but show it on
-   the «General» tab, or start the print panel with an empty text?
+   the «General» tab, or start the print panel with an empty text? **Answered** in `e84149c`: its own text, kept between
+   openings until QPV closes, not saved.
 7. Finding 7: should `printImageNow()` say whether the page was sent, so that «Print now» can report a failure and the
    batch can count right? Anything after a single print that worked? With no printer: refuse to open with a message, or
-   open with a warning line?
+   open with a warning line? **Answered** in `bcaa62b`: yes, errors only, nothing after a print that worked; with no
+   printer the panel refuses to open, with a message.
 8. Finding 8: after `ToggleThumbsMode()`, call again only if the thumbnails were left? The same for the four functions
-   of seen in passing B?
-9. Finding 9: delete the preview's DC once its sizes are read, or keep one DC for each printer and DEVMODE?
-10. Finding 10: read the two «Pages to print» controls only when they exist?
+   of seen in passing B? **Answered** in `4c08d09`: yes, in the four functions too; and, after runs PS and PS2, only if
+   the image shown is still the one focused, so that «Save» opens the save panel alone.
+9. Finding 9: delete the preview's DC once its sizes are read, or keep one DC for each printer and DEVMODE? **Answered**
+   in `7971a5b`: delete it once the sizes are read, and on every exit of a print; with seen in passing D.
+10. Finding 10: read the two «Pages to print» controls only when they exist? **Answered** in `f98855a`: yes, by the
+    list's handle.
 11. Finding 11: a `Sleep` in the batch's wait, keeping the spacing of 3.5, 1.5, 1 and 0.5 s?
 12. Finding 12: read the orientation as a range of 1 to 2 (type 2)?
 13. Finding 13: declare the two flips `Global` in `printSettingsObj()` too, or add them to the script's Global block (two
@@ -694,6 +811,30 @@ The audit kit's other seven batches, PB1, PB2, PF, PG, PH, PI and PJ, ran with t
 the timings and the folder in a tooltip, their logs equal the audit's but for the image box, «0|0|50|50» where it read
 blank (finding 3). PF.3, with no printer, makes no DC and shows the error of finding 7; PI's late preview makes none
 either; PJ's DCs carry its 3 copies until the panel is built again (small thing c).
+
+Kit of findings 5 to 10: `.claude/scratch/print-fixes-5-10-2026-12-07/` (README.txt), a copy of the second. Its
+`patch-pr.py` also finds the `CreateDC()` line written with «uptr» (Marius's `6ec8b4a`); logs the ErrorLevel of
+`printSettingsObj()`'s `ClosePrinter` call, each call of `PanelSaveImg()` and each panel `createSettingsGUI()` gives up
+on; and can blank the default-printer query alone. Its `prState` logs the print panel's text box under its own name. New
+batches, in its `tests-pr.ahk`:
+
+- **PS**, **PS2**: as PH, the answer «Save», once and four times: which panels open.
+- **PT**: seen in passing B: the three panels from the thumbnails with an unsaved edit; «Cancel», «Cancel», «Discard».
+- **PG2**: «Insert text» with a text, then the print panel: its box, a print, a text typed there and printed, both
+  panels again.
+- **PH2**, **PT2**: one «Cancel», then the request again, answered «Discard».
+- **PF2**: a refused print and a batch of three refused jobs, with the printer DCs left alive; no printer; no default
+  printer; a printer added to the list that cannot be reached; a print after them.
+
+Its results: `R-*`, at `2a81959`; `F6-*`, on the first text of fixes 5 to 10, before the answer about «Save» and small
+thing a; `F-*`, on the final text (`steps/out/s7.ahk`, the last code commit). Its `steps/mkfix.py` built the text after
+each fix (`steps/out/s1.ahk` to `s7.ahk`), and `steps/loadcheck.sh` loaded each on the stock AutoHotkey, with `/iLib`
+and in full. The batches PB1, PB2, PE, PE2, PI, PJ, PK, PL, PM, PN and PR ran at `2a81959` and with the fixes: apart
+from timings and paths, their logs differ only where the fixes act: `ClosePrinter`'s ErrorLevel, the default printer
+listed once, and PI's late preview, which stops at the DC check (a journal line) instead of drawing a page of 496×1 for
+a box that no longer exists. PT left a queued answer that no question took, so with the fix its next panel's question
+waited for the watchdog; PT2 replaces it. Copies of the Wine prefix and of the app folder (`app2/`) ran two batches at
+once.
 
 **A Wine note for anyone running it again.** Wine's PostScript driver merges a DEVMODE given to `DocumentProperties()`
 with `DM_IN_BUFFER` into its own defaults for the rest of the process (probes D2 and D3: after one such call, a DEVMODE
