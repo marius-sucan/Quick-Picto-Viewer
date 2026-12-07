@@ -530,7 +530,12 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
   the registry with type 5 or with no type: `mainWinPos` and `mainWinSize` (:39952-39953), `TextInAreaFontName` in the
   thumbnails sheet panel (:55265) and the «Insert text» panel (:59373), and `userOCRlanguage` (:58835, no type). It also
   reaches the wallpaper panel's `userMonitorImgPos` and `monitorBgrColor` (`PanelSetWallpaper()` :46608-46609, no type),
-  which read blank on a new profile. Fixed in `8dc41c8` with finding 3 (run for the font name, PN.1; the others read).
+  which read blank on a new profile. Fixed in `8dc41c8` with finding 3: such a value now reads as the script's default.
+  In effect that changes three settings: the font name (run, PN.1), `PrintDimensionsXYWH` (finding 3) and
+  `monitorBgrColor`, which gets the dark window colour (read). The others have no default of their own and read as
+  before (read): `mainWinPos` and `mainWinSize` start at 0, which the start-up code takes for none, `userOCRlanguage` is
+  blank, and `userMonitorImgPos` has no value at all, so on a new profile the wallpaper panel's «Adapt to desktop mode»
+  list still opens with nothing chosen.
 
 - **B. The thumbnails' retry of finding 8 in four more functions** (read, not run): `PanelAutoColors()` (:62126),
   `PanelAdjustColorsSimpleWindow()` (:93488) and `PanelImgAutoCrop()` (:101943) call themselves again after 150 ms,
@@ -684,6 +689,11 @@ the text after each fix (`steps/out/s1` to `steps/out/s5`), and `steps/loadcheck
 AutoHotkey, with `/iLib` and in full. Probes P5 (a ByRef function's plain copy of a DEVMODE) and P6 (`If (dm)`, `If
 dm`, `If !dm`, `If (!dm)` and the ternary on such a buffer) are `probe3.ahk` and `probe4.ahk`. A second runner used
 copies of the Wine prefix and of the app folder (`app2/`).
+
+The audit kit's other seven batches, PB1, PB2, PF, PG, PH, PI and PJ, ran with the five fixes too (`F-*`): apart from
+the timings and the folder in a tooltip, their logs equal the audit's but for the image box, «0|0|50|50» where it read
+blank (finding 3). PF.3, with no printer, makes no DC and shows the error of finding 7; PI's late preview makes none
+either; PJ's DCs carry its 3 copies until the panel is built again (small thing c).
 
 **A Wine note for anyone running it again.** Wine's PostScript driver merges a DEVMODE given to `DocumentProperties()`
 with `DM_IN_BUFFER` into its own defaults for the rest of the process (probes D2 and D3: after one such call, a DEVMODE
