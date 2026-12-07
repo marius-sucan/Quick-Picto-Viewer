@@ -55661,7 +55661,7 @@ printSettingsObj() {
       NumPut(PrintColorMode + 1, printerDevModeOptions, 60 + ansiUnicodeOffSet, "Short")
       NumPut(updateFields, printerDevModeOptions, dmFields, "UInt")
       out3 := DllCall("Winspool.drv\DocumentProperties", "UPtr", PVhwnd, "Ptr", pPrinter, "Ptr", &pPrinterName, "UPtr", &printerDevModeOptions, "UPtr", &printerDevModeOptions, "UInt", 10, "Int") 
-      DllCall("ClosePrinter", "Ptr", pPrinter)
+      DllCall("Winspool.drv\ClosePrinter", "Ptr", pPrinter)
    } Else
    {
       NumPut(PrintPaperOrient, printerDevModeOptions, 44 + ansiUnicodeOffSet, "Short")
@@ -105077,6 +105077,8 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
    hdcObj := SGDIPrint_GetHDCfromPrinterName(pPrinterName, paperOrient, Round(colorsMode + 1), copiez, PVhwnd, printerDevModeOptions)
    If (previewMode=1)
    {
+      DeleteDC(hdcObj.HDC_ptr)
+      hdcObj.HDC_ptr := 0
       calcIMGdimensions(hdcObj.HDC_Width, hdcObj.HDC_Height, 496, 702, ResizedW, ResizedH)
    } Else
    {
@@ -105089,10 +105091,14 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
    If (previewMode!=1 && inLoop=0)
    {
       If warnUserFatalBitmapError(pBitmap, A_ThisFunc)
+      {
+         DeleteDC(hdcObj.HDC_ptr)
          Return -2
+      }
    } Else If !validBMP(pBitmap)
    {
       addJournalEntry(A_ThisFunc "(): failed to create bitmap")
+      DeleteDC(hdcObj.HDC_ptr)
       Return -2
    }
 
@@ -105105,6 +105111,7 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
       addJournalEntry(A_ThisFunc "(): failed to create Graphics object")
       Gdip_DeleteGraphics(gPrint)
       trGdip_DisposeImage(pBitmap, 1)
+      DeleteDC(hdcObj.HDC_ptr)
       Return -3
    }
 
@@ -105136,6 +105143,7 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
          trGdip_DisposeImage(pBitmap, 1)
          Gdip_DisposeImageAttributes(imageAttribs)
          Gdip_DisposeEffect(pEffect)
+         DeleteDC(hdcObj.HDC_ptr)
          Return -1
       }
 
@@ -105248,7 +105256,8 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
       {
          SGDIPrint_CopyBitmapToPrinterHDC(pBitmap, hdcObj.HDC_ptr, hdcObj.HDC_Width, hdcObj.HDC_Height)
          SGDIPrint_EndDocument(hdcObj.HDC_ptr) ; starts printing
-      }
+      } Else
+         SGDIPrint_AbortDocument(hdcObj.HDC_ptr)
    } Else If (previewMode=1)
    {
       marginuX := hdcObj.HDC_PHYSICALOFFSETX/hdcObj.HDC_PHYSICALWIDTH
@@ -105279,7 +105288,8 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
       MMpageWr := Round(hdcObj.HDC_Width/hdcObj.hdc_xdpi * 25.4)
       MMpageHr := Round(hdcObj.HDC_Height/hdcObj.hdc_ydpi * 25.4)
       GuiControl, SettingsGUIA:, PrinterPageInfos, % "Page details:`n" pageWr " x " pageHr " in`n" MMpageWr " x " MMpageHr " mm`n" pageDPI " DPI"
-   }
+   } Else
+      DeleteDC(hdcObj.HDC_ptr)
 
    Gdip_DeleteGraphics(gPrint)
    trGdip_DisposeImage(pBitmap, 1)
