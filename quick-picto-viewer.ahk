@@ -389,7 +389,7 @@ Global PasteInPlaceGamma := 0, PasteInPlaceSaturation := 0, PasteInPlaceHue := 0
    , UIuserToneMapOCVparamA := 80, cmrRAWtoneMapOCVparamA := 1, UIuserToneMapOCVparamB := 72
    , userPerformColorManagement := 1, UserCombinePDFbgrColor := "ffFFff", UserVPalphaBgrStyle := 1
    , userPDFdpi := 430, userActivePDFpage := 0, userThumbsSheetUpscaleSmall := 1, PrintPDFpagesRange := 1
-   , PrintPDFpagesGivenEdit :=  "1-5", noQualityWarnings := 0, TLBRinvertColors := 0, userVPpdfDPI := 420
+   , PrintPDFpagesGivenEdit := "1-5", noQualityWarnings := 0, TLBRinvertColors := 0, userVPpdfDPI := 420
    , userVPsvgScale := 1.00, alphaMaskPreviewOpacity := 255, FloodFillSelectionMode := 1
    , autoApplyVPcolors := 1, zoomBlurHighQuality := 0, userSrcRplcIndexFolder := 0, userJpegQuality := 90
    , userJoinIMGsW := 0, userJoinIMGsH := 0, userJoinIMGres := 0, userOCRlimitSel := 0
@@ -55515,8 +55515,11 @@ PanelPrintImage() {
     GuiAddEdit("x+5 w" EditWid " hp gupdateUIprintPreview r1 limit2 +number -multi -wantTab -wrap veditFc", PrintCopies, "Copies")
     Gui, Add, UpDown, vPrintCopies gupdateUIprintPreview Range1-99, % PrintCopies
     Gui, Add, Text, x+5 hp +0x200, copies to print
-    If (RegExMatch(getIDimage(currentFileIndex), "i)(.\.pdf|tiff|tif)$") && totalFramesIndex>0 || (InStr(filesFilter, "i)(QPV:PAGES:")=1))
+    If (RegExMatch(getIDimage(currentFileIndex), multiPageAllTypesRegEx) && totalFramesIndex>0 || (InStr(filesFilter, "i)(QPV:PAGES:")=1))
     {
+       If !PrintPDFpagesRange
+          PrintPDFpagesRange := 1
+
        Gui, Add, Text, xs y+10 +0x200 +hwndhTemp, Pages to print
        GuiAddDropDownList("x+5 wp gupdateUIprintPreview AltSubmit Choose" PrintPDFpagesRange " vPrintPDFpagesRange", "Current|All|Given range", [hTemp])
        GuiAddEdit("x+5 wp hp gupdateUIprintPreview r1 limit100 -multi -wantTab -wrap vPrintPDFpagesGivenEdit", PrintPDFpagesGivenEdit, "Range of pages to print")
@@ -55722,7 +55725,7 @@ BtnStartPrintingNow(a, b) {
    showTOOLtip("Please wait, preparing to print the image")
    zPlitPath(imgPath, 0, OutFileName, OutDir)
    Sleep, 2
-   multiFramesMode := (RegExMatch(imgPath, "i)(.\.pdf|tiff|tif)$") && totalFramesIndex>0) ? 1 : 0
+   multiFramesMode := (RegExMatch(imgPath, multiPageAllTypesRegEx) && totalFramesIndex>0) ? 1 : 0
    If (multiFramesMode=1 && markedSelectFile<2 && PrintPDFpagesRange>1)
    || (multiFramesMode=1 && InStr(c, "active") && PrintPDFpagesRange>1)
       batchImgPrinting(PrintOptions, 1, imgPath, totalFramesIndex + 1)
@@ -105055,11 +105058,9 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
    }
 
    pPrinterName := PrintOptions.pPrinterName
+   userImgX := PrintOptions.userImgX,   userImgY := PrintOptions.userImgY
+   userImgW := PrintOptions.userImgW,   userImgH := PrintOptions.userImgH
    adaptFit := PrintOptions.adaptFit
-   userImgX := PrintOptions.userImgX
-   userImgY := PrintOptions.userImgY
-   userImgW := PrintOptions.userImgW
-   userImgH := PrintOptions.userImgH
    colorsMode := PrintOptions.colorsMode
    imgOrient := PrintOptions.imgOrient
    imgOrient := (imgOrient>0) ? imgOrient : 360 + imgOrient
@@ -105096,6 +105097,7 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
    gPrint := trGdip_GraphicsFromImage(A_ThisFunc, pBitmap, 7, 4, 2)
    If (previewMode=1)
       E := trGdip_GraphicsClear(A_ThisFunc, gPrint, "0xFFffFFff")
+
    If (!gPrint || E="fail")
    {
       addJournalEntry(A_ThisFunc "(): failed to create Graphics object")
@@ -105123,6 +105125,12 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
       copySize := Max(imgNewW, imgNewH)
       calcIMGdimensions(hugeImg.Width, hugeImg.Height, copySize, copySize, hugeW, hugeH)
       mainBMP := hugeCopy := hugeImg.ImageGetResizedRect(0, 0, hugeImg.Width, hugeImg.Height, hugeW, hugeH, 1)
+      If !validBMP(mainBMP)
+      {
+         addJournalEntry(A_ThisFunc "(). ERROR: invalid bitmap.")
+         Return -1
+      }
+
    }
 
    ; mainBMP := useGdiBitmap()
@@ -105255,9 +105263,8 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
          }
          trGdip_DisposeImage(newBitmap, 1)
       } Else
-      {
          addJournalEntry(A_ThisFunc "(): ERROR. Invalid print bitmap.")
-      }
+
       pageDPI := Round((hdcObj.hdc_xdpi + hdcObj.hdc_ydpi)/2)
       pageWr := Round(hdcObj.HDC_Width/hdcObj.hdc_xdpi, 1)
       pageHr := Round(hdcObj.HDC_Height/hdcObj.hdc_ydpi, 1)

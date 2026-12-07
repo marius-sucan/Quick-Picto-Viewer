@@ -74,28 +74,28 @@ SGDIPrint_EnumPrinters(delim:="`n", flags:=0, returnArray:=0) {
   If !flags
      flags := 0x2|0x4
 
-  if !(DllCall("winspool.drv\EnumPrinters", "uint", flags, "ptr", 0, "uint", 2, "ptr", 0, "uint", 0, "uint*", size, "uint*", 0))
+  if !(DllCall("winspool.drv\EnumPrinters", "uint", flags, "uptr", 0, "uint", 2, "uptr", 0, "uint", 0, "uint*", size, "uint*", 0))
   {
     size := VarSetCapacity(buf, size << 1, 0)
-    if (DllCall("winspool.drv\EnumPrinters", "uint", flags, "ptr", 0, "uint", 2, "ptr", &buf, "uint", size, "uint*", 0, "uint*", count))
+    if (DllCall("winspool.drv\EnumPrinters", "uint", flags, "uptr", 0, "uint", 2, "uptr", &buf, "uint", size, "uint*", 0, "uint*", count))
     {
       addr := &buf, PRINTERS := []
       loop % count
       {
-        PRINTERS[A_Index, "ServerName"]      := StrGet(NumGet(addr + 0,              "ptr"))
-        PRINTERS[A_Index, "PrinterName"]     := StrGet(NumGet(addr + A_PtrSize,      "ptr"))
-        PRINTERS[A_Index, "ShareName"]       := StrGet(NumGet(addr + A_PtrSize *  2, "ptr"))
-        PRINTERS[A_Index, "PortName"]        := StrGet(NumGet(addr + A_PtrSize *  3, "ptr"))
-        PRINTERS[A_Index, "DriverName"]      := StrGet(NumGet(addr + A_PtrSize *  4, "ptr"))
-        PRINTERS[A_Index, "Comment"]         := StrGet(NumGet(addr + A_PtrSize *  5, "ptr"))
-        PRINTERS[A_Index, "Location"]        := StrGet(NumGet(addr + A_PtrSize *  6, "ptr"))
-        ;DevMode                             := NumGet(addr + A_PtrSize *  7,      "ptr")
+        PRINTERS[A_Index, "ServerName"]      := StrGet(NumGet(addr + 0,              "uptr"))
+        PRINTERS[A_Index, "PrinterName"]     := StrGet(NumGet(addr + A_PtrSize,      "uptr"))
+        PRINTERS[A_Index, "ShareName"]       := StrGet(NumGet(addr + A_PtrSize *  2, "uptr"))
+        PRINTERS[A_Index, "PortName"]        := StrGet(NumGet(addr + A_PtrSize *  3, "uptr"))
+        PRINTERS[A_Index, "DriverName"]      := StrGet(NumGet(addr + A_PtrSize *  4, "uptr"))
+        PRINTERS[A_Index, "Comment"]         := StrGet(NumGet(addr + A_PtrSize *  5, "uptr"))
+        PRINTERS[A_Index, "Location"]        := StrGet(NumGet(addr + A_PtrSize *  6, "uptr"))
+        ;DevMode                             := NumGet(addr + A_PtrSize *  7,      "uptr")
         ; https://docs.microsoft.com/en-us/windows/desktop/api/Wingdi/ns-wingdi-_devicemodea
-        PRINTERS[A_Index, "SepFile"]         := StrGet(NumGet(addr + A_PtrSize *  8, "ptr"))
-        PRINTERS[A_Index, "PrintProcessor"]  := StrGet(NumGet(addr + A_PtrSize *  9, "ptr"))
-        PRINTERS[A_Index, "Datatpye"]        := StrGet(NumGet(addr + A_PtrSize * 10, "ptr"))
-        PRINTERS[A_Index, "Parameters"]      := StrGet(NumGet(addr + A_PtrSize * 11, "ptr"))
-        ;SecurityDescriptor                  := NumGet(addr + A_PtrSize * 12,      "ptr")
+        PRINTERS[A_Index, "SepFile"]         := StrGet(NumGet(addr + A_PtrSize *  8, "uptr"))
+        PRINTERS[A_Index, "PrintProcessor"]  := StrGet(NumGet(addr + A_PtrSize *  9, "uptr"))
+        PRINTERS[A_Index, "Datatpye"]        := StrGet(NumGet(addr + A_PtrSize * 10, "uptr"))
+        PRINTERS[A_Index, "Parameters"]      := StrGet(NumGet(addr + A_PtrSize * 11, "uptr"))
+        ;SecurityDescriptor                  := NumGet(addr + A_PtrSize * 12,      "uptr")
         ; https://docs.microsoft.com/de-de/windows/desktop/api/winnt/ns-winnt-_security_descriptor
         PRINTERS[A_Index, "Attributes"]      := NumGet(addr + A_PtrSize * 13,      "uint")
         PRINTERS[A_Index, "Priority"]        := NumGet(addr + A_PtrSize * 13 +  4, "uint")
@@ -105,7 +105,7 @@ SGDIPrint_EnumPrinters(delim:="`n", flags:=0, returnArray:=0) {
         PRINTERS[A_Index, "Status"]          := NumGet(addr + A_PtrSize * 13 + 20, "uint")
         PRINTERS[A_Index, "Jobs"]            := NumGet(addr + A_PtrSize * 13 + 24, "uint")
         PRINTERS[A_Index, "AveragePPM"]      := NumGet(addr + A_PtrSize * 13 + 28, "uint")
-        thisPrinterName := StrGet(NumGet(addr + A_PtrSize, "ptr"))
+        thisPrinterName := StrGet(NumGet(addr + A_PtrSize, "uptr"))
         If thisPrinterName
            PRINTERSlist .= thisPrinterName delim
         addr += A_PtrSize * 13 + 32
@@ -124,7 +124,7 @@ SGDIPrint_EnumPrinters(delim:="`n", flags:=0, returnArray:=0) {
 ; use this or SGDIPrint_EnumPrinters() to get a valid printer-name for SGDIPrint_GetHDCfromPrinterName()
 ; if unsucessful, it returns an empty string.
 SGDIPrint_GetDefaultPrinter() {
-  DllCall("winspool.drv\GetDefaultPrinter", "Ptr", 0, "Uint*", nSize)
+  DllCall("winspool.drv\GetDefaultPrinter", "uptr", 0, "Uint*", nSize)
   if A_IsUnicode
      nSize := VarSetCapacity(gPrinter, nSize*2, 0)
   else
@@ -163,21 +163,21 @@ SGDIPrint_OpenPrintingOptions(pPrinterName, ByRef pDevModeOutput, MainhWnd) {
 
   pPrinterName := Trim(pPrinterName)
   VarSetCapacity(pPrinter , A_PtrSize, 0)
-  out := DllCall("Winspool.drv\OpenPrinter", "UPtr", &pPrinterName, "UPtr*", pPrinter, "Ptr", 0, "Ptr")
+  out := DllCall("Winspool.drv\OpenPrinter", "UPtr", &pPrinterName, "UPtr*", pPrinter, "uptr", 0, "uptr")
   If !out
      Return 0
  
   If !pDevModeOutput
   {
-     sizeDevMode := DllCall("Winspool.drv\DocumentProperties", "Ptr", MainhWnd, "Ptr", pPrinter, "Ptr", &pPrinterName, "Ptr", 0, "Ptr", 0, "UInt", 0, "Int")
+     sizeDevMode := DllCall("Winspool.drv\DocumentProperties", "uptr", MainhWnd, "uptr", pPrinter, "uptr", &pPrinterName, "uptr", 0, "uptr", 0, "UInt", 0, "Int")
      VarSetCapacity(pDevModeOutput, sizeDevMode, 0)
-     DllCall("Winspool.drv\DocumentProperties", "Ptr", MainhWnd, "Ptr", pPrinter, "Ptr", &pPrinterName, "UPtr", &pDevModeOutput, "Ptr", 0, "UInt", 2, "Int")   ; DM_OUT_BUFFER
+     DllCall("Winspool.drv\DocumentProperties", "uptr", MainhWnd, "uptr", pPrinter, "uptr", &pPrinterName, "UPtr", &pDevModeOutput, "uptr", 0, "UInt", 2, "Int")   ; DM_OUT_BUFFER
   }
 
-  ; out := DllCall("Winspool.drv\DocumentProperties", "UPtr", MainhWnd, "Ptr", pPrinter, "Ptr", &pPrinterName, "UPtr", &pDevModeOutput, "UPtr", &pDevModeOutput, "UInt", 4|8, "Int") 
-  out := DllCall("Winspool.drv\AdvancedDocumentProperties", "UPtr", MainhWnd, "Ptr", pPrinter, "Ptr", &pPrinterName, "UPtr", &pDevModeOutput, "UPtr", &pDevModeOutput, "Int") 
+  ; out := DllCall("Winspool.drv\DocumentProperties", "UPtr", MainhWnd, "uptr", pPrinter, "uptr", &pPrinterName, "UPtr", &pDevModeOutput, "UPtr", &pDevModeOutput, "UInt", 4|8, "Int") 
+  out := DllCall("Winspool.drv\AdvancedDocumentProperties", "UPtr", MainhWnd, "uptr", pPrinter, "uptr", &pPrinterName, "UPtr", &pDevModeOutput, "UPtr", &pDevModeOutput, "Int") 
 
-  DllCall("ClosePrinter", "Ptr", pPrinter)
+  DllCall("ClosePrinter", "uptr", pPrinter)
   return out
 }
 
@@ -194,7 +194,7 @@ SGDIPrint_GetHDCfromPrinterName(pPrinterName, dmOrientation:=0, dmColor:=0, dmCo
 
   pPrinterName := Trim(pPrinterName)
   VarSetCapacity(pPrinter , A_PtrSize, 0)
-  out := DllCall("Winspool.drv\OpenPrinter", "UPtr", &pPrinterName, "UPtr*", pPrinter, "Ptr", 0, "Ptr")
+  out := DllCall("Winspool.drv\OpenPrinter", "UPtr", &pPrinterName, "UPtr*", pPrinter, "uptr", 0, "uptr")
   If !out
      Return 0
 
@@ -203,9 +203,9 @@ SGDIPrint_GetHDCfromPrinterName(pPrinterName, dmOrientation:=0, dmColor:=0, dmCo
   If (!printDevMode)
   {
       givenDevMode := 0
-      sizeDevMode := DllCall("Winspool.drv\DocumentProperties", "Ptr", MainhWnd, "Ptr", pPrinter, "Ptr", &pPrinterName, "Ptr", 0, "Ptr", 0, "UInt", 0, "Int")
+      sizeDevMode := DllCall("Winspool.drv\DocumentProperties", "uptr", MainhWnd, "uptr", pPrinter, "uptr", &pPrinterName, "uptr", 0, "uptr", 0, "UInt", 0, "Int")
       VarSetCapacity(pDevModeOutput, sizeDevMode, 0)
-      out2 := DllCall("Winspool.drv\DocumentProperties", "Ptr", MainhWnd, "Ptr", pPrinter, "Ptr", &pPrinterName, "UPtr", &pDevModeOutput, "Ptr", 0, "UInt", 2, "Int")
+      out2 := DllCall("Winspool.drv\DocumentProperties", "uptr", MainhWnd, "uptr", pPrinter, "uptr", &pPrinterName, "UPtr", &pDevModeOutput, "uptr", 0, "UInt", 2, "Int")
 
       if (dmOrientation=1 || dmOrientation=2)
          NumPut(dmOrientation, pDevModeOutput, 44 + ansiUnicodeOffSet, "Short")
@@ -222,7 +222,7 @@ SGDIPrint_GetHDCfromPrinterName(pPrinterName, dmOrientation:=0, dmColor:=0, dmCo
       updateFields := 0 | DM_COLOR | DM_ORIENTATION | DM_COPIES
       NumPut(updateFields, pDevModeOutput, dmFields, "UInt")
 
-      out3 := DllCall("Winspool.drv\DocumentProperties", "UPtr", MainhWnd, "Ptr", pPrinter, "Ptr", &pPrinterName, "UPtr", &pDevModeOutput, "UPtr", &pDevModeOutput, "UInt", 10, "Int") 
+      out3 := DllCall("Winspool.drv\DocumentProperties", "UPtr", MainhWnd, "uptr", pPrinter, "uptr", &pPrinterName, "UPtr", &pDevModeOutput, "UPtr", &pDevModeOutput, "UInt", 10, "Int") 
       pDevMode := &pDevModeOutput
   } else pDevMode := &printDevMode
 
@@ -230,27 +230,27 @@ SGDIPrint_GetHDCfromPrinterName(pPrinterName, dmOrientation:=0, dmColor:=0, dmCo
   SGDIPrint.HDC_Orientation := NumGet(pDevMode + 0, 44 + ansiUnicodeOffSet, "Short")
   SGDIPrint.HDC_Color := NumGet(pDevMode + 0, 60 + ansiUnicodeOffSet, "Short")
   SGDIPrint.HDC_Copies := NumGet(pDevMode + 0, 54 + ansiUnicodeOffSet , "Short")
-  hDC := DllCall("Gdi32.dll\CreateDC", "Ptr", 0, "WStr", pPrinterName, "Ptr", 0, "UPtr", pDevMode, "UPtr")
+  hDC := DllCall("Gdi32.dll\CreateDC", "uptr", 0, "WStr", pPrinterName, "uptr", 0, "UPtr", pDevMode, "UPtr")
 
   ; MsgBox, % dmColor "=" SGDIPrint.HDC_Color "|" SGDIPrint.HDC_Orientation
   If !givenDevMode
      VarSetCapacity(pDevModeOutput, 0)
 
   ; Retrieve the size of the printable area in pixels:
-  SGDIPrint.HDC_Width  := DllCall("Gdi32.dll\GetDeviceCaps", "Ptr", hDC, "UInt", 8)    ; HORZRES
-  SGDIPrint.HDC_Height := DllCall("Gdi32.dll\GetDeviceCaps", "Ptr", hDC, "UInt", 10)  ; VERTRES
+  SGDIPrint.HDC_Width  := DllCall("Gdi32.dll\GetDeviceCaps", "uptr", hDC, "UInt", 8)    ; HORZRES
+  SGDIPrint.HDC_Height := DllCall("Gdi32.dll\GetDeviceCaps", "uptr", hDC, "UInt", 10)  ; VERTRES
 
   ; Retrieve the resolution of the printer in pixels/doots per inch:
-  SGDIPrint.HDC_xdpi := DllCall("Gdi32.dll\GetDeviceCaps", "Ptr", hDC, "UInt",0x58) ; LOGPIXELSX
-  SGDIPrint.HDC_ydpi := DllCall("Gdi32.dll\GetDeviceCaps", "Ptr", hDC, "UInt", 0x5A) ; LOGPIXELSY
+  SGDIPrint.HDC_xdpi := DllCall("Gdi32.dll\GetDeviceCaps", "uptr", hDC, "UInt",0x58) ; LOGPIXELSX
+  SGDIPrint.HDC_ydpi := DllCall("Gdi32.dll\GetDeviceCaps", "uptr", hDC, "UInt", 0x5A) ; LOGPIXELSY
 
   ; Retrieve paper physical dimensions and non-printable margins (offset). Values in «device units».
-  SGDIPrint.HDC_PHYSICALWIDTH   := DllCall("GetDeviceCaps", "Ptr", hDC, "UInt", 0x6E)
-  SGDIPrint.HDC_PHYSICALHEIGHT  := DllCall("GetDeviceCaps", "Ptr", hDC, "UInt", 0x6F)
-  SGDIPrint.HDC_PHYSICALOFFSETX := DllCall("GetDeviceCaps", "Ptr", hDC, "UInt", 0x70)
-  SGDIPrint.HDC_PHYSICALOFFSETY := DllCall("GetDeviceCaps", "Ptr", hDC, "UInt", 0x71)
+  SGDIPrint.HDC_PHYSICALWIDTH   := DllCall("GetDeviceCaps", "uptr", hDC, "UInt", 0x6E)
+  SGDIPrint.HDC_PHYSICALHEIGHT  := DllCall("GetDeviceCaps", "uptr", hDC, "UInt", 0x6F)
+  SGDIPrint.HDC_PHYSICALOFFSETX := DllCall("GetDeviceCaps", "uptr", hDC, "UInt", 0x70)
+  SGDIPrint.HDC_PHYSICALOFFSETY := DllCall("GetDeviceCaps", "uptr", hDC, "UInt", 0x71)
   SGDIPrint.HDC_ptr := hDC
-  DllCall("ClosePrinter", "Ptr", pPrinter)
+  DllCall("ClosePrinter", "uptr", pPrinter)
   return SGDIPrint
 }
 
@@ -294,21 +294,21 @@ SGDIPrint_GetHDCfromPrintDlg(hwndOwner) {
   NumPut(hwndOwner, PRINTDIALOG_STRUCT, A_PtrSize, "UPtr")
   NumPut(PD_Flags, PRINTDIALOG_STRUCT, A_PtrSize * 5, "UInt")
 
-  if !DllCall("comdlg32\PrintDlg","Ptr", &PRINTDIALOG_STRUCT, "UInt")
+  if !DllCall("comdlg32\PrintDlg","uptr", &PRINTDIALOG_STRUCT, "UInt")
      return 0
 
   ansiUnicodeOffSet := (A_IsUnicode=1) ? 32 : 0
   if (hDevNames := NumGet(PRINTDIALOG_STRUCT, A_PtrSize * 3))
-     DllCall("GlobalFree", "Ptr", hDevNames)
+     DllCall("GlobalFree", "uptr", hDevNames)
   
   if (hDevModeOutput := NumGet(PRINTDIALOG_STRUCT, A_PtrSize * 2))
   { 
-     pDevModeOutput := DllCall("GlobalLock", "Ptr", hDevModeOutput)
-     SGDIPrint.HDC_PrinterName := StrGet(NumGet(hDevModeOutput + 0, 0, "ptr"))
+     pDevModeOutput := DllCall("GlobalLock", "uptr", hDevModeOutput)
+     SGDIPrint.HDC_PrinterName := StrGet(NumGet(hDevModeOutput + 0, 0, "uptr"))
      SGDIPrint.HDC_Orientation := NumGet(pDevModeOutput + 0, 44 + ansiUnicodeOffSet, "Short")
      SGDIPrint.HDC_Color := NumGet(pDevModeOutput + 0, 60 + ansiUnicodeOffSet, "Short")
      SGDIPrint.HDC_Copies := NumGet(pDevModeOutput + 0, 54 + ansiUnicodeOffSet, "Short")
-     DllCall("GlobalFree","Ptr",hDevModeOutput)
+     DllCall("GlobalFree","uptr",hDevModeOutput)
   }
 
    ; Get the newly created printer device context.
@@ -317,18 +317,18 @@ SGDIPrint_GetHDCfromPrintDlg(hwndOwner) {
 
    VarSetCapacity(PRINTDIALOG_STRUCT, 0)
    ; Retrieve the size of the printable area in pixels:
-   SGDIPrint.HDC_Width  := DllCall("Gdi32.dll\GetDeviceCaps", "Ptr", hDC, "UInt", 8)   ; HORZRES
-   SGDIPrint.HDC_Height := DllCall("Gdi32.dll\GetDeviceCaps", "Ptr", hDC, "UInt", 10)  ; VERTRES
+   SGDIPrint.HDC_Width  := DllCall("Gdi32.dll\GetDeviceCaps", "uptr", hDC, "UInt", 8)   ; HORZRES
+   SGDIPrint.HDC_Height := DllCall("Gdi32.dll\GetDeviceCaps", "uptr", hDC, "UInt", 10)  ; VERTRES
 
    ; Retrieve the resolution of the printer in pixels/doots per inch:
-   SGDIPrint.HDC_xdpi := DllCall("Gdi32.dll\GetDeviceCaps", "Ptr", hDC, "UInt", 0x58) ; LOGPIXELSX
-   SGDIPrint.HDC_ydpi := DllCall("Gdi32.dll\GetDeviceCaps", "Ptr", hDC, "UInt", 0x5A) ; LOGPIXELSY
+   SGDIPrint.HDC_xdpi := DllCall("Gdi32.dll\GetDeviceCaps", "uptr", hDC, "UInt", 0x58) ; LOGPIXELSX
+   SGDIPrint.HDC_ydpi := DllCall("Gdi32.dll\GetDeviceCaps", "uptr", hDC, "UInt", 0x5A) ; LOGPIXELSY
 
    ; Retrieve paper physical dimensions and non-printable margins (offset). Values in «device units».
-   SGDIPrint.HDC_PHYSICALWIDTH   := DllCall("GetDeviceCaps", "Ptr", hDC, "UInt", 0x6E)
-   SGDIPrint.HDC_PHYSICALHEIGHT  := DllCall("GetDeviceCaps", "Ptr", hDC, "UInt", 0x6F)
-   SGDIPrint.HDC_PHYSICALOFFSETX := DllCall("GetDeviceCaps", "Ptr", hDC, "UInt", 0x70)
-   SGDIPrint.HDC_PHYSICALOFFSETY := DllCall("GetDeviceCaps", "Ptr", hDC, "UInt", 0x71)
+   SGDIPrint.HDC_PHYSICALWIDTH   := DllCall("GetDeviceCaps", "uptr", hDC, "UInt", 0x6E)
+   SGDIPrint.HDC_PHYSICALHEIGHT  := DllCall("GetDeviceCaps", "uptr", hDC, "UInt", 0x6F)
+   SGDIPrint.HDC_PHYSICALOFFSETX := DllCall("GetDeviceCaps", "uptr", hDC, "UInt", 0x70)
+   SGDIPrint.HDC_PHYSICALOFFSETY := DllCall("GetDeviceCaps", "uptr", hDC, "UInt", 0x71)
    SGDIPrint.HDC_ptr := hDC
    ; MsgBox, % SGDIPrint.HDC_PrinterName
    return SGDIPrint
@@ -355,9 +355,9 @@ SGDIPrint_BeginDocument(hDC, Document_Name) {
   NumPut((A_PtrSize * 4) + 4, DOCINFO_STRUCT) 
   NumPut(&Document_Name,DOCINFO_STRUCT,A_PtrSize)
 
-  r := DllCall("Gdi32.dll\StartDoc","Ptr", hDC, "Ptr", &DOCINFO_STRUCT, "int")
+  r := DllCall("Gdi32.dll\StartDoc","uptr", hDC, "uptr", &DOCINFO_STRUCT, "int")
   if (r>0)
-     out := DllCall("Gdi32.dll\StartPage","Ptr",hDC,"int")
+     out := DllCall("Gdi32.dll\StartPage","uptr",hDC,"int")
  
   return out
 }
@@ -390,23 +390,23 @@ SGDIPrint_GraphicsFromHDC(hDC) {
 ; SGDIPrint_NextPage creates a new page in the current printer document
 ; if return value not 0, then an error occured
 SGDIPrint_NextPage(hDC) {
-  DllCall("Gdi32.dll\EndPage","Ptr",hDC,"int")
-  r := DllCall("Gdi32.dll\StartPage","Ptr",hDC,"int")
+  DllCall("Gdi32.dll\EndPage","uptr",hDC,"int")
+  r := DllCall("Gdi32.dll\StartPage","uptr",hDC,"int")
   return r
 }  
 
 ; SGDIPrint_EndDocument ends the printing session and deletes the DC.
 ; If the return value is not 0, an error occured.
 SGDIPrint_EndDocument(hDC) {
-  r := DllCall("Gdi32.dll\EndPage","Ptr",hDC,"int")
-  DllCall("Gdi32.dll\EndDoc","Ptr",hDC)
+  r := DllCall("Gdi32.dll\EndPage","uptr",hDC,"int")
+  DllCall("Gdi32.dll\EndDoc","uptr",hDC)
   DeleteDC(hDC)
   return r
 }
 
 ; SGDIPrint_AbortDocument aborts the printing session and deletes the DC
 SGDIPrint_AbortDocument(hDC) {
-  DllCall("Gdi32.dll\AbortDoc","Ptr",hDC)
+  DllCall("Gdi32.dll\AbortDoc","uptr",hDC)
   DeleteDC(hDC)
   return
 }
@@ -418,32 +418,32 @@ SGDIPrint_SetDefaultPrinter(pPrinterName) {
 }
 
 SGDIPrint_OpenPrinterProperties(pPrinterName, hwndParent) {
-  out := DllCall("Winspool.drv\OpenPrinter", "Ptr", &pPrinterName, "Ptr*", pPrinter, "Ptr", 0, "Ptr")
+  out := DllCall("Winspool.drv\OpenPrinter", "uptr", &pPrinterName, "Ptr*", pPrinter, "uptr", 0, "uptr")
   If !out
      Return 0
 
-   if !(DllCall("winspool.drv\PrinterProperties", "Ptr", hwndParent, "Ptr", pPrinter))
+   if !(DllCall("winspool.drv\PrinterProperties", "uptr", hwndParent, "uptr", pPrinter))
       return 0
    
-   DllCall("Winspool.drv\ClosePrinter", "Ptr", pPrinterName)
+   DllCall("Winspool.drv\ClosePrinter", "uptr", pPrinterName)
    return 1
 }
 
 SGDIPrint_AbortPrinter(pPrinterName) {
-  out := DllCall("Winspool.drv\OpenPrinter", "Ptr", &pPrinterName, "Ptr*", pPrinter, "Ptr", 0, "Ptr")
+  out := DllCall("Winspool.drv\OpenPrinter", "uptr", &pPrinterName, "Ptr*", pPrinter, "uptr", 0, "uptr")
   If !out
      Return 0
 
-   if !(DllCall("winspool.drv\AbortPrinter", "Ptr", pPrinter))
+   if !(DllCall("winspool.drv\AbortPrinter", "uptr", pPrinter))
       return 0
 
-   DllCall("Winspool.drv\ClosePrinter", "Ptr", pPrinterName)
+   DllCall("Winspool.drv\ClosePrinter", "uptr", pPrinterName)
    return 1
 }
 
 
 SGDIPrint_ConnectToPrinterDlg(hwndParent) {
-   if !(DllCall("winspool.drv\ConnectToPrinterDlg", "Ptr", hwndParent, "uint", 0))
+   if !(DllCall("winspool.drv\ConnectToPrinterDlg", "uptr", hwndParent, "uint", 0))
       return 0
    return 1
 }
