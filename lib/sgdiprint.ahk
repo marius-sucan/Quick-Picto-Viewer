@@ -177,7 +177,7 @@ SGDIPrint_OpenPrintingOptions(pPrinterName, ByRef pDevModeOutput, MainhWnd) {
   ; out := DllCall("Winspool.drv\DocumentProperties", "UPtr", MainhWnd, "uptr", pPrinter, "uptr", &pPrinterName, "UPtr", &pDevModeOutput, "UPtr", &pDevModeOutput, "UInt", 4|8, "Int") 
   out := DllCall("Winspool.drv\AdvancedDocumentProperties", "UPtr", MainhWnd, "uptr", pPrinter, "uptr", &pPrinterName, "UPtr", &pDevModeOutput, "UPtr", &pDevModeOutput, "Int") 
 
-  DllCall("ClosePrinter", "uptr", pPrinter)
+  DllCall("Winspool.drv\ClosePrinter", "uptr", pPrinter)
   return out
 }
 
@@ -250,7 +250,7 @@ SGDIPrint_GetHDCfromPrinterName(pPrinterName, dmOrientation:=0, dmColor:=0, dmCo
   SGDIPrint.HDC_PHYSICALOFFSETX := DllCall("GetDeviceCaps", "uptr", hDC, "UInt", 0x70)
   SGDIPrint.HDC_PHYSICALOFFSETY := DllCall("GetDeviceCaps", "uptr", hDC, "UInt", 0x71)
   SGDIPrint.HDC_ptr := hDC
-  DllCall("ClosePrinter", "uptr", pPrinter)
+  DllCall("Winspool.drv\ClosePrinter", "uptr", pPrinter)
   return SGDIPrint
 }
 
@@ -422,11 +422,9 @@ SGDIPrint_OpenPrinterProperties(pPrinterName, hwndParent) {
   If !out
      Return 0
 
-   if !(DllCall("winspool.drv\PrinterProperties", "uptr", hwndParent, "uptr", pPrinter))
-      return 0
-   
-   DllCall("Winspool.drv\ClosePrinter", "uptr", pPrinterName)
-   return 1
+   r := DllCall("winspool.drv\PrinterProperties", "uptr", hwndParent, "uptr", pPrinter)
+   DllCall("Winspool.drv\ClosePrinter", "uptr", pPrinter)
+   return r ? 1 : 0
 }
 
 SGDIPrint_AbortPrinter(pPrinterName) {
@@ -434,11 +432,9 @@ SGDIPrint_AbortPrinter(pPrinterName) {
   If !out
      Return 0
 
-   if !(DllCall("winspool.drv\AbortPrinter", "uptr", pPrinter))
-      return 0
-
-   DllCall("Winspool.drv\ClosePrinter", "uptr", pPrinterName)
-   return 1
+   r := DllCall("winspool.drv\AbortPrinter", "uptr", pPrinter)
+   DllCall("Winspool.drv\ClosePrinter", "uptr", pPrinter)
+   return r ? 1 : 0
 }
 
 
