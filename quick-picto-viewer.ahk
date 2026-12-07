@@ -55453,6 +55453,10 @@ PanelPrintImage() {
     If AnyWindowOpen
        Return
 
+    printerlist := SGDIPrint_GetDefaultPrinter() "||" SGDIPrint_EnumPrinters("|")
+    If (printerlist="||")
+       Return msgBeepTimer("ERROR: No printer was found.`nUnable to print the image.")
+
     If (thumbsDisplaying=1)
     {
        lastOtherWinClose := 1
@@ -55501,7 +55505,6 @@ PanelPrintImage() {
 
     gW := (PrefsLargeFonts=1) ? 226 : 186
     gH := (PrefsLargeFonts=1) ? 319 : 263
-    printerlist := SGDIPrint_GetDefaultPrinter() "||" SGDIPrint_EnumPrinters("|") 
     Gui, Add, Text, x20 y20 w%gW% h%gH% Section -Border +0xE +hwndhCropCornersPic gUIresponderPrintPreview, Print preview
     ToolTip2ctrl(hCropCornersPic, "Click to set the image position on the page.`nCtrl+click to set its size.")
     Gui, Add, Text, xp y+10 wp Center vPrinterPageInfos, -`n-`n-`n-
@@ -55735,10 +55738,16 @@ BtnStartPrintingNow(a, b) {
    Else If (markedSelectFile>1 && !InStr(c, "active"))
       batchImgPrinting(PrintOptions)
    Else
-      printImageNow(viewportQPVimage.imgHandle ? viewportQPVimage : useGdiBitmap(), PrintOptions, 0, 0, OutFileName)
+      r := printImageNow(viewportQPVimage.imgHandle ? viewportQPVimage : useGdiBitmap(), PrintOptions, 0, 0, OutFileName)
 
    Sleep, 2
    RemoveTooltip()
+   If (r=-4)
+      msgBeepTimer("ERROR: The printer is unreachable:`n" PrintOptions.pPrinterName "`nThe image was not printed.")
+   Else If (r=-6)
+      msgBeepTimer("ERROR: The printer refused the print job:`n" PrintOptions.pPrinterName "`nThe image was not printed.")
+   Else If (r && r!=-2)
+      msgBeepTimer("ERROR: Unable to prepare the image for printing.`nThe image was not printed.")
 }
 
 batchImgPrinting(PrintOptions, multiFramesMode:=0, givenFile:=0, totalPages:=0) {
@@ -105075,6 +105084,14 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
    ; pPrinterName := SGDIPrint_GetDefaultPrinter()
    ; hdcObj := SGDIPrint_GetHDCfromPrintDlg(PVhwnd)
    hdcObj := SGDIPrint_GetHDCfromPrinterName(pPrinterName, paperOrient, Round(colorsMode + 1), copiez, PVhwnd, printerDevModeOptions)
+   If !hdcObj.HDC_ptr
+   {
+      addJournalEntry(A_ThisFunc "(): ERROR. Unable to create a device context for the printer: " pPrinterName)
+      If (previewMode=1)
+         GuiControl, SettingsGUIA:, PrinterPageInfos, % "Page details:`nthe printer is unreachable`n-`n-"
+      Return -4
+   }
+
    If (previewMode=1)
    {
       DeleteDC(hdcObj.HDC_ptr)
@@ -105252,12 +105269,16 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
    If (previewMode!=1 && r4!="fail" && failedResize!=1)
    {
       r := SGDIPrint_BeginDocument(hdcObj.HDC_ptr, "QPV image | " OutFileName)
-      If r
+      If (r>0)
       {
          SGDIPrint_CopyBitmapToPrinterHDC(pBitmap, hdcObj.HDC_ptr, hdcObj.HDC_Width, hdcObj.HDC_Height)
          SGDIPrint_EndDocument(hdcObj.HDC_ptr) ; starts printing
       } Else
+      {
+         addJournalEntry(A_ThisFunc "(): ERROR. The printer refused the print job: " pPrinterName)
          SGDIPrint_AbortDocument(hdcObj.HDC_ptr)
+         failCode := -6
+      }
    } Else If (previewMode=1)
    {
       marginuX := hdcObj.HDC_PHYSICALOFFSETX/hdcObj.HDC_PHYSICALWIDTH
@@ -105289,12 +105310,16 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
       MMpageHr := Round(hdcObj.HDC_Height/hdcObj.hdc_ydpi * 25.4)
       GuiControl, SettingsGUIA:, PrinterPageInfos, % "Page details:`n" pageWr " x " pageHr " in`n" MMpageWr " x " MMpageHr " mm`n" pageDPI " DPI"
    } Else
+   {
       DeleteDC(hdcObj.HDC_ptr)
+      failCode := -5
+   }
 
    Gdip_DeleteGraphics(gPrint)
    trGdip_DisposeImage(pBitmap, 1)
    trGdip_DisposeImage(imgToPrint, 1)
    trGdip_DisposeImage(hugeCopy, 1)
+   Return failCode
 }
 
 AcquireWIAimage() {
