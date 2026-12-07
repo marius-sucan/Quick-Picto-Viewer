@@ -56,6 +56,11 @@ batches GI, GZ, GD, GH, GM, GY and GW of a third kit (under «How this was check
 than written. Each of the five ends with what changed, its runs at `01befc5` and its runs with the fixes. What
 findings 8 and 9 rely on in the combo box (a row picked, its text written, the row selected) was run under Wine only.
 
+**Status of seen in passing B, E and G, 2026-12-07.** All three are fixed, on Marius's answers to decision 10: B in
+`e04e210`, E in `411ed96` and G in `7b0d9a0`. Before the fixes all three were run at `5da0362`, in batches HB, HE and
+HG of a fourth kit (under «How this was checked»), and held as written; B and G and three of E's four keys had only been
+read. Each of the three ends with what changed, its runs at `5da0362` and its runs with the fixes.
+
 ## Terms
 
 - **The panel**: «Search index», panel 29 (`AnyWindowOpen=29`). It is a regular panel: while it is open, the main
@@ -607,9 +612,13 @@ the panel (:40941-40945), whose only search button is «Search next» (read).
   holds for this panel too, and on both list types: the panel always compiles «?» to `.?` (`JEE_StrRegExLiteral()`
   :33358), also on database lists, where the files filter takes it as exactly one (read).
 
-- **B. The main menu's «Search index» shows F3.** That key runs «Search next», which opens this panel only while no
+- ✅ **B. The main menu's «Search index» shows F3.** That key runs «Search next», which opens this panel only while no
   search is active (:72576 against :2075-2078). Listed in custom-keys-panels-audit-2026-11-30.md among the pairs «the
-  same, with a difference»; not run again.
+  same, with a difference». Run, HB at `5da0362`: the main menu reads «Searc&h index» with F3 in the image view and in
+  the thumbnails (HB.1, HB.4), the Find menu reads it with Ctrl+F3, the key probe gives `F3=MenuSearchNextIndex
+  ^F3=PanelSearchIndex`, and F3 with «b» active went to b2.png with no panel (HB.3). Fixed in `e04e210` (decision 10):
+  the main menu shows Ctrl+F3 (:72667), as the Find menu and the files list menu do. HB with the fix: Ctrl+F3 in both
+  views; F3 unchanged.
 
 - **C. «IMAGE DETAILS» and «THUMBNAILS» mark search matches in a file's pages list.** «COMPACT» and «FILE DETAILS»
   test `listedFrames=0` before the mark; the other two do not (:87176, :88435 against :87120, :87141). A search set
@@ -619,11 +628,26 @@ the panel (:40941-40945), whose only search button is «Search next» (read).
   (:40242). «Begins with» on full or folder paths never finds it; «Search next» lands on it in the thumbnails, and in
   the image view with «Skip dead files» off, while `navSelectedFiles()` skips such entries (:40805) (read).
 
-- **E. Ctrl+Left, Ctrl+Right, Ctrl+Home and Ctrl+End move over unsaved edits without the save question too.**
+- ✅ **E. Ctrl+Left, Ctrl+Right, Ctrl+Home and Ctrl+End move over unsaved edits without the save question too.**
   `navSelectedFiles()` (:40784) and `jumpToFilesSelBorder()` change the focused file the way `searchNextIndex()`
   does, with no `askAboutFileSave()`; outside this panel, the same gap as finding 1. Run for Ctrl+Right, SQ: a1, b1
   and c1 selected, three «Invert colours» on a1, `navSelectedFilesNext()`: no box, b1.png shown, `currentImgModified=0
-  undoLevelsRecorded=0`. The other three read.
+  undoLevelsRecorded=0`. Run for all four, HE at `5da0362` (the same three selected, three «Invert colours» before each
+  step): no box, and the edits gone (`currentImgModified=0 undoLevelsRecorded=0`), for Ctrl+Right on a1 and on a2,
+  Ctrl+Left, Ctrl+Home and Ctrl+End on b1, and Ctrl+Right wrapping from c1 to a1 (HE.1-HE.5, HE.7); Ctrl+Home on a1,
+  the first selected, keeps the edits (HE.6). The key probe showed that Ctrl+Home and Ctrl+End call
+  `jumpToFilesSelBorder(-1)` and `(1)` directly (:2248, :2252), while the menus call `jumpToFilesSelBorderFirst()` and
+  `jumpToFilesSelBorderLast()` (HE.0).
+
+  Fixed in `411ed96` (decision 10): Ctrl+Home and Ctrl+End call the menus' two functions. Those two and
+  `navSelectedFilesNext()` and `navSelectedFilesPrev()` pass `askSave` to `jumpToFilesSelBorder()` and
+  `navSelectedFiles()`, which ask in the image view once the target is known, and only when it is not the shown file,
+  as `FirstPicture()` does; the wrap-around passes it on. «Select matches» calls `navSelectedFiles(1)` without it
+  (:48651), since the panel asked before the search. «Save» stops the move and opens the save panel, as F3 does since
+  finding 1. HE with the fix: the probe gives `^Home=jumpToFilesSelBorderFirst ^End=jumpToFilesSelBorderLast`; one box
+  «… and another image will be loaded» for each of the six moves, «Cancel» keeps the image and its undo levels;
+  none for Ctrl+Home on a1 (HE.6); «Save» opens the save panel on b1.png (HE.9, `AnyWindowOpen=35`); «Select matches»
+  for «c» with nothing selected, answered «Discard», raises the panel's box alone and focuses c1.png (HE.10).
 
 - ✅ **F. A typed text is read as a past search that equals it but for case.** With no row selected, `GuiControlGet`
   on the box returns a row equal to its text without regard to case, so `BtnPerformSearchNow()` searched for that
@@ -631,9 +655,14 @@ the panel (:40941-40945), whose only search button is «Search next» (read).
   `01befc5`). For a RegEx typed with its marker the swap changes the search: «\\>\\D+» typed after «\\>\\d+» searches
   digits (read). Fixed in `eb504a4` with finding 9: the box is read as shown (GR.3 with the fixes: `userSearchString=<A1>`).
 
-- **G. The list view message names the highlight while it is off.** `toggleListViewModeThumbs()` says «Files
+- ✅ **G. The list view message names the highlight while it is off.** `toggleListViewModeThumbs()` says «Files
   matching search criteria are highlighted» whenever a search is active, also with «Highlight matching files in the
-  list view mode» unticked, which «Select matches» does for the session (small thing b) (read).
+  list view mode» unticked, which «Select matches» does for the session (small thing b). Run, HG at `5da0362`: after
+  «Select matches» for «b» (HG.2) and after a search for «a» with the box unticked (HG.3), `markSearchMatches=0`, no
+  highlight drawn in any of the four list modes nor in the status bar, and each message reads «Files matching search
+  criteria are highlighted: …»; with the box ticked the marks are drawn (HG.1). Fixed in `7b0d9a0` (decision 10): the
+  message names the highlight only while it is on (:74414). HG with the fix: HG.2 and HG.3 read «List view: COMPACT»
+  and so on, alone; HG.1 unchanged.
 
 ---
 
@@ -669,6 +698,9 @@ the panel (:40941-40945), whose only search button is «Search next» (read).
    active search keeps its own row, preselected (8, `86383e0`); the box is read as shown (`GuiControlGet, …, Text`), the
    active search's row stays highlighted when the box shows it without its marker, and the panel's text reads
    «Prefixes in the list: / begins with, > ends with, \\> RegEx.» (9, `eb504a4`).
+10. **Seen in passing B, E and G.** **Answered**: the main menu shows Ctrl+F3 (B, `e04e210`); Ctrl+Home and Ctrl+End
+   call the menus' functions, the four routes ask through them, and «Save» stops the move and opens the save panel (E,
+   `411ed96`); the list view message leaves the highlight out while it is off (G, `7b0d9a0`).
 
 ---
 
@@ -704,6 +736,14 @@ those against its earlier log: every difference is one the fixes describe, excep
 `mkfix.py` built the text after each fix (`steps/s6.ahk` to `steps/s10.ahk`), and its `loadcheck.sh` loaded each on
 the stock AutoHotkey, with `/iLib` and in full. A second runner used copies of the Wine prefix and of the app folder
 (`app2/`).
+
+Kit of seen in passing B, E and G: `.claude/scratch/search-index-seen-beg-2026-12-07/` (README.txt). Its `run.sh` runs
+the third kit's application and patch, with the three earlier test files and its own `tests-hx.ahk` appended. HB reads
+the main menu built under `runningLongOperation=1`, so that `showThisMenu()` returns without showing it, and asks
+`processDefaultKbdCombos()` which function a key runs. Its batches ran at `5da0362` (`results/h-*.txt`) and with the
+three fixes (`results/f-*.txt`), and so did the audit kit's SA and SB, whose logs equal the third kit's `fx-SA` and
+`fx-SB` but for the bar's requests. Its `mkfix.py` built the text after each fix (`steps/s1-B.ahk` to
+`steps/s3-G.ahk`), and its `loadcheck.sh` loaded the last on the stock AutoHotkey, with `/iLib` and in full.
 
 In the log lines quoted: text between «<» and «>» is a variable's value; `idx` is the focused file's index
 (`currentFileIndex`); `what` and `pos` are «Limit search to» and «Search matching mode» by position (`userSearchWhat`,
@@ -747,6 +787,9 @@ the touch screen mode on.
 | GR | a past search searched again; «00» and «0»; «A1» typed after «a1» | 8, seen F |
 | GM | past searches picked from the list; the mode changed after a pick; a typed marker; Down in the closed box; typing with the list dropped down; the panel's text | 9 |
 | GL | the warning of a search with no match and the info box's redraw after it, every layered window push logged | 6 |
+| HB | the main menu's «Search index» in the image view and the thumbnails; the Find menu; what F3 and Ctrl+F3 run; F3 with a search active | seen B |
+| HE | Ctrl+Right, Ctrl+Left, Ctrl+Home and Ctrl+End over three «Invert colours», with the wrap-around, the shown file as the target and «Save»; «Select matches» answered «Discard» | seen E |
+| HG | the list view message in the four modes with the highlight on, after «Select matches» and with the box unticked | seen G |
 
 Two runs were void and are not used: SB.4 and SN.3 searched «c» on full paths, and the kit's own folder path holds a
 «c». SP repeats them on file names. SN.1 checked a guess that RegEx «\\>» alone would match every file: it is taken
