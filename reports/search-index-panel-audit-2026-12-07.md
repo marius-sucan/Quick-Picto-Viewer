@@ -23,11 +23,14 @@ audit covers:
   :77790) and the delete panel's box «Skip the files that match the files list search criteria» (:41090-41123).
 
 Line numbers are `quick-picto-viewer.ahk` on `development` at `4cf1e35`, which was also `origin/development` when the
-audit ran. The audit changed no code. The fixes add lines: at `772b52d` a line cited here up to :48601 keeps its
-number, from :48637 to :48801 it sits 18 numbers higher, from :48803 to :48835 21 higher, from :48875 to :68973 28
-higher, and from :68979 on 40 higher. `SearchIndexSelectAll()` stays at :48570; `PanelSearchIndex()` is then at
-:48785, `BtnPerformSearchNow()` at :48850, `askAboutFileSave()` at :66856, `MenuSearchNextIndex()` at :69002,
-`MenuSearchPrevIndex()` at :69012 and `InvokeMenuBarFind()` at :70015.
+audit ran. The audit changed no code. The fixes, and Marius's `01befc5` between them, move lines: at `bad2800` a line
+cited here up to :41019 keeps its number, from :41020 to :42163 it sits 1 number higher, from :42164 to :48601 3
+higher, from :48895 to :68974 79 higher, from :68975 to :68978 85 higher, and from :68979 on 91 higher; in the panel's
+own code, from :48604 to :48894, the shift varies, so its functions are named instead. `searchNextIndex()` stays at
+:40936; `UIgenericComboAction()` is then at :42153, `SearchIndexSelectAll()` at :48573, `EraseSearchEdit()` at
+:48770, `PanelSearchIndex()` at :48782, `BtnPerformSearchNow()` at :48872, `askAboutFileSave()` at :66907,
+`MenuSearchNextIndex()` at :69053, `MenuSearchPrevIndex()` at :69063, `InvokeMenuBarFind()` at :70066 and
+`drawinfoBox()` at :77734.
 
 Eleven findings, a list of small things, a few things seen in passing, and the decisions they need. Each one says how
 it was checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02;
@@ -43,6 +46,15 @@ of a stopped «Select matches» (2) and Enter in the untouched box (4). The same
 file ends as finding 3 does, with no message at all (FB.3); decision 3's answer covers it. Each of the five ends with
 what changed and its runs with the fixes. The fixes change part of what findings 6, 7 and 10 and small thing h describe;
 each says how.
+
+**Status of findings 6 to 10, 2026-12-07.** All five are fixed, on Marius's answers to decisions 5 and 6 and to
+decision 9, which gathers the questions that came with findings 6 to 9 and with their fixes: finding 6 in `f461674`,
+finding 7 in `dd66499`, finding 8 in `86383e0`, finding 9 in `eb504a4`, which fixes seen in passing F with it, and finding 10 in
+`bad2800`. Before the fixes all five were run again at `01befc5`, Marius's commit after `ef627fd`, which changes only the
+braces of one branch of `SearchIndexSelectAll()`, and held as written. The parts only read were run then too, in
+batches GI, GZ, GD, GH, GM, GY and GW of a third kit (under «How this was checked»): they held, and finding 7 is wider
+than written. Each of the five ends with what changed, its runs at `01befc5` and its runs with the fixes. What
+findings 8 and 9 rely on in the combo box (a row picked, its text written, the row selected) was run under Wine only.
 
 ## Terms
 
@@ -82,11 +94,11 @@ each says how.
 | 3 | «Select matches» with exactly one match selects nothing, leaves the focus where it was, and says «No files are currently selected» | medium | run | **fixed**, `83a2d25` |
 | 4 | The untouched box holds a space: «Search next» and «Select matches» search for it, and every file whose path holds a space gets selected | medium | run | **fixed**, `4b728fd` |
 | 5 | A refused search (an invalid RegEx, no criteria) discards the active search, and «Cancel» keeps the changed mode and limit | low | run | **fixed**, `772b52d` |
-| 6 | The info box goes on reporting «File matched search criteria» after «X» and «Erase search criteria» (after a refused search too, until `772b52d`), and shows the compiled pattern | low | run | open |
-| 7 | A search whose text reads as the number zero («00»; «0» and «000» by the same rule) counts as no search for the menus, the refill, the highlight and the delete panel | low | run | open |
-| 8 | The history lists entries twice and loses a text that ends an earlier entry | low | run | open |
-| 9 | Past searches keep their markers, which the panel never explains; under another mode a picked entry changes meaning or finds nothing | low | run | open |
-| 10 | «X» on an empty box erases the whole history without asking; the menus' «Erase search criteria» does it after any one-letter search | low | run | open |
+| 6 | The info box goes on reporting «File matched search criteria» after «X» and «Erase search criteria» (after a refused search too, until `772b52d`), and shows the compiled pattern | low | run | **fixed**, `f461674` |
+| 7 | A search whose text reads as the number zero («00»; «0» and «000» by the same rule) counts as no search for the menus, the refill, the highlight and the delete panel, and «Ends with» on such digits finds nothing | low | run | **fixed**, `dd66499` |
+| 8 | The history lists entries twice and loses a text that ends an earlier entry | low | run | **fixed**, `86383e0` |
+| 9 | Past searches keep their markers, which the panel never explains; under another mode a picked entry changes meaning or finds nothing | low | run | **fixed**, `eb504a4` |
+| 10 | «X» on an empty box erases the whole history without asking; the menus' «Erase search criteria» does it after any one-letter search | low | run | **fixed**, `bad2800` |
 | 11 | «Large UI fonts», «Dark mode UI» and F8 bring the select variant back as the search variant, and the typed text is lost | low | run | open |
 
 ---
@@ -306,6 +318,23 @@ SG.4 logs the line with `userSearchString=<b1>`, the search still active, while 
 Fix direction: empty `thisSearchString` along with `userSearchString` at :48761 and :41019 (the third site, :48842, is
 gone since `772b52d`), or test the active search in `drawinfoBox()`; and print the active search, not the pattern.
 
+**Status: fixed in `f461674`**, on Marius's answers (decision 9): the info box tests the active search. `drawinfoBox()`
+shows «File matched search criteria» only while a search is active, as the highlight and the delete panel already
+require, and prints the active search as the warnings show it («b1», «/a») instead of the compiled pattern. That
+covers every route that drops the active search and keeps the pattern: «X», «Erase search criteria», a search with
+no match, and the «Already seen» files filter (read: `coreSetFilesFilteru()` drops the active search, and
+`retrieveAlreadySeenImageFromCurrentList()` does not empty the pattern). «X», the menu item and a search with no
+match also redraw the info box (`SetTimer, dummyRefreshImgSelectionWindow, -50`, as `ToggleInfoBoxu()` does), so the
+old line does not stay on screen.
+
+Runs at `01befc5`, before the fix (SG, GI): SG.1 to SG.5 as above; GI.1, a search with no match keeps its pattern,
+which matches no file, so nothing shows; after «X» (GI.3), the menu item (GI.4) and a search with no match that
+follows a match (GI.5) the info box was not redrawn (`drawinfoBox ran 0x`), so the old line stayed on screen; in the
+thumbnails «X» redrew it with the stale line (GI.6). Runs with the fixes: the line reads `File matched search
+criteria: b1` (SG.1, GI.2); after «X», the menu item and a search with no match the info box is redrawn at once
+(`ran 1x`) without the line (`its search line evaluated 0x`: SG.2, SG.3, GI.3 to GI.5), in the thumbnails too
+(GI.6); a refused search keeps the search and its line (SG.4); a files filter as before (SG.5).
+
 ---
 
 ## 7. A search for «00» (or «0», «000») counts as no search
@@ -341,6 +370,29 @@ Fix direction: test `userSearchString!=""` at those twelve sites. Two tests by l
 options panel greys out its «matching search query» box for any one-character search (:45229), and the list view
 message mentions the highlight only from two characters (:74323).
 
+**Status: fixed in `dd66499`**, on Marius's answer (decision 9). The twelve sites test for an empty string
+(`userSearchString!=""`, `=""`), and so does a thirteenth found while confirming: `processSearchIndexString()` tested
+the «Ends with» text with `If thisFilter` (:40866), so «Ends with» on «0» or «00» kept the bare digits as the
+pattern, which `coreSearchIndex()` rejects (`If !givenRegEx`), and found nothing at all. «Only the Anywhere mode is
+affected» above is wrong in that. The two tests by length go too: the thumbnails options panel enables its
+«matching search query» box, and the list view message names the highlight, whenever a search is active, one
+character included.
+
+Runs at `01befc5`, before the fix (SH, GZ, GD, GY, GW): «0» and «000» as «00», no «Search next» in the Find menu and
+the box reopened empty (GZ.1, GZ.2); Quick search listed no «Search next» for «00» (GZ.6), but did for «a00» (GZ.8);
+for «00» no highlight in any of the four list modes nor in the status bar (GZ.7, GW), for «a00» one in each (GZ.8,
+GY.1); the delete panel greyed out its skip box (SH.4, GD.1), and its two loops, with the box ticked by the kit,
+removed the entries of a00.png and b100.png (GD.1, «Remove file entries from the list») and deleted the files
+(GD.3, «Delete selected files»), where «a00» kept a00.png (GD.2); «Ends with» «00» and «0» on folder paths found
+nothing, though `pv\x00` and `pv\s0` end with them (GZ.3, GZ.4), where «x00» found f1.png (GZ.5); the options panel
+greyed out its box for «0» and for «a» (GY.4, GY.5); the list view message left out the highlight for «a» (GZ.10)
+and named it for «00» (GZ.7), whose matches it did not mark. Runs with the fixes: the Find menu, Quick search and the
+refill have «00», «0» and «000» (SH.2, SH.3, GZ.1, GZ.2, GZ.6); the three matches of «00» are marked in each list
+mode, and the focused one in the status bar (GZ.7, GW); the skip box is enabled, and both loops skip a00.png and
+b100.png: «Skipped files: 2 | 1 out of 3 selected files deleted» (SH.4, GD.1, GD.3); «Ends with» «00» and «0» find
+f1.png and g1.png (GZ.3, GZ.4); the options panel's box is enabled for «0» and «a» (GY.4, GY.5), and the message
+names the highlight for «0» and «a» (GZ.9, GZ.10).
+
 ---
 
 ## 8. The history lists entries twice and loses a text that ends an earlier one
@@ -364,6 +416,20 @@ Run, SD:
 
 Fix direction: test for the whole line, `` InStr("`n" SearchedStringz "`n", "`n" userSearchString "`n") ``, and leave the
 refill out of the list when the history already holds it.
+
+**Status: fixed in `86383e0`**, on Marius's answers (decision 9): whole lines, case ignored for every entry, and the
+active search on its own row. `BtnPerformSearchNow()` adds a search when no whole line of the history equals it
+without regard to case, and keeps the history without a leading or trailing line break, so the panel no longer trims
+it at each opening. `PanelSearchIndex()` lists the history once, preselects the active search's own row (`Choose`),
+and appends the active search only when the history lacks it; the row is found as text, so «0» is not taken for
+«00». By Marius's choice a RegEx that differs from an earlier one only by case is still not added (GH.2).
+
+Runs at `01befc5`, before the fix: SD as above; GR.1, «a1», «b1», «c1» and «b1» again: the list `<a1><b1><c1><b1>`,
+its last row preselected; GH, «\\>\\D+» after «\\>\\d+» and «zz»: the history `\>\d+|zz`, the list
+`<\>\d+><zz><\>\D+>`. Runs with the fixes: SD.1 and SD.2 list «a1» once, and SD.4 ends with the history
+`a1|bobcat|zz|cat`; GR.1 lists `<a1><b1><c1>` with «b1» preselected (row 1, counted from 0), and GR.2 keeps «00» and
+«0» apart and preselects «0» (row 4); the active search is listed once in SF.2, SI.1, SP.3, FC.3 (preselected),
+FI.1 and FJ.2; GH.2 still `\>\d+|zz`, as chosen.
 
 ---
 
@@ -392,6 +458,34 @@ The warning shows the marker too: «\\>/a».
 
 Fix direction: decision 5 (follow the marker, or show entries without it).
 
+**Status: fixed in `eb504a4`**, on Marius's answer to decision 5: picking sets the mode. Picking a row of the list
+switches «Search matching mode» to the row's mode («Anywhere» for a row without a marker) and leaves the text without
+its marker in the box; a mode chosen after that decides the search (`UIsearchIndexEntryPicked()`, run by the box's
+`UIgenericComboAction()`). A marker typed at the start of the box sets the mode when searching, in every mode
+(`stripSearchIndexMarker()` in `BtnPerformSearchNow()`), so a past RegEx's «\\>» is no longer a case apart. The box
+opens with the active search without its marker, beside its mode, with its row highlighted in the list. The list
+keeps the markers, and the panel's text explains them in Marius's words: «Prefixes in the list: / begins with, >
+ends with, \\> RegEx.» A marker alone («/», «>» or «\\>») is no search criteria; before, «Begins with» took «/» alone
+as a search for «/» (read), and RegEx took «\\>» alone as «ends with \\» (SN.1).
+
+AutoHotkey's `GuiControlGet` on a combo box does not return what the box shows: with a row selected it returns that
+row, and with none, a row equal to the box's text without regard to case (run under Wine in a probe). So, on Marius's
+answer (decision 9), `BtnPerformSearchNow()` reads the box as shown (`GuiControlGet, …, Text`), and a pick counts
+only when the selected row equals the box's text: typing while the list is dropped down, which selects the first row
+that starts with the text typed, leaves the mode alone (GM.7). The same read fixes seen in passing F.
+
+Runs at `01befc5`, before the fix: SE as above; GM.2, the row «/a» picked after the mode was set to Anywhere: the
+mode stays, and «Search next» from b2.png lands on xa.png; GM.4, the row «b» picked under «Begins with»: the mode
+stays; GM.5, «>png» typed under Anywhere: `userSearchString=<png>`. Runs with the fixes: SE.2 opens with the box «a»
+and «Begins with» (the test then sets RegEx, so the search is RegEx «a»: a2.png); SE.5, «/a» typed under Anywhere, is
+a «Begins with» search (a1.png); GM.2, the row «/a» picked under Anywhere sets «Begins with», and «Search next» from
+b2.png lands on a1.png; GM.3, the mode set to Anywhere after the pick: xa.png; GM.4, the row «b» picked under «Begins
+with» sets Anywhere; GM.5, «>png» typed under Anywhere: `userSearchString=<>png>`, «Ends with»; GM.6, Down in the
+closed box picks the highlighted row «>png» and sets «Ends with»; GM.7, «/» typed under «Ends with» with the list
+dropped down leaves the mode, and the «a» after it, which makes the box equal the row «/a», sets «Begins with»; SN.1,
+«\\>» alone under RegEx: «WARNING: no valid search criteria were given.», the panel still open; FJ.2 opens with the
+box «b» and «Begins with».
+
 ---
 
 ## 10. «X» on an empty box erases the whole history; the menu item does it after a one-letter search
@@ -416,6 +510,11 @@ Run, SF:
 
 The rule is in the oldest version of `EraseSearchEdit()` that git shows (8687372, v5.6.0); the menu's case came with
 the box's own variable in ed7a1a1, before which the test read the files filter's text. Decision 6.
+
+**Status: fixed in `bad2800`**, on Marius's answer to decision 6: «X» keeps its job, and nothing erases the history.
+`EraseSearchEdit()` closes the panel and drops the active search; it no longer reads the box nor empties
+`SearchedStringz`, so the history lasts until QPV closes. Runs at `01befc5`: SF as above. Runs with the fixes: SF.1
+and SF.3 keep the history (`a1|b1`, `a1|c`); SF.2 and SF.4 as before.
 
 ---
 
@@ -520,6 +619,16 @@ the panel (:40941-40945), whose only search button is «Search next» (read).
   and c1 selected, three «Invert colours» on a1, `navSelectedFilesNext()`: no box, b1.png shown, `currentImgModified=0
   undoLevelsRecorded=0`. The other three read.
 
+- ✅ **F. A typed text is read as a past search that equals it but for case.** With no row selected, `GuiControlGet`
+  on the box returns a row equal to its text without regard to case, so `BtnPerformSearchNow()` searched for that
+  row: «A1» typed after «a1» became the active search «a1», and the list then held «a1» twice (run, GR.3 at
+  `01befc5`). For a RegEx typed with its marker the swap changes the search: «\\>\\D+» typed after «\\>\\d+» searches
+  digits (read). Fixed in `eb504a4` with finding 9: the box is read as shown (GR.3 with the fixes: `userSearchString=<A1>`).
+
+- **G. The list view message names the highlight while it is off.** `toggleListViewModeThumbs()` says «Files
+  matching search criteria are highlighted» whenever a search is active, also with «Highlight matching files in the
+  list view mode» unticked, which «Select matches» does for the session (small thing b) (read).
+
 ---
 
 ## Decisions for Marius
@@ -539,12 +648,21 @@ the panel (:40941-40945), whose only search button is «Search next» (read).
    on file names. **Answered** in `4b728fd`: an empty refill only.
 5. **Finding 9**: when the box starts with a marker, set «Search matching mode» from it; or list past searches without
    markers and keep the mode beside each; or only strip a leading «/» or «>» in RegEx mode, the narrow fix.
+   **Answered** in `eb504a4`: set the mode from the marker; a picked row sets it at once and leaves its text without the
+   marker, a typed marker sets it when searching, and the list keeps the markers, which the panel's text explains.
 6. **Finding 10**: should «X» clear the box and keep the panel open, as in the other panels, with the history erased by
    a separate «Erase history» (as in the files filter panel)? Or keep «X» as it is and drop only the history rule?
+   **Answered** in `bad2800`: keep «X» as it is and drop the history rule; nothing erases the history.
 7. **Small thing b**: should «Select matches» leave the highlight setting alone?
 8. **Not a defect, a question**: two selected files are replaced without the question (`markedSelectFile>2` at
    :48581; SB.2), and so are the inexistent-files selection (:48644) and the range selection (:25683). Should the
    question come from two files, `>1`, as everywhere else a selection is tested?
+9. **Asked with findings 6 to 9 and their fixes.** **Answered**: the info box tests the active search, rather than
+   each route emptying the pattern, and a search with no match redraws it too (6, `f461674`); the two tests by length,
+   :45229 and :74323, follow the active search as well (7, `dd66499`); the history ignores case for every entry, and the
+   active search keeps its own row, preselected (8, `86383e0`); the box is read as shown (`GuiControlGet, …, Text`), the
+   active search's row stays highlighted when the box shows it without its marker, and the panel's text reads
+   «Prefixes in the list: / begins with, > ends with, \\> RegEx.» (9, `eb504a4`).
 
 ---
 
@@ -568,10 +686,24 @@ again with the fixes except SK and SQ (`results/fix-*.txt` there). Against the a
 differ only in the box, `<>` for `< >`, and in the rows of its list. Its `loadcheck.sh` loaded the text after each fix
 on the stock AutoHotkey, with `/iLib` and in full.
 
+Kit of findings 6 to 10: `.claude/scratch/search-index-fixes-6-10-2026-12-07/` (README.txt). Its `run.sh <tag> <test
+function> [revision | source file]` runs the same application under the same Wine, with the audit kit's
+`tests-si.ahk`, the fixes kit's `tests-fx.ahk` and its own `tests-gx.ahk` appended by `patch-gx.py`: the two earlier
+patches in one, which also logs the info box's match line whatever it prints, counts the highlight's fills in the
+list modes, the thumbnails grid and the status bar, and reads the box as shown (`GuiControlGet, …, Text`). Its
+batches ran at `01befc5` (`results/h01-*.txt`, the confirmation runs, and `results/h02-*.txt`, with the box read as
+shown), and every batch of the three kits ran with the five fixes (`results/fx-*.txt`). Its `compare.sh` lays each of
+those against its earlier log: every difference is one the fixes describe, except one timer value in FA. Its
+`mkfix.py` built the text after each fix (`steps/s6.ahk` to `steps/s10.ahk`), and its `loadcheck.sh` loaded each on
+the stock AutoHotkey, with `/iLib` and in full. A second runner used copies of the Wine prefix and of the app folder
+(`app2/`).
+
 In the log lines quoted: text between «<» and «>» is a variable's value; `idx` is the focused file's index
 (`currentFileIndex`); `what` and `pos` are «Limit search to» and «Search matching mode» by position (`userSearchWhat`,
 `userSearchPos`: 3 is «File names», 4 is «RegEx»); `selected=[…]` lists the selected files; `box=<…>` and
-`items[n]=<…>` are the box's text and the rows of its list; `boxes raised` counts the message boxes a step opened.
+`items[n]=<…>` are the box's text and the rows of its list; `boxes raised` counts the message boxes a step opened;
+`CB_GETCURSEL` is the row of the list selected, counted from 0; `drawinfoBox ran Nx` counts the info box's redraws in a
+step, and `its search line evaluated Nx` the tests of its match line; `highlight fills` counts the marks drawn.
 
 Not checked: database (.SLDB) lists, filtered lists, duplicates lists and a file's pages list; the routes through Quick
 search; the panel under a live editing panel; Windows itself. Every run used a plain folder list of a few files, with
@@ -599,7 +731,17 @@ the touch screen mode on.
 | FI | «\|\|» with no criteria and the highlight's INI value, then «Cancel» and F3; the select variant | 5 |
 | FQ | the «E» quick select, which runs the code of «Select matches» | 2, 3 |
 | FJ | an accepted «Search next» under «Begins with» and «File names», the highlight box unticked | 5 |
+| GI | the info box after a search with no match; after «X», the menu item and a search with no match that follows a match, not forced; «X» in the thumbnails | 6 |
+| GZ | «0», «000»; «Ends with» on digits; Quick search; the highlight in the four list modes and the status bar; the list view message | 7 |
+| GD | the delete panel's two loops, the skip box ticked by the kit | 7 |
+| GY | the highlight in the «COMPACT» list mode; the thumbnails options panel for «0» and «a» | 7 |
+| GW | «00» in the «COMPACT» list mode | 7 |
+| GH | a RegEx that differs from an earlier one only by case | 8 |
+| GR | a past search searched again; «00» and «0»; «A1» typed after «a1» | 8, seen F |
+| GM | past searches picked from the list; the mode changed after a pick; a typed marker; Down in the closed box; typing with the list dropped down; the panel's text | 9 |
 
 Two runs were void and are not used: SB.4 and SN.3 searched «c» on full paths, and the kit's own folder path holds a
 «c». SP repeats them on file names. SN.1 checked a guess that RegEx «\\>» alone would match every file: it is taken
-as «ends with \\» and finds nothing, which is harmless.
+as «ends with \\» and finds nothing, which is harmless; since `eb504a4` it gets «WARNING: no valid search criteria were
+given.» (finding 9). The lines of GZ.9 and GZ.10 on the thumbnails options panel are void too: that panel refuses outside
+the «THUMBNAILS» list mode, and GY.4 and GY.5 repeat them there.
