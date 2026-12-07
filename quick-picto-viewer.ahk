@@ -48768,15 +48768,9 @@ SelectFilesSearchIndex() {
 }
 
 EraseSearchEdit() {
-   Global UsrEditSearch
    If (AnyWindowOpen=29)
-   {
-      GuiControlGet, UsrEditSearch
       BtnCloseWindow()
-   }
 
-   If (StrLen(UsrEditSearch)<2)
-      SearchedStringz := ""
    userSearchString := ""
    ForceRefreshNowThumbsList()
    If (thumbsDisplaying=1)
