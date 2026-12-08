@@ -58279,7 +58279,7 @@ updateUIfillPanel(actionu:=0) {
        actu := (gradMode=1 || FillAreaColorMode=5 || FillAreaColorMode=6) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
        GuiControl, % actu, btnFldr5
 
-       actu := (FillAreaColorMode=6) ? "&Set texture source" : (FillAreaColorMode=5) ? "New &layout" : "&Reset gradient centre"
+       actu := (FillAreaColorMode=6) ? "&Set texture source" : (FillAreaColorMode=5) ? "New &random seed" : "&Reset gradient centre"
        GuiControl, SettingsGUIA: , btnFldr5, % actu
     } Else If (CurrentPanelTab=3)
     {
