@@ -55396,6 +55396,13 @@ ReadSettingsPrintPanel(act:=0) {
 }
 
 UIresponderPrintPreview(a, m_event) {
+   Static pageArea := []
+   If (a="area")
+   {
+      pageArea := m_event
+      Return
+   }
+
    Gui, SettingsGUIA: Default
    GuiControlGet, PrintAdaptToFit
    If (PrintAdaptToFit=1)
@@ -55409,6 +55416,17 @@ UIresponderPrintPreview(a, m_event) {
 
    hwnd := "0x" Format("{:x}", a)
    WinGetPos, , , w, h, ahk_id %hwnd%
+   areaX := areaY := 0
+   areaW := w
+   areaH := h
+   If (pageArea[5]=w && pageArea[6]=h)
+   {
+      areaX := pageArea[1]
+      areaY := pageArea[2]
+      areaW := pageArea[3]
+      areaH := pageArea[4]
+   }
+
    lastInvoked := A_TickCount
    zx := zy := 0
    modus := GetKeyState("Ctrl", "P") ? 1 : 0
@@ -55421,8 +55439,8 @@ UIresponderPrintPreview(a, m_event) {
       GetMouseCoord2wind(hwnd, nX, nY)
       Sleep, 1
       zX := mX, zY := mY
-      newX := clampInRange( Round( (nX / w) * 100) , 0, 100)
-      newY := clampInRange( Round( (nY / h) * 100) , 0, 100)
+      newX := clampInRange( Round( ((nX - areaX) / areaW) * 100) , 0, 100)
+      newY := clampInRange( Round( ((nY - areaY) / areaH) * 100) , 0, 100)
       If (modus!=1)
       {
          PrintPosX := newX
@@ -105316,19 +105334,29 @@ printImageNow(mainBMP, PrintOptions, previewMode, inLoop:=0, OutFileName:=0) {
       marginuY := hdcObj.HDC_PHYSICALOFFSETY/hdcObj.HDC_PHYSICALHEIGHT
       marginuX := Ceil(ResizedW * marginuX)
       marginuY := Ceil(ResizedH * marginuY)
-      newBitmap := trGdip_CreateBitmap(A_ThisFunc, ResizedW + marginuX*2, ResizedH + marginuY*2)
+      WinGetPos,,, boxW, boxH, ahk_id %hCropCornersPic%
+      calcIMGdimensions(ResizedW + marginuX*2, ResizedH + marginuY*2, boxW, boxH, paperW, paperH)
+      zoomu := paperW / (ResizedW + marginuX*2)
+      paperX := (boxW - paperW)//2
+      paperY := (boxH - paperH)//2
+      pageArea := [paperX + Round(marginuX*zoomu), paperY + Round(marginuY*zoomu), Round(ResizedW*zoomu), Round(ResizedH*zoomu), boxW, boxH]
+      newBitmap := trGdip_CreateBitmap(A_ThisFunc, boxW, boxH)
       If validBMP(newBitmap)
       {
-         Gu := trGdip_GraphicsFromImage(A_ThisFunc, newBitmap)
+         Gu := trGdip_GraphicsFromImage(A_ThisFunc, newBitmap, 7, 4, 2)
          If Gu
          {
-            Gdip_SetPageUnit(Gu, 2)
-            Gdip_SetSmoothingMode(Gu, 4) 
-            Gdip_GraphicsClear(Gu, "0xffFFffFF")
-            r4 := trGdip_DrawImage(A_ThisFunc, Gu, pBitmap, marginuX, marginuY)
-            Gdip_DeleteGraphics(gU)
+            Gdip_GraphicsClear(Gu, "0xff808080")
+            pBrush := Gdip_BrushCreateSolid("0xffFFffFF")
+            Gdip_FillRectangle(Gu, pBrush, paperX, paperY, paperW, paperH)
+            Gdip_DeleteBrush(pBrush)
+            r4 := trGdip_DrawImage(A_ThisFunc, Gu, pBitmap, pageArea[1], pageArea[2], pageArea[3], pageArea[4])
+            Gdip_DeleteGraphics(Gu)
             If (r4!="fail")
+            {
                Gdip_SetPbitmapCtrl(hCropCornersPic, newBitmap)
+               UIresponderPrintPreview("area", pageArea)
+            }
          }
          trGdip_DisposeImage(newBitmap, 1)
       } Else
