@@ -26,6 +26,15 @@ the code and was not run. Every finding was run; parts of findings 21, 23, 28, 3
 Windows. Each run carries a tag such as EC.2 or EH.4: the two letters name
 its batch (listed under «How this was checked»), the number its step in the batch's log.
 
+**Status, 2026-12-08.** Findings 1 to 4 are fixed, on Marius's answers to four questions asked before the fixes (none of
+the decisions below concerned them): finding 1 in `11d6093`, finding 2 in `2ed07c5`, finding 3 in `621a0e1`, finding 4 in
+`bce1f69`. Before the fixes the four were run again at `70ba4f4`, whose `quick-picto-viewer.ahk` is that of `532e39e`,
+with a second kit (batches Q and R, under «How this was checked»), and held as written. Those runs also took up what the
+first ones had left out: the Apply of panels 55 and 74 with files marked (finding 1 had been run on the selection only),
+the batch with the link off, a «Fill behind» tick left by a 32-bit image with alpha (**RGBA**) reaching a 24-bit one, and
+huge images opened from disk. Each of the four ends with what changed and its runs. Open: findings 5 to 33, the small
+things and seen in passing A. Line numbers stay those of `532e39e`.
+
 ## Terms
 
 - **A live tool**: a panel opened with `isImgLiveEditor=1`. It draws its effect over the image in the viewport (the
@@ -50,41 +59,41 @@ its batch (listed under «How this was checked»), the number its step in the ba
 
 ## Summary
 
-| # | Finding | Panel | Harm | Checked |
-|---|---------|-------|------|---------|
-| 1 | With files marked in the list, «Desaturate» and «Adjust image colours (legacy)» replace the selection with the whole image, and Apply edits the whole image | 55, 74 | high | run |
-| 2 | «Link RGB thresholds» is ignored by the huge-image Apply and by the batch: only red is thresholded | 89 | high | run |
-| 3 | «Fill behind image» on a huge image without alpha leaves «Fill behind» ticked and greyed; every fill on huge images is then refused | 68, 23 | high | run |
-| 4 | After «Random patterns» or «Texture», the fill panel on a huge image blanks «Shape fill mode» and saves the blank; fills then go wrong on any image | 23 | high | run |
-| 5 | Huge-image brush: Undo restores only the selection's box; strokes outside it stay | 64 | high | run |
-| 6 | Huge-image transform with «Erase the initially selected area»: Undo cannot bring the erased area back | 31 | high | run |
-| 7 | On a huge image, the viewport colours, legacy colours and symmetry panels convert the image to GDI+, drop its undo history, and do not open | 10, 74, 81 | medium-high | run |
-| 8 | The brush angle's randomizer pins every positive angle to 0° | 64 | medium | run |
-| 9 | Setting the brush's symmetry centre blanks the cloner's source X | 64 | medium | run (the offsets), read (the DLL's use) |
-| 10 | Insert text on a huge image leaves roundness at 33 and drops the selection's rotation and cavity | 32 | medium | run |
-| 11 | «Gradient tiling mode» is saved under a wrong key; tiling 2-4 is lost at the next start | 23 | medium | run |
-| 12 | Pattern «Amount / Style / Detail» and the texture sliders return to their defaults when the panel is opened again | 23 | medium | run (new patterns, texture), read (old patterns) |
-| 13 | Opening «Draw shapes» or «Draw parametric lines» on a huge image saves «Continuous» line style (and «Centred» pen alignment) over the user's | 65, 30 | medium | run (65), read (30) |
-| 14 | Opening the fill panel on a huge image saves «Glass effect: Not activated» over the user's | 23 | medium | run |
-| 15 | Insert text: «Flip text horizontally», «Apply blur effect» and «Rotate text by 90°» are never saved | 32 | medium | run |
-| 16 | Five panels with alpha-mask tabs save the brush type as 1 or 2: the brush panel forgets Cloner, Smudge, Eraser… | 64 + 5 | medium | run (70), read (the others) |
-| 17 | Brush options changed less than 0.3 s before closing the panel are not saved | 64 | medium | run |
-| 18 | Cancel in «Adjust image colours (legacy)» resets the viewport's colour mode and colour depth, and saves that | 74, 10 | medium | run |
-| 19 | Huge image: «Wetness» 21 and 22 mix the start colour with the vertically mirrored pixel | 64 | medium | run |
-| 20 | Symmetry «Align to selection area»: the offset sliders show one part of the pattern and Apply writes another | 81 | medium | run |
-| 21 | Huge image: the flood fill's selection-mode shortcut steps into «Use alpha mask», which the panel does not offer there | 66 | medium | run (Wine), read (Windows) |
-| 22 | «Stacked ridgelines» preview keeps the old band colours after the second colour changes | 23 | low | run |
-| 23 | A pattern applied without a preview reuses the layout of an earlier selection or of the welcome screen | 23 | low | run (earlier selection), read (welcome screen) |
-| 24 | In the alpha-mask tabs, «Airbrush mode» does nothing | 70 + 5 | low | run (70), read (the others: same builder) |
-| 25 | «Fill behind image»: «Roundness» runs the fill panel's handler; the value is not saved | 68 | low | run |
-| 26 | «Draw parametric lines», «Circular / Polar»: freehand drawing stays on while its box is greyed | 30 | low | run |
-| 27 | «Apply tool / Enter» is listed for the viewport colours and brush panels, and closes them | 10, 64 | low | run |
-| 28 | Flood fill toolbar sliders: the panel's slider is not updated and the value is not saved | 66 | low | run (not saved), read (the panel's slider) |
-| 29 | Alpha painting in «Adjust image colours (legacy)» never remembers the grey used | 74 | low | run |
-| 30 | A brush stroke started within 0.35 s of the last one is not recorded for undo | 64 | low | run |
-| 31 | Symmetry's Apply calls the alpha masker in preview mode: the mask's blur is about half | 81 | low | run |
-| 32 | The alpha-mask preview leaks a bitmap per frame when the selection crosses the image or window edge | alpha tabs | low | run |
-| 33 | A fill that fails leaks a copy of the image and keeps an expanded canvas | 23 | low | run (leak), read (canvas) |
+| # | Finding | Panel | Harm | Checked | Status |
+|---|---------|-------|------|---------|--------|
+| 1 | With files marked in the list, «Desaturate» and «Adjust image colours (legacy)» replace the selection with the whole image, and Apply edits the whole image | 55, 74 | high | run | **fixed**, `11d6093` |
+| 2 | «Link RGB thresholds» is ignored by the huge-image Apply and by the batch: only red is thresholded | 89 | high | run | **fixed**, `2ed07c5` |
+| 3 | «Fill behind image» on a huge image without alpha leaves «Fill behind» ticked and greyed; every fill on huge images is then refused | 68, 23 | high | run | **fixed**, `621a0e1` |
+| 4 | After «Random patterns» or «Texture», the fill panel on a huge image blanks «Shape fill mode» and saves the blank; fills then go wrong on any image | 23 | high | run | **fixed**, `bce1f69` |
+| 5 | Huge-image brush: Undo restores only the selection's box; strokes outside it stay | 64 | high | run | open |
+| 6 | Huge-image transform with «Erase the initially selected area»: Undo cannot bring the erased area back | 31 | high | run | open |
+| 7 | On a huge image, the viewport colours, legacy colours and symmetry panels convert the image to GDI+, drop its undo history, and do not open | 10, 74, 81 | medium-high | run | open |
+| 8 | The brush angle's randomizer pins every positive angle to 0° | 64 | medium | run | open |
+| 9 | Setting the brush's symmetry centre blanks the cloner's source X | 64 | medium | run (the offsets), read (the DLL's use) | open |
+| 10 | Insert text on a huge image leaves roundness at 33 and drops the selection's rotation and cavity | 32 | medium | run | open |
+| 11 | «Gradient tiling mode» is saved under a wrong key; tiling 2-4 is lost at the next start | 23 | medium | run | open |
+| 12 | Pattern «Amount / Style / Detail» and the texture sliders return to their defaults when the panel is opened again | 23 | medium | run (new patterns, texture), read (old patterns) | open |
+| 13 | Opening «Draw shapes» or «Draw parametric lines» on a huge image saves «Continuous» line style (and «Centred» pen alignment) over the user's | 65, 30 | medium | run (65), read (30) | open |
+| 14 | Opening the fill panel on a huge image saves «Glass effect: Not activated» over the user's | 23 | medium | run | open |
+| 15 | Insert text: «Flip text horizontally», «Apply blur effect» and «Rotate text by 90°» are never saved | 32 | medium | run | open |
+| 16 | Five panels with alpha-mask tabs save the brush type as 1 or 2: the brush panel forgets Cloner, Smudge, Eraser… | 64 + 5 | medium | run (70), read (the others) | open |
+| 17 | Brush options changed less than 0.3 s before closing the panel are not saved | 64 | medium | run | open |
+| 18 | Cancel in «Adjust image colours (legacy)» resets the viewport's colour mode and colour depth, and saves that | 74, 10 | medium | run | open |
+| 19 | Huge image: «Wetness» 21 and 22 mix the start colour with the vertically mirrored pixel | 64 | medium | run | open |
+| 20 | Symmetry «Align to selection area»: the offset sliders show one part of the pattern and Apply writes another | 81 | medium | run | open |
+| 21 | Huge image: the flood fill's selection-mode shortcut steps into «Use alpha mask», which the panel does not offer there | 66 | medium | run (Wine), read (Windows) | open |
+| 22 | «Stacked ridgelines» preview keeps the old band colours after the second colour changes | 23 | low | run | open |
+| 23 | A pattern applied without a preview reuses the layout of an earlier selection or of the welcome screen | 23 | low | run (earlier selection), read (welcome screen) | open |
+| 24 | In the alpha-mask tabs, «Airbrush mode» does nothing | 70 + 5 | low | run (70), read (the others: same builder) | open |
+| 25 | «Fill behind image»: «Roundness» runs the fill panel's handler; the value is not saved | 68 | low | run | open |
+| 26 | «Draw parametric lines», «Circular / Polar»: freehand drawing stays on while its box is greyed | 30 | low | run | open |
+| 27 | «Apply tool / Enter» is listed for the viewport colours and brush panels, and closes them | 10, 64 | low | run | open |
+| 28 | Flood fill toolbar sliders: the panel's slider is not updated and the value is not saved | 66 | low | run (not saved), read (the panel's slider) | open |
+| 29 | Alpha painting in «Adjust image colours (legacy)» never remembers the grey used | 74 | low | run | open |
+| 30 | A brush stroke started within 0.35 s of the last one is not recorded for undo | 64 | low | run | open |
+| 31 | Symmetry's Apply calls the alpha masker in preview mode: the mask's blur is about half | 81 | low | run | open |
+| 32 | The alpha-mask preview leaks a bitmap per frame when the selection crosses the image or window edge | alpha tabs | low | run | open |
+| 33 | A fill that fails leaks a copy of the image and keeps an expanded canvas | 23 | low | run (leak), read (canvas) | open |
 
 ## 1. With files marked, «Desaturate» and «Adjust image colours (legacy)» edit the whole image
 
@@ -114,6 +123,16 @@ marked, the selection was unchanged.
 **Fix direction:** limit the reset to panel 89 (`extraMode` is blank only for it), or drop it there too and let 89's batch
 ignore the selection.
 
+**Status: fixed in `11d6093`**, on Marius's answer: the reset for panel 89 only, which keeps it as it was. The reset now
+tests `If (markedSelectFile && !extraMode)` (:57814): panels 55 and 74 keep the user's selection with files marked;
+89's preview still widens it to the whole image, which its «Process files» changes, and leaves it so after closing.
+
+Runs at `70ba4f4`, before the fix (Q.1, log H-Q2): EC.2 as written, and both Applies with files marked greyed the whole
+photo: panel 55 turned the blue 400,280 into 29,29,29 and the red 20,20 into 76,76,76; panel 74 («Greyscale» with a
+threshold, see the Wine note under «How this was checked») turned them into 23,23,23 and 78,78,78. Without marked files
+only the ellipse changed. With the fix (Q.1, log F-Q): with files marked, 55 and 74 keep 60,50-200,150 and leave the
+pixels outside the ellipse as they were; 89 still widens the selection to 0,0-480,320.
+
 ## 2. «Link RGB thresholds» is ignored on huge images and in batches
 
 **Checked:** run EG.1 (huge image), EK.11 (batch).
@@ -136,6 +155,14 @@ and 255,255,255; the same Apply in huge-image mode gave 0,100,100 and 255,200,20
 
 **Run EK.11:** the batch worker `coreFreeImageSimpleColorsAdjust()` on the same grey image, with the same settings, wrote 0,100,100 and 255,200,200.
 
+**Status: fixed in `2ed07c5`**, on Marius's answer: inline. The «color filters» branch of
+`HugeImagesApplyGenericFilters()` (:22511) and `coreFreeImageSimpleColorsAdjust()` (:104369) now pass R's value for G and
+B when linked, with the same two lines as the other four sites.
+
+Runs at `70ba4f4`, before the fix (Q.2, log H-Q2): EG.1 and EK.11 as written. With the fix (Q.2, log F-Q): the huge-image
+Apply and the batch worker give 0,0,0 and 255,255,255, as the normal Apply does. With the link off the batch worker gives
+0,100,100 and 255,200,200, before and after the fix.
+
 ## 3. «Fill behind image» on a huge image without alpha blocks every later fill
 
 **Checked:** run EH.3.
@@ -150,6 +177,20 @@ semi-transparent pixels. However, the current image does not seem to have an alp
 Operation abandoned.». «Fill shapes» opened afterwards showed the same ticked, greyed box and gave the same refusal. The
 user cannot untick it; it lasts until the fill panel opens on a normal image or QPV restarts. On a 32-bit image without
 alpha the Apply passes and the «behind» fill changes nothing (read).
+
+**Status: fixed in `621a0e1`**, on Marius's answer: refuse with a message. On a huge image without alpha
+(`currIMGdetails.HasAlpha` not 1, the box's own test), «Fill behind image» opens nothing and shows the warning «The image
+lacks an alpha channel. There is nothing to fill behind.» (:54014), and the fill panel unticks «Fill behind» when it opens
+(:53082-53085), which also clears a tick left by an earlier huge RGBA image. Huge RGBA images and normal images behave as
+before.
+
+Runs at `70ba4f4`, before the fix: EH.3 as written (Q.3.1, log H-Q3); a second route, «Fill behind image» on a huge RGBA
+image and then «Fill shapes» on a huge 24-bit one (Q.3.3, log H-Q3): the box ticked and greyed, Apply refused; the same
+on a 200100×300 RGB TIFF opened from disk in huge-image mode (R.2, log H-R). With the fix (logs F-Q, F-R): on the 24-bit
+images «Fill behind image» shows the warning and opens nothing; «Fill shapes» opens unticked, also after the RGBA image,
+and fills. On RGBA huge images, teleported (Q.3.2) or opened from disk (R.1, `HasAlpha=1`), «Fill behind image» opens
+ticked and enabled and fills behind a half-transparent green (0,255,0 at alpha 128 became 127,128,0, opaque), before and
+after the fix.
 
 ## 4. After «Random patterns» or «Texture», the fill mode goes blank on a huge image
 
@@ -171,6 +212,17 @@ makes no brush, and Apply fails (finding 33's path) until a mode is chosen again
 colour» 255,127,127. **Run EL.3:** the mode blank in memory and in the registry, the fill panel on a normal image: the list
 showed nothing, and each Apply said «Failed to create gradient bitmap: drawFillSelGradient(). Tool cannot be applied.»
 and «Failed to fill selected area»; the image was unchanged.
+
+**Status: fixed in `bce1f69`**, on Marius's answer: keep the saved mode. On a huge image the fill panel shows «Solid
+colour» in place of «Random patterns», «Texture» or a blank (:53082-53085), and the settings writer does not save that
+«Solid colour» over a saved 5 or 6 (:50370): normal images keep the user's mode, and a mode picked on the huge image is
+saved as before. A blank saved before the fix is read back as the start-up value 1 at the next start (read).
+
+Runs at `70ba4f4`, before the fix (Q.4, log H-Q2): EF.4, EK.6b and EL.3 as written, from «Texture» and from «Random
+patterns». With the fix (Q.4, log F-Q): on the huge image the list shows «Solid colour» and the registry keeps 6 or 5;
+red at opacity 128 on white fills 255,127,127; on the normal image again the list shows «Texture» or «Random patterns»
+and Apply fills, with no «Failed…» message. «Radial gradient» and then «Solid colour» picked on the huge image are both
+saved (Q.4.3).
 
 ## 5. Huge-image brush: Undo restores only the selection's box
 
@@ -805,3 +857,13 @@ the image (A-EL's step 2, run again in A-EM); A-EJ's step 5 ran with no files li
 
 Not examined: in A-EN the huge-image transform showed «Rotating the image at 90°» though no rotation was asked; the result
 was not turned.
+
+**Second kit (2026-12-08, findings 1 to 4):** `.claude/scratch/live-edit-fixes-1-4-2026-12-08/`, a copy of the first
+with batch Q (`testEpQ` in `tests-q.ahk`: findings 1, 2, 4 and 3, in that order) and batch R (`testEpR` in `tests-r.ahk`:
+«Fill behind image» on a 200100×300 RGBA TIFF and an RGB one, opened from disk in huge-image mode with
+`allowWICloader := 0` and `alwaysOpenWithFIM := 1`; `mkimages.py` makes the two only with `QPV_HUGE=1`). `run.sh <tag>
+<test function> <source>` as before. Logs in its `results/`: H-Q2, H-Q3 and H-R at `70ba4f4`; F-Q and F-R with the four
+fixes, on the file `bce1f69` commits (sha256 4f3a59f1…). **Wine note:** under Wine panel 74's «Greyscale» changes no
+pixel when it goes through GDI+'s effects (`Gdip_CreateEffect()`, `Gdip_BitmapApplyEffect()`), with or without marked
+files (log H-Q); with a threshold set (`userImgVPthreshold := 100`) it goes through an ImageAttributes draw, which Wine
+renders, so Q.1 sets one.
