@@ -50369,7 +50369,10 @@ ReadSettingsFillAreaPanel(act:=0) {
     RegAction(act, "FillAreaBlendMode",, 2, 1, 26)
     RegAction(act, "FillAreaCutGlass",, 1)
     RegAction(act, "FillAreaClosedPath",, 1)
-    RegAction(act, "FillAreaColorMode",, 2, 1, 6)
+    If (act=1 && viewportQPVimage.imgHandle && FillAreaColorMode=1)
+       RegRead, savedMode, % QPVregEntry "\PanelOptions", FillAreaColorMode
+    If (savedMode!=5 && savedMode!=6)
+       RegAction(act, "FillAreaColorMode",, 2, 1, 6)
     RegAction(act, "FillAreaColorReversed",, 1)
     RegAction(act, "FillAreaGlassy",, 2, 1, 6)
     RegAction(act, "FillAreaRectRoundness",, 2, 4, 98)
@@ -53086,6 +53089,8 @@ PanelFillSelectedArea(dummy:=0, which:=0) {
        FillAreaGlassy := alphaMaskingMode := 1
        If (currIMGdetails.HasAlpha!=1)
           FillAreaDoBehind := 0
+       If !isInRange(FillAreaColorMode, 1, 4)
+          FillAreaColorMode := 1
     } Else FillAreaDoBehind := 0
 
     Global PickuFillAreaColor, PickuFillArea2ndColor, txtLine4, uiPasteInPlaceAlphaDrawMode, infoFillAreaGradientView, UIbtnEditShape
