@@ -360,7 +360,7 @@ Global PasteInPlaceGamma := 0, PasteInPlaceSaturation := 0, PasteInPlaceHue := 0
    , DrawLineAreaGridCenter := 2, DrawLineAreaCropShape := 1, OutlierFillColor := "eeFFaa"
    , OutlierFillOpacity := 200, alphaMaskBMPbright := 0, alphaMaskBMPcontrast := 0, FillAreaWelcomePattern := 1
    , toolbarViewerMode := 1, userCustomizedToolbar := 0, userThumbsToolbarList, userImgViewToolbarList
-   , thumbsModeItemHighlight := 1, convertFormatUseMultiThreads := 0, convertFormatExtractFrames := 0,
+   , thumbsModeItemHighlight := 1, convertFormatUseMultiThreads := 0, convertFormatExtractFrames := 0
    , BlendModesFlipped := 0, allowToneMappingImg := 1, userThumbsSheetWidth := 300, userThumbsSheetHeight := 300
    , userThumbsSheetColumns := 10, userThumbsSheetSpacing := 50, userThumbsSheetFrame := 100
    , userThumbsSheetBgrColor := "FFffFF", userThumbsSheetShowLabel := 0, userThumbsSheetHideExt := 1
@@ -370,7 +370,7 @@ Global PasteInPlaceGamma := 0, PasteInPlaceSaturation := 0, PasteInPlaceHue := 0
    , userImgAdjustBright := 0, userImgAdjustContra := 0, userImgAdjustHue := 0, userImgAdjustGamma := 300
    , userImgAdjustOffR := 0, userImgAdjustOffG := 0, userImgAdjustOffB := 0, userImgAdjustOffA := 0
    , userImgAdjustInvertColors := 0, userImgAdjustAltContra := 0, userImgAdjustTintDeg := 0
-   , userImgAdjustTintAmount := 0, userImgAdjustShadows := 0, userImgAdjustHighs := 0 convertFormatMultiPages := 1
+   , userImgAdjustTintAmount := 0, userImgAdjustShadows := 0, userImgAdjustHighs := 0, convertFormatMultiPages := 1
    , userImgAdjustAltHiLows := 0, userImgAdjustBlackPoint := 0, userImgAdjustWhitePoint := 65535
    , userImgAdjustAltSat := 1, userImgAdjustAltTint := 0, DesaturateAreaBright := 0, DesaturateAreaContra := 0
    , DesaturateAreaInvert := 0, userImgAdjustThreR := -1, userImgAdjustThreG := -1, userImgAdjustThreB := -1
