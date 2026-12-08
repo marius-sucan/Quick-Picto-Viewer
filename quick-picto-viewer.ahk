@@ -76140,7 +76140,17 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
     pBr3 := welcomePatternBrush(p, 3)
     pBr4 := welcomePatternBrush(p, 4)
     pBr5 := Gdip_BrushCreateSolid("0x" prevObj.d "939291")
-    p.br := [pBr1, pBr2, pBr3, pBr4]
+    p.br := [pBr1, pBr2, pBr3, pBr4, pBr5]
+    p.prev := prevObj
+    p.usePrevious := usePrevious
+    p.scaleX := scaleuX
+    p.scaleY := scaleuY
+    p.minX := minX
+    p.minY := minY
+    p.iterations := iterations
+    p.moduz := moduz
+    p.sweepRand := sweepRand
+    p.startMode := startMode
     ; MsgBox, % minX "--" minY "`n" mainWidth "--" mainHeight "`n" bgrBrush
     If (GetKeyState("CapsLock", "T") && startMode=1)
        Gdip_FillRectangle(G, pBr5, 0, 0, mainWidth, mainHeight)
@@ -76160,279 +76170,52 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
     Gdip_SetWorldTransform(G, pMatrix)
     Gdip_DeleteMatrix(pMatrix)
     If (modelu=1)
-    {
-       ; rects
-       Loop, % iterations
-       {
-          If (usePrevious!=1)
-          {
-             Random, xPos, % minX, % mainWidth
-             Random, yPos, % minY, % mainHeight
-             Random, w, % minX, % mainWidth
-             Random, h, % minY, % mainHeight
-             w += 10
-             h += 10
-             Random, tBrsh, 1, 3
-             prevObj[A_Index] := [xPos, yPos, w, h, tBrsh]
-          } Else
-          {
-             xPos := prevObj[A_Index, 1]/scaleuX
-             yPos := prevObj[A_Index, 2]/scaleuY
-             w := prevObj[A_Index, 3]/scaleuX
-             h := prevObj[A_Index, 4]/scaleuY
-             tBrsh := prevObj[A_Index, 5]
-          }
-          ; MsgBox, % xPos "--" yPos "`n" w "--" h "`n" tBrsh
-          Gdip_FillRectangle(G, pBr%tBrsh%, xPos, yPos, w, h)
-       }
-    } Else If (modelu=2)
-    {
-       ; ellipses
-       Loop, % iterations
-       {
-          If (usePrevious!=1)
-          {
-             Random, xPos, % minX, % mainWidth
-             Random, yPos, % minY, % mainHeight
-             Random, w, % minX, % mainWidth//2 + mainHeight//2
-             w += 5
-             h := w
-             Random, tBrsh, 1, 3
-             prevObj[A_Index] := [xPos, yPos, w, h, tBrsh]
-          } Else
-          {
-             xPos := prevObj[A_Index, 1]/scaleuX
-             yPos := prevObj[A_Index, 2]/scaleuY
-             w := prevObj[A_Index, 3]/scaleuX
-             h := prevObj[A_Index, 4]/scaleuY
-             tBrsh := prevObj[A_Index, 5]
-          }
-          Gdip_FillEllipse(G, pBr%tBrsh%, xPos, yPos, w, h)
-       }
-    } Else If (modelu=3 || modelu=5)
-    {
-       ; ellipses attached to corners
-       ; Random, moduz, 1, 9
-       Loop, % iterations
-       {  
-          If (usePrevious!=1)
-          {
-             Random, w, 5, % mainWidth//1.5 + mainHeight//1.5
-             w += 5
-             h := w
-             Random, deviation, -25, 25
-             If (modelu=5)
-                Random, moduz, 1, 9
+       welcomePatternRects(G, p)
+    Else If (modelu=2)
+       welcomePatternCircles(G, p)
+    Else If (modelu=3 || modelu=5)
+       welcomePatternAnchoredCircles(G, p, modelu=5)
+    Else If (modelu=4)
+       welcomePatternVerticalBars(G, p)
+    Else If (modelu=6)
+       welcomePatternMaurerRose(G, p)
+    Else If (modelu=8)
+       welcomePatternNoise(G, p)
+    Else If (modelu=9)
+       welcomePatternTruchet(G, p)
+    Else If (modelu=10)
+       welcomePatternCubes(G, p)
+    Else If (modelu=11)
+       welcomePatternOpArt(G, p)
+    Else If (modelu=12)
+       welcomePatternHalftone(G, p)
+    Else If (modelu=13)
+       welcomePatternPhyllotaxis(G, p)
+    Else If (modelu=14)
+       welcomePatternSpirograph(G, p)
+    Else If (modelu=15)
+       welcomePatternHarmonograph(G, p)
+    Else If (modelu=16)
+       welcomePatternMoire(G, p)
+    Else If (modelu=17)
+       welcomePatternBlobs(G, p)
+    Else If (modelu=18)
+       welcomePatternTree(G, p)
+    Else If (modelu=19)
+       welcomePatternKaleidoscope(G, p)
+    Else If (modelu=20)
+       welcomePatternConstellations(G, p)
+    Else If (modelu=21)
+       welcomePatternSunburst(G, p)
+    Else If (modelu=22)
+       welcomePatternMemphis(G, p)
+    Else If (modelu=23)
+       welcomePatternCircuit(G, p)
+    Else If (modelu=24)
+       welcomePatternRidges(G, p)
+    Else
+       welcomePatternHorizontalBars(G, p)
 
-             If (moduz=1)
-             {
-                xPos := mainWidth//2 - w//2 + deviation
-                yPos := mainHeight//2 - h//2 + deviation
-             } Else If (moduz=2)
-             {
-                xPos := 1 - w//2 + deviation
-                yPos := mainHeight//2 - h//2 + deviation
-             } Else If (moduz=3)
-             {
-                xPos := 1 - w//2 + deviation
-                yPos := 1 - h//2 + deviation
-             } Else If (moduz=4)
-             {
-                xPos := mainWidth//2 - w//2 + deviation
-                yPos := 1 - h//2 + deviation
-             } Else If (moduz=5)
-             {
-                xPos := mainWidth - w//2 + deviation
-                yPos := 1 - h//2 + deviation
-             } Else If (moduz=6)
-             {
-                xPos := mainWidth - w//2 + deviation
-                yPos := mainHeight - h//2 + deviation
-             } Else If (moduz=7)
-             {
-                xPos := mainWidth//2 - w//2 + deviation
-                yPos := mainHeight - h//2 + deviation
-             } Else If (moduz=8)
-             {
-                xPos := mainWidth - w//2 + deviation
-                yPos := mainHeight//2 - h//2 + deviation
-             } Else
-             {
-                xPos := 1 - w//2 + deviation
-                yPos := mainHeight - h//2 + deviation
-             }
-             Random, tBrsh, 1, 3
-             prevObj[A_Index] := [xPos, yPos, w, h, tBrsh]
-          } Else
-          {
-             xPos := prevObj[A_Index, 1]/scaleuX
-             yPos := prevObj[A_Index, 2]/scaleuY
-             w := prevObj[A_Index, 3]/scaleuX
-             h := prevObj[A_Index, 4]/scaleuY
-             tBrsh := prevObj[A_Index, 5]
-          }
-
-          Gdip_FillEllipse(G, pBr%tBrsh%, xPos, yPos, w, h)
-       }
-    } Else If (modelu=6)
-    {
-       ; Maurer Rose; based on the implementation by Hellbent - found on AHK Forums
-       If (startMode!=1)
-          iterations := Ceil(iterations/10)
-       Else
-          Random, iterations, 2, 5
-
-       o_sweepRand := sweepRand
-       PetalPenA := Gdip_CreatePenFromBrush(pBr5, thickness)
-       Loop, % iterations
-       {
-          If (usePrevious!=1)
-          {
-             Random, thickness, 2.0, 3.5
-             Random, tBrsh, 1, 3
-             Random, ttBrsh, 1, 3
-             If (startMode!=1)
-                Random, sweepRand, 1, 9
-             Else If (A_Index=1)
-                sweepRand := o_sweepRand - 1
-             Else If (A_Index=2)
-                sweepRand := o_sweepRand + 1
-             Else
-                sweepRand := o_sweepRand
-
-             Random, Petals, 2, 7
-             If (startMode!=1)
-                Petals := clampInRange(moduz + 1, 2, 9)
-
-             prevObj[A_Index] := [thickness, Petals, sweepRand, ttBrsh, tBrsh]
-          } Else
-          {
-             thickness := prevObj[A_Index, 1] / ((scaleuX + scaleuY)/2)
-             Petals := prevObj[A_Index, 2]
-             sweepRand := prevObj[A_Index, 3]
-             ttBrsh := prevObj[A_Index, 4]
-             tBrsh := prevObj[A_Index, 5]
-          }
-
-          Sweep := sweepRand
-          PetalPen := Gdip_CreatePenFromBrush(pBr%ttBrsh%, thickness)
-          SweepPen := Gdip_CreatePenFromBrush(pBr%tBrsh%, thickness)
-          PetalList := []
-          SweepList := []
-          PetalList.Push(mainWidth/2, mainHeight/2)
-          SweepList.Push(mainWidth/2, mainHeight/2)
-          Loop, 360
-          {
-             CalculateSweep(SweepList, A_Index*Sweep, Petals, mainWidth/2, mainHeight/2)
-             CalculateSweep(PetalList, A_Index*3.14159/180, Petals, mainWidth/2, mainHeight/2)
-          }
-          PetalList.Push(mainWidth/2, mainHeight/2)
-          SweepList.Push(mainWidth/2, mainHeight/2)
-          Gdip_DrawLines(G, PetalPenA, PetalList)
-          Gdip_DrawLines(G, SweepPen, SweepList)
-          ; Gdip_DrawLines(G, SweepPen, SweepList)
-          Gdip_DrawLines(G, SweepPen, SweepList)
-          Gdip_DrawLines(G, PetalPen, PetalList)
-          Gdip_DeletePen(PetalPen)
-          Gdip_DeletePen(SweepPen)
-       }
-       Gdip_DeletePen(PetalPenA)
-    } Else If (modelu=4)
-    {
-       Loop, % iterations
-       {
-          If (usePrevious!=1)
-          {
-             Random, xPos, % minX, % mainWidth
-             Random, yPos, % -mainHeight, % minY
-             Random, w, % minX, % mainWidth//2
-             w += 5
-             h := mainHeight*3
-             Random, tBrsh, 1, 3
-             prevObj[A_Index] := [xPos, yPos, w, h, tBrsh]
-          } Else
-          {
-             xPos := prevObj[A_Index, 1]/scaleuX
-             yPos := prevObj[A_Index, 2]/scaleuY
-             w := prevObj[A_Index, 3]/scaleuX
-             h := prevObj[A_Index, 4]/scaleuY
-             tBrsh := prevObj[A_Index, 5]
-          }
-
-          Gdip_FillRectangle(G, pBr%tBrsh%, xPos, yPos, w, h)
-       }
-    } Else If (modelu=8)
-    {
-       ; noise
-       Random, z, 0.02, 0.09 ; scale
-       Random, l, 0.1, 0.45 ; opacity
-       Random, kl, 0, 10
-       doGray := (kl<3) ? 1 : 0
-       Gdip_SetInterpolationMode(G, 5)
-       Gdip_SetPixelOffsetMode(G, 2)
-       Gdip_ResetWorldTransform(G)
-       noiseBMP := QPV_CreateBitmapNoise(Ceil(mainWidth*z), Ceil(mainHeight*z), 1, doGray, 1, 0)
-       trGdip_DrawImage(A_ThisFunc, G, noiseBMP, 0, 0, mainWidth, mainHeight,,,,, l)
-       trGdip_DisposeImage(noiseBMP, 1)
-    } Else If (modelu>8)
-    {
-       If (modelu=9)
-          welcomePatternTruchet(G, p)
-       Else If (modelu=10)
-          welcomePatternCubes(G, p)
-       Else If (modelu=11)
-          welcomePatternOpArt(G, p)
-       Else If (modelu=12)
-          welcomePatternHalftone(G, p)
-       Else If (modelu=13)
-          welcomePatternPhyllotaxis(G, p)
-       Else If (modelu=14)
-          welcomePatternSpirograph(G, p)
-       Else If (modelu=15)
-          welcomePatternHarmonograph(G, p)
-       Else If (modelu=16)
-          welcomePatternMoire(G, p)
-       Else If (modelu=17)
-          welcomePatternBlobs(G, p)
-       Else If (modelu=18)
-          welcomePatternTree(G, p)
-       Else If (modelu=19)
-          welcomePatternKaleidoscope(G, p)
-       Else If (modelu=20)
-          welcomePatternConstellations(G, p)
-       Else If (modelu=21)
-          welcomePatternSunburst(G, p)
-       Else If (modelu=22)
-          welcomePatternMemphis(G, p)
-       Else If (modelu=23)
-          welcomePatternCircuit(G, p)
-       Else
-          welcomePatternRidges(G, p)
-    } Else ; If (modelu=6)
-    {
-       Loop, % iterations
-       {
-          If (usePrevious!=1)
-          {
-             Random, xPos, % -mainWidth, % minY
-             Random, yPos, % minY, % mainHeight
-             w := mainWidth*3
-             Random, h, % minY, % mainHeight//2
-             h += 5
-             Random, tBrsh, 1, 3
-             prevObj[A_Index] := [xPos, yPos, w, h, tBrsh]
-          } Else
-          {
-             xPos := prevObj[A_Index, 1]/scaleuX
-             yPos := prevObj[A_Index, 2]/scaleuY
-             w := prevObj[A_Index, 3]/scaleuX
-             h := prevObj[A_Index, 4]/scaleuY
-             tBrsh := prevObj[A_Index, 5]
-          }
-          Gdip_FillRectangle(G, pBr%tBrsh%, xPos, yPos, w, h)
-       }
-    }
-    
     Gdip_ResetWorldTransform(G)
     ; If (startMode!=1)
        ; Gdip_FillRectangle(G, overBrush, 0, 0, mainWidth, mainHeight)
@@ -76510,6 +76293,254 @@ welcomePatternPen(p, i, width, alphaMul:=1) {
 welcomeRand(a, b) {
    Random, r, % a + 0.0, % b + 0.0
    Return r
+}
+
+welcomePatternRects(G, p) {
+   prevObj := p.prev
+   Loop, % p.iterations
+   {
+      If (p.usePrevious!=1)
+      {
+         Random, xPos, % p.minX, % p.w
+         Random, yPos, % p.minY, % p.h
+         Random, w, % p.minX, % p.w
+         Random, h, % p.minY, % p.h
+         w += 10
+         h += 10
+         Random, tBrsh, 1, 3
+         prevObj[A_Index] := [xPos, yPos, w, h, tBrsh]
+      } Else
+      {
+         xPos := prevObj[A_Index, 1]/p.scaleX
+         yPos := prevObj[A_Index, 2]/p.scaleY
+         w := prevObj[A_Index, 3]/p.scaleX
+         h := prevObj[A_Index, 4]/p.scaleY
+         tBrsh := prevObj[A_Index, 5]
+      }
+      Gdip_FillRectangle(G, p.br[tBrsh], xPos, yPos, w, h)
+   }
+}
+
+welcomePatternCircles(G, p) {
+   prevObj := p.prev
+   Loop, % p.iterations
+   {
+      If (p.usePrevious!=1)
+      {
+         Random, xPos, % p.minX, % p.w
+         Random, yPos, % p.minY, % p.h
+         Random, w, % p.minX, % p.w//2 + p.h//2
+         w += 5
+         h := w
+         Random, tBrsh, 1, 3
+         prevObj[A_Index] := [xPos, yPos, w, h, tBrsh]
+      } Else
+      {
+         xPos := prevObj[A_Index, 1]/p.scaleX
+         yPos := prevObj[A_Index, 2]/p.scaleY
+         w := prevObj[A_Index, 3]/p.scaleX
+         h := prevObj[A_Index, 4]/p.scaleY
+         tBrsh := prevObj[A_Index, 5]
+      }
+      Gdip_FillEllipse(G, p.br[tBrsh], xPos, yPos, w, h)
+   }
+}
+
+welcomePatternAnchoredCircles(G, p, randomAnchors) {
+   prevObj := p.prev
+   moduz := p.moduz
+   mainWidth := p.w
+   mainHeight := p.h
+   Loop, % p.iterations
+   {
+      If (p.usePrevious!=1)
+      {
+         Random, w, 5, % mainWidth//1.5 + mainHeight//1.5
+         w += 5
+         h := w
+         Random, deviation, -25, 25
+         If (randomAnchors=1)
+            Random, moduz, 1, 9
+
+         If (moduz=1)
+         {
+            xPos := mainWidth//2 - w//2 + deviation
+            yPos := mainHeight//2 - h//2 + deviation
+         } Else If (moduz=2)
+         {
+            xPos := 1 - w//2 + deviation
+            yPos := mainHeight//2 - h//2 + deviation
+         } Else If (moduz=3)
+         {
+            xPos := 1 - w//2 + deviation
+            yPos := 1 - h//2 + deviation
+         } Else If (moduz=4)
+         {
+            xPos := mainWidth//2 - w//2 + deviation
+            yPos := 1 - h//2 + deviation
+         } Else If (moduz=5)
+         {
+            xPos := mainWidth - w//2 + deviation
+            yPos := 1 - h//2 + deviation
+         } Else If (moduz=6)
+         {
+            xPos := mainWidth - w//2 + deviation
+            yPos := mainHeight - h//2 + deviation
+         } Else If (moduz=7)
+         {
+            xPos := mainWidth//2 - w//2 + deviation
+            yPos := mainHeight - h//2 + deviation
+         } Else If (moduz=8)
+         {
+            xPos := mainWidth - w//2 + deviation
+            yPos := mainHeight//2 - h//2 + deviation
+         } Else
+         {
+            xPos := 1 - w//2 + deviation
+            yPos := mainHeight - h//2 + deviation
+         }
+         Random, tBrsh, 1, 3
+         prevObj[A_Index] := [xPos, yPos, w, h, tBrsh]
+      } Else
+      {
+         xPos := prevObj[A_Index, 1]/p.scaleX
+         yPos := prevObj[A_Index, 2]/p.scaleY
+         w := prevObj[A_Index, 3]/p.scaleX
+         h := prevObj[A_Index, 4]/p.scaleY
+         tBrsh := prevObj[A_Index, 5]
+      }
+
+      Gdip_FillEllipse(G, p.br[tBrsh], xPos, yPos, w, h)
+   }
+}
+
+welcomePatternVerticalBars(G, p) {
+   prevObj := p.prev
+   Loop, % p.iterations
+   {
+      If (p.usePrevious!=1)
+      {
+         Random, xPos, % p.minX, % p.w
+         Random, yPos, % -p.h, % p.minY
+         Random, w, % p.minX, % p.w//2
+         w += 5
+         h := p.h*3
+         Random, tBrsh, 1, 3
+         prevObj[A_Index] := [xPos, yPos, w, h, tBrsh]
+      } Else
+      {
+         xPos := prevObj[A_Index, 1]/p.scaleX
+         yPos := prevObj[A_Index, 2]/p.scaleY
+         w := prevObj[A_Index, 3]/p.scaleX
+         h := prevObj[A_Index, 4]/p.scaleY
+         tBrsh := prevObj[A_Index, 5]
+      }
+
+      Gdip_FillRectangle(G, p.br[tBrsh], xPos, yPos, w, h)
+   }
+}
+
+welcomePatternMaurerRose(G, p) {
+   ; based on the implementation by Hellbent - found on AHK Forums
+   prevObj := p.prev
+   If (p.startMode!=1)
+      iterations := Ceil(p.iterations/10)
+   Else
+      Random, iterations, 2, 5
+
+   o_sweepRand := p.sweepRand
+   PetalPenA := Gdip_CreatePenFromBrush(p.br[5], thickness)
+   Loop, % iterations
+   {
+      If (p.usePrevious!=1)
+      {
+         Random, thickness, 2.0, 3.5
+         Random, tBrsh, 1, 3
+         Random, ttBrsh, 1, 3
+         If (p.startMode!=1)
+            Random, sweepRand, 1, 9
+         Else If (A_Index=1)
+            sweepRand := o_sweepRand - 1
+         Else If (A_Index=2)
+            sweepRand := o_sweepRand + 1
+         Else
+            sweepRand := o_sweepRand
+
+         Random, Petals, 2, 7
+         If (p.startMode!=1)
+            Petals := clampInRange(p.moduz + 1, 2, 9)
+
+         prevObj[A_Index] := [thickness, Petals, sweepRand, ttBrsh, tBrsh]
+      } Else
+      {
+         thickness := prevObj[A_Index, 1] / ((p.scaleX + p.scaleY)/2)
+         Petals := prevObj[A_Index, 2]
+         sweepRand := prevObj[A_Index, 3]
+         ttBrsh := prevObj[A_Index, 4]
+         tBrsh := prevObj[A_Index, 5]
+      }
+
+      Sweep := sweepRand
+      PetalPen := Gdip_CreatePenFromBrush(p.br[ttBrsh], thickness)
+      SweepPen := Gdip_CreatePenFromBrush(p.br[tBrsh], thickness)
+      PetalList := []
+      SweepList := []
+      PetalList.Push(p.w/2, p.h/2)
+      SweepList.Push(p.w/2, p.h/2)
+      Loop, 360
+      {
+         CalculateSweep(SweepList, A_Index*Sweep, Petals, p.w/2, p.h/2)
+         CalculateSweep(PetalList, A_Index*3.14159/180, Petals, p.w/2, p.h/2)
+      }
+      PetalList.Push(p.w/2, p.h/2)
+      SweepList.Push(p.w/2, p.h/2)
+      Gdip_DrawLines(G, PetalPenA, PetalList)
+      Gdip_DrawLines(G, SweepPen, SweepList)
+      ; Gdip_DrawLines(G, SweepPen, SweepList)
+      Gdip_DrawLines(G, SweepPen, SweepList)
+      Gdip_DrawLines(G, PetalPen, PetalList)
+      Gdip_DeletePen(PetalPen)
+      Gdip_DeletePen(SweepPen)
+   }
+   Gdip_DeletePen(PetalPenA)
+}
+
+welcomePatternNoise(G, p) {
+   Random, z, 0.02, 0.09 ; scale
+   Random, l, 0.1, 0.45 ; opacity
+   Random, kl, 0, 10
+   doGray := (kl<3) ? 1 : 0
+   Gdip_SetInterpolationMode(G, 5)
+   Gdip_SetPixelOffsetMode(G, 2)
+   Gdip_ResetWorldTransform(G)
+   noiseBMP := QPV_CreateBitmapNoise(Ceil(p.w*z), Ceil(p.h*z), 1, doGray, 1, 0)
+   trGdip_DrawImage(A_ThisFunc, G, noiseBMP, 0, 0, p.w, p.h,,,,, l)
+   trGdip_DisposeImage(noiseBMP, 1)
+}
+
+welcomePatternHorizontalBars(G, p) {
+   prevObj := p.prev
+   Loop, % p.iterations
+   {
+      If (p.usePrevious!=1)
+      {
+         Random, xPos, % -p.w, % p.minY
+         Random, yPos, % p.minY, % p.h
+         w := p.w*3
+         Random, h, % p.minY, % p.h//2
+         h += 5
+         Random, tBrsh, 1, 3
+         prevObj[A_Index] := [xPos, yPos, w, h, tBrsh]
+      } Else
+      {
+         xPos := prevObj[A_Index, 1]/p.scaleX
+         yPos := prevObj[A_Index, 2]/p.scaleY
+         w := prevObj[A_Index, 3]/p.scaleX
+         h := prevObj[A_Index, 4]/p.scaleY
+         tBrsh := prevObj[A_Index, 5]
+      }
+      Gdip_FillRectangle(G, p.br[tBrsh], xPos, yPos, w, h)
+   }
 }
 
 welcomePatternTruchet(G, p) {
