@@ -12429,7 +12429,7 @@ stopGIFsPlayback() {
 
 restartGIFplayback() {
    CountGIFframes := totalFramesIndex
-   If (CountGIFframes>1 && !AnyWindowOpen && totalFramesIndex>1 && thumbsDisplaying!=1)
+   If (CountGIFframes>0 && !AnyWindowOpen && totalFramesIndex>0 && thumbsDisplaying!=1)
    {
       autoChangeDesiredFrame("stop", 0)
       Sleep, 5
@@ -12548,7 +12548,7 @@ autoChangeDesiredFrame(act:=0, imgPath:=0) {
       }
    }
 
-   If (allowGIFsPlayEntirely=1 && GIFframesPlayied>totalFramesIndex - 1) || (totalFramesIndex<2) || (allowGIFsPlayEntirely!=1)
+   If (allowGIFsPlayEntirely=1 && GIFframesPlayied>totalFramesIndex - 1) || (totalFramesIndex<1) || (allowGIFsPlayEntirely!=1)
       allowNextSlide := 1
    ; ToolTip, % allowGIFsPlayEntirely "--" allowNextSlide , , , 2
 
@@ -67083,7 +67083,7 @@ MenuOpenLastImg(forceOpenGiven:=0, alreadyAsked:=0) {
       SetTimer, TriggerMenuBarUpdate, -100
       SetTimer, ResetImgLoadStatus, -50
       SetTimer, createGUItoolbar, -200
-      If (RegExMatch(OutFileName, multiPageAnimTypesRegEx) && totalFramesIndex>1 && animGIFsSupport=1)
+      If (RegExMatch(OutFileName, multiPageAnimTypesRegEx) && totalFramesIndex>0 && animGIFsSupport=1)
       {
          animGIFplaying := 0
          allowNextSlide := 1
@@ -70064,7 +70064,7 @@ InvokeMenuBarImage(manuID:=0, justBuild:=0) {
 
         kMenu("pvMenuBarImage", "Add", "Set as &wallpaper", "PanelSetWallpaper", "desktop image") 
         kMenu("pvMenuBarImage", "Add", "Con&vert file format(s) to...`tCtrl+K", "PanelFileFormatConverter", "image conversion")
-        If (RegExMatch(imgPath, multiPageAnimTypesRegEx) && totalFramesIndex>1 && animGIFplaying!=1)
+        If (RegExMatch(imgPath, multiPageAnimTypesRegEx) && totalFramesIndex>0 && animGIFplaying!=1)
            kMenu("pvMenuBarImage", "Add", "&Play animation`tX", "restartGIFplayback")
 
         kMenu("pvMenuBarImage", "Add", "&JPEG lossless operations`tShift+J", "PanelJpegPerformOperation")
@@ -72884,7 +72884,7 @@ BuildMainMenu(dummy:=0, givenCoords:=0) {
    createMenuOpenRecents()
 
 ; main menu
-  If (RegExMatch(getIDimage(currentFileIndex), multiPageAnimTypesRegEx) && totalFramesIndex>1 && animGIFplaying!=1)
+  If (RegExMatch(getIDimage(currentFileIndex), multiPageAnimTypesRegEx) && totalFramesIndex>0 && animGIFplaying!=1)
   {
      kMenu("PVmenu", "Add", "&Play animation`tX", "restartGIFplayback")
      Menu, PVmenu, Add
@@ -78052,7 +78052,7 @@ drawinfoBox(mainWidth, mainHeight, directRefresh, Gu, bonusInfo:=0) {
        infoAudio := "`nAudio file associated: " OutFileName mediaDuration statusMedia
     }
 
-    If ((animGIFplaying=1 || CountGIFframes>1 && animGIFsSupport=1) && thumbsDisplaying=0)
+    If ((animGIFplaying=1 || CountGIFframes>0 && animGIFsSupport=1) && thumbsDisplaying=0)
        infoAnim := "`nAnimation speed: " animPlaybackDelay() + Round(totalZeit) " ms / frame."
 
     If (imgFxMode>1 || usrColorDepth>1)
@@ -85459,7 +85459,7 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
 
     prevLoadedImageIndex := currentFileIndex
     createGDIPcanvas(mainWidth, mainHeight)
-    If (CountGIFframes>1 && !AnyWindowOpen && (animGIFsSupport=1 || forcedAnimPlayPath=imgPath) && prevAnimGIFwas!=imgPath)
+    If (CountGIFframes>0 && !AnyWindowOpen && (animGIFsSupport=1 || forcedAnimPlayPath=imgPath) && prevAnimGIFwas!=imgPath)
        mustPlayAnim := 1
 
     freePanning := (IMGresizingMode=4 && allowFreeIMGpanning=1) ? 1 : 0
