@@ -17396,8 +17396,8 @@ alertReduceColorDepth(alertMode:=1) {
       msgu := "The image you are about to edit has an unsupported colour depth for editing: " pixFmt "`n`nThe image will be converted to the viewport image colour depth: " vpFmt ". Therefore, some colour information will likely be lost."
 
    pff := msgu ? "The image " : "The image you are about to edit "
-   If (currIMGdetails.Frames>1)
-      msgu .= "`n`n" pff "has " currIMGdetails.Frames " frames or pages.`n`nOnly the current frame will be preserved; the other frames will be discarded."
+   If (currIMGdetails.Frames>0)
+      msgu .= "`n`n" pff "has " currIMGdetails.Frames + 1 " frames or pages.`n`nOnly the current frame will be preserved; the other frames will be discarded."
 
    trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
    tooBigA := isImgSizeTooLarge(currIMGdetails.Width, currIMGdetails.Height)
@@ -17429,8 +17429,8 @@ alertReduceSaveColorDepth() {
    thisImgBPP := SubStr(pixFmt, 1, InStr(pixFmt, "-") - 1)
    If (thisImgBPP!=24 && thisImgBPP!=32)
       msgResult := msgBoxWrapper(appTitle ": IMAGE SAVE WARNING", "The image you intend to save originally has a colour depth unsupported for editing: " pixFmt "`n`nThe image will be converted to a 24- or 32-bit colour depth. Therefore, some colour information will probably be lost. ", "&Continue|C&ancel", 1, "exclamation")
-   Else If (currIMGdetails.Frames>1)
-      msgResult := msgBoxWrapper(appTitle ": IMAGE SAVE WARNING", "The image you intend to save has " currIMGdetails.Frames " frames or pages.`n`nOnly the current frame will be preserved; the other frames will be discarded. ", "&Continue|C&ancel", 1, "exclamation")
+   Else If (currIMGdetails.Frames>0)
+      msgResult := msgBoxWrapper(appTitle ": IMAGE SAVE WARNING", "The image you intend to save has " currIMGdetails.Frames + 1 " frames or pages.`n`nOnly the current frame will be preserved; the other frames will be discarded. ", "&Continue|C&ancel", 1, "exclamation")
 
    If !InStr(msgResult, "continue")
       Return 1
@@ -21104,8 +21104,8 @@ warnHugeImageNotFIM() {
       Return 1
    } Else
    {
-      If (currIMGdetails.Frames>1)
-         msgu := "The image you currently have opened has " currIMGdetails.Frames " frames or pages.`n`nOnly the current frame will be preserved; the other frames will be discarded."
+      If (currIMGdetails.Frames>0)
+         msgu := "The image you currently have opened has " currIMGdetails.Frames + 1 " frames or pages.`n`nOnly the current frame will be preserved; the other frames will be discarded."
 
       If msgu
       {
@@ -61187,8 +61187,8 @@ saveHugeVPimageFile(imgPath, file2save, hFIFimgA, depth) {
          msgu := "The colour format of the image file is " pixFmt ".`n`nWhen the image was loaded, " appTitle " converted it to " vpFmt " bits. Therefore, some colour information was lost. The file will be saved from the " vpFmt "-bit image."
 
       pff := msgu ? "The image " : "The image you currently have open "
-      If (currIMGdetails.Frames>1)
-         msgu .= "`n`n" pff "has " currIMGdetails.Frames " frames or pages.`n`nOnly the current frame will be preserved; the other frames will be discarded upon save."
+      If (currIMGdetails.Frames>0)
+         msgu .= "`n`n" pff "has " currIMGdetails.Frames + 1 " frames or pages.`n`nOnly the current frame will be preserved; the other frames will be discarded upon save."
 
       If msgu
       {
