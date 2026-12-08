@@ -19685,7 +19685,7 @@ drawFillSelGradient(imgSelW, imgSelH, previewMode, offX, offY, offW, offH, linea
     {
        ; welcome screens patterns
        iterations := FillAreaGradientScale
-       modelu := FillAreaWelcomePattern - 1        ; pattern style
+       modelu := (FillAreaWelcomePattern>7) ? FillAreaWelcomePattern + 1 : FillAreaWelcomePattern - 1        ; pattern style
        moduz := FillAreaGradientPosA           ; style deviation
        sweepRand := FillAreaGradientPosB
        Brush := Gdip_BrushCreateSolid(thisColorB)
@@ -53144,7 +53144,7 @@ PanelFillSelectedArea(dummy:=0, which:=0) {
     GuiAddColor("x+5 hp w" sml, "FillArea2ndColor")
     GuiAddSlider("FillArea2ndOpacity", 1,255, 255, "Opacity", "updateUIfillPanel", 1, "x+5 w" wml " hp")
     GuiAddSlider("FillAreaGradientAngle", -180,180, "0f", "Angle: $€°", "updateUIfillPanel", 2, "xs y+15 w" slideWid " h" ha)
-    GuiAddDropDownList("xp yp wp AltSubmit gupdateUIfillPanel Choose" FillAreaWelcomePattern " vFillAreaWelcomePattern", "Horizontal lines|Random squares|Random circles|Corner anchored circles|Vertical lines|Randomly anchored circles|Maurer rose", "Pattern generator type")
+    GuiAddDropDownList("xp yp wp AltSubmit gupdateUIfillPanel Choose" FillAreaWelcomePattern " vFillAreaWelcomePattern", "Horizontal lines|Random squares|Random circles|Corner anchored circles|Vertical lines|Randomly anchored circles|Maurer rose|Truchet arcs|Isometric cubes|Op-art checkerboard|Halftone dots|Phyllotaxis|Spirograph|Harmonograph|Moiré rings|Lava-lamp blobs|Fractal tree|Kaleidoscope|Constellations|Sunburst rays|Memphis confetti|Circuit traces|Stacked ridgelines", "Pattern generator type")
     GuiAddSlider("FillAreaGradientScale", 1,300, 100, "Scale: $€%", "updateUIfillPanel", 1, "x+5 wp h" ha)
     GuiAddSlider("FillAreaGradientPosA", 0,200, 0, "Position A", "updateUIfillPanel", 3, "xs y+15 wp hp")
     GuiAddSlider("FillAreaGradientPosB", 0,200, 200, "Position B", "updateUIfillPanel", 3, "x+5 wp hp")
@@ -58199,11 +58199,21 @@ updateUIfillPanel(actionu:=0) {
           FillAreaGradientScale := clampInRange(FillAreaGradientScale, 1, 100)
           FillAreaGradientPosB := clampInRange(FillAreaGradientPosB, 0, 9)
           FillAreaGradientPosA := clampInRange(FillAreaGradientPosA, 0, 9)
-          GuiSetSliderProperties("FillAreaGradientScale", 1, 100, 10, "Iterations")
-          GuiSetSliderProperties("FillAreaGradientPosA", 0, 9, 1, "Style: $€")
-          GuiSetSliderProperties("FillAreaGradientPosB", 0, 9, 1, "Petal details", 1)
-          uiSlidersArray["FillAreaGradientPosA", 10] := (FillAreaWelcomePattern=4 || FillAreaWelcomePattern=7) ? 1 : 0
-          uiSlidersArray["FillAreaGradientPosB", 10] := (FillAreaWelcomePattern=7) ? 1 : 0
+          If (FillAreaWelcomePattern>7)
+          {
+             GuiSetSliderProperties("FillAreaGradientScale", 1, 100, 50, "Amount: $€")
+             GuiSetSliderProperties("FillAreaGradientPosA", 0, 9, 0, "Style: $€")
+             GuiSetSliderProperties("FillAreaGradientPosB", 0, 9, 5, "Detail: $€", 1)
+             uiSlidersArray["FillAreaGradientPosA", 10] := 1
+             uiSlidersArray["FillAreaGradientPosB", 10] := 1
+          } Else
+          {
+             GuiSetSliderProperties("FillAreaGradientScale", 1, 100, 10, "Iterations")
+             GuiSetSliderProperties("FillAreaGradientPosA", 0, 9, 1, "Style: $€")
+             GuiSetSliderProperties("FillAreaGradientPosB", 0, 9, 1, "Petal details", 1)
+             uiSlidersArray["FillAreaGradientPosA", 10] := (FillAreaWelcomePattern=4 || FillAreaWelcomePattern=7) ? 1 : 0
+             uiSlidersArray["FillAreaGradientPosB", 10] := (FillAreaWelcomePattern=7) ? 1 : 0
+          }
        } Else
        {
           GuiControl, SettingsGUIA: Hide, FillAreaWelcomePattern
@@ -76178,7 +76188,15 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
        scaleuY := prevObj.mH/mainHeight
     }
 
-    p := welcomePatternFrame(mainWidth, mainHeight, prevObj.anglu)
+    pw := mainWidth
+    ph := mainHeight
+    If (modelu>8 && usePrevious=1)
+    {
+       pw := prevObj.mW
+       ph := prevObj.mH
+    }
+
+    p := welcomePatternFrame(pw, ph, prevObj.anglu)
     p.palette := welcomePatternsPalette(startMode)
     p.alpha := [prevObj.a, prevObj.b, prevObj.c, prevObj.d]
     pBr1 := welcomePatternBrush(p, 1)
@@ -76197,6 +76215,7 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
     p.moduz := moduz
     p.sweepRand := sweepRand
     p.startMode := startMode
+    p.bgr := (startMode=1) ? WindowBgrColor : FillArea2ndColor
     ; MsgBox, % minX "--" minY "`n" mainWidth "--" mainHeight "`n" bgrBrush
     If (GetKeyState("CapsLock", "T") && startMode=1)
        Gdip_FillRectangle(G, pBr5, 0, 0, mainWidth, mainHeight)
@@ -76215,6 +76234,9 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
     Gdip_TranslateMatrix(pMatrix, cX, cY, 1)
     Gdip_SetWorldTransform(G, pMatrix)
     Gdip_DeleteMatrix(pMatrix)
+    If (pw!=mainWidth || ph!=mainHeight)
+       Gdip_ScaleWorldTransform(G, mainWidth/pw, mainHeight/ph)
+
     If (startMode!=1)
        Random,, % layoutSeed + 1
 
@@ -76319,9 +76341,9 @@ welcomePatternsPalette(startMode) {
 
 welcomePatternFrame(w, h, angle) {
    ; the area to fill so that the rotated pattern still covers the window
-   t := Abs(angle) * 0.0174533
-   mx := (w/2) * Cos(t) + (h/2) * Sin(t) - w/2 + 2
-   my := (h/2) * Cos(t) + (w/2) * Sin(t) - h/2 + 2
+   t := angle * 0.0174533
+   mx := (w/2) * Abs(Cos(t)) + (h/2) * Abs(Sin(t)) - w/2 + 2
+   my := (h/2) * Abs(Cos(t)) + (w/2) * Abs(Sin(t)) - h/2 + 2
    Return {w: w, h: h, cx: w/2, cy: h/2, u: (w + h)/1000, x0: -mx, y0: -my, x1: w + mx, y1: h + my}
 }
 
@@ -76336,7 +76358,7 @@ welcomePatternBrush(p, i, alphaMul:=1) {
 }
 
 welcomePatternPen(p, i, width, alphaMul:=1) {
-   pPen := Gdip_CreatePen(welcomePatternARGB(p, i, alphaMul), width)
+   pPen := Gdip_CreatePen(welcomePatternARGB(p, i, alphaMul), width, 0) ; UnitWorld, so the width follows the world transform's scale
    Gdip_SetPenLineCaps(pPen, 2, 2, 2) ; LineCapRound, LineCapRound, DashCapRound
    Gdip_SetPenLineJoin(pPen, 2)       ; LineJoinRound
    Return pPen
@@ -76345,6 +76367,24 @@ welcomePatternPen(p, i, width, alphaMul:=1) {
 welcomeRand(a, b) {
    Random, r, % a + 0.0, % b + 0.0
    Return r
+}
+
+welcomeKnob(p, k, lo, hi, panelLo:="", panelHi:="") {
+   ; random on the welcome screen; in the fill panel set by slider k: 1 amount, 2 style, 3 detail; integer bounds give integers
+   If (p.startMode=1)
+   {
+      Random, v, % lo, % hi
+      Return v
+   }
+
+   If (panelLo!="")
+   {
+      lo := panelLo
+      hi := panelHi
+   }
+   t := (k=1) ? (p.iterations - 1)/99 : ((k=2) ? p.moduz : p.sweepRand)/9
+   v := lo + (hi - lo) * clampInRange(t, 0, 1)
+   Return InStr(lo hi, ".") ? v : Round(v)
 }
 
 welcomePatternRects(G, p) {
@@ -76596,9 +76636,10 @@ welcomePatternHorizontalBars(G, p) {
 }
 
 welcomePatternTruchet(G, p) {
-   s := (p.w + p.h) / welcomeRand(14, 34)
+   s := (p.w + p.h) / welcomeKnob(p, 1, 14.0, 34.0, 6.0, 60.0)
    r := s/2
-   Random, mono, 0, 1
+   mono := welcomeKnob(p, 2, 0, 1)
+   thick := s * welcomeKnob(p, 3, 0.12, 0.3, 0.04, 0.45)
    paths := [Gdip_CreatePath(), Gdip_CreatePath(), Gdip_CreatePath()]
    y := Floor(p.y0 / s) * s
    While (y<p.y1)
@@ -76621,7 +76662,7 @@ welcomePatternTruchet(G, p) {
    If (mono=1)
    {
       Random, k, 1, 3
-      pPen := welcomePatternPen(p, k, s*0.34, 1.5)
+      pPen := welcomePatternPen(p, k, thick + s*0.1, 1.5)
       Gdip_DrawPath(G, pPen, paths[1])
       Gdip_DeletePen(pPen)
       pPen := welcomePatternPen(p, 4, s*0.07, 1.2)
@@ -76629,7 +76670,6 @@ welcomePatternTruchet(G, p) {
       Gdip_DeletePen(pPen)
    } Else
    {
-      thick := s * welcomeRand(0.12, 0.3)
       Loop, 3
       {
          pPen := welcomePatternPen(p, A_Index, thick, 1.5)
@@ -76643,10 +76683,10 @@ welcomePatternTruchet(G, p) {
 }
 
 welcomePatternCubes(G, p) {
-   a := (p.w + p.h) / welcomeRand(26, 46)
+   a := (p.w + p.h) / welcomeKnob(p, 1, 26.0, 46.0, 10.0, 70.0)
    dx := a * 0.8660254
-   Random, gaps, 0, 30
-   Random, mono, 0, 1
+   gaps := welcomeKnob(p, 3, 0, 30, 0, 70)
+   mono := welcomeKnob(p, 2, 0, 1)
    Random, k, 1, 3
    faces := [Gdip_CreatePath(), Gdip_CreatePath(), Gdip_CreatePath(), Gdip_CreatePath()]
    row := 0
@@ -76683,36 +76723,40 @@ welcomePatternCubes(G, p) {
 }
 
 welcomePatternOpArt(G, p) {
-   Random, cols, 14, 28
+   cols := welcomeKnob(p, 1, 14, 28, 6, 60)
    cell := (p.x1 - p.x0) / cols
-   rows := Ceil((p.y1 - p.y0) / cell)
-   Random, warp, 1, 3
+   warp := welcomeKnob(p, 2, 1, 3)
    Random, duo, 0, 1
    ox := p.cx + welcomeRand(-0.25, 0.25) * p.w
    oy := p.cy + welcomeRand(-0.25, 0.25) * p.h
    rad := (p.w + p.h) * welcomeRand(0.12, 0.25)
-   k := welcomeRand(0.6, 1.6)
+   If (warp=2)
+      rad := Min(rad, Min(ox - p.x0, p.x1 - ox, oy - p.y0, p.y1 - oy) / 2)
+   k := welcomeKnob(p, 3, 0.3, 0.75, 0.0, 1.0)
    lambda := cell * welcomeRand(2.5, 6)
-   amp := lambda * welcomeRand(0.15, 0.5)
+   amp := lambda * k * 0.6
    ph := welcomeRand(0, 6.28)
+   pad := (warp=3) ? Ceil(amp / cell) + 1 : 1
+   cols += 2*pad
+   rows := Ceil((p.y1 - p.y0) / cell) + 2*pad
    vx := []
    vy := []
    Loop, % rows + 1
    {
-      y := p.y0 + (A_Index - 1) * cell
+      y := p.y0 + (A_Index - 1 - pad) * cell
       Loop, % cols + 1
       {
-         x := p.x0 + (A_Index - 1) * cell
+         x := p.x0 + (A_Index - 1 - pad) * cell
          dx := x - ox
          dy := y - oy
          e := Exp(-(dx*dx + dy*dy) / (rad*rad))
          If (warp=1)
          {
-            vx.Push(ox + dx * (1 + k*e))
-            vy.Push(oy + dy * (1 + k*e))
+            vx.Push(ox + dx * (1 + 2.1*k*e))
+            vy.Push(oy + dy * (1 + 2.1*k*e))
          } Else If (warp=2)
          {
-            t := k * 1.8 * e
+            t := k * 2.9 * e
             vx.Push(ox + dx*Cos(t) - dy*Sin(t))
             vy.Push(oy + dx*Sin(t) + dy*Cos(t))
          } Else
@@ -76755,9 +76799,9 @@ welcomePatternOpArt(G, p) {
 }
 
 welcomePatternHalftone(G, p) {
-   Random, layers, 1, 3
-   Random, field, 1, 3
-   gap := (p.w + p.h) / welcomeRand(30, 48)
+   layers := welcomeKnob(p, 3, 1, 3)
+   field := welcomeKnob(p, 2, 1, 3)
+   gap := (p.w + p.h) / welcomeKnob(p, 1, 30.0, 48.0, 14.0, 64.0)
    n := Ceil((Sqrt(p.w*p.w + p.h*p.h)/2 + gap) / gap)
    angles := [15, 75, 45]
    Loop, % layers
@@ -76803,16 +76847,15 @@ welcomePatternHalftone(G, p) {
 }
 
 welcomePatternPhyllotaxis(G, p) {
-   Random, n, 350, 750
-   Random, kind, 1, 3
-   ga := (kind=1) ? 137.50776 : welcomeRand(136.8, 138.2)
-   ga *= 0.0174533
+   n := welcomeKnob(p, 1, 350, 750, 60, 1500)
+   dev := welcomeKnob(p, 2, -3, 9)
+   ga := (137.50776 + Max(dev, 0) * 0.08) * 0.0174533
    Random, spot, 0, 2
    ox := (spot=0) ? p.cx : p.w * welcomeRand(0.15, 0.85)
    oy := (spot=0) ? p.cy : p.h * welcomeRand(0.15, 0.85)
    far := Sqrt(Max(ox, p.w - ox)**2 + Max(oy, p.h - oy)**2)
    c := far * welcomeRand(0.75, 1.15) / Sqrt(n)
-   dot := c * welcomeRand(0.9, 1.5)
+   dot := c * welcomeKnob(p, 3, 0.9, 1.5, 0.45, 1.9)
    fibs := [8, 13, 21, 34]
    Random, k, 1, 4
    fib := fibs[k]
@@ -76836,7 +76879,9 @@ welcomePatternPhyllotaxis(G, p) {
 }
 
 welcomePatternSpirograph(G, p) {
-   Random, layers, 2, 4
+   layers := welcomeKnob(p, 2, 2, 4, 1, 4)
+   size := welcomeKnob(p, 1, 0.38, 0.72, 0.15, 1.3)
+   loopy := welcomeKnob(p, 3, 0.5, 1.4, 0.1, 2.2)
    Loop, % layers
    {
       Random, bigR, 5, 14
@@ -76851,10 +76896,10 @@ welcomePatternSpirograph(G, p) {
       }
       turns := smallR // a
       Random, epi, 0, 2
-      d := smallR * welcomeRand(0.5, 1.4)
+      d := smallR * loopy * welcomeRand(0.85, 1.15)
       sumR := (epi=0) ? bigR + smallR : bigR - smallR
       ratio := sumR / smallR
-      k := Min(p.w, p.h) * welcomeRand(0.38, 0.72) / (sumR + d)
+      k := Min(p.w, p.h) * size * welcomeRand(0.8, 1) / (sumR + d)
       steps := Min(160 * turns, 2400)
       pts := []
       Loop, % steps + 1
@@ -76874,8 +76919,12 @@ welcomePatternSpirograph(G, p) {
 }
 
 welcomePatternHarmonograph(G, p) {
+   Static ratios := [[1, 1], [1, 2], [2, 3], [3, 4], [1, 3], [2, 5], [3, 5], [4, 5], [1, 4], [3, 2]]
    Random, curves, 1, 2
-   steps := 2600
+   cycles := welcomeKnob(p, 1, 20.0, 32.0, 6.0, 64.0)
+   pick := ratios[welcomeKnob(p, 2, 1, 10)]
+   detune := welcomeKnob(p, 3, 0.0, 0.03, 0.0, 0.08)
+   steps := Min(Round(cycles * 100), 6000)
    Loop, % curves
    {
       fq := []
@@ -76883,14 +76932,16 @@ welcomePatternHarmonograph(G, p) {
       Loop, 4
       {
          Random, f, 1, 4
-         fq.Push(f + welcomeRand(-0.02, 0.02))
+         If (A_Index=1 || A_Index=3)
+            f := pick[(A_Index + 1)//2]
+         fq.Push(f + detune * welcomeRand(-1, 1))
          ph.Push(welcomeRand(0, 6.28))
       }
       ax1 := p.w * welcomeRand(0.15, 0.3)
       ax2 := p.w * welcomeRand(0.08, 0.2)
       ay1 := p.h * welcomeRand(0.15, 0.3)
       ay2 := p.h * welcomeRand(0.08, 0.2)
-      tEnd := 6.2831853 * welcomeRand(20, 32)
+      tEnd := 6.2831853 * cycles
       damp := 2.5 / tEnd
       pts := []
       Loop, % steps
@@ -76906,11 +76957,11 @@ welcomePatternHarmonograph(G, p) {
 }
 
 welcomePatternMoire(G, p) {
-   gap := (p.w + p.h) / welcomeRand(70, 115)
-   sep := (p.w + p.h) * welcomeRand(0.015, 0.08)
+   gap := (p.w + p.h) / welcomeKnob(p, 1, 70.0, 115.0, 25.0, 160.0)
+   sep := (p.w + p.h) * welcomeKnob(p, 3, 0.015, 0.08, 0.0, 0.2)
    t := welcomeRand(0, 6.28)
    reach := Sqrt(p.w*p.w + p.h*p.h)/2 + sep
-   Random, mode, 1, 3
+   mode := welcomeKnob(p, 2, 1, 3)
    Loop, 2
    {
       L := A_Index
@@ -76946,18 +76997,19 @@ welcomePatternMoire(G, p) {
 }
 
 welcomePatternBlobs(G, p) {
-   Random, n, 7, 14
+   n := welcomeKnob(p, 1, 7, 14, 2, 30)
+   lobes := welcomeKnob(p, 2, 6, 10, 3, 12)
+   size := welcomeKnob(p, 3, 0.035, 0.11, 0.015, 0.2)
    pPen := welcomePatternPen(p, 4, p.u * 1.2, 1.2)
    Loop, % n
    {
-      R := (p.w + p.h) * welcomeRand(0.035, 0.11)
+      R := (p.w + p.h) * size * welcomeRand(0.6, 1.4)
       ox := welcomeRand(0, p.w)
       oy := welcomeRand(0, p.h)
-      Random, k, 6, 10
       pts := []
-      Loop, % k
+      Loop, % lobes
       {
-         t := (A_Index - 1 + welcomeRand(-0.3, 0.3)) * 6.2831853 / k
+         t := (A_Index - 1 + welcomeRand(-0.3, 0.3)) * 6.2831853 / lobes
          rr := R * welcomeRand(0.6, 1.35)
          pts.Push(ox + rr*Cos(t), oy + rr*Sin(t))
       }
@@ -76980,7 +77032,13 @@ welcomePatternBlobs(G, p) {
 
 welcomePatternTree(G, p) {
    Random, trees, 1, 3
-   st := {depth: 11 - trees, spread: welcomeRand(0.28, 0.6), shrink: welcomeRand(0.68, 0.78), wind: welcomeRand(-0.12, 0.12), leafD: p.u * welcomeRand(3, 7), paths: [], leaves: Gdip_CreatePath(1)}
+   spread := welcomeKnob(p, 1, 0.28, 0.6, 0.08, 1.2)
+   wind := welcomeKnob(p, 2, -0.12, 0.12, 0.0, 0.35)
+   Random, side, 0, 1
+   If (p.startMode!=1 && side=1)
+      wind := -wind
+   depth := welcomeKnob(p, 3, 11 - trees, 11 - trees, 4, 12 - trees)
+   st := {depth: depth, spread: spread, shrink: welcomeRand(0.68, 0.78), wind: wind, leafD: p.u * welcomeRand(3, 7), paths: [], leaves: Gdip_CreatePath(1)}
    Loop, % st.depth
       st.paths.Push(Gdip_CreatePath())
 
@@ -77024,18 +77082,19 @@ welcomeTreeBranch(st, x, y, a, len, lvl) {
 }
 
 welcomePatternKaleidoscope(G, p) {
-   Random, n, 3, 6
+   n := welcomeKnob(p, 2, 3, 6, 2, 12)
    wedge := 180 / n
    reach := Sqrt(p.w*p.w + p.h*p.h) / 2
    paths := [Gdip_CreatePath(), Gdip_CreatePath(), Gdip_CreatePath()]
-   Random, shapes, 9, 15
+   shapes := welcomeKnob(p, 1, 9, 15, 3, 40)
+   size := welcomeKnob(p, 3, 0.03, 0.16, 0.02, 0.3)
    Loop, % shapes
    {
       r := reach * welcomeRand(0.03, 1)
       t := welcomeRand(0, wedge) * 0.0174533
       x := r * Cos(t)
       y := r * Sin(t)
-      s := reach * welcomeRand(0.03, 0.16)
+      s := reach * size * welcomeRand(0.4, 1.2)
       Random, k, 1, 3
       Random, kind, 1, 3
       If (kind=1)
@@ -77072,8 +77131,9 @@ welcomePatternKaleidoscope(G, p) {
 }
 
 welcomePatternConstellations(G, p) {
-   Random, n, 40, 70
-   Random, links, 2, 3
+   n := welcomeKnob(p, 1, 40, 70, 10, 160)
+   links := welcomeKnob(p, 2, 2, 3, 1, 5)
+   starSize := welcomeKnob(p, 3, 3.5, 8.0, 1.5, 14.0)
    xs := []
    ys := []
    Loop, % n
@@ -77136,7 +77196,7 @@ welcomePatternConstellations(G, p) {
       {
          x := xs[A_Index]
          y := ys[A_Index]
-         d := p.u * welcomeRand(3.5, 8)
+         d := p.u * starSize * welcomeRand(0.6, 1.25)
          Random, z, 1, 8
          If (z=1)
             Gdip_AddPathEllipse(halos, x - d*2.5, y - d*2.5, d*5, d*5)
@@ -77163,8 +77223,8 @@ welcomePatternConstellations(G, p) {
 }
 
 welcomePatternSunburst(G, p) {
-   Random, rays, 8, 22
-   Random, spot, 1, 3
+   rays := welcomeKnob(p, 1, 8, 22, 3, 60)
+   spot := welcomeKnob(p, 2, 1, 3)
    If (spot=1)
    {
       ox := p.cx + welcomeRand(-0.15, 0.15) * p.w
@@ -77182,12 +77242,12 @@ welcomePatternSunburst(G, p) {
    }
 
    reach := Sqrt(Max(ox - p.x0, p.x1 - ox)**2 + Max(oy - p.y0, p.y1 - oy)**2) * 1.05
-   Random, uneven, 0, 1
+   uneven := welcomeKnob(p, 3, 0.0, 0.6, 0.0, 0.95)
    widths := []
    total := 0
    Loop, % 2*rays
    {
-      v := (uneven=1) ? welcomeRand(0.4, 1.6) : 1
+      v := 1 + uneven * welcomeRand(-1, 1)
       widths.Push(v)
       total += v
    }
@@ -77229,7 +77289,9 @@ welcomePatternSunburst(G, p) {
 }
 
 welcomePatternMemphis(G, p) {
-   Random, n, 24, 40
+   n := welcomeKnob(p, 1, 24, 40, 5, 90)
+   favour := welcomeKnob(p, 2, 0, 0, 0, 8)
+   size := welcomeKnob(p, 3, 0.012, 0.05, 0.006, 0.09)
    brushes := []
    pens := []
    Loop, 4
@@ -77242,12 +77304,15 @@ welcomePatternMemphis(G, p) {
    {
       x := welcomeRand(0, p.w)
       y := welcomeRand(0, p.h)
-      s := (p.w + p.h) * welcomeRand(0.012, 0.05)
+      s := (p.w + p.h) * size * welcomeRand(0.5, 1.4)
       rot := welcomeRand(0, 6.2831853)
       ca := Cos(rot)
       sa := Sin(rot)
       Random, k, 1, 4
       Random, kind, 1, 8
+      Random, z, 1, 10
+      If (favour>0 && z<=7)
+         kind := favour
       If (kind=1)
       {
          Gdip_FillPie(G, brushes[k], x - s, y - s, 2*s, 2*s, rot * 57.29578, 180)
@@ -77307,8 +77372,9 @@ welcomePatternMemphis(G, p) {
 }
 
 welcomePatternCircuit(G, p) {
-   gap := (p.w + p.h) / welcomeRand(70, 110)
-   Random, n, 14, 26
+   gap := (p.w + p.h) / welcomeKnob(p, 3, 70.0, 110.0, 30.0, 180.0)
+   n := welcomeKnob(p, 1, 14, 26, 4, 70)
+   busMax := welcomeKnob(p, 2, 3, 3, 1, 6)
    Random, k, 1, 3
    pPen := welcomePatternPen(p, k, gap * welcomeRand(0.16, 0.26), 2.4)
    ringPen := welcomePatternPen(p, 4, gap * 0.12, 2)
@@ -77336,7 +77402,7 @@ welcomePatternCircuit(G, p) {
          base.Push([x, y])
       }
 
-      Random, bus, 1, 3
+      Random, bus, 1, % busMax
       Loop, % bus
       {
          o := (A_Index - 1) * gap * 0.7
@@ -77361,8 +77427,9 @@ welcomePatternCircuit(G, p) {
 }
 
 welcomePatternRidges(G, p) {
-   Random, n, 12, 22
-   Random, sharp, 0, 1
+   n := welcomeKnob(p, 1, 12, 22, 4, 45)
+   sharp := welcomeKnob(p, 2, 0, 1)
+   height := welcomeKnob(p, 3, 1.0, 2.6, 0.2, 4.5)
    Random, k, 1, 3
    top := p.y0 + (p.y1 - p.y0) * welcomeRand(0.12, 0.3)
    gap := (p.y1 - top) / n
@@ -77372,7 +77439,7 @@ welcomePatternRidges(G, p) {
    {
       i := A_Index
       base := top + i*gap
-      amp := gap * welcomeRand(1, 2.6) * (0.6 + 0.8*i/n)
+      amp := gap * height * welcomeRand(0.8, 1.2) * (0.6 + 0.8*i/n)
       f1 := welcomeRand(1.5, 4) * 6.2831853 / span
       f2 := f1 * welcomeRand(2.1, 3.7)
       f3 := f1 * welcomeRand(5.3, 8.9)
@@ -77398,7 +77465,7 @@ welcomePatternRidges(G, p) {
       bottom := (i=n) ? p.y1 : base + gap*1.3
       pts.Push(p.x1, bottom, p.x0, bottom)
       c := Mod(k + Floor(i*3/n) - 1, 3) + 1
-      pBrush := Gdip_BrushCreateSolid("0xFF" MixRGBcolrs(p.palette[c], WindowBgrColor, 0.12 + 0.35*i/n))
+      pBrush := Gdip_BrushCreateSolid("0xFF" MixRGBcolrs(p.palette[c], p.bgr, 0.12 + 0.35*i/n))
       Gdip_FillPolygon(G, pBrush, pts)
       Gdip_DeleteBrush(pBrush)
       pPen := welcomePatternPen(p, c, p.u * welcomeRand(0.8, 1.6), 3)
