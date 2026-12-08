@@ -46564,9 +46564,10 @@ PanelCreateIMGthumbsSheet() {
 
     Gui, Add, Text, xs y+15, Text alignment and style:
     GuiAddDropDownList("xs y+5 w" editWid//2 " gupdateUIthumbsSheet Choose" TextInAreaAlign " AltSubmit vTextInAreaAlign", "Left|Centre|Right", "Text horizontal alignment")
-    GuiAddCheckbox("x+2 yp hp+1 w" widu " gupdateUIthumbsSheet Checked" TextInAreaFontBold " vTextInAreaFontBold", "Bold", "B")
-    GuiAddCheckbox("x+2 yp hp wp gupdateUIthumbsSheet Checked" TextInAreaFontItalic " vTextInAreaFontItalic", "Italic", "I")
-    GuiAddCheckbox("x+2 yp hp wp gupdateUIthumbsSheet Checked" TextInAreaFontUline " vTextInAreaFontUline", "Underline", "&U")
+    pk := (uiUseDarkMode=1) ? "" : "-dark"
+    GuiAddCheckbox("x+2 yp hp+1 w" widu " gupdateUIthumbsSheet Checked" TextInAreaFontBold " vTextInAreaFontBold", "Bold", mainExecPath "\resources\toolbar\font-bold" pk ".png")
+    GuiAddCheckbox("x+2 yp hp wp gupdateUIthumbsSheet Checked" TextInAreaFontItalic " vTextInAreaFontItalic", "Italic", mainExecPath "\resources\toolbar\font-italic" pk ".png")
+    GuiAddCheckbox("x+2 yp hp wp gupdateUIthumbsSheet Checked" TextInAreaFontUline " vTextInAreaFontUline", "Underline", mainExecPath "\resources\toolbar\font-underline" pk ".png")
     Gui, Add, Checkbox, xs y+15 Section gupdateUIthumbsSheet Checked%userThumbsSheetHideExt% vuserThumbsSheetHideExt, &Hide file extensions
 
     Gui, Tab
@@ -55590,9 +55591,10 @@ PanelPrintImage() {
     GuiAddDropDownList("xs y+5 w" editWid " gupdateUIprintPreview Choose" TextInAreaAlign " AltSubmit vTextInAreaAlign", "Left|Centre|Right", "Text horizontal alignment")
     GuiAddDropDownList("x+2 wp gupdateUIprintPreview Choose" TextInAreaValign " AltSubmit vTextInAreaValign", "Top|Centre|Bottom", "Text vertical alignment")
     widu := (PrefsLargeFonts=1) ? 29 : 25
-    GuiAddCheckbox("x+2 yp hp+1 w" widu " gupdateUIprintPreview Checked" TextInAreaFontBold " vTextInAreaFontBold", "Bold", "B")
-    GuiAddCheckbox("x+2 yp hp wp gupdateUIprintPreview Checked" TextInAreaFontItalic " vTextInAreaFontItalic", "Italic", "I")
-    GuiAddCheckbox("x+2 yp hp wp gupdateUIprintPreview Checked" TextInAreaFontUline " vTextInAreaFontUline", "Underline", "&U")
+    pk := (uiUseDarkMode=1) ? "" : "-dark"
+    GuiAddCheckbox("x+2 yp hp+1 w" widu " gupdateUIprintPreview Checked" TextInAreaFontBold " vTextInAreaFontBold", "Bold", mainExecPath "\resources\toolbar\font-bold" pk ".png")
+    GuiAddCheckbox("x+2 yp hp wp gupdateUIprintPreview Checked" TextInAreaFontItalic " vTextInAreaFontItalic", "Italic", mainExecPath "\resources\toolbar\font-italic" pk ".png")
+    GuiAddCheckbox("x+2 yp hp wp gupdateUIprintPreview Checked" TextInAreaFontUline " vTextInAreaFontUline", "Underline", mainExecPath "\resources\toolbar\font-underline" pk ".png")
     If (filesElected>1)
        Gui, Add, Text, xs y+10, Use "{fname}" as a placeholder for file names.
 
@@ -59591,10 +59593,11 @@ PanelInsertTextArea() {
     GuiAddEdit("x+2 hp w" widu " gupdateUIInsertTextPanel limit3 -multi number -wantCtrlA -wantTab -wrap veditF1", TextInAreaFontSize, "Font size")
     Gui, Add, UpDown, vTextInAreaFontSize Range5-995, % TextInAreaFontSize
     widu := (PrefsLargeFonts=1) ? 40 : 28
-    GuiAddCheckbox("x+2 hp+1 w" widu " gupdateUIInsertTextPanel Checked" TextInAreaFontBold " vTextInAreaFontBold", "Bold", "B")
-    GuiAddCheckbox("x+2 hp wp gupdateUIInsertTextPanel Checked" TextInAreaFontItalic " vTextInAreaFontItalic", "Italic", "I")
-    GuiAddCheckbox("x+2 hp wp gupdateUIInsertTextPanel Checked" TextInAreaFontUline " vTextInAreaFontUline", "Underline", "&U")
-    GuiAddCheckbox("x+2 hp wp gupdateUIInsertTextPanel Checked" TextInAreaFontStrike " vTextInAreaFontStrike", "Strikethrough", "S")
+    pk := (uiUseDarkMode=1) ? "" : "-dark"
+    GuiAddCheckbox("x+2 hp+1 w" widu " gupdateUIInsertTextPanel Checked" TextInAreaFontBold " vTextInAreaFontBold", "Bold", mainExecPath "\resources\toolbar\font-bold" pk ".png")
+    GuiAddCheckbox("x+2 hp wp gupdateUIInsertTextPanel Checked" TextInAreaFontItalic " vTextInAreaFontItalic", "Italic", mainExecPath "\resources\toolbar\font-italic" pk ".png")
+    GuiAddCheckbox("x+2 hp wp gupdateUIInsertTextPanel Checked" TextInAreaFontUline " vTextInAreaFontUline", "Underline", mainExecPath "\resources\toolbar\font-underline" pk ".png")
+    GuiAddCheckbox("x+2 hp wp gupdateUIInsertTextPanel Checked" TextInAreaFontStrike " vTextInAreaFontStrike", "Strikethrough", mainExecPath "\resources\toolbar\font-strikethrough" pk ".png")
     GuiAddCheckbox("x+2 hp wp gupdateUIInsertTextPanel Checked" TextInAreaFlipV " vTextInAreaFlipV", "Flip text vertically", mainExecPath "\resources\toolbar\flip-v.png")
     GuiAddCheckbox("x+2 hp wp gupdateUIInsertTextPanel Checked" TextInAreaFlipH " vTextInAreaFlipH", "Flip text horizontally", mainExecPath "\resources\toolbar\flip-h.png")
     ; GuiAddDropDownList("x+5 w" ddWid " Sort Choose1 gupdateUIInsertTextPanel vTextInAreaFontName", TextInAreaFontName)
@@ -59975,8 +59978,9 @@ PanelPreferencesWindow() {
 
     GuiAddColor("xs yp+30 w" editWid " h28", "OSDtextColor", "OSD text colour")
     GuiAddPickerColor("x+5 hp w25", "OSDtextColor")
-    GuiAddCheckbox("x+2 yp hp w27 gupdateUIsettings Checked" OSDfontBolded " vOSDfontBolded","Bold", "B")
-    GuiAddCheckbox("x+2 yp hp w27 gupdateUIsettings Checked" OSDfontItalica " vOSDfontItalica", "Italic", "I")
+    pk := (uiUseDarkMode=1) ? "" : "-dark"
+    GuiAddCheckbox("x+2 yp hp w27 gupdateUIsettings Checked" OSDfontBolded " vOSDfontBolded","Bold", mainExecPath "\resources\toolbar\font-bold" pk ".png")
+    GuiAddCheckbox("x+2 yp hp w27 gupdateUIsettings Checked" OSDfontItalica " vOSDfontItalica", "Italic", mainExecPath "\resources\toolbar\font-italic" pk ".png")
     GuiAddDropDownList("xs yp+30 w" editWid " gupdateUIsettings vusrTextAlign", usrTextAlign "||Left|Right|Center", "Text alignment")
     GuiAddColor("xs+0 yp+30 w" editWid " hp", "OSDbgrColor", "OSD background colour")
     GuiAddPickerColor("x+5 hp w25", "OSDbgrColor")
