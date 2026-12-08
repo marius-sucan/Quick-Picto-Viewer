@@ -50,8 +50,10 @@ Marius's `756e8a7` fixes finding 13 and changes finding 11 (the spacing taken fr
 failed job; the wait itself still keeps a core busy). Findings 14 and 15 are fixed, on Marius's answers to decisions 14
 and 15: finding 14 in `de444f8`, finding 15 in `9b37c52`. Before the fixes, 11, 13, 14 and 15 were run again at
 `594a2a8` with a fourth kit (under «How this was checked»), and 14 and 15 held; the pipette of finding 15 was run for
-the first time. Seen in passing G is new. Open: finding 11's busy wait, findings 12 and 16, the small things but a, f
-and i, and seen in passing C, F and G. Line numbers stay those of `4cf1e35`.
+the first time. Seen in passing G is new. Seen in passing C is fixed too, on Marius's answers to decision 18, in
+`5fab20f`, `2e5a9e6`, `de4afaa` and `4718618`; each of its places was run first at `e71dc24` with a fifth kit (under «How
+this was checked»), and all held. Seen in passing H is new. Open: finding 11's busy wait, findings 12 and 16, the small
+things but a, f and i, and seen in passing F, G and H. Line numbers stay those of `4cf1e35`.
 
 ## Terms
 
@@ -691,13 +693,44 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
   (PT3). `MenuPreviewFramesFilterList()` enters the thumbnails, where no save question comes, and calls itself again
   only if it entered them; its usual route ran in PD.0.
 
-- **C. `totalFramesIndex>1` elsewhere** (read): eleven more tests read the last page's index as a count, as finding 4's
-  did, so a two-page document or a two-frame animation is left out: the swipe between frames (`winSwipeAction()` :5694),
-  the restart of a GIF's playback (`restartGIFplayback()` :12432), «Skip to frame or page number» in the «Jump to index»
-  panel (`PanelJump2index()` :60947, :60949), the multi-page items of three menus (`MenuOpenLastImg()` :66935,
-  `InvokeMenuBarImage()` :69904, `BuildMainMenu()` :72724), the viewport's help map (`drawViewportHelpMap()` :91536,
-  :91561, :91566) and `drawLiveViewportSection()` (:101670). Not checked one by one: some may mean three frames or more
-  on purpose.
+- ✅ **C. `totalFramesIndex>1` elsewhere** (read; each place run on 2026-12-08): eleven more tests read the last page's
+  index as a count, as finding 4's did, so a two-page document or a two-frame animation is left out: the swipe between
+  frames (`winSwipeAction()` :5694), the restart of a GIF's playback (`restartGIFplayback()` :12432), «Skip to frame or
+  page number» in the «Jump to index» panel (`PanelJump2index()` :60947, :60949), the multi-page items of three menus
+  (`MenuOpenLastImg()` :66935, `InvokeMenuBarImage()` :69904, `BuildMainMenu()` :72724), the viewport's help map
+  (`drawViewportHelpMap()` :91536, :91561, :91566) and `drawLiveViewportSection()` (:101670). Not checked one by one:
+  some may mean three frames or more on purpose.
+
+  Runs at `e71dc24` (batches CF, CJ and CG, each two-page or two-frame case beside a three-page or three-frame one): all
+  eleven held, and none of the routes treats two pages apart on purpose, since Ctrl+Up/Down page from two (`>0`, CF.1):
+  - The frame swipe and its zones: on two.tif a swipe in the lower 30% of the viewport opened the next file, where on
+    three.tif it turns the page (CF.2c, CF.2a); the touch help map and the swipe's overlay drew no frame zones (CF.3).
+  - «Jump to index», three files listed: two.tif's box had no «F: Skip to frame or page number» row and «f2» did nothing
+    (CJ.3b; three.tif turned to page 2, CJ.3a). Two files listed: the prompt for a page number alone (:60949) left two.tif
+    out (CJ.2, CJ.4b), and was wrong for three.tif (CJ.1, CJ.4a): «Total frames / pages: 2.» for three pages (:60952),
+    «2» pre-filled on page 3, and the answer taken as a file number, so the pre-filled «2» opened the second file and «1»
+    did nothing. Its test, `msgResult.list=1 && simplex=1` (:60986), reads a list this prompt does not have.
+  - Animations: two.gif never played (CG.2): not on load, not from X (`restartGIFplayback()` returned 0), not after
+    `MenuOpenLastImg()`, and neither the main menu nor the Image menu offered «Play animation»; three.gif did all of it
+    (CG.1). Three places C does not name share the gate: the start on load in `QPV_ShowImgonGui()` (:85296,
+    `CountGIFframes>1`, which holds `totalFramesIndex`, :78948), the info box's «Animation speed» line (:77889) and the
+    slideshow's test in `autoChangeDesiredFrame()` (:12551, `totalFramesIndex<2`).
+  - One more place: Up/Down at the edge of a PDF or TIFF page turns it (`PanIMGonScreen()` :25784); six Down presses
+    turned three.tif to page 2 and left two.tif on page 1 (CF.4).
+  - Seen with them: the frame tooltip (:12577), the window title (:77630) and the info box (:77656-77657) showed the
+    frame's index over the last index, «Image frame: 1 / 2» and «[1/2]» on page 2 of three (CF.1).
+
+  Fixed on Marius's answers to decision 18: `5fab20f`, the swipe, the two maps, Up/Down and the box's «F» row from two
+  pages; `2e5a9e6`, the two-file prompt from two pages, with the page count, the current page's number pre-filled and the
+  answer taken as a page; `de4afaa`, every playback gate from two frames (`CountGIFframes>0`, `totalFramesIndex>0`, the
+  slideshow's `totalFramesIndex<1`); `4718618`, the tooltip, the title and the info box show the page number over the
+  page count. The info box's count from huge-image mode stays as it was (seen in passing H). Runs with the fixes: two.tif
+  turns to page 2 by the swipe (CF.2c), by Down (CF.4b) and by «f2» (CJ.3b), and its maps show the frame zones (CF.3);
+  the two-file prompt reads «Total frames / pages: 3.» with «3» pre-filled on page 3, and «1» turns to page 1 (CJ.1,
+  CJ.4a); two.tif gets it, pre-filled «1», and «2» turns to page 2 (CJ.4b); two.gif plays on load, from both menus'
+  item, from X and after `MenuOpenLastImg()` (CG.2); the tooltip reads «Image frame: 2 / 3» and the title «[2/3]» on
+  page 2 of three (CF.1). The three-page and three-frame cases behave as before. Read, not run: the slideshow's test,
+  the info box's line, a PDF, a real touch screen.
 
 - ✅ **D. `printSettingsObj()` never closed its printer handle** (run): it called `DllCall("ClosePrinter")` without
   «Winspool.drv\», which AutoHotkey looks up only in user32, kernel32, comctl32 and gdi32: the bug `194e287` fixed in
@@ -728,6 +761,15 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
   pick ended right after the first pixel read: the colour FF00FF is taken, and the print panel stays collapsed
   (`panelWinCollapsed=1`), its widget shown, 2 s later still; PG3.2, a pick of 0.7 s: the panel comes back. A real pick
   that quick is rare; it holds for every panel with a pipette (read).
+
+- **H. Frame counts that are an index, or either** (read): the warnings that an edit or a save keeps only the current
+  frame print `currIMGdetails.Frames`, the last frame's index, as the number of frames, and leave two-page images out
+  (`currIMGdetails.Frames>1`): `alertReduceColorDepth()` :17399, `alertReduceSaveColorDepth()` :17432,
+  `warnHugeImageNotFIM()` :21107 and `saveHugeVPimageFile()` :61041, so a three-page TIFF «has 2 frames or pages». In
+  huge-image mode the field comes from `viewportQPVimage.Frames`, which `lib/Class_screenQPVimage.ahk` fills with the
+  page count on FreeImage's multi-page path (:158) and with the count minus one on qpvmain.dll's (:285); these warnings
+  and the info box's count from it (:77654, :77656), which C's fix left as it was, are then a count or an index
+  depending on the loader.
 
 ---
 
@@ -796,6 +838,11 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
 16. Finding 16: from the thumbnails with files selected, open the panel on the first selected file that loads, or
     without leaving the thumbnails?
 17. Small things: which to fix, and for g, which label (for instance «Automatically fit image to page»)?
+18. Seen in passing C: start its two-page routes, and Up/Down at a page's edge, from two pages? Repair, drop or keep
+    the two-file prompt of «Jump to index»? Play two-frame animations, every gate lowered together, or keep three
+    frames as the minimum? The frame numbers shown from 0 over the last index: fix them now, or only record them?
+    **Answered** in `5fab20f`, `2e5a9e6`, `de4afaa` and `4718618`: all six routes from two pages; the prompt repaired;
+    two-frame animations play; the frame numbers fixed now, as the page number over the page count.
 
 ---
 
@@ -940,6 +987,21 @@ Its results: `R-*` at `594a2a8`, `F-*` on the fixed text (PP, PX, PT4 on `de444f
 `9b37c52`'s). `measure-previews.py <results dir>` measures the captured previews: the photo's place and proportion, the
 paper, the text pixels. The earlier batches PA.7 and PM press «&More options», which Marius's `9c6c131` replaced with
 the underlined text «Additional options»: they would now log the button as missing.
+
+Kit of seen in passing C (2026-12-08): `.claude/scratch/seen-c-frames-2026-12-08/` (README.txt), a copy of the fourth,
+run in the shared Wine prefix. Its `patch-pr.py` also holds the left button for three polls inside `winSwipeAction()`,
+puts the cursor 200 px right and 20 px down of the swipe's start, and logs each poll; its `mkimages.py` adds a two-frame
+and a three-frame GIF (two.gif, three.gif) and a folder of three files. New batches:
+
+- **CF**: two.tif and three.tif: Ctrl+Up, with the window title; a swipe to the right at 85% and at 30% of the
+  viewport's height, in sequential order; the touch help map and the swipe's overlay saved as PNGs; six Down presses.
+- **CJ**: «Jump to index» with two files listed (the prompt for a page number alone) and with three (the files box): its
+  text, its pre-filled number and its rows, then an answer.
+- **CG**: two.gif and three.gif: the frame shown every 150 ms after the load, «Play animation» in the main menu and the
+  Image menu, X (`restartGIFplayback()`), `MenuOpenLastImg()`.
+
+Its results: `H-*` at `e71dc24`, `F-*` on `4718618`'s text (`steps/out/s4.ahk`; `steps/mkfix.py` builds the text after
+each of the four fixes, and `steps/loadstages.sh` loads each on the stock AutoHotkey with `/iLib`).
 
 Not run: Windows; a real print; the printer's own dialog; the pipette on the real screen (run only with the 2026-12-08
 kit's stand-ins); Escape during a batch; a PDF (the runs used TIFFs, which take the same lines); an image opened in
