@@ -47403,6 +47403,15 @@ BtnResetSpiralRayCenter() {
 }
 
 BtnSetTextureSource() {
+   If (FillAreaColorMode=5)
+   {
+      coredrawWelcomeImg("reroll", 0, 0, 0, 0, 0, 0, 0, 0)
+      drawFillSelGradient("kill", 0, 0, 0, 0, 0, 0)
+      If (AnyWindowOpen=23)
+         SetTimer, updateUIfillPanel, -150
+      Return
+   }
+
    If (FillAreaColorMode!=6)
    {
       msgBeepTimer("Colour gradient centre was reset", 0)
@@ -58257,10 +58266,10 @@ updateUIfillPanel(actionu:=0) {
        GuiControl, % actu, FillArea2ndColor
        GuiUpdateVisibilitySliders(actu, "FillArea2ndOpacity")
 
-       actu := (gradMode=1 || FillAreaColorMode=6) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
+       actu := (gradMode=1 || FillAreaColorMode=5 || FillAreaColorMode=6) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
        GuiControl, % actu, btnFldr5
 
-       actu := (FillAreaColorMode=6) ? "&Set texture source" : "&Reset gradient centre"
+       actu := (FillAreaColorMode=6) ? "&Set texture source" : (FillAreaColorMode=5) ? "New &layout" : "&Reset gradient centre"
        GuiControl, SettingsGUIA: , btnFldr5, % actu
     } Else If (CurrentPanelTab=3)
     {
@@ -76097,9 +76106,11 @@ welcomeSlidesTimer(mode) {
 }
 
 coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, minX, minY, startMode, previewMode:=0, usePrevious:=0) {
-    Static prevObj := [], prevBMPu, prevState
-    If (modelu="kill")
+    Static prevObj := [], prevBMPu, prevState, layoutSeed := 0
+    If (modelu="kill" || modelu="reroll")
     {
+       If (modelu="reroll")
+          Random, layoutSeed, 1, 2147483647
        prevBMPu := trGdip_DisposeImage(prevBMPu, 1)
        prevState := 0
        Return
@@ -76133,6 +76144,15 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
 
     If (usePrevious=1 && prevObj.type!=modelu)
        usePrevious := 0
+
+    If (startMode!=1)
+    {
+       ; the panel's layout repeats from a kept seed until rerolled; nextSeed resumes the app's random numbers
+       Random, nextSeed, 1, 2147483647
+       If !layoutSeed
+          Random, layoutSeed, 1, 2147483647
+       Random,, % layoutSeed
+    }
 
     If (usePrevious!=1)
     {
@@ -76195,6 +76215,9 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
     Gdip_TranslateMatrix(pMatrix, cX, cY, 1)
     Gdip_SetWorldTransform(G, pMatrix)
     Gdip_DeleteMatrix(pMatrix)
+    If (startMode!=1)
+       Random,, % layoutSeed + 1
+
     If (modelu=1)
        welcomePatternRects(G, p)
     Else If (modelu=2)
@@ -76241,6 +76264,9 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
        welcomePatternRidges(G, p)
     Else
        welcomePatternHorizontalBars(G, p)
+
+    If (startMode!=1)
+       Random,, % nextSeed
 
     Gdip_ResetWorldTransform(G)
     ; If (startMode!=1)
