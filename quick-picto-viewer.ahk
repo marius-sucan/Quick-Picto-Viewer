@@ -5691,7 +5691,7 @@ winSwipeAction(thisCtrlClicked, mainParam) {
             doPrevSlide := 1
       }
 
-      If ((doNextSlide || doPrevSlide) && totalFramesIndex>1)
+      If ((doNextSlide || doPrevSlide) && totalFramesIndex>0)
       {
          JEE_ScreenToClient(hGDIwin, mX, mY, pX, pY)
          If (pY>mainHeight*0.7)
@@ -25781,7 +25781,7 @@ PanIMGonScreen(direction, thisKey) {
    If (thisKey="-")
       stepu := stepu//2 + 1
 
-   If ((direction="U" || direction="D") && RegExMatch(getIDimage(currentFileIndex), "i)(.\.(pdf|tiff|tif))$") && undoLevelsRecorded<1 && totalFramesIndex>1)
+   If ((direction="U" || direction="D") && RegExMatch(getIDimage(currentFileIndex), "i)(.\.(pdf|tiff|tif))$") && undoLevelsRecorded<1 && totalFramesIndex>0)
    {
       If (A_TickCount - changeDesiredFrame("l")<500)
          Return
@@ -61093,7 +61093,7 @@ PanelJump2index() {
       coreGenerateRandomList()
 
    imgPath := getIDimage(currentFileIndex)
-   isAnim := (totalFramesIndex>1 && thumbsDisplaying!=1) ? "`fF: Skip to frame or page number" : ""
+   isAnim := (totalFramesIndex>0 && thumbsDisplaying!=1) ? "`fF: Skip to frame or page number" : ""
    fakeWinCreator(13, A_ThisFunc, 1)
    If (maxFilesIndex<3 && thumbsDisplaying!=1 && totalFramesIndex>1)
    {
@@ -91699,7 +91699,7 @@ drawViewportHelpMap() {
        Gdip_DrawRectangle(2NDglPG, Penuha, thisX + thisThick, thisY, thisW - thisThick*2, thisH)
        Gdip_ResetClip(2NDglPG)
 
-       If (totalFramesIndex>1)
+       If (totalFramesIndex>0)
        {
           mwh := Round(mainHeight * 0.7)
           Gdip_DrawLine(2NDglPG, Penuha, 0, mwh, thisX, mwh)
@@ -91724,12 +91724,12 @@ drawViewportHelpMap() {
        thisStylu := " x1 y1"
        ERR := Gdip_TextToGraphics(2NDglPG, "Previous`nimage", thisFntSize thisStylu, "Arial", thisX, mwh)
        thisStylu := " x1 y" mwh
-       If (totalFramesIndex>1)
+       If (totalFramesIndex>0)
           ERR := Gdip_TextToGraphics(2NDglPG, "Previous`nframe", thisFntSize thisStylu, "Arial", thisX, mainHeight - mwh)
        thisStylu := " x" thisW + thisX " y1"
        ERR := Gdip_TextToGraphics(2NDglPG, "Next`nimage", thisFntSize thisStylu, "Arial", thisX, mwh)
        thisStylu := " x" thisW + thisX " y" mwh
-       If (totalFramesIndex>1)
+       If (totalFramesIndex>0)
           ERR := Gdip_TextToGraphics(2NDglPG, "Next`nframe", thisFntSize thisStylu, "Arial", thisX, mainHeight - mwh)
        r2 := doLayeredWinUpdate(A_ThisFunc, hGDIinfosWin, 2NDglHDC)
        lastOSDtooltipInvoked := A_TickCount
@@ -101836,7 +101836,7 @@ drawLiveViewportSection(Gu, mainWidth, mainHeight) {
     {
        Gdip_DrawRectangle(Gu, pPen4, -thisThick, -thisThick, thisX + thisThick, mainHeight + thisThick*2)
        Gdip_DrawRectangle(Gu, pPen4, thisW + thisX, -thisThick, thisX + thisThick*2, mainHeight + thisThick*2)
-       If (totalFramesIndex>1)
+       If (totalFramesIndex>0)
        {
           mwh := Round(mainHeight * 0.7)
           Gdip_DrawLine(Gu, pPen4, 0, mwh, thisX, mwh)
