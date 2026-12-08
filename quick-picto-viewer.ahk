@@ -76004,9 +76004,9 @@ drawWelcomeImg() {
 
     thisZeit := A_TickCount
     vpWinClientSize(mainWidth, mainHeight)
-    Random, modelu, 1, 8
+    Random, modelu, 1, 24
     If (modelu=8)
-       Random, modelu, 1, 8
+       Random, modelu, 1, 24
 
     Random, moduz, 1, 9
     Random, iterations, 10, 30
@@ -76132,10 +76132,15 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
        scaleuY := prevObj.mH/mainHeight
     }
 
-    pBr1 := Gdip_BrushCreateSolid("0x" prevObj.a "882211")
-    pBr2 := Gdip_BrushCreateSolid("0x" prevObj.b "112288")
-    pBr3 := Gdip_BrushCreateSolid("0x" prevObj.c "118822")
+    p := welcomePatternFrame(mainWidth, mainHeight, prevObj.anglu)
+    p.palette := welcomePatternsPalette(startMode)
+    p.alpha := [prevObj.a, prevObj.b, prevObj.c, prevObj.d]
+    pBr1 := welcomePatternBrush(p, 1)
+    pBr2 := welcomePatternBrush(p, 2)
+    pBr3 := welcomePatternBrush(p, 3)
+    pBr4 := welcomePatternBrush(p, 4)
     pBr5 := Gdip_BrushCreateSolid("0x" prevObj.d "939291")
+    p.br := [pBr1, pBr2, pBr3, pBr4]
     ; MsgBox, % minX "--" minY "`n" mainWidth "--" mainHeight "`n" bgrBrush
     If (GetKeyState("CapsLock", "T") && startMode=1)
        Gdip_FillRectangle(G, pBr5, 0, 0, mainWidth, mainHeight)
@@ -76369,6 +76374,40 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
        noiseBMP := QPV_CreateBitmapNoise(Ceil(mainWidth*z), Ceil(mainHeight*z), 1, doGray, 1, 0)
        trGdip_DrawImage(A_ThisFunc, G, noiseBMP, 0, 0, mainWidth, mainHeight,,,,, l)
        trGdip_DisposeImage(noiseBMP, 1)
+    } Else If (modelu>8)
+    {
+       If (modelu=9)
+          welcomePatternTruchet(G, p)
+       Else If (modelu=10)
+          welcomePatternCubes(G, p)
+       Else If (modelu=11)
+          welcomePatternOpArt(G, p)
+       Else If (modelu=12)
+          welcomePatternHalftone(G, p)
+       Else If (modelu=13)
+          welcomePatternPhyllotaxis(G, p)
+       Else If (modelu=14)
+          welcomePatternSpirograph(G, p)
+       Else If (modelu=15)
+          welcomePatternHarmonograph(G, p)
+       Else If (modelu=16)
+          welcomePatternMoire(G, p)
+       Else If (modelu=17)
+          welcomePatternBlobs(G, p)
+       Else If (modelu=18)
+          welcomePatternTree(G, p)
+       Else If (modelu=19)
+          welcomePatternKaleidoscope(G, p)
+       Else If (modelu=20)
+          welcomePatternConstellations(G, p)
+       Else If (modelu=21)
+          welcomePatternSunburst(G, p)
+       Else If (modelu=22)
+          welcomePatternMemphis(G, p)
+       Else If (modelu=23)
+          welcomePatternCircuit(G, p)
+       Else
+          welcomePatternRidges(G, p)
     } Else ; If (modelu=6)
     {
        Loop, % iterations
@@ -76407,6 +76446,7 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
     Gdip_DeleteBrush(pBr1)
     Gdip_DeleteBrush(pBr2)
     Gdip_DeleteBrush(pBr3)
+    Gdip_DeleteBrush(pBr4)
     Gdip_DeleteBrush(pBr5)
     Gdip_DeleteGraphics(G)
     Return BMPcache
@@ -76420,6 +76460,868 @@ CalculateSweep(ByRef PointsList, circleAngle, Petals, w, h, CenterRadius:=0, Flu
 
    PointsList.Push( r*cos(circleAngle)+w )
    PointsList.Push( r*sin(circleAngle)+h )
+}
+
+welcomePatternsPalette(startMode) {
+   ; three colours, an accent and an opacity factor
+   Static palettes := [["882211", "112288", "118822", "939291", 1]
+        , ["7A1E2C", "D9604C", "E39B2D", "F2C46D", 1]
+        , ["B5562F", "C8962E", "7E9461", "D9C3A0", 0.9]
+        , ["C9AE7C", "9C6B30", "B8653A", "E8D9B5", 0.7]
+        , ["1F8A84", "8DB83A", "6A3FA0", "4FD1C5", 1]
+        , ["2A4BA8", "1FA3C4", "5FC9A8", "0E6E8C", 1]
+        , ["8DBFE0", "5A7891", "A898D0", "E8F1F8", 0.7]
+        , ["C8302B", "E8B923", "1F4E9C", "EDE6D6", 1]
+        , ["3A4F9A", "D2462C", "E6DCC0", "8C8C8C", 0.85]
+        , ["8FD9B6", "C3A6E8", "F4AE90", "F4A6C0", 0.65]]
+
+   If (startMode!=1)
+      Return palettes[1]
+
+   Random, i, 1, % palettes.Length()
+   Return palettes[i]
+}
+
+welcomePatternFrame(w, h, angle) {
+   ; the area to fill so that the rotated pattern still covers the window
+   t := Abs(angle) * 0.0174533
+   mx := (w/2) * Cos(t) + (h/2) * Sin(t) - w/2 + 2
+   my := (h/2) * Cos(t) + (w/2) * Sin(t) - h/2 + 2
+   Return {w: w, h: h, cx: w/2, cy: h/2, u: (w + h)/1000, x0: -mx, y0: -my, x1: w + mx, y1: h + my}
+}
+
+welcomePatternARGB(p, i, alphaMul:=1) {
+   alpha := "0x" p.alpha[i]
+   rgb := "0x" p.palette[i]
+   Return (clampInRange(Round(alpha * p.palette[5] * alphaMul), 1, 255) << 24) | rgb
+}
+
+welcomePatternBrush(p, i, alphaMul:=1) {
+   Return Gdip_BrushCreateSolid(welcomePatternARGB(p, i, alphaMul))
+}
+
+welcomePatternPen(p, i, width, alphaMul:=1) {
+   pPen := Gdip_CreatePen(welcomePatternARGB(p, i, alphaMul), width)
+   Gdip_SetPenLineCaps(pPen, 2, 2, 2) ; LineCapRound, LineCapRound, DashCapRound
+   Gdip_SetPenLineJoin(pPen, 2)       ; LineJoinRound
+   Return pPen
+}
+
+welcomeRand(a, b) {
+   Random, r, % a + 0.0, % b + 0.0
+   Return r
+}
+
+welcomePatternTruchet(G, p) {
+   s := (p.w + p.h) / welcomeRand(14, 34)
+   r := s/2
+   Random, mono, 0, 1
+   paths := [Gdip_CreatePath(), Gdip_CreatePath(), Gdip_CreatePath()]
+   y := Floor(p.y0 / s) * s
+   While (y<p.y1)
+   {
+      x := Floor(p.x0 / s) * s
+      While (x<p.x1)
+      {
+         Random, k, 1, 3
+         Random, flip, 0, 1
+         pPath := (mono=1) ? paths[1] : paths[k]
+         Gdip_StartPathFigure(pPath)
+         Gdip_AddPathArc(pPath, x + flip*s - r, y - r, s, s, flip*90, 90)
+         Gdip_StartPathFigure(pPath)
+         Gdip_AddPathArc(pPath, x + (1 - flip)*s - r, y + s - r, s, s, 180 + flip*90, 90)
+         x += s
+      }
+      y += s
+   }
+
+   If (mono=1)
+   {
+      Random, k, 1, 3
+      pPen := welcomePatternPen(p, k, s*0.34, 1.5)
+      Gdip_DrawPath(G, pPen, paths[1])
+      Gdip_DeletePen(pPen)
+      pPen := welcomePatternPen(p, 4, s*0.07, 1.2)
+      Gdip_DrawPath(G, pPen, paths[1])
+      Gdip_DeletePen(pPen)
+   } Else
+   {
+      thick := s * welcomeRand(0.12, 0.3)
+      Loop, 3
+      {
+         pPen := welcomePatternPen(p, A_Index, thick, 1.5)
+         Gdip_DrawPath(G, pPen, paths[A_Index])
+         Gdip_DeletePen(pPen)
+      }
+   }
+
+   Loop, 3
+      Gdip_DeletePath(paths[A_Index])
+}
+
+welcomePatternCubes(G, p) {
+   a := (p.w + p.h) / welcomeRand(26, 46)
+   dx := a * 0.8660254
+   Random, gaps, 0, 30
+   Random, mono, 0, 1
+   Random, k, 1, 3
+   faces := [Gdip_CreatePath(), Gdip_CreatePath(), Gdip_CreatePath(), Gdip_CreatePath()]
+   row := 0
+   y := p.y0
+   While (y<p.y1 + a)
+   {
+      x := p.x0 + Mod(row, 2) * dx
+      While (x<p.x1 + dx)
+      {
+         Random, z, 1, 100
+         If (z>gaps)
+         {
+            Gdip_AddPathPolygon((z>94) ? faces[4] : faces[1], [x, y, x - dx, y - a/2, x, y - a, x + dx, y - a/2])
+            Gdip_AddPathPolygon(faces[2], [x, y, x - dx, y - a/2, x - dx, y + a/2, x, y + a])
+            Gdip_AddPathPolygon(faces[3], [x, y, x, y + a, x + dx, y + a/2, x + dx, y - a/2])
+         }
+         x += 2*dx
+      }
+      y += 1.5*a
+      row++
+   }
+
+   shades := [2.2, 1.3, 0.6]
+   Loop, 4
+   {
+      If (mono=1 && A_Index<4)
+         pBrush := welcomePatternBrush(p, k, shades[A_Index])
+      Else
+         pBrush := welcomePatternBrush(p, A_Index, 1.6)
+      Gdip_FillPath(G, pBrush, faces[A_Index])
+      Gdip_DeleteBrush(pBrush)
+      Gdip_DeletePath(faces[A_Index])
+   }
+}
+
+welcomePatternOpArt(G, p) {
+   Random, cols, 14, 28
+   cell := (p.x1 - p.x0) / cols
+   rows := Ceil((p.y1 - p.y0) / cell)
+   Random, warp, 1, 3
+   Random, duo, 0, 1
+   ox := p.cx + welcomeRand(-0.25, 0.25) * p.w
+   oy := p.cy + welcomeRand(-0.25, 0.25) * p.h
+   rad := (p.w + p.h) * welcomeRand(0.12, 0.25)
+   k := welcomeRand(0.6, 1.6)
+   lambda := cell * welcomeRand(2.5, 6)
+   amp := lambda * welcomeRand(0.15, 0.5)
+   ph := welcomeRand(0, 6.28)
+   vx := []
+   vy := []
+   Loop, % rows + 1
+   {
+      y := p.y0 + (A_Index - 1) * cell
+      Loop, % cols + 1
+      {
+         x := p.x0 + (A_Index - 1) * cell
+         dx := x - ox
+         dy := y - oy
+         e := Exp(-(dx*dx + dy*dy) / (rad*rad))
+         If (warp=1)
+         {
+            vx.Push(ox + dx * (1 + k*e))
+            vy.Push(oy + dy * (1 + k*e))
+         } Else If (warp=2)
+         {
+            t := k * 1.8 * e
+            vx.Push(ox + dx*Cos(t) - dy*Sin(t))
+            vy.Push(oy + dx*Sin(t) + dy*Cos(t))
+         } Else
+         {
+            vx.Push(x + amp * Sin(y/lambda + ph))
+            vy.Push(y + amp * Sin(x/lambda - ph))
+         }
+      }
+   }
+
+   paths := [Gdip_CreatePath(), Gdip_CreatePath()]
+   n := cols + 1
+   Loop, % rows
+   {
+      j := A_Index - 1
+      Loop, % cols
+      {
+         i := A_Index - 1
+         odd := Mod(i + j, 2)
+         If (odd=1 && duo=0)
+            Continue
+
+         q := j*n + i + 1
+         Gdip_AddPathPolygon(paths[odd + 1], [vx[q], vy[q], vx[q + 1], vy[q + 1], vx[q + n + 1], vy[q + n + 1], vx[q + n], vy[q + n]])
+      }
+   }
+
+   Random, k, 1, 3
+   pBrush := welcomePatternBrush(p, k, 2.4)
+   Gdip_FillPath(G, pBrush, paths[1])
+   Gdip_DeleteBrush(pBrush)
+   If (duo=1)
+   {
+      pBrush := welcomePatternBrush(p, Mod(k, 3) + 1, 1.2)
+      Gdip_FillPath(G, pBrush, paths[2])
+      Gdip_DeleteBrush(pBrush)
+   }
+   Gdip_DeletePath(paths[1])
+   Gdip_DeletePath(paths[2])
+}
+
+welcomePatternHalftone(G, p) {
+   Random, layers, 1, 3
+   Random, field, 1, 3
+   gap := (p.w + p.h) / welcomeRand(30, 48)
+   n := Ceil((Sqrt(p.w*p.w + p.h*p.h)/2 + gap) / gap)
+   angles := [15, 75, 45]
+   Loop, % layers
+   {
+      L := A_Index
+      t := (angles[L] + welcomeRand(-5, 5)) * 0.0174533
+      ca := Cos(t)
+      sa := Sin(t)
+      fx := p.w * welcomeRand(0.1, 0.9)
+      fy := p.h * welcomeRand(0.1, 0.9)
+      fRad := (p.w + p.h) * welcomeRand(0.25, 0.6)
+      lambda := gap * welcomeRand(4, 9)
+      ph := welcomeRand(0, 6.28)
+      pPath := Gdip_CreatePath()
+      Loop, % 2*n + 1
+      {
+         v := (A_Index - 1 - n) * gap
+         Loop, % 2*n + 1
+         {
+            u := (A_Index - 1 - n) * gap
+            x := p.cx + u*ca - v*sa
+            y := p.cy + u*sa + v*ca
+            If (x<p.x0 || x>p.x1 || y<p.y0 || y>p.y1)
+               Continue
+
+            If (field=1)
+               f := 1 - Sqrt((x - fx)**2 + (y - fy)**2) / fRad
+            Else If (field=2)
+               f := 0.5 + 0.5 * Sin(x/lambda + ph) * Cos(y/lambda - ph)
+            Else
+               f := 0.5 + 0.5 * Sin((x + y)/lambda + ph + 2*Sin(y/(lambda*2.3)))
+
+            d := gap * 0.95 * f
+            If (d>1.5)
+               Gdip_AddPathEllipse(pPath, x - d/2, y - d/2, d, d)
+         }
+      }
+      pBrush := welcomePatternBrush(p, L, 1.8)
+      Gdip_FillPath(G, pBrush, pPath)
+      Gdip_DeleteBrush(pBrush)
+      Gdip_DeletePath(pPath)
+   }
+}
+
+welcomePatternPhyllotaxis(G, p) {
+   Random, n, 350, 750
+   Random, kind, 1, 3
+   ga := (kind=1) ? 137.50776 : welcomeRand(136.8, 138.2)
+   ga *= 0.0174533
+   Random, spot, 0, 2
+   ox := (spot=0) ? p.cx : p.w * welcomeRand(0.15, 0.85)
+   oy := (spot=0) ? p.cy : p.h * welcomeRand(0.15, 0.85)
+   far := Sqrt(Max(ox, p.w - ox)**2 + Max(oy, p.h - oy)**2)
+   c := far * welcomeRand(0.75, 1.15) / Sqrt(n)
+   dot := c * welcomeRand(0.9, 1.5)
+   fibs := [8, 13, 21, 34]
+   Random, k, 1, 4
+   fib := fibs[k]
+   paths := [Gdip_CreatePath(1), Gdip_CreatePath(1), Gdip_CreatePath(1)]
+   Loop, % n
+   {
+      r := c * Sqrt(A_Index)
+      t := A_Index * ga
+      d := dot * (0.3 + 0.7 * Sqrt(A_Index / n))
+      k := Floor(Mod(A_Index, fib) * 3 / fib) + 1
+      Gdip_AddPathEllipse(paths[k], ox + r*Cos(t) - d/2, oy + r*Sin(t) - d/2, d, d)
+   }
+
+   Loop, 3
+   {
+      pBrush := welcomePatternBrush(p, A_Index, 1.8)
+      Gdip_FillPath(G, pBrush, paths[A_Index])
+      Gdip_DeleteBrush(pBrush)
+      Gdip_DeletePath(paths[A_Index])
+   }
+}
+
+welcomePatternSpirograph(G, p) {
+   Random, layers, 2, 4
+   Loop, % layers
+   {
+      Random, bigR, 5, 14
+      Random, smallR, 2, % bigR - 1
+      a := bigR
+      b := smallR
+      While (b)
+      {
+         t := Mod(a, b)
+         a := b
+         b := t
+      }
+      turns := smallR // a
+      Random, epi, 0, 2
+      d := smallR * welcomeRand(0.5, 1.4)
+      sumR := (epi=0) ? bigR + smallR : bigR - smallR
+      ratio := sumR / smallR
+      k := Min(p.w, p.h) * welcomeRand(0.38, 0.72) / (sumR + d)
+      steps := Min(160 * turns, 2400)
+      pts := []
+      Loop, % steps + 1
+      {
+         t := (A_Index - 1) * 6.2831853 * turns / steps
+         If (epi=0)
+            x := sumR*Cos(t) - d*Cos(ratio*t)
+         Else
+            x := sumR*Cos(t) + d*Cos(ratio*t)
+         y := sumR*Sin(t) - d*Sin(ratio*t)
+         pts.Push(p.cx + k*x, p.cy + k*y)
+      }
+      pPen := welcomePatternPen(p, Mod(A_Index - 1, 4) + 1, p.u * welcomeRand(1.5, 3), 2.6)
+      Gdip_DrawLines(G, pPen, pts)
+      Gdip_DeletePen(pPen)
+   }
+}
+
+welcomePatternHarmonograph(G, p) {
+   Random, curves, 1, 2
+   steps := 2600
+   Loop, % curves
+   {
+      fq := []
+      ph := []
+      Loop, 4
+      {
+         Random, f, 1, 4
+         fq.Push(f + welcomeRand(-0.02, 0.02))
+         ph.Push(welcomeRand(0, 6.28))
+      }
+      ax1 := p.w * welcomeRand(0.15, 0.3)
+      ax2 := p.w * welcomeRand(0.08, 0.2)
+      ay1 := p.h * welcomeRand(0.15, 0.3)
+      ay2 := p.h * welcomeRand(0.08, 0.2)
+      tEnd := 6.2831853 * welcomeRand(20, 32)
+      damp := 2.5 / tEnd
+      pts := []
+      Loop, % steps
+      {
+         t := (A_Index - 1) * tEnd / steps
+         e := Exp(-damp * t)
+         pts.Push(p.cx + e*(ax1*Sin(fq[1]*t + ph[1]) + ax2*Sin(fq[2]*t + ph[2])), p.cy + e*(ay1*Sin(fq[3]*t + ph[3]) + ay2*Sin(fq[4]*t + ph[4])))
+      }
+      pPen := welcomePatternPen(p, A_Index, p.u * welcomeRand(0.9, 1.5), 3)
+      Gdip_DrawLines(G, pPen, pts)
+      Gdip_DeletePen(pPen)
+   }
+}
+
+welcomePatternMoire(G, p) {
+   gap := (p.w + p.h) / welcomeRand(70, 115)
+   sep := (p.w + p.h) * welcomeRand(0.015, 0.08)
+   t := welcomeRand(0, 6.28)
+   reach := Sqrt(p.w*p.w + p.h*p.h)/2 + sep
+   Random, mode, 1, 3
+   Loop, 2
+   {
+      L := A_Index
+      s := (L=2 && mode=3) ? gap * welcomeRand(0.85, 0.95) : gap
+      ox := p.cx + (L=1 ? 1 : -1) * sep/2 * Cos(t)
+      oy := p.cy + (L=1 ? 1 : -1) * sep/2 * Sin(t)
+      pPath := Gdip_CreatePath()
+      If (L=2 && mode=2)
+      {
+         la := t + welcomeRand(-0.3, 0.3)
+         Loop, % Ceil(2*reach/s)
+         {
+            o := (A_Index - 1)*s - reach
+            mx := p.cx + o*Cos(la)
+            my := p.cy + o*Sin(la)
+            Gdip_StartPathFigure(pPath)
+            Gdip_AddPathLine(pPath, mx - reach*Sin(la), my + reach*Cos(la), mx + reach*Sin(la), my - reach*Cos(la))
+         }
+      } Else
+      {
+         r := s
+         While (r<reach)
+         {
+            Gdip_AddPathEllipse(pPath, ox - r, oy - r, 2*r, 2*r)
+            r += s
+         }
+      }
+      pPen := welcomePatternPen(p, L, s * 0.48, 1.6)
+      Gdip_DrawPath(G, pPen, pPath)
+      Gdip_DeletePen(pPen)
+      Gdip_DeletePath(pPath)
+   }
+}
+
+welcomePatternBlobs(G, p) {
+   Random, n, 7, 14
+   pPen := welcomePatternPen(p, 4, p.u * 1.2, 1.2)
+   Loop, % n
+   {
+      R := (p.w + p.h) * welcomeRand(0.035, 0.11)
+      ox := welcomeRand(0, p.w)
+      oy := welcomeRand(0, p.h)
+      Random, k, 6, 10
+      pts := []
+      Loop, % k
+      {
+         t := (A_Index - 1 + welcomeRand(-0.3, 0.3)) * 6.2831853 / k
+         rr := R * welcomeRand(0.6, 1.35)
+         pts.Push(ox + rr*Cos(t), oy + rr*Sin(t))
+      }
+      Random, k, 1, 3
+      pPath := Gdip_CreatePath()
+      Gdip_AddPathClosedCurve(pPath, pts, welcomeRand(0.7, 1))
+      pBrush := Gdip_PathGradientCreateFromPath(pPath)
+      Gdip_PathGradientSetCenterPoint(pBrush, ox - R*0.25, oy - R*0.3)
+      Gdip_PathGradientSetCenterColor(pBrush, welcomePatternARGB(p, k, 2.6))
+      Gdip_PathGradientSetSurroundColors(pBrush, welcomePatternARGB(p, k, 0.5))
+      Gdip_FillPath(G, pBrush, pPath)
+      Random, rim, 1, 3
+      If (rim=1)
+         Gdip_DrawPath(G, pPen, pPath)
+      Gdip_DeleteBrush(pBrush)
+      Gdip_DeletePath(pPath)
+   }
+   Gdip_DeletePen(pPen)
+}
+
+welcomePatternTree(G, p) {
+   Random, trees, 1, 3
+   st := {depth: 11 - trees, spread: welcomeRand(0.28, 0.6), shrink: welcomeRand(0.68, 0.78), wind: welcomeRand(-0.12, 0.12), leafD: p.u * welcomeRand(3, 7), paths: [], leaves: Gdip_CreatePath(1)}
+   Loop, % st.depth
+      st.paths.Push(Gdip_CreatePath())
+
+   Loop, % trees
+   {
+      bx := p.w * (A_Index - 0.5 + welcomeRand(-0.1, 0.1)) / trees
+      size := p.h * welcomeRand(0.2, 0.3) * (trees>1 ? 0.85 : 1)
+      welcomeTreeBranch(st, bx, p.h + p.u*4, welcomeRand(-1.67, -1.47), size, 1)
+   }
+
+   Loop, % st.depth
+   {
+      pPen := welcomePatternPen(p, (A_Index<=st.depth//2) ? 1 : 2, Max(p.u * 7 * 0.72**(A_Index - 1), p.u * 0.8), 2.2)
+      Gdip_DrawPath(G, pPen, st.paths[A_Index])
+      Gdip_DeletePen(pPen)
+      Gdip_DeletePath(st.paths[A_Index])
+   }
+   pBrush := welcomePatternBrush(p, 3, 2)
+   Gdip_FillPath(G, pBrush, st.leaves)
+   Gdip_DeleteBrush(pBrush)
+   Gdip_DeletePath(st.leaves)
+}
+
+welcomeTreeBranch(st, x, y, a, len, lvl) {
+   x2 := x + len * Cos(a)
+   y2 := y + len * Sin(a)
+   Gdip_StartPathFigure(st.paths[lvl])
+   Gdip_AddPathLine(st.paths[lvl], x, y, x2, y2)
+   If (lvl>=st.depth)
+   {
+      d := st.leafD * welcomeRand(0.5, 1.5)
+      Gdip_AddPathEllipse(st.leaves, x2 - d/2, y2 - d/2, d, d)
+      Return
+   }
+
+   Random, z, 1, 10
+   If (z>1 || lvl<4)
+      welcomeTreeBranch(st, x2, y2, a - st.spread * welcomeRand(0.6, 1.3) + st.wind, len * st.shrink * welcomeRand(0.85, 1.1), lvl + 1)
+   If (z<10 || lvl<4)
+      welcomeTreeBranch(st, x2, y2, a + st.spread * welcomeRand(0.6, 1.3) + st.wind, len * st.shrink * welcomeRand(0.85, 1.1), lvl + 1)
+}
+
+welcomePatternKaleidoscope(G, p) {
+   Random, n, 3, 6
+   wedge := 180 / n
+   reach := Sqrt(p.w*p.w + p.h*p.h) / 2
+   paths := [Gdip_CreatePath(), Gdip_CreatePath(), Gdip_CreatePath()]
+   Random, shapes, 9, 15
+   Loop, % shapes
+   {
+      r := reach * welcomeRand(0.03, 1)
+      t := welcomeRand(0, wedge) * 0.0174533
+      x := r * Cos(t)
+      y := r * Sin(t)
+      s := reach * welcomeRand(0.03, 0.16)
+      Random, k, 1, 3
+      Random, kind, 1, 3
+      If (kind=1)
+      {
+         Gdip_AddPathEllipse(paths[k], x - s, y - s, 2*s, 2*s)
+      } Else If (kind=2)
+      {
+         Gdip_AddPathEllipse(paths[k], x - s, y - s, 2*s, 2*s)
+         Gdip_AddPathEllipse(paths[k], x - s/2, y - s/2, s, s)
+      } Else
+      {
+         Random, corners, 3, 4
+         rot := welcomeRand(0, 6.28)
+         pts := []
+         Loop, % corners
+            pts.Push(x + s*Cos(rot + A_Index*6.2831853/corners), y + s*Sin(rot + A_Index*6.2831853/corners))
+         Gdip_AddPathPolygon(paths[k], pts)
+      }
+   }
+
+   Loop, % 2*n
+   {
+      state := Gdip_SaveGraphics(G)
+      Gdip_TranslateWorldTransform(G, p.cx, p.cy)
+      Gdip_RotateWorldTransform(G, ((A_Index - 1)//2) * 2 * wedge)
+      Gdip_ScaleWorldTransform(G, 1, Mod(A_Index, 2) ? 1 : -1)
+      Loop, 3
+         Gdip_FillPath(G, p.br[A_Index], paths[A_Index])
+      Gdip_RestoreGraphics(G, state)
+   }
+
+   Loop, 3
+      Gdip_DeletePath(paths[A_Index])
+}
+
+welcomePatternConstellations(G, p) {
+   Random, n, 40, 70
+   Random, links, 2, 3
+   xs := []
+   ys := []
+   Loop, % n
+   {
+      xs.Push(welcomeRand(p.x0, p.x1))
+      ys.Push(welcomeRand(p.y0, p.y1))
+   }
+
+   seen := {}
+   lines := Gdip_CreatePath()
+   Loop, % n
+   {
+      i := A_Index
+      near := []
+      nearD := []
+      Loop, % n
+      {
+         j := A_Index
+         If (j=i)
+            Continue
+
+         d := (xs[j] - xs[i])**2 + (ys[j] - ys[i])**2
+         pos := near.Length() + 1
+         While (pos>1 && d<nearD[pos - 1])
+            pos--
+         If (pos<=links)
+         {
+            near.InsertAt(pos, j)
+            nearD.InsertAt(pos, d)
+            If (near.Length()>links)
+            {
+               near.Pop()
+               nearD.Pop()
+            }
+         }
+      }
+
+      For each, j in near
+      {
+         key := (i<j) ? i "_" j : j "_" i
+         If seen.HasKey(key)
+            Continue
+
+         seen[key] := 1
+         Gdip_StartPathFigure(lines)
+         Gdip_AddPathLine(lines, xs[i], ys[i], xs[j], ys[j])
+      }
+   }
+
+   pPen := welcomePatternPen(p, 4, p.u * welcomeRand(0.6, 1), 1.4)
+   Gdip_DrawPath(G, pPen, lines)
+   Gdip_DeletePen(pPen)
+   Gdip_DeletePath(lines)
+   halos := Gdip_CreatePath(1)
+   stars := [Gdip_CreatePath(1), Gdip_CreatePath(1), Gdip_CreatePath(1)]
+   Loop, % n + 150
+   {
+      Random, k, 1, 3
+      If (A_Index<=n)
+      {
+         x := xs[A_Index]
+         y := ys[A_Index]
+         d := p.u * welcomeRand(3.5, 8)
+         Random, z, 1, 8
+         If (z=1)
+            Gdip_AddPathEllipse(halos, x - d*2.5, y - d*2.5, d*5, d*5)
+      } Else
+      {
+         x := welcomeRand(p.x0, p.x1)
+         y := welcomeRand(p.y0, p.y1)
+         d := p.u * welcomeRand(1.2, 2.4)
+      }
+      Gdip_AddPathEllipse(stars[k], x - d/2, y - d/2, d, d)
+   }
+
+   pBrush := welcomePatternBrush(p, 4, 0.6)
+   Gdip_FillPath(G, pBrush, halos)
+   Gdip_DeleteBrush(pBrush)
+   Gdip_DeletePath(halos)
+   Loop, 3
+   {
+      pBrush := welcomePatternBrush(p, A_Index, 2.6)
+      Gdip_FillPath(G, pBrush, stars[A_Index])
+      Gdip_DeleteBrush(pBrush)
+      Gdip_DeletePath(stars[A_Index])
+   }
+}
+
+welcomePatternSunburst(G, p) {
+   Random, rays, 8, 22
+   Random, spot, 1, 3
+   If (spot=1)
+   {
+      ox := p.cx + welcomeRand(-0.15, 0.15) * p.w
+      oy := p.cy + welcomeRand(-0.15, 0.15) * p.h
+   } Else If (spot=2)
+   {
+      ox := p.w * welcomeRand(0.2, 0.8)
+      oy := p.h * welcomeRand(0.85, 1.15)
+   } Else
+   {
+      Random, ox, 0, 1
+      Random, oy, 0, 1
+      ox := p.w * (ox + welcomeRand(-0.08, 0.08))
+      oy := p.h * (oy + welcomeRand(-0.08, 0.08))
+   }
+
+   reach := Sqrt(Max(ox - p.x0, p.x1 - ox)**2 + Max(oy - p.y0, p.y1 - oy)**2) * 1.05
+   Random, uneven, 0, 1
+   widths := []
+   total := 0
+   Loop, % 2*rays
+   {
+      v := (uneven=1) ? welcomeRand(0.4, 1.6) : 1
+      widths.Push(v)
+      total += v
+   }
+
+   paths := [Gdip_CreatePath(), Gdip_CreatePath()]
+   t := welcomeRand(0, 360)
+   For i, v in widths
+   {
+      Gdip_AddPathPie(paths[Mod(i, 2) + 1], ox - reach, oy - reach, 2*reach, 2*reach, t, v * 360 / total)
+      t += v * 360 / total
+   }
+
+   Random, k, 1, 3
+   Random, duo, 0, 1
+   pBrush := welcomePatternBrush(p, k, 1.6)
+   Gdip_FillPath(G, pBrush, paths[1])
+   Gdip_DeleteBrush(pBrush)
+   If (duo=1)
+   {
+      pBrush := welcomePatternBrush(p, Mod(k, 3) + 1, 0.8)
+      Gdip_FillPath(G, pBrush, paths[2])
+      Gdip_DeleteBrush(pBrush)
+   }
+   Gdip_DeletePath(paths[1])
+   Gdip_DeletePath(paths[2])
+
+   r := (p.w + p.h) * welcomeRand(0.03, 0.08)
+   pBrush := welcomePatternBrush(p, Mod(k + 1, 3) + 1, 2.5)
+   Gdip_FillEllipse(G, pBrush, ox - r, oy - r, 2*r, 2*r)
+   Gdip_DeleteBrush(pBrush)
+   pPen := welcomePatternPen(p, 4, p.u * 1.5, 1.5)
+   Random, rings, 2, 4
+   Loop, % rings
+   {
+      rr := r * (1 + 0.35*A_Index)
+      Gdip_DrawEllipse(G, pPen, ox - rr, oy - rr, 2*rr, 2*rr)
+   }
+   Gdip_DeletePen(pPen)
+}
+
+welcomePatternMemphis(G, p) {
+   Random, n, 24, 40
+   brushes := []
+   pens := []
+   Loop, 4
+   {
+      brushes.Push(welcomePatternBrush(p, A_Index, 2.2))
+      pens.Push(welcomePatternPen(p, A_Index, p.u * welcomeRand(2.2, 3.6), 2.4))
+   }
+
+   Loop, % n
+   {
+      x := welcomeRand(0, p.w)
+      y := welcomeRand(0, p.h)
+      s := (p.w + p.h) * welcomeRand(0.012, 0.05)
+      rot := welcomeRand(0, 6.2831853)
+      ca := Cos(rot)
+      sa := Sin(rot)
+      Random, k, 1, 4
+      Random, kind, 1, 8
+      If (kind=1)
+      {
+         Gdip_FillPie(G, brushes[k], x - s, y - s, 2*s, 2*s, rot * 57.29578, 180)
+      } Else If (kind=2)
+      {
+         Gdip_FillPolygon(G, brushes[k], [x + s*ca, y + s*sa, x + s*Cos(rot + 2.0944), y + s*Sin(rot + 2.0944), x + s*Cos(rot + 4.1888), y + s*Sin(rot + 4.1888)])
+      } Else If (kind=3 || kind=4)
+      {
+         Random, m, 5, 9
+         pts := []
+         Loop, % m
+         {
+            along := (A_Index - 1 - (m - 1)/2) * s * 0.45
+            side := (kind=3) ? s * 0.28 * (Mod(A_Index, 2) ? 1 : -1) : s * 0.3 * Sin(A_Index * 1.4)
+            pts.Push(x + along*ca - side*sa, y + along*sa + side*ca)
+         }
+         If (kind=3)
+            Gdip_DrawLines(G, pens[k], pts)
+         Else
+            Gdip_DrawCurve(G, pens[k], pts)
+      } Else If (kind=5)
+      {
+         Gdip_DrawEllipse(G, pens[k], x - s*0.7, y - s*0.7, s*1.4, s*1.4)
+      } Else If (kind=6)
+      {
+         Random, m, 3, 5
+         gap := s * 0.4
+         d := gap * 0.45
+         Loop, % m
+         {
+            gv := (A_Index - 1 - (m - 1)/2) * gap
+            Loop, % m
+            {
+               gu := (A_Index - 1 - (m - 1)/2) * gap
+               Gdip_FillEllipse(G, brushes[k], x + gu*ca - gv*sa - d/2, y + gu*sa + gv*ca - d/2, d, d)
+            }
+         }
+      } Else If (kind=7)
+      {
+         Gdip_DrawLine(G, pens[k], x - s*0.5*ca, y - s*0.5*sa, x + s*0.5*ca, y + s*0.5*sa)
+         Gdip_DrawLine(G, pens[k], x + s*0.5*sa, y - s*0.5*ca, x - s*0.5*sa, y + s*0.5*ca)
+      } Else
+      {
+         Loop, 4
+         {
+            o := (A_Index - 2.5) * s * 0.3
+            Gdip_DrawLine(G, pens[k], x - s*0.6*ca - o*sa, y - s*0.6*sa + o*ca, x + s*0.6*ca - o*sa, y + s*0.6*sa + o*ca)
+         }
+      }
+   }
+
+   Loop, 4
+   {
+      Gdip_DeleteBrush(brushes[A_Index])
+      Gdip_DeletePen(pens[A_Index])
+   }
+}
+
+welcomePatternCircuit(G, p) {
+   gap := (p.w + p.h) / welcomeRand(70, 110)
+   Random, n, 14, 26
+   Random, k, 1, 3
+   pPen := welcomePatternPen(p, k, gap * welcomeRand(0.16, 0.26), 2.4)
+   ringPen := welcomePatternPen(p, 4, gap * 0.12, 2)
+   pBrush := welcomePatternBrush(p, Mod(k, 3) + 1, 2.6)
+   r := gap * 0.32
+   Loop, % n
+   {
+      x := Round(welcomeRand(p.x0, p.x1) / gap) * gap
+      y := Round(welcomeRand(p.y0, p.y1) / gap) * gap
+      Random, dir, 0, 3
+      dir *= 2
+      Random, segs, 3, 8
+      base := [[x, y]]
+      angs := []
+      Loop, % segs
+      {
+         Random, turn, -3, 3
+         If (Abs(turn)<3)
+            dir := Mod(dir + turn + 8, 8)
+         Random, len, 2, 7
+         t := dir * 0.7853982
+         angs.Push(t)
+         x += Cos(t) * len * gap
+         y += Sin(t) * len * gap
+         base.Push([x, y])
+      }
+
+      Random, bus, 1, 3
+      Loop, % bus
+      {
+         o := (A_Index - 1) * gap * 0.7
+         pts := []
+         Loop, % segs + 1
+         {
+            ta := angs[(A_Index=1) ? 1 : A_Index - 1]
+            tb := angs[(A_Index>segs) ? segs : A_Index]
+            nx := -Sin(ta) - Sin(tb)
+            ny := Cos(ta) + Cos(tb)
+            m := 1 + Cos(tb - ta)
+            pts.Push(base[A_Index, 1] + o*nx/m, base[A_Index, 2] + o*ny/m)
+         }
+         Gdip_DrawLines(G, pPen, pts)
+         Gdip_DrawEllipse(G, ringPen, pts[1] - r, pts[2] - r, 2*r, 2*r)
+         Gdip_FillEllipse(G, pBrush, pts[pts.Length() - 1] - r, pts[pts.Length()] - r, 2*r, 2*r)
+      }
+   }
+   Gdip_DeletePen(pPen)
+   Gdip_DeletePen(ringPen)
+   Gdip_DeleteBrush(pBrush)
+}
+
+welcomePatternRidges(G, p) {
+   Random, n, 12, 22
+   Random, sharp, 0, 1
+   Random, k, 1, 3
+   top := p.y0 + (p.y1 - p.y0) * welcomeRand(0.12, 0.3)
+   gap := (p.y1 - top) / n
+   steps := 90
+   span := p.x1 - p.x0
+   Loop, % n
+   {
+      i := A_Index
+      base := top + i*gap
+      amp := gap * welcomeRand(1, 2.6) * (0.6 + 0.8*i/n)
+      f1 := welcomeRand(1.5, 4) * 6.2831853 / span
+      f2 := f1 * welcomeRand(2.1, 3.7)
+      f3 := f1 * welcomeRand(5.3, 8.9)
+      ph1 := welcomeRand(0, 6.28)
+      ph2 := welcomeRand(0, 6.28)
+      ph3 := welcomeRand(0, 6.28)
+      peakX := p.x0 + span * welcomeRand(0.2, 0.8)
+      peakW := span * welcomeRand(0.05, 0.2)
+      peakA := welcomeRand(0, 1.2)
+      pts := []
+      Loop, % steps + 1
+      {
+         x := p.x0 + (A_Index - 1) * span / steps
+         If (sharp=1)
+            v := 0.55*(1 - Abs(Sin(x*f1 + ph1))) + 0.3*(1 - Abs(Sin(x*f2 + ph2))) + 0.15*(1 - Abs(Sin(x*f3 + ph3)))
+         Else
+            v := 0.5 + 0.3*Sin(x*f1 + ph1) + 0.13*Sin(x*f2 + ph2) + 0.07*Sin(x*f3 + ph3)
+         v += peakA * Exp(-((x - peakX)/peakW)**2)
+         pts.Push(x, base - amp*v)
+      }
+
+      ridge := pts.Clone()
+      bottom := (i=n) ? p.y1 : base + gap*1.3
+      pts.Push(p.x1, bottom, p.x0, bottom)
+      c := Mod(k + Floor(i*3/n) - 1, 3) + 1
+      pBrush := Gdip_BrushCreateSolid("0xFF" MixRGBcolrs(p.palette[c], WindowBgrColor, 0.12 + 0.35*i/n))
+      Gdip_FillPolygon(G, pBrush, pts)
+      Gdip_DeleteBrush(pBrush)
+      pPen := welcomePatternPen(p, c, p.u * welcomeRand(0.8, 1.6), 3)
+      Gdip_DrawLines(G, pPen, ridge)
+      Gdip_DeletePen(pPen)
+   }
 }
 
 addJournalEntry(msg) {
