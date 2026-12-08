@@ -55547,8 +55547,11 @@ PanelPrintImage() {
     Gui, Add, Checkbox, xs y+10 hp gupdateUIprintPreview Checked%PrintDoFlipuH% vPrintDoFlipuH, Flip V
     Gui, Add, Checkbox, x+10 hp gupdateUIprintPreview Checked%PrintDoFlipuV% vPrintDoFlipuV, Flip H
     GuiAddSlider("PrintImgAngleOrientation", -180,180, 0, "Angle: $€°", "updateUIprintPreview", 2, "x+10 w" EditWid+10 " hp")
-    Gui, Add, Checkbox, xs y+10 gupdateUIprintPreview Checked%PrintColorMode% vPrintColorMode, Print &with colours
     Gui, Add, Checkbox, xs y+10 gupdateUIprintPreview Checked%PrintUseViewportColors% vPrintUseViewportColors, Apply &viewport colour adjustments
+    Gui, Add, Checkbox, xs y+10 gupdateUIprintPreview Checked%PrintColorMode% vPrintColorMode, Print &with colours
+    Gui, Font, Underline
+    Gui, Add, Text, x+40 hp +0x200 gBtnOpenPrinterOptions, Additional options
+    Gui, Font, Normal
     If (filesElected>1)
        Gui, Add, Text, xs y+10, % groupDigits(filesElected) " files are selected for printing."
 
@@ -55563,7 +55566,8 @@ PanelPrintImage() {
     Gui, Add, UpDown, vPrintTxtSize gupdateUIprintPreview Range25-999, % PrintTxtSize
     GuiAddColor("x+2 w55 hp", "TextInAreaFontColor", "Text colour")
     GuiAddPickerColor("x+2 hp w27", "TextInAreaFontColor")
-    GuiAddSlider("TextInAreaFontOpacity", 10, 255, 255, "Opacity", "updateUIprintPreview", 1, "x+5 w" EditWid2//2 " hp")
+    widu := (PrefsLargeFonts=1) ? EditWid*2 : Floor(EditWid*1.5)
+    GuiAddSlider("TextInAreaFontOpacity", 10, 255, 255, "Opacity", "updateUIprintPreview", 1, "x+5 w" widu " hp")
 
     Gui, Add, Text, xs y+15, Text alignment and style:
     GuiAddDropDownList("xs y+5 w" editWid " gupdateUIprintPreview Choose" TextInAreaAlign " AltSubmit vTextInAreaAlign", "Left|Centre|Right", "Text horizontal alignment")
@@ -55581,7 +55585,7 @@ PanelPrintImage() {
     If (filesElected>1)
        Gui, Add, Button, x+5 hp wp gBtnStartPrintingNow, &Active only
 
-    Gui, Add, Button, x+5 hp gBtnOpenPrinterOptions, &More options
+    ; Gui, Add, Button, x+5 hp gBtnOpenPrinterOptions, &More options
     Gui, Add, Button, x+5 hp w80 gBtnCloseWindow, &Cancel
     uiPopulateFontsList("TextInAreaFontName", "SettingsGUIA")
     repositionWindowCenter("SettingsGUIA", hSetWinGui, PVhwnd, "Print image: " appTitle)
