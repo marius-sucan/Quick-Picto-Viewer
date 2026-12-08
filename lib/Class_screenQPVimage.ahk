@@ -179,7 +179,7 @@ Class screenQPVimage {
      {
          hFIFimgA := externHandle[1]
          This.ActiveFrame := frameu
-         This.Frames := (externHandle[2]>1) ? externHandle[2] : 0
+         This.Frames := (externHandle[2]>0) ? externHandle[2] : 0
      }
 
      If !hFIFimgA

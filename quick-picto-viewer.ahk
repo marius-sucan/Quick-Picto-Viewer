@@ -20921,12 +20921,12 @@ undoRedoHugeImagesAct() {
       }
 
       sTime := A_TickCount
-      tFrames := frameu := 1
+      frameu := 1
       imgPath := viewportQPVimage.ImgFile
       viewportQPVimage.DiscardImage()
       killQPVscreenImgSection()
       Sleep, 1
-      viewportQPVimage.LoadImage(imgPath, frameu, 0, 1, [hFIFimgA, tFrames, 0, sTime], 1)
+      viewportQPVimage.LoadImage(imgPath, frameu, 0, 1, [hFIFimgA, 0, 0, sTime], 1)
       SoundBeep 900, 100
       RemoveTooltip()
       currentImgModified := 1
@@ -21169,7 +21169,7 @@ convertImageIntoHugeImage(newW, newH, quality, clr:=0) {
    killQPVscreenImgSection()
    currentImgModified := 1
    imgIndexEditing := currentFileIndex
-   r := viewportQPVimage.LoadImage(imgPath, 1, 0, 1, [hFIFimgA, 1, 0, sTime], 1)
+   r := viewportQPVimage.LoadImage(imgPath, 1, 0, 1, [hFIFimgA, 0, 0, sTime], 1)
    If r
    {
       modus := (quality>=8) ? "new-image" : "resize"
@@ -21259,11 +21259,11 @@ HugeImagesConvertClrDepth(modus) {
       fileType := FreeImage_GetFileType(imgPath, 1)
       actions := Round(viewportQPVimage.actions)
 
-      tFrames := frameu := 1
+      frameu := 1
       viewportQPVimage.DiscardImage()
       killQPVscreenImgSection()
       Sleep, 1
-      viewportQPVimage.LoadImage(imgPath, frameu, 0, 1, [hFIFimgA, tFrames, 0, sTime], 1)
+      viewportQPVimage.LoadImage(imgPath, frameu, 0, 1, [hFIFimgA, 0, 0, sTime], 1)
       SoundBeep 900, 100
       currIMGdetails.HasAlpha := InStr(ColorsType, "rgba") ? 1 : 0
       currIMGdetails.RawFormat := fileType " | " imgType
@@ -22596,13 +22596,13 @@ HugeImagesCropResizeRotate(w, h, modus, x:=0, y:=0, zw:=0, zh:=0, givenQuality:=
       If (diffu>70)
          PrintPosX := "X"
 
-      tFrames := frameu := 1
+      frameu := 1
       imgPath := viewportQPVimage.ImgFile
       actions := Round(viewportQPVimage.actions + 1)
       viewportQPVimage.DiscardImage()
       killQPVscreenImgSection()
       Sleep, 1
-      viewportQPVimage.LoadImage(imgPath, frameu, 0, 1, [hFIFimgA, tFrames, 0, sTime], 1)
+      viewportQPVimage.LoadImage(imgPath, frameu, 0, 1, [hFIFimgA, 0, 0, sTime], 1)
       If isVarEqualTo(modus,"resize", "new-image","rotate90")
       {
          oimgBPP := FreeImage_GetBPP(hFIFimgA)
@@ -104500,7 +104500,7 @@ LoadFimFile(imgPath, noBPPconv, noBMP:=0, frameu:=0, sizesDesired:=0, ByRef newB
 
   If (isImgSizeTooLarge(imgW, imgH) && screenMode=1)
   {
-     viewportQPVimage.LoadImage(imgPath, frameu, 0, 1, [hFIFimgA, tFrames, 0, sTime, displayICC], 1)
+     viewportQPVimage.LoadImage(imgPath, frameu, 0, 1, [hFIFimgA, (tFrames>1) ? tFrames - 1 : 0, 0, sTime, displayICC], 1)
      If (viewportQPVimage.LoadTime>256)
         preventUndoLevels := 1
      Return "very-large"
