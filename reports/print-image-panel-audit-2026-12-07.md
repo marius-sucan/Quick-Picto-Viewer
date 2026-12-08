@@ -53,9 +53,9 @@ and 15: finding 14 in `de444f8`, finding 15 in `9b37c52`. Before the fixes, 11, 
 the first time. Seen in passing G is new. Seen in passing C is fixed too, on Marius's answers to decision 18, in
 `5fab20f`, `2e5a9e6`, `de4afaa` and `4718618`; each of its places was run first at `e71dc24` with a fifth kit (under «How
 this was checked»), and all held; two follow-ups came after a review of those fixes, on Marius's answers to decision 19,
-in `780769a` and `d7dede5`. Seen in passing H is new; its huge-image half is fixed in `d7dede5`. Open: finding 11's busy
-wait, findings 12 and 16, the small things but a, f and i, seen in passing F and G, and the warnings of H. Line numbers
-stay those of `4cf1e35`.
+in `780769a` and `d7dede5`. Seen in passing H is new and fixed: its huge-image half in `d7dede5`, its warnings in
+`44538a8`, on Marius's answer to decision 20, after each warning was run at `2655cf8`. Open: finding 11's busy wait,
+findings 12 and 16, the small things but a, f and i, and seen in passing F and G. Line numbers stay those of `4cf1e35`.
 
 ## Terms
 
@@ -771,7 +771,7 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
   (`panelWinCollapsed=1`), its widget shown, 2 s later still; PG3.2, a pick of 0.7 s: the panel comes back. A real pick
   that quick is rare; it holds for every panel with a pipette (read).
 
-- **H. Frame counts that are an index, or either** (read for the warnings; run for huge-image mode): the warnings that
+- ✅ **H. Frame counts that are an index, or either** (run): the warnings that
   an edit or a save keeps only the current frame print `currIMGdetails.Frames`, the last frame's index, as the number of
   frames, and leave two-page images out (`currIMGdetails.Frames>1`): `alertReduceColorDepth()` :17399,
   `alertReduceSaveColorDepth()` :17432, `warnHugeImageNotFIM()` :21107 and `saveHugeVPimageFile()` :61041, so a
@@ -785,8 +785,15 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
   pass 0 instead of 1 (:20924, :21172, :21262, :22599). With it, CH: `totalFramesIndex` 2 and 1, «[1/3]», «2 / 3»,
   «3 / 3», the third Ctrl+Up wraps to page 1; a photo moved into huge-image mode has no frames, as before (CH.5). The
   undo, colour-depth and crop/resize/rotate edits of a huge image were read, not run. The object's own FreeImage loader
-  still stores the count (:158), but no caller reaches it: every `LoadImage()` call passes `externMode=1`. The warnings
-  are open.
+  still stores the count (:158), but no caller reaches it: every `LoadImage()` call passes `externMode=1`.
+
+  The warnings, run on 2026-12-08 (batch CW: three.tif and two.tif, then wide3.tif and wide2.tif in huge-image mode):
+  at `2655cf8` all four read «has 2 frames or pages» for three pages and stayed silent for two, so an edit or a save
+  dropped the second page without a word; the two-page huge-image save wrote its file. At `e71dc24` the two huge-image
+  ones read «has 3» and «has 2», since there the field held the page count until `d7dede5`, which made them wrong too.
+  Fixed in `44538a8`, on Marius's answer to decision 20: all four warn from two pages and give the page count. With it,
+  every warning reads «has 3 frames or pages» and «has 2 frames or pages», and the two-page huge-image save stops at its
+  question. The edit warning ran through `mergeViewPortEffectsImgEditing()`; the other three were called directly.
 
 ---
 
@@ -863,6 +870,8 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
 19. After decision 18's fixes: at which frame should a playing animation be recorded as seen, now that two-frame ones
     play? In huge-image mode, record the page count in H, or fix it at its root? **Answered** in `780769a` and
     `d7dede5`: at its third frame, or at its last when it has two; the root fixed now.
+20. Seen in passing H's warnings: warn from two pages and give the page count, in all four, or only in the two
+    huge-image ones that `d7dede5` broke? **Answered** in `44538a8`: all four.
 
 ---
 
@@ -1031,7 +1040,14 @@ each of the four fixes, and `steps/loadstages.sh` loads each on the stock AutoHo
 
 `F5-CS` ran on `780769a`'s text, `F6-*` on `d7dede5`'s (`steps/mkfix2.py` builds both, and `lib6/` with its
 `Class_screenQPVimage.ahk`); CF, CJ and CG gave the same lines on it as on `4718618`'s, but for window titles that CJ
-logged only from its later runs.
+logged only from its later runs. For decision 20:
+
+- **CW**: three.tif and two.tif: the save warning (`alertReduceSaveColorDepth()`, answered «Cancel») and the start of
+  an edit (`mergeViewPortEffectsImgEditing()`); then wide3.tif and wide2.tif in huge-image mode, as in CH:
+  `warnHugeImageNotFIM()` («Cancel») and `saveHugeVPimageFile()` («No»). Each box's text is logged.
+
+Its results: `H-CW` at `e71dc24` (with that commit's `lib/`, `steps/e71lib/`), `H2-CW` at `2655cf8`, `F7-CW` on
+`44538a8`'s text (`steps/out/s7.ahk`, from `steps/mkfix3.py`).
 
 Not run: Windows; a real print; the printer's own dialog; the pipette on the real screen (run only with the 2026-12-08
 kit's stand-ins); Escape during a batch; a PDF (the runs used TIFFs, which take the same lines); an image opened in
