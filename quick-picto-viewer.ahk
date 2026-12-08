@@ -59570,20 +59570,22 @@ PanelInsertTextArea() {
     Gui, Add, Tab3, %tabzDarkModus% gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Text|Styling|Colours%bonusTabs%
     Gui, Tab, 1
     hEditField := GuiAddEdit("x+15 y+15 Section w" txtWid " r10 gupdateUIInsertTextPanel vUserTextArea", UserTextArea, "Text to draw")
-    Gui, Add, Button, gBtnFntDlgInsertText, Font options
+    Gui, Add, Button, gBtnFntDlgInsertText, Font &picker
     GuiAddEdit("x+2 hp w" widu " gupdateUIInsertTextPanel limit3 -multi number -wantCtrlA -wantTab -wrap veditF1", TextInAreaFontSize, "Font size")
     Gui, Add, UpDown, vTextInAreaFontSize Range5-995, % TextInAreaFontSize
-    widu := (PrefsLargeFonts=1) ? 30 : 25
-    GuiAddCheckbox("x+2 yp hp+1 w" widu " gupdateUIInsertTextPanel Checked" TextInAreaFontBold " vTextInAreaFontBold", "Bold", "B")
-    GuiAddCheckbox("x+2 yp hp wp gupdateUIInsertTextPanel Checked" TextInAreaFontItalic " vTextInAreaFontItalic", "Italic", "I")
-    GuiAddCheckbox("x+2 yp hp wp gupdateUIInsertTextPanel Checked" TextInAreaFontUline " vTextInAreaFontUline", "Underline", "&U")
-    GuiAddCheckbox("x+2 yp hp wp gupdateUIInsertTextPanel Checked" TextInAreaFontStrike " vTextInAreaFontStrike", "Strikethrough", "S")
+    widu := (PrefsLargeFonts=1) ? 40 : 28
+    GuiAddCheckbox("x+2 hp+1 w" widu " gupdateUIInsertTextPanel Checked" TextInAreaFontBold " vTextInAreaFontBold", "Bold", "B")
+    GuiAddCheckbox("x+2 hp wp gupdateUIInsertTextPanel Checked" TextInAreaFontItalic " vTextInAreaFontItalic", "Italic", "I")
+    GuiAddCheckbox("x+2 hp wp gupdateUIInsertTextPanel Checked" TextInAreaFontUline " vTextInAreaFontUline", "Underline", "&U")
+    GuiAddCheckbox("x+2 hp wp gupdateUIInsertTextPanel Checked" TextInAreaFontStrike " vTextInAreaFontStrike", "Strikethrough", "S")
+    GuiAddCheckbox("x+2 hp wp gupdateUIInsertTextPanel Checked" TextInAreaFlipV " vTextInAreaFlipV", "Flip text vertically", mainExecPath "\resources\toolbar\flip-v.png")
+    GuiAddCheckbox("x+2 hp wp gupdateUIInsertTextPanel Checked" TextInAreaFlipH " vTextInAreaFlipH", "Flip text horizontally", mainExecPath "\resources\toolbar\flip-h.png")
     ; GuiAddDropDownList("x+5 w" ddWid " Sort Choose1 gupdateUIInsertTextPanel vTextInAreaFontName", TextInAreaFontName)
-    Gui, Add, Checkbox, x+5 hp +0x1000 gupdateUIInsertTextPanel Checked%TextInAreaAutoWrap% vTextInAreaAutoWrap, Word-&wrap
-    GuiAddDropDownList("xs y+5 wp+20 gupdateUIInsertTextPanel Choose" TextInAreaCaseTransform " AltSubmit vTextInAreaCaseTransform", "No transform|CAPITALIZED|lowercase|Title Case|Leet speak", "Text case transformation")
-    GuiAddCheckbox("x+5 wp-35 hp+1 gupdateUIInsertTextPanel Checked" TextInAreaFlipV " vTextInAreaFlipV", "Flip text vertically", "Flip V")
-    GuiAddCheckbox("x+5 wp hp gupdateUIInsertTextPanel Checked" TextInAreaFlipH " vTextInAreaFlipH", "Flip text horizontally", "Flip H")
-    GuiAddButton("x+5 hp w" ml " gBTNapplyCaseTransfm vbtn5", ">", "Apply text case transformation in the edit field")
+    wa := (PrefsLargeFonts=1) ? 150 : 102
+    GuiAddDropDownList("xs y+5 w" wa " gupdateUIInsertTextPanel Choose" TextInAreaCaseTransform " AltSubmit vTextInAreaCaseTransform", "No transform|CAPITALIZED|lowercase|Title Case|Leet speak", "Text case transformation")
+    Gui, Add, Button, x+1 hp gBTNapplyCaseTransfm vBtn5, Apply case
+    Gui, Add, Checkbox, x+10 hp +0x1000 gupdateUIInsertTextPanel Checked%TextInAreaAutoWrap% vTextInAreaAutoWrap, Word-&wrap
+    ; GuiAddButton("x+5 hp w" ml " gBTNapplyCaseTransfm vbtn5", ">", "Apply text case transformation in the edit field")
 
     ha := (PrefsLargeFonts=1) ? 27 : 18
     wa := (PrefsLargeFonts=1) ? 145 : 100
