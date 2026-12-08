@@ -397,7 +397,7 @@ Global PasteInPlaceGamma := 0, PasteInPlaceSaturation := 0, PasteInPlaceHue := 0
    , userJpegSubsampling := 2, userJpegProgressive := 0, userSaveImgLossless := 0, userJxlEffort := 7
    , userSaveImgCompressionLvl := 3, userGifPaletteDithering := 1, userGifPaletteTransparency := 0
    , UsrCopyMoveOperation := 2, jpegDesiredOperation := 1, copyMoveDoLastOption := 4
-   , DrawLineAreaLineGenerator := 0
+   , DrawLineAreaLineGenerator := 0, PrintDoFlipuH := 0, PrintDoFlipuV := 0
 
 #Include %A_ScriptDir%\Lib\module-interface.ahk
 EnvGet, realSystemCores, NUMBER_OF_PROCESSORS
@@ -55447,9 +55447,7 @@ UIresponderPrintPreview(a, m_event) {
 }
 
 PanelPrintImage() {
-    Global PrintCopies, SelectedPrinteru, PrintDoFlipuH, PrintDoFlipuV, PrinterPageInfos
-         , PrintUserText, editF1, PickuTextInAreaFontColor
-
+    Global PrintCopies, SelectedPrinteru, PrinterPageInfos, PrintUserText, editF1, PickuTextInAreaFontColor
     If AnyWindowOpen
        Return
 
@@ -55803,7 +55801,6 @@ batchImgPrinting(PrintOptions, multiFramesMode:=0, givenFile:=0, totalPages:=0) 
    doStartLongOpDance()
    backCurrentSLD := CurrentSLD
    CurrentSLD := ""
-
    filesElected := (multiFramesMode=1) ? totalPages : getSelectedFiles(0, 1)
    If (multiFramesMode=1 && PrintPDFpagesRange=3)
       filesElected := endIndex - startIndex + 1
@@ -55812,6 +55809,11 @@ batchImgPrinting(PrintOptions, multiFramesMode:=0, givenFile:=0, totalPages:=0) 
    labelu := (multiFramesMode=1 || framePreviewsMode=1) ? "pages" : "images"
    alabelu := (multiFramesMode=1 || framePreviewsMode=1) ? "pages" : "files"
    showTOOLtip("Printing " groupDigits(filesElected) A_Space labelu ", please wait")
+   ; avoid creating printing jobs too fast
+   delayu := (filesElected>10) ? 1500 : 3500
+   If (filesElected>35)
+      delayu := (filesElected>70) ? 500 : 1000
+
    Loop
    {
       If (determineTerminateOperation()=1)
@@ -55819,11 +55821,6 @@ batchImgPrinting(PrintOptions, multiFramesMode:=0, givenFile:=0, totalPages:=0) 
          abandonAll := 1
          Break
       }
-
-      ; avoid creating printing jobs too fast
-      delayu := (countFilez>10) ? 1500 : 3500
-      If (countFilez>35)
-         delayu := (countFilez>70) ? 500 : 1000
 
       If (A_TickCount - lastInvoked>delayu)
       {
@@ -55860,13 +55857,14 @@ batchImgPrinting(PrintOptions, multiFramesMode:=0, givenFile:=0, totalPages:=0) 
 
          zPlitPath(imgPath, 1, OutFileName, OutDir)
          r := printImageNow(oBitmap, PrintOptions, 0, 1, OutFileName)
-         ; r := Gdip_SaveBitmapToFile(oBitmap, "E:\Sucan twins\photos test\SLDs\freeimage-tests\tif-tests\" OutFileName A_Index ".jpg")
          trGdip_DisposeImage(oBitmap)
          If r
             failedFiles++
          Else
             countFilez++
-         lastInvoked := A_TickCount
+
+         If !r
+            lastInvoked := A_TickCount
       }
 
       If (A_TickCount - prevMSGdisplay>3000)
