@@ -85697,7 +85697,7 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
     {
        autoChangeDesiredFrame("start", imgPath)
        SetTimer, autoChangeDesiredFrame, % animPlaybackDelay()
-       If (mustRecordSeenImgs=1 && desiredFrameIndex=2 && gdiBMPchanged=1)
+       If (mustRecordSeenImgs=1 && desiredFrameIndex=Min(2, totalFramesIndex) && gdiBMPchanged=1)
           recordSeenIMGdbEntry(imgPath, currentFileIndex)
     } Else
     {
