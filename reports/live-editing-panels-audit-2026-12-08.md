@@ -1,0 +1,807 @@
+# Live image-editing panels audit, 2026-12-08
+
+Scope: the fifteen panels QPV opens as live image-editing tools (`createSettingsGUI(…, isImgLiveEditor=1)` :28355),
+with what their controls, previews and Apply run, and the plumbing they share:
+
+- 23 «Fill shapes in selected area» (`PanelFillSelectedArea()` :53037), 25 «Erase selected area» (:53965), 68 «Fill
+  behind image» (:54014), 65 «Draw shapes in selected area» (:53290), 30 «Draw parametric lines» (:53597);
+- 24 «Paste in place» and 31 «Advanced live transform» (`MainPanelTransformArea()` :49924), 32 «Insert text in image»
+  (:59575), 81 «Generate symmetries» (:53801), 55 «Desaturate selected area» (:53753), 74 «Adjust image colours
+  (legacy)» and 10 «Adjust viewport image view» (one builder, `coreColorsAdjusterWindow()` :94500), 89 «Adjust image
+  colours» (`PanelAdjustColorsSimpleWindow()` :94704);
+- 64 «Brushes tool» (`PanelBrushTool()` :46956), 66 «Colour bucket tool» (`PanelFloodFillTool()` :53906), 70 «Define
+  alpha mask» (`PanelSoloAlphaMasker()` :53178), and the alpha-mask tabs that panels 23, 24/31, 32, 70, 74 and 89 add
+  (`uiADDalphaMaskTabs()` :59710, `updateUIalphaMaskStuff()` :49458, `generateAlphaMaskBitmap()` :15585);
+- the shared plumbing: `createSettingsGUI()`, `CloseWindow()` :102695, `applyIMGeditFunction()` :6170,
+  `corelivePreviewsImageEditing()` :6261, the collapsed widget (`CreateCollapsedPanelWidget()` :26702,
+  `toggleImgEditPanelWindow()` :94449), `BTNopenPrevPanel()` :53235, `openPreviousPanel()` :27922,
+  `quickBarUndoReopen()` :27965, and the menus shown while a live tool is open (`InvokeMenuBarEditorFile()` :69508,
+  `BuildImgLiveEditMenu()` :72412, `createMenuLiveTools()` :72197).
+
+Line numbers are `quick-picto-viewer.ahk` on `development` at `532e39e`. The audit changed no code.
+
+Thirty-three findings, a list of small things and one thing seen in passing. Each one says how it was checked: **run**
+means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means it follows from
+the code and was not run. Every finding was run; parts of findings 21, 23, 28, 32 and 33 are read. Nothing was run on
+Windows. Each run carries a tag such as EC.2 or EH.4: the two letters name
+its batch (listed under «How this was checked»), the number its step in the batch's log.
+
+## Terms
+
+- **A live tool**: a panel opened with `isImgLiveEditor=1`. It draws its effect over the image in the viewport (the
+  **preview**) and changes the image only at **Apply**. Panels are named here by their ID, the value of `AnyWindowOpen`
+  while they are open (23 is the fill panel).
+- **Huge-image mode**: the image held by FreeImage (`viewportQPVimage.imgHandle` set) instead of GDI+. QPV uses it for
+  images beyond GDI+'s limits; «Convert / teleport viewport image to FreeImage» (`MenuPerformTeleportToFIM()`) puts any
+  image in it, which is how the runs reached it. Its undo keeps rectangles of the image (`recordUndoLevelHugeImagesNow()`);
+  the **huge undo history** is the list of those.
+- **Saved, read back**: the panels keep their options under `HKCU\Software\Quick Picto Viewer\PanelOptions`. `RegAction(1,
+  name)` writes one (**saved**); the panel's `ReadSettings*()` reads them when it opens (**read back**), clamped to a
+  range. A setting that is never saved returns to the script's start-up value at the next start.
+- **A submit**: `Gui, Submit` copies each control's value into its variable. A panel's `updateUI*()` handler does it at
+  every control change, and its write timer then saves the options.
+- **The alpha-mask tabs**: the «Alpha mask» and «Paint mask» tabs that `uiADDalphaMaskTabs()` adds to a panel; the second
+  one turns on painting of the mask with a brush (**alpha painting**).
+- **Marked files**: files selected in the files list (`markedSelectFile>0`), which some panels process as a batch.
+- **A dab**: one stamp of the brush; a stroke is a row of dabs along the mouse's path.
+- **MP**: megapixels, millions of pixels.
+- **The kit**: the test scripts in `.claude/scratch/edit-panels-audit-2026-12-08/` that start the real app under Wine,
+  drive it and log what it does (under «How this was checked»).
+
+## Summary
+
+| # | Finding | Panel | Harm | Checked |
+|---|---------|-------|------|---------|
+| 1 | With files marked in the list, «Desaturate» and «Adjust image colours (legacy)» replace the selection with the whole image, and Apply edits the whole image | 55, 74 | high | run |
+| 2 | «Link RGB thresholds» is ignored by the huge-image Apply and by the batch: only red is thresholded | 89 | high | run |
+| 3 | «Fill behind image» on a huge image without alpha leaves «Fill behind» ticked and greyed; every fill on huge images is then refused | 68, 23 | high | run |
+| 4 | After «Random patterns» or «Texture», the fill panel on a huge image blanks «Shape fill mode» and saves the blank; fills then go wrong on any image | 23 | high | run |
+| 5 | Huge-image brush: Undo restores only the selection's box; strokes outside it stay | 64 | high | run |
+| 6 | Huge-image transform with «Erase the initially selected area»: Undo cannot bring the erased area back | 31 | high | run |
+| 7 | On a huge image, the viewport colours, legacy colours and symmetry panels convert the image to GDI+, drop its undo history, and do not open | 10, 74, 81 | medium-high | run |
+| 8 | The brush angle's randomizer pins every positive angle to 0° | 64 | medium | run |
+| 9 | Setting the brush's symmetry centre blanks the cloner's source X | 64 | medium | run (the offsets), read (the DLL's use) |
+| 10 | Insert text on a huge image leaves roundness at 33 and drops the selection's rotation and cavity | 32 | medium | run |
+| 11 | «Gradient tiling mode» is saved under a wrong key; tiling 2-4 is lost at the next start | 23 | medium | run |
+| 12 | Pattern «Amount / Style / Detail» and the texture sliders return to their defaults when the panel is opened again | 23 | medium | run (new patterns, texture), read (old patterns) |
+| 13 | Opening «Draw shapes» or «Draw parametric lines» on a huge image saves «Continuous» line style (and «Centred» pen alignment) over the user's | 65, 30 | medium | run (65), read (30) |
+| 14 | Opening the fill panel on a huge image saves «Glass effect: Not activated» over the user's | 23 | medium | run |
+| 15 | Insert text: «Flip text horizontally», «Apply blur effect» and «Rotate text by 90°» are never saved | 32 | medium | run |
+| 16 | Five panels with alpha-mask tabs save the brush type as 1 or 2: the brush panel forgets Cloner, Smudge, Eraser… | 64 + 5 | medium | run (70), read (the others) |
+| 17 | Brush options changed less than 0.3 s before closing the panel are not saved | 64 | medium | run |
+| 18 | Cancel in «Adjust image colours (legacy)» resets the viewport's colour mode and colour depth, and saves that | 74, 10 | medium | run |
+| 19 | Huge image: «Wetness» 21 and 22 mix the start colour with the vertically mirrored pixel | 64 | medium | run |
+| 20 | Symmetry «Align to selection area»: the offset sliders show one part of the pattern and Apply writes another | 81 | medium | run |
+| 21 | Huge image: the flood fill's selection-mode shortcut steps into «Use alpha mask», which the panel does not offer there | 66 | medium | run (Wine), read (Windows) |
+| 22 | «Stacked ridgelines» preview keeps the old band colours after the second colour changes | 23 | low | run |
+| 23 | A pattern applied without a preview reuses the layout of an earlier selection or of the welcome screen | 23 | low | run (earlier selection), read (welcome screen) |
+| 24 | In the alpha-mask tabs, «Airbrush mode» does nothing | 70 + 5 | low | run (70), read (the others: same builder) |
+| 25 | «Fill behind image»: «Roundness» runs the fill panel's handler; the value is not saved | 68 | low | run |
+| 26 | «Draw parametric lines», «Circular / Polar»: freehand drawing stays on while its box is greyed | 30 | low | run |
+| 27 | «Apply tool / Enter» is listed for the viewport colours and brush panels, and closes them | 10, 64 | low | run |
+| 28 | Flood fill toolbar sliders: the panel's slider is not updated and the value is not saved | 66 | low | run (not saved), read (the panel's slider) |
+| 29 | Alpha painting in «Adjust image colours (legacy)» never remembers the grey used | 74 | low | run |
+| 30 | A brush stroke started within 0.35 s of the last one is not recorded for undo | 64 | low | run |
+| 31 | Symmetry's Apply calls the alpha masker in preview mode: the mask's blur is about half | 81 | low | run |
+| 32 | The alpha-mask preview leaks a bitmap per frame when the selection crosses the image or window edge | alpha tabs | low | run |
+| 33 | A fill that fails leaks a copy of the image and keeps an expanded canvas | 23 | low | run (leak), read (canvas) |
+
+## 1. With files marked, «Desaturate» and «Adjust image colours (legacy)» edit the whole image
+
+**Checked:** run EC.2.
+
+The preview of panels 55 and 74 is `livePreviewSimpleColorsAdjustImage()` (:57790), shared with panel 89. When files are
+marked it replaces the selection with the whole image (:57814-57819):
+
+```
+If markedSelectFile
+{
+   EllipseSelectMode := imgSelX1 := imgSelY1 := 0
+   trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
+   imgSelX2 := imgW, imgSelY2 := imgH
+}
+```
+
+These are the global selection variables. The reset fits panel 89 only: with files marked, its Apply refuses to edit the
+image in the viewport and offers the batch instead (:58050). Panels 55 and 74 have no batch and no such check: their
+Apply (`BtnGraySelectedArea()` :57965, `BtnAdjustColorsImgSelectedArea()` :58005) then desaturates or recolours the whole
+image. With «Invert selection area» ticked, Apply is refused instead, since everything is selected.
+
+**Run EC.2:** two files marked, an ellipse selection 60,50-200,150: after the panel opened and drew one preview, the
+selection was 0,0-480,320 with `EllipseSelectMode=0`, for 55, 74 and 89; it stayed so after the panel closed. With no file
+marked, the selection was unchanged.
+
+**Fix direction:** limit the reset to panel 89 (`extraMode` is blank only for it), or drop it there too and let 89's batch
+ignore the selection.
+
+## 2. «Link RGB thresholds» is ignored on huge images and in batches
+
+**Checked:** run EG.1 (huge image), EK.11 (batch).
+
+With «Link RGB thresholds» ticked (the default, :377) the G and B sliders are disabled and the R value stands for all
+three. The preview (:57872-57873), the normal Apply (`AdjustColorsSimpleSelectedArea()` :17887-17889) and the «No colour
+filters» test (:58042-58043) substitute it:
+
+```
+threB := (userImgAdjustLinkThresholds=1) ? userImgAdjustThreR : userImgAdjustThreB
+threG := (userImgAdjustLinkThresholds=1) ? userImgAdjustThreR : userImgAdjustThreG
+```
+
+The huge-image Apply (`HugeImagesApplyGenericFilters()` :22511) and the batch worker (`coreFreeImageSimpleColorsAdjust()`
+:104369) pass `userImgAdjustThreR, userImgAdjustThreG, userImgAdjustThreB` as they are, so green and blue get their hidden
+sliders' values, usually -1 (no threshold).
+
+**Run EG.1:** a grey image (left half 100, right half 200), link on, RGB threshold 32768: the normal Apply gave 0,0,0
+and 255,255,255; the same Apply in huge-image mode gave 0,100,100 and 255,200,200.
+
+**Run EK.11:** the batch worker `coreFreeImageSimpleColorsAdjust()` on the same grey image, with the same settings, wrote 0,100,100 and 255,200,200.
+
+## 3. «Fill behind image» on a huge image without alpha blocks every later fill
+
+**Checked:** run EH.3.
+
+On a huge image «Fill behind image» sets `FillAreaDoBehind := 1` and opens the fill panel instead (:54015-54019). That
+panel shows «Fill behind (semi-) transparent pixels» ticked, and disabled unless the image has alpha (:58181-58182); its
+Apply refuses when the image is not 32-bit (:58375-58381). No menu entry checks for alpha (:69341, :72211, :108848).
+`FillAreaDoBehind` is not saved, and on huge images nothing resets it: the panel's «Reset» does not either.
+
+**Run EH.3:** a huge 24-bit image: the panel opened ticked and greyed; Apply answered «You have selected to fill behind
+semi-transparent pixels. However, the current image does not seem to have an alpha channel or is not a 32-bit image.
+Operation abandoned.». «Fill shapes» opened afterwards showed the same ticked, greyed box and gave the same refusal. The
+user cannot untick it; it lasts until the fill panel opens on a normal image or QPV restarts. On a 32-bit image without
+alpha the Apply passes and the «behind» fill changes nothing (read).
+
+## 4. After «Random patterns» or «Texture», the fill mode goes blank on a huge image
+
+**Checked:** run EF.4 (blank and saved), EK.6b and EL.3 (the fills that follow).
+
+On huge images the «Shape fill mode» list has four rows (`bonusDl` :53131); a saved «Random patterns» (5) or «Texture» (6)
+is chosen past its end, the list shows nothing, and the next submit sets `FillAreaColorMode` blank. The write timer saves
+the blank, and the read back accepts it: nothing clamps this variable outside `RegAction(act, "FillAreaColorMode",, 2, 1,
+6)` (:50370), which gives the blank in memory back as its default.
+
+**Run EF.4:** mode 6 on a normal image, then the fill panel on a huge image: the list showed nothing,
+`FillAreaColorMode` was blank, and after one control change the registry held a blank.
+
+**What follows:** the huge-image preview and Apply then test `FillAreaColorMode=1` false and fill opaque with the first
+colour, ignoring «Opacity» (:18987-18988, :22307-22308). Back on a normal image the list stays blank, `drawFillSelGradient()`
+makes no brush, and Apply fails (finding 33's path) until a mode is chosen again or QPV restarts.
+
+**Run EK.6b:** a huge image, red at opacity 128 over white: with the mode blank the pixel became 255,0,0; with «Solid
+colour» 255,127,127. **Run EL.3:** the mode blank in memory and in the registry, the fill panel on a normal image: the list
+showed nothing, and each Apply said «Failed to create gradient bitmap: drawFillSelGradient(). Tool cannot be applied.»
+and «Failed to fill selected area»; the image was unchanged.
+
+## 5. Huge-image brush: Undo restores only the selection's box
+
+**Checked:** run EJ.1.
+
+`ActPaintBrushNow()` (:82807) records the huge undo before a stroke from `InitHugeImgSelPath()` (:82941-82948):
+
+```
+useSelArea := (editingSelectionNow=1 && BrushToolOutsideSelection>1) ? 1 : 0
+If (isLarge=1 || useSelArea=1)
+{
+   …
+   objuSel := InitHugeImgSelPath(0, imgW, imgH)
+   If (isLarge=1)
+      recordUndoLevelHugeImagesNow(objuSel.bX1, objuSel.bY1, objuSel.bImgSelW, objuSel.bImgSelH)
+```
+
+`InitHugeImgSelPath()` returns the selection's box whenever a selection is shown, whatever the brush's «Ignore selection»
+or «Paint outside selection» says. A stroke outside that box is not in the undo record: Ctrl+Z leaves it on the image. The
+flood fill's huge path records the whole image in the same case (`allView`, :22449, :22476). Recording the whole image at
+every stroke is slow on a huge image; a stroke's bounding box would be the cheap record, but the box is known only after
+the stroke.
+
+**Run EJ.1:** a huge image, a selection 60,50-120,100, «Ignore selection», a magenta stroke along y=280 from x=200 to 300
+(the kit fed the stroke loop a mouse path): the pixel 250,280 went from white to magenta, and after Undo it was still
+magenta. A control stroke inside the box, at 90,75, was undone back to red.
+
+## 6. Huge-image transform with «Erase the initially selected area» cannot be undone
+
+**Checked:** run EN.1.
+
+`HugeImagesApplyPasteInPlace()` (:21988) erases the source area first with recording off (:22139-22151), then pastes
+with a record of the destination's box, taken after the erase (:22173):
+
+```
+r := HugeImagesApplyGenericFilters("erase initially selected area", 0, 0, 0)    ; allowRecord=0
+…
+r := HugeImagesApplyGenericFilters(friendly, 1, hFIFimgA, 0)                    ; records the destination box
+```
+
+The huge undo keeps one rectangle per level. Undo puts back the destination box as it was after the erase: the source
+area stays transparent. The normal path records the whole bitmap (`wrapRecordUndoLevelNow()`) and is right.
+
+**Run EN.1:** a huge 32-bit image, the red area 20,20-120,90 moved to 300,200-400,270 with «Erase» on: after Apply the
+source pixel 40,40 had alpha 0 and the destination 350,235 was red. The first Undo turned the destination blue again and
+left the source at alpha 0; a second Undo swapped the destination back to red (the record holds one rectangle), and the
+source stayed at alpha 0.
+
+## 7. On a huge image, panels 10, 74 and 81 convert the image and do not open
+
+**Checked:** run EB.1, EB.2, EB.4.
+
+`createSettingsGUI()` (:28380) calls `downscaleHugeImagesForEditing()` (:17456) for every live tool that is not in its
+list of panels that handle huge images, and returns on its answer 1, «converted»:
+
+```
+rzx := isVarEqualTo(IDwin, 12, 23, 24, 25, 30, 31, 32, 55, 64, 65, 66, 70, 89) ? 0 : downscaleHugeImagesForEditing()
+If (rzx<0 || rzx=1)
+   Return
+```
+
+Below 536.7 MP it asks nothing: it makes a GDI+ bitmap at GDI+'s size limits, discards the FreeImage image and
+`recordUndoLevelHugeImagesNow("kill")` empties the huge undo history. Then the panel does not open. A second press opens
+it on the GDI+ image. This has been so since the gate was written (`e555678`).
+
+Panel 10, «Adjust viewport image view» (Shift+U), only changes how the viewport shows the image, yet it takes the same
+path.
+
+**Run EB:** a teleported 480×320 image: Shift+U's panel, «Generate symmetries» and «Adjust image colours (legacy)» each
+showed «Please wait, resizing image to 480 x 320 pixels», left the FreeImage image gone (huge undo actions 1 → 0) and
+`AnyWindowOpen=0`. «Fill behind image» and the fill panel kept the huge image.
+
+## 8. The brush angle's randomizer pins every positive angle to 0°
+
+**Checked:** run EJ.3.
+
+The angle slider runs -180 to 180 (:47044) and the stroke passes `BrushToolAngle + 180`, 0 to 360, to the DLL in degrees.
+With «Angle» randomness above 0 the result is clamped to 0..180 (:82927, and per dab :83095):
+
+```
+thisToolAngle := clampInRange(thisToolAngle + gR, 0, 180)
+thisToolAngle := clampInRange(BrushToolAngle + 180 + gR, 0, 180)
+```
+
+Every positive angle, set by hand or by «Auto-rotate» while the pen moves right or down, gives 180 for every dab: a level
+ellipse with no randomness. Angles just below 0 lose the upper half of their spread. Textured brushes turn their texture
+by the same value (:82977). The bound should be 360 (or the value wrapped).
+
+**Run EJ.3:** soft brush, aspect 60, random angle 30, a stroke of eight dabs: at angle +60 (passed as 240) the stroke start
+and every dab got 180; at angle -60 (120) they got 114, 134, 126, 94, 115, 146, 112, 122, 131.
+
+## 9. «Set centre» for symmetry blanks the cloner's source
+
+**Checked:** run EH.5 (the variable), EJ.4 (the offsets in a stroke), read (the DLL's use of a blank offset).
+
+The cloner keeps its source in `tinyPrevAreaCoordX/Y`. The symmetry centre pick, `BtnSetBrushSymmetryCoords()` (:5863,
+line 5870) and `setNewBrushSymmetryPoints()` (:5888), sets `tinyPrevAreaCoordX := "n"` and then `""`; Y is left as it
+was. The cloner's X offset (:83324-83333) is then `cur_tkX - ""`, blank, while Y still uses the old source: the source
+the user set is gone, without a word. What the DLL makes of the blank offset (passed as a `double`) was not traced
+(read).
+
+**Run EH.5:** source 40/30, then `setNewBrushSymmetryPoints()`: X blank, Y 30. **Run EJ.4:** cloner, source 40/40 (set
+by the kit, not through «Define source»): a dab at 300,280 had the offset 260,240; after the centre pick a dab at 300,240
+had the offset «blank»,200.
+
+## 10. Insert text on a huge image leaves roundness at 33 and drops rotation and cavity
+
+**Checked:** run EF.1.
+
+`HugeImagesApplyInsertText()` sets the shared selection options for its background box (:21526-21529):
+
+```
+orr := FillAreaShape
+FillAreaShape := 2
+FillAreaRectRoundness := 33
+VPselRotation := innerSelectionCavityX := innerSelectionCavityY := 0
+```
+
+Only `FillAreaShape` is restored (:21535), and the selection's coordinates (:21544-21546). The normal renderer saves and
+restores the roundness (:13639-13642).
+
+**Run EF.1:** rotation 30, roundness 70, cavity 0.2: after Apply, rotation 0, roundness 33, cavity 0. The selection
+outline loses its rotation and cavity at once. `FillAreaRectRoundness` goes into every selection undo record, and
+«Draw shapes», which never reads it back, then draws rounded rectangles at 33.
+
+## 11. «Gradient tiling mode» is saved under a wrong key
+
+**Checked:** run EC.1.
+
+`ReadSettingsFillAreaPanel()` (:50378) lacks the empty section argument its neighbours have:
+
+```
+RegAction(act, "FillAreaGradientWrapped", 2, 1, 5)       ; section "2", type 1 [0/1], min 5
+```
+
+The value goes under `…\Quick Picto Viewer\2`, and the read back treats it as a 0/1 flag: «Tiled - flip X», «- flip Y»
+and «- flip X/Y» (2-4) read back as the start-up value 5, «No gradient tiling».
+
+**Run EC.1:** tiling 3 saved: `PanelOptions` had no value, the key `\2` held 3; a read with the start-up value gave 5.
+
+## 12. Pattern knobs and texture sliders return to their defaults
+
+**Checked:** run EE (tab 1: no reset), EE2 (the new patterns and texture); read (the old patterns' 10/1/1).
+
+The three sliders under the pattern list serve every fill mode. `updateUIfillPanel()` relabels them for the mode when
+the «Fill» tab is shown (:58196-58225), and `GuiSetSliderProperties()` (:110237) resets a slider to its default whenever
+its label changes (:110241). The panel builds them with the gradient labels («Scale: $€%», «Position A», «Position B»,
+:53147-53149), so the first time the tab is shown after the panel opens every label changes, and Amount/Style/Detail
+(patterns 8-23) become 50/0/5, the old patterns' knobs 10/1/1, texture's scale and size 100/30/30; the write timer then
+saves the defaults.
+
+**Run EE2:** «Phyllotaxis» at 80/7/2, saved; panel closed and opened again: on tab 1 still 80/7/2; with tab 2 shown,
+50/0/5 in memory and in the registry. «Texture» at 150/90/120 came back as 100/30/30. A reset on a change of mode may be
+meant; on reopening it loses the user's values.
+
+## 13. Opening «Draw shapes» or «Draw parametric lines» on a huge image overwrites line style
+
+**Checked:** run ED.4 (panel 65), read (panel 30).
+
+On a huge image `PanelDrawShapesInArea()` sets `DrawLineAreaDashStyle := 1` (:53322), and `PanelDrawParametricLines()`
+also `DrawLineAreaContourAlign := 2` (:53618), because huge images draw only continuous, centred lines. Both are then
+saved by the panels' write timers as the user's choices.
+
+**Run ED.4:** «Dashes» (3) saved; the shapes panel on a huge image and one control change: the registry held 1. Back on
+normal images the panels open on «Continuous» (and «Centred»).
+
+## 14. Opening the fill panel on a huge image overwrites «Glass effect»
+
+**Checked:** run EH.2.
+
+`PanelFillSelectedArea()` sets `FillAreaGlassy := alphaMaskingMode := 1` on huge images (:53084); the write timer saves
+`FillAreaGlassy` (`alphaMaskingMode`'s writer is skipped in huge mode). Same pattern as finding 13.
+
+**Run EH.2:** glass 4 saved; the fill panel on a huge image: the registry held 1.
+
+## 15. Three «Insert text» boxes are never saved
+
+**Checked:** run ED.3.
+
+`ReadSettingsTextInArea()` saves «Flip text vertically» twice and «Flip text horizontally» never (:59521-59522):
+
+```
+RegAction(act, "TextInAreaFlipV",, 1)
+RegAction(act, "TextInAreaFlipV",, 1)
+```
+
+«Apply blur effect» (`TextInAreaDoBlurs`, :59683) and «Rotate text by 90°» (`TextInAreaVerticalia`, :59649) have no line
+at all, while the blur amounts they switch on are saved.
+
+**Run ED.3:** all four ticked and saved: only `TextInAreaFlipV` was in the registry.
+
+## 16. Panels with alpha-mask tabs save the brush type as 1 or 2
+
+**Checked:** run ED.2 (panel 70), read (the others).
+
+`uiADDalphaMaskTabs()` clamps the global `BrushToolType` for its two-row brush list (:59770):
+
+```
+BrushToolType := clampInRange(BrushToolType, 1, 2)
+```
+
+and the handlers of panels 23, 24/31, 32, 70 and 89 schedule `WriteSettingsBrushPanel()` (:58320, :49454, :59949,
+:58344, :57332). The brush panel has eight types: Cloner, Eraser, Effects, Smudge, Pinch and Bulge (3-8) become «Soft
+edges brush» (2) once one of those panels opens and a control changes. Panel 74 changes it in memory only; the brush panel
+reads the saved value back when it opens.
+
+**Run ED.2:** type 5 saved; «Define alpha mask» opened (2 in memory), one control change: the registry held 2, and the
+brush panel opened on 2. The drop-down is bound to `vBrushToolType`, so the mask tab needs a variable of its own.
+
+## 17. Brush options changed just before closing are lost
+
+**Checked:** run EH.4.
+
+`updateUIbrushTool()` saves 0.3 s after a change (`SetTimer, WriteSettingsBrushPanel, -300`, :47798, :47829, :47879).
+`ReadSettingsBrushPanel()` writes texture, blur strength, wetness, cloner, colour effects and every pen-pressure option
+only while `AnyWindowOpen=64` (:50489). A close within 0.3 s resets `AnyWindowOpen` first, and `CloseWindow()` writes no
+brush options.
+
+**Run EH.4:** blur strength 5 → 77, close after 0.1 s: the registry held 5; after 0.7 s: 77.
+
+## 18. Cancel in «Adjust image colours (legacy)» resets the viewport's colours
+
+**Checked:** run EI.1.
+
+Panel 74 works through the viewport's colour pipeline: opening it moves the viewport's colour depth into the panel
+(`DesaturateAreaLevels := usrColorDepth`, :94538) and sets `usrColorDepth := 1`. Every close of 74, Apply or Cancel,
+then runs (:102771-102779):
+
+```
+usrColorDepth := imgFxMode := 1
+ColorDepthDithering := DesaturateAreaDither
+INIaction(1, "ColorDepthDithering", "General")
+INIaction(1, "usrColorDepth", "General")
+INIaction(1, "imgFxMode", "General")
+```
+
+**Run EI.1:** viewport in greyscale (`imgFxMode` 2) with 4-bit colour depth; panel 74 opened and cancelled: 1 and 1 in
+memory and in the INI. The settings of «Adjust viewport image view» (10) are gone though nothing was applied. After an
+Apply the reset is needed; whether Cancel should restore them is a decision (below).
+
+## 19. Huge image: «Wetness» 21 and 22 read the mirrored pixel
+
+**Checked:** run EJ.2.
+
+For wetness 21 and 22 the stroke starts with the colour under the cursor (:82891):
+
+```
+coloruA := (isLarge=1) ? FreeImage_GetPixelColor(viewportQPVimage.imgHandle, kX, kY, 1) : Gdip_GetPixelColor(whichBitmap, kX, kY, 1)
+```
+
+`kY` counts from the top; FreeImage counts rows from the bottom (`lib/freeimage-wrapper.ahk`:906). The per-dab sampling
+in the same function flips it (`imgH - tkY`, :83203). On a huge image the start colour comes from the row as far from the
+bottom as the cursor is from the top.
+
+**Run EJ.2:** a huge image, simple brush, wetness 22, one dab at 40,40 on red: the start colour read was 0xffffff, the
+white of the mirrored row 279.
+
+## 20. Symmetry: the offset sliders preview one area and Apply writes another
+
+**Checked:** run EK.2.
+
+With «Align to selection area», «Offset X/Y» choose which part of the pattern fills the selection. The preview scales by
+the selection's size and caps the offset at one selection width (`livePreviewSymmetricaImgArea()` :57530, lines
+57607-57611):
+
+```
+mxz := clampInRange(ozw - zw, 0, zw)            ; zw: the selection, ozw: the pattern
+tx := Round(zw * (UserSymmetricaSelOffX/200))
+offX := clampInRange(tx, 0, mxz)
+```
+
+Apply moves over the whole free range (`SymmetrySelectedArea()` :20357, lines 20426-20429):
+
+```
+nmX := clampInRange(zw - nw, 1, zw)             ; zw: the pattern, nw: the selection
+offX := Round(nmX * (UserSymmetricaSelOffX/200))
+```
+
+They agree only when the selection is half the pattern. A 200 px selection on a 1000 px image at 100 %: the preview
+shows columns 200-400, Apply writes 800-1000.
+
+**Run EK.2:** a 480×320 image, selection 0,0-100,320, Offset X at 100 %: the preview took the offset 95 in its
+456-pixel pattern (21 % of the width), Apply 380 of 480 (79 %).
+
+## 21. Huge image: the flood fill's selection-mode shortcut steps into a hidden mode
+
+**Checked:** run EF.2 and EG.2 (Wine), read (Windows).
+
+On huge images the panel lists three selection modes and turns a saved 4, «Use alpha mask», into 1 (:53949-53951).
+Shift+K (`toggleBrushDrawInOutModes()`, also on the toolbar and in the menus) cycles 1-4 anyway and chooses the row
+(:81914):
+
+```
+FloodFillSelectionMode := clampInRange(FloodFillSelectionMode + 1, 1, 4, 1)
+```
+
+**Runs EF.2, EG.2:** from «Flood inside», two presses: the tooltip said «ALPHA MASK SELECTION», `FloodFillSelectionMode`
+was 4, the list still showed «Flood outside»; after a control change the variable was 3 (Wine keeps the old row when a
+`Choose` is past the end). On Windows `CB_SETCURSEL` past the end clears the list (read), so the submit would leave the
+mode blank, and the huge fill would ignore the selection. Before any submit, mode 4 acts as «Flood inside» on huge images
+(read). The shortcut should stop at 3 there.
+
+## 22. «Stacked ridgelines» preview keeps the old band colours
+
+**Checked:** run EK.3.
+
+`coredrawWelcomeImg()` (:76118) returns its cached pattern while its key is unchanged (:76132-76136). The ridgeline bands
+mix with the second colour (`p.bgr`, :76218, used at :77468), and the key does not hold `FillArea2ndColor`. A change of
+the second colour redraws the gradient layer (its own key has the colour) but gets the cached bands; Apply, which never
+uses that cache, has the new colour. The key also lacks the drawing size, so after a zoom the preview stretches the
+old-sized bitmap until another option changes (that part may be a speed trade).
+
+**Run EK.3:** after a first preview, the second colour set to FFFFFF and then 000000: both previews got the cached bands
+(the kit's log line in `coredrawWelcomeImg()`: «cache hit=1»); Apply drew them anew with 000000.
+
+## 23. A pattern applied without a preview reuses an old layout
+
+**Checked:** run EL.1 (an earlier selection), read (the welcome screen).
+
+For the new patterns, Apply draws in the frame of the last drawn layout (`prevObj`: size, angle, the a..d alphas), so
+that the result matches the preview (`drawFillSelGradient()` :19691-19699, `coredrawWelcomeImg()` :76155-76156,
+:76191-76196). It checks only that the pattern type matches. With the live preview off (or skipped, e.g. a selection
+off the viewport) the frame can belong to another selection, or to the welcome screen (random angle, window size): the
+pattern comes out stretched to the new box and turned by the old angle.
+
+**Run EL.1:** «Phyllotaxis» previewed on a wide selection 40,100-440,160 (a frame of 190×28); live preview off; a tall
+selection 200,20-260,300: Apply drew 60×280 in the 190×28 frame. With the preview on, the preview redrew in a 28×133
+frame and Apply used that.
+
+## 24. In the alpha-mask tabs, «Airbrush mode» does nothing
+
+**Checked:** run EF.3 (panel 70), read (the other panels: the same builder).
+
+The box is the only control of `uiADDalphaMaskTabs()` with a fixed handler, `gupdateUIbrushTool` (:59773), and
+`updateUIbrushTool()` returns at once unless the brush panel is open (:47714). Nothing submits it: the next stroke keeps
+the old mode and the change is not saved.
+
+**Run EF.3:** panel 70, painting tab, simple brush: the box unticked, `BrushToolOverDraw` still 1.
+
+## 25. «Fill behind image»: «Roundness» is not saved
+
+**Checked:** run EH.1.
+
+Panel 68 builds «Roundness» with the fill panel's handler (:54055, `"updateUIfillPanel"`), which returns unless panel 23
+is open. The slider's own preview follows the drag, but the handler that schedules `WriteSettingsFillBehindAreaPanel()`
+never runs.
+
+**Run EH.1:** roundness 10 → 90 ending with `updateUIfillPanel()`: the registry kept 10 and the panel reopened on 10;
+with `updateUIfillBehindPanel()`, 90 and 90.
+
+## 26. «Circular / Polar»: freehand drawing stays on while its box is greyed
+
+**Checked:** run EI2.
+
+`updateUIdrawParamLinesPanel()` disables «Freehand draw mode» for generator 7 with «Line generator» ticked (:56650-56651),
+but `isFreeHandModus()` counts 7 as freehand (:9954):
+
+```
+linez := (AnyWindowOpen=30 && (DrawLineAreaBorderCenter<4 || DrawLineAreaBorderCenter=7 || DrawLineAreaLineGenerator=0)) ? 1 : 0
+actu := (DrawLineAreaBorderCenter<4 || DrawLineAreaLineGenerator=0) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
+```
+
+**Run EI2:** generator 7, «Line generator» ticked: the box ticked and disabled, `isFreeHandModus(5)` 1. A click inside the
+selection starts a new box instead of moving it, and the user cannot untick the box there.
+
+## 27. «Apply tool / Enter» is listed for panels 10 and 64, and closes them
+
+**Checked:** run EA.1, EA.4 (menu bar), EK.10 (context menu).
+
+The menu bar's File menu (:69522) and the viewport's context menu (:72425) leave out the panels that have nothing to apply,
+but a comma is missing:
+
+```
+If (!isVarEqualTo(AnyWindowOpen, 10  64, 66) && imgEditPanelOpened=1)
+```
+
+`10  64` joins into `1064`, so only 66 is left out. For panels 10 and 64 the item runs `applyIMGeditFunction()`, whose
+last branch closes the panel.
+
+**Run EA:** the File menu listed «Appl&y tool / Enter» with panel 10 and panel 64 open, as with 23; the call closed both.
+**Run EK.10:** with panel 10 open the context menu recorded «Collapse tool panel», «Cancel / close panel», «Apply tool»,
+«Apply colour effects inside selection»…
+
+## 28. Flood fill toolbar sliders leave the panel stale and do not save
+
+**Checked:** run EK.9 (not saved), read (the panel's slider).
+
+`tlbrFloodFillSlidersInvoker()` (:108217-108222) gives the toolbar's opacity and similarity sliders the handler `dummy`;
+the brush's twin passes `updateUIbrushSoloSlidersTool`, which updates the panel's slider and saves. The fill uses the
+new value, but the panel's slider shows the old one, the «tolerance below 3» enabling of updateUIfloodFillPanel() is not
+redone, and the value is lost at the next start.
+
+**Run EK.9:** «End» on the toolbar's similarity slider: `FloodFillTolerance` 255, the registry still 10; «Home» on the
+panel's own slider: 0, and the registry 0.
+
+## 29. Alpha painting in «Adjust image colours (legacy)» never remembers the grey
+
+**Checked:** run EL.4.
+
+When alpha painting is turned off, `toggleAlphaPaintingMode()` (:81535) saves `brushAclrAlpha`/`brushBclrAlpha` and only
+then sets them from the brush colours (:81721-81724); turning it on reads them back from the registry first (:81636-81637).
+So the value saved is the one read when painting started. Panels 23, 24/31, 32, 70 and 89 save the new grey through their
+own write timers; panel 74's handler does not, so there the registry never changes.
+
+**Run EL.4:** panel 74, the registry holding ffFFff: painting on gave ffFFff; with 202020 used, off: 222222 in memory,
+the registry still ffFFff; on again: ffFFff. The same with C0C0C0. Every activation brings back the saved white.
+
+## 30. A stroke within 0.35 s of the previous one is not recorded
+
+**Checked:** run EJ5.
+
+At the end of a stroke `ActPaintBrushNow()` copies the image to `UserMemBMP` and records undo only if the previous stroke
+ended more than 350 ms before (:83295). A quick second dab is painted but not recorded: Undo goes back past both, Redo
+brings back only the first. Readers of `UserMemBMP` (the flood fill, :82664) miss the dab until the next recorded stroke.
+The gate looks like a debounce for the undo list, which would not need to skip the `UserMemBMP` copy.
+
+**Run EJ5:** two dabs, A then B at once: the undo levels went 0 → 2 after A and stayed 2 after B, and `UserMemBMP`
+lacked B; Undo removed both, Redo brought back A only. Two dabs 0.8 s apart: 2 → 4 levels, and Redo brought back both.
+
+## 31. Symmetry's Apply calls the alpha masker in preview mode
+
+**Checked:** run EL.5.
+
+`SymmetrySelectedArea()` calls `realtimePasteInPlaceAlphaMasker(1, zBitmap, …)` (:20449). Every other Apply passes 0
+(insert text :18033, desaturate :20055, the colour tools :17799, :17892). In preview mode `generateAlphaMaskBitmap()`
+takes the viewport bitmap for «current image» masks (:15634) and scales a mask image's blur by the selection's size
+(:15703-15704), and the masker keeps the result cached: the same mask gives a different edge with this tool.
+
+**Run EL.5:** the mask «Image bitmap» of the main image, blur 100, one selection: Symmetry's Apply called the masker with
+previewMode 1 and blurred the mask by 46; Desaturate's Apply with previewMode 0, and 84.
+
+## 32. The alpha-mask preview leaks a bitmap per frame
+
+**Checked:** run EM (selection past the edge), read (`minimizeMemUsage`).
+
+When the selection reaches past the image or the window, `livePreviewAlphaMasking()` crops the mask with
+`getRectFromBitmap()` (:54347), which returns a new bitmap, and never frees it (the dispose is commented out). With
+`minimizeMemUsage` on, `generateAlphaMaskBitmap()` does not cache (:15815-15819) and the whole mask it returns each frame
+leaks too. Dragging a slider or the selection piles them up.
+
+**Run EM:** «Define alpha mask», a linear gradient, «Limit selection to image bounds» off, selection 300,200-600,400 on a
+480×320 image: ten previews left ten more live bitmaps made by `getRectFromBitmap()` (2 → 12); ten more with the
+selection inside the image left none.
+
+## 33. A failed fill leaks a copy of the image
+
+**Checked:** run EL.3 (the leak), read (the expanded canvas).
+
+`FillSelectedArea()` (:18271) clones the whole image, then returns on a failed core fill (:18334-18339) without
+disposing the clone or calling `coreFillSelectedArea("kill")`. If the canvas had been expanded for a selection past the
+edge, the expansion stays and the selection is not restored. Finding 4's blank mode reaches this path at every Apply.
+
+**Run EL.3:** three Applies with finding 4's blank mode: the live GDI+ bitmaps QPV tracks went 57 → 57 → 58 → 59.
+
+## Small things
+
+✅ marks a fixed one.
+
+a. **«Switch live tool» checks the wrong entry** (read): `createMenuLiveTools()` checks and disables «Adjust image
+   colours» when panel 74 is open (:72243), but that entry opens panel 89 (:72217); with 89 open nothing is checked, and
+   choosing it again only logs «You cannot reopen the same window». «&Insert te&xt» has two mnemonics.
+
+b. **The chosen pattern is never saved** (run ED.1): `FillAreaWelcomePattern` has no `RegAction`; the registry held
+   nothing after a save, and the list starts on «Horizontal lines» at every start.
+
+c. **Slider ranges differ from the read-back clamps** (read), so an end value moves by one or more after a restart: text,
+   border and background opacity 2-255 vs 3-255 (:59665-59676, :59534-59544); `imgColorsFXopacity` 3-255 vs 2-255
+   (:94514, :94669); line thickness up to 1400 on images over 250 MP vs 700 (:53367, :53696, :50412, :53571); eraser
+   opacity 0-255 vs 4-255 (:53993, :53973); texture size 10-250 vs 0-200 (:58225-58226, :50375-50376); flood fill
+   opacity 3-255 vs 4-255 and tolerance 0-255 vs 0-256 (:53935, :53944, :47475, :47481); brush size 1-990, 2-980, 2-950
+   vs 2-990; `alphaMaskPreviewOpacity` 1-255 vs 10-255 (:53216, :50467).
+
+d. **Settings never saved** (read): `DrawLineAreaCropShape`, `DrawLineAreaPolarMode`, `DrawLineAreaPolarSection`,
+   `DrawLineAreaThickScale`, `DrawLineAreaMitersBorder`, `FillAreaBlurAmount`, `FillAreaDoBehind`, `EraseAreaUseAlpha`,
+   `BlendModesPreserveAlpha`, `BlendModesFlipped`, `UserSymmetricaCenteringMode`, `FloodFillEightWays`,
+   `FloodFillCartoonMode`, `FloodFillSelectionMode`, `BrushToolBlendMode`, the `BrushToolRandom*` options,
+   `BrushToolSymmetryX/Y`, `BrushToolPenData` (no `RegAction` or `INIaction` names any of them). Symmetry's hue, saturation, brightness and contrast sliders (`BlurArea*`)
+   are saved only by the blur panels' readers (:54573-54584). Some are surely meant for the session only.
+
+e. **`BtnDrawShapeSelectedArea()` submits the wrong panel** (read): it calls `updateUIfillPanel("noPreview")` (:58407),
+   which returns at once in panel 65. No effect found: every control already submits through its own handler.
+
+f. **`PasteInPlaceOrientation` reads back clamped to 1-7** (:49806) for a four-row list (:50192): only an old or
+   hand-edited 5-7 reaches it, and then the next submit leaves it blank.
+
+g. **«Sliced pie» reads inverted** (read): ticked draws an open arc, unticked a pie wedge (`createPiePath()`
+   :23773-23781). The fill panel forces 0 (:53090) and «Fill behind image» 1 (:54037), so the two fill different shapes
+   for the same partial ellipse.
+
+h. **Small GDI+ leaks** (read): the erase preview on a huge image under 32 bits replaces its checkers brush by a black one
+   and leaks the brush and its 4×4 bitmap at each redraw (:54190-54201); `HugeImagesDrawParametricLines()` leaks one path
+   per Apply for generators 4-8 (:21766-21778); `livePreviewHugeImageFillSelArea()` disposes a bitmap while its bits are
+   locked and leaks the gradient bitmap and a path when a lock fails (:18970-18980); `ActFloodFillNow()` leaks a
+   full-image clone and its Graphics when a selection-mode fill returns 0 (:82737-82776); `MainPanelTransformArea()`
+   keeps the FreeImage copy of a pasted file when the panel fails to open on a huge image (:50010-50033, :50059-50068).
+
+i. **The flood fill refuses the first row and column** (read): `ActFloodFillNow()` tests `kX<1 || kY<1` (:82685) and
+   answers «Please click inside the image» there.
+
+j. **Dead or idle branches** (read): `coreDrawLinesStuffTool()`'s `DrawLineAreaBlendMode>0` (:23658) is always true, so
+   its gamma branch never runs (`>1` was likely meant); `TextInAreaValign=13` (:18129) can never be; `drawFillSelGradient()`
+   compares the colours, not their opacities, with 254 (:19742), in a block its caller can never reach (:19251-19252,
+   :19270).
+
+k. **Brush leftovers** (read): the «Size × 2/4» label is set when the panel is built (:47037) and is wrong after moving
+   between normal and huge images with the panel open; a «Replace» blend mode left from the soft brush forces airbrush on
+   the simple brush and the eraser, whose blend list is hidden (:83025, :83379).
+
+l. **Alpha-mask leftovers** (read): `generateAlphaMaskBitmap()` takes the size of `externBMP`, a 0/1 flag, instead of
+   the bitmap (:15644), so the mask image's size is not in the preview's cache key; `Choose%uiPasteInPlaceAlphaDrawMode%`
+   on a check box (:59771) does nothing; while alpha painting, a click on the transform panel's «Paint alpha mask» tab
+   moves `CurrentPanelTab` past the last tab (`BtnTabsInfoUpdate()` :51938-51942).
+
+m. **Panel 74's «Invert selection area»** (read) is `EraseAreaInvert`, shared with panels 25 and 55: it is saved at Apply
+   (:58015) but panel 74 never reads it back, so it shows whatever the erase or desaturate panel loaded last.
+
+n. **`UpdateUIadjustVPcolors()` passes undefined `actionu, b`** to `livePreviewsImageEditing()` (:95307): panel 74's
+   slider drags skip the 25 ms slider debounce and redraw at every event.
+
+o. **The fill-behind preview is not clipped to the shape** (read, preview only): outside an ellipse or triangle it shows
+   the image faded over the hatch (:54429-54440), where Apply leaves the image as it is.
+
+p. **`compositingQuality` sits in the PageUnit slot** (read): `trGdip_GraphicsFromImage(A_ThisFunc, newBitmap, 7, 4,
+   compositingQuality)` at :17746 and :17849; the other tools pass `7, 4,, compositingQuality`. Harmless: the area is
+   cleared before its one draw.
+
+q. **The Undo / Reopen bar shows after a refused Apply** (read): `applyIMGeditFunction()` calls `quickBarUndoReopen()`
+   whatever the tool's function did (:6213-6214), e.g. after «Operation abandoned».
+
+r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI()` stores 0 and `o_ImgQuality` there
+   (:28419, :28480).
+
+## Seen in passing
+
+✅ marks a fixed one.
+
+- **A. A test that is always false** (read): `WinClickAction()` tests `prevOpenedWindow[1, 1]=-1` (:10121), a field of a
+  number, which is always blank; the -1 it looks for is `prevOpenedWindow[1]`, set at :106450. Only the 400 ms half of the
+  guard of panels 1, 33 and 61 works.
+
+## Checked and found correct
+
+- F8 and the «Large UI fonts» and «Dark mode» rebuilds after panel 10 (run EA.2, EA.3): `openPreviousPanel()` calls
+  `coreColorsAdjusterWindow()` with no argument, which opens 10, not 74.
+- `imgFxMode := 1` in `applyIMGeditFunction()` and `createSettingsGUI()` sets the super-global: huge images show no
+  viewport effects.
+- «Fill behind image» on a huge image opens the fill panel with «Fill behind» ticked (:54015-54019): by design; finding 3
+  is about images without alpha.
+- The 350 ms gate of `corelivePreviewsImageEditing()` (:6287) clears the tool's preview right after an Apply; read as
+  keeping the preview off the result just applied (not run, intent not confirmed).
+- `DrawLineAreaBlendMode` is read back clamped to 26 by both readers (:50413, :53570): the cap of 24 noted with the
+  symmetry fixes of 2026-11-02 is gone.
+- The insert-text preview's cache key lacks rotation by 90° and the blend mode, both applied after the cached bitmap.
+- Symmetry has no huge-image branch: its Apply converts the image first (`mergeViewPortEffectsImgEditing()`).
+- The transform tool's 90° and 270° turns agree between GDI+ and FreeImage (:22065-22067); `HugeImagesApplyPasteInPlace()`'s
+  `mustCopy` covers the three view-aliasing cases.
+- The alpha-mask cache: only preview results are cached, and every caller that disposes or edits its result asks for a
+  fresh one.
+- The brush's huge-image clone source rebases FreeImage's bottom-up rows correctly (:83351-83358), and its stroke-time
+  wet sampling flips Y (:83203).
+- The drop-down sizes against their `Choose` and read-back ranges, other than findings 4 and 21 and small thing f.
+
+## Decisions to make before fixing
+
+1. **Finding 7.** Should «Adjust viewport image view» (10) skip the conversion on huge images? Should the other panels
+   open after converting, instead of needing a second press? Should QPV ask before converting below 536.7 MP, since the
+   huge undo history is lost?
+2. **Finding 5.** On a huge image, record the whole image when the brush ignores or paints outside the selection (slow
+   on each stroke), or a record of the stroke's box taken before it (needs the box first)?
+3. **Finding 12.** Reset the pattern and texture sliders only on a change of mode or pattern, and keep them on reopening?
+4. **Finding 15.** Save «Apply blur effect» and «Rotate text by 90°» with the other options, or keep them for the
+   session only? Flip H is plainly a slip.
+5. **Finding 16.** Give the mask tab's brush list its own variable (e.g. a separate `alphaBrushType`), or keep the shared
+   one and only stop the save?
+6. **Finding 18.** Should Cancel in panel 74 restore the viewport's colour mode, colour depth and dithering?
+7. **Finding 21.** Stop the shortcut at 3 on huge images, or offer «Use alpha mask» there?
+8. **Finding 26.** Is freehand drawing meant for «Circular / Polar» (then enable the box), or not (then drop 7 from
+   `isFreeHandModus()`)?
+9. **Finding 30.** Is the 350 ms gate meant to merge quick dabs into one undo step? If so, should it still update
+   `UserMemBMP`?
+10. **Small things d and g.** Which of the never-saved options are meant for the session only, and is «Sliced pie»
+    inverted on purpose?
+
+## How this was checked
+
+Three helper agents each read one group of panels (fill, erase, fill behind, shapes, lines; paste, transform, text,
+symmetry, desaturate, the colour panels; brush, flood fill, alpha masker and the mask tabs); I read the shared plumbing.
+Every finding of theirs reported here was read again at its lines before it went in, and every line cite was checked
+against its source line. The small things come from their notes and mine: their cites were checked against the source lines, but
+what they say beyond those lines is the reading of whoever found them; only b was run. The runs are mine.
+
+The kit is `.claude/scratch/edit-panels-audit-2026-12-08/`: `run.sh <tag> <test function>` (the print kit's runner,
+`print-fixes-14-15-2026-12-08/`), which copies the app with the repo's DLLs, deletes `PanelOptions` from the registry,
+appends `tests-base.ahk` (that kit's helpers) and `tests-ep.ahk` (this audit's batches) through `patch-pr.py` (OSD
+messages, tooltips and journal errors become log lines; its print stubs are idle here), and makes the test images with
+`mkimages.py` (480×320 photos; 200×100 greys of 100 and 200). Logs are in `results/<tag>.txt`. Huge-image mode came from
+«Convert / teleport viewport image to FreeImage» on a 480×320 image.
+
+Batches (the function is `testEp<letter>`), all at `532e39e`:
+
+- **A-EA**: menus, Apply and reopening with panels 10, 64, 23 (findings 27; F8 and the rebuild, found correct).
+- **A-EB**: panels 10, 81, 68, 74, 23 opened on a huge image (finding 7).
+- **A-EC**: gradient tiling saved and read (11); panels 55, 74, 89 with and without marked files (1).
+- **A-ED**: pattern knobs on tab 1, brush type, insert-text boxes, line style on a huge image (16, 15, 13; small thing b).
+- **A-EE**, **A-EE2**: pattern and texture sliders, reopened with tab 2 shown (12).
+- **A-EF**: insert text on a huge image, the flood fill shortcut, «Airbrush mode», the fill mode after «Texture» (10, 21,
+  24, 4).
+- **A-EG**: simple colour thresholds on a normal and a huge image; the flood fill shortcut then a submit (2, 21).
+- **A-EH**: fill-behind roundness, glass on a huge image, fill behind on a huge 24-bit image, brush options closed early,
+  the symmetry centre pick (25, 14, 3, 17, 9).
+- **A-EI**, **A-EI2**: Cancel in panel 74; polar freehand with and without «Line generator» (18, 26).
+- **A-EJ**, **A-EJ5**: brush strokes: huge-image undo, wetness start colour, angle randomizer, cloner after the centre
+  pick, two quick dabs (5, 19, 8, 9, 30).
+- **A-EK**: transform with erase (first try, superseded by A-EN), symmetry offsets, ridgeline cache, the toolbar slider,
+  the context menu, the batch thresholds, the huge-image fill opacity (20, 22, 28, 27, 2, 4).
+- **A-EL**: the pattern frame without preview, the failed fills, alpha painting in panel 74, the mask in Symmetry and
+  Desaturate (23, 33, 4, 29, 31).
+- **A-EM**: the mask preview with the selection past the image (32).
+- **A-EN**: transform with «Erase» on a huge image, then Undo twice (6).
+
+For the later batches `ep-patch.py` changes the scratch copy after `patch-pr.py`: `ActPaintBrushNow()` reads the kit's
+mouse path (`epLClick()`, `epMouse()`) instead of the mouse, and log lines (`[kit] …`) report the brush angle, the wet
+start colour, the cloner offsets, the symmetry offsets, the pattern cache and frame, the masker's mode, the mask blur and
+the mask crop.
+
+Noise in the logs: «Error loading INI settings» journal lines (a new profile); Wine's «unimplemented function
+gdiplus.dll.GdipSetPenUnit» (the parametric lines' pens). Traps: under Wine a `GuiControl, Choose` past the end of a list
+keeps the old row (finding 21); finding 7 converted the teleported image when a later step opened panel 74, which spoiled
+A-EK's steps 7 and 8 (run again in A-EL); a selection set by the kit needs `defineRelativeSelCoords()`, or the next
+redisplay puts the old one back (A-EK's step 4, run again in A-EL), and «Limit selection to image bounds» clamps it to
+the image (A-EL's step 2, run again in A-EM); A-EJ's step 5 ran with no files list (run again in A-EJ5).
+
+Not examined: in A-EN the huge-image transform showed «Rotating the image at 90°» though no rotation was asked; the result
+was not turned.
