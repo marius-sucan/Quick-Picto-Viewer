@@ -45,8 +45,13 @@ thing i), more ranges, and a profile that already holds «|||». Each of the fou
 passing E, new. Before those fixes each finding was run again at `2a81959` with a third kit (under «How this was
 checked»), and held; finding 10 only in its range box, since Marius's `6ec8b4a` had made «Pages to print» open on
 «Current» again. Those runs also took up what had only been read: «Save» at finding 8's question, which turned out to
-drop the save panel, and the three panels of seen in passing B. Seen in passing F is new and open. Findings 11 to 16,
-the small things but a, f and i, and seen in passing C are open too. Line numbers stay those of `4cf1e35`.
+drop the save panel, and the three panels of seen in passing B. Seen in passing F is new and open. **2026-12-08:**
+Marius's `756e8a7` fixes finding 13 and changes finding 11 (the spacing taken from the batch's size, no wait after a
+failed job; the wait itself still keeps a core busy). Findings 14 and 15 are fixed, on Marius's answers to decisions 14
+and 15: finding 14 in `de444f8`, finding 15 in `9b37c52`. Before the fixes, 11, 13, 14 and 15 were run again at
+`594a2a8` with a fourth kit (under «How this was checked»), and 14 and 15 held; the pipette of finding 15 was run for
+the first time. Seen in passing G is new. Open: finding 11's busy wait, findings 12 and 16, the small things but a, f
+and i, and seen in passing C, F and G. Line numbers stay those of `4cf1e35`.
 
 ## Terms
 
@@ -85,11 +90,11 @@ the small things but a, f and i, and seen in passing C are open too. Line number
 | 8 | From the thumbnails with an unsaved edit, «Cancel» at the save question brings the question back until «Save» or «Discard» | medium | run | **fixed**, `4c08d09` |
 | 9 | Each preview update leaks a printer DC | medium | run | **fixed**, `7971a5b` |
 | 10 | «Pages to print» opens blank once the panel was used on a single-page image | low | run | **fixed**, `f98855a` |
-| 11 | A batch keeps a processor core busy while it waits between jobs | low | run | open |
+| 11 | A batch keeps a processor core busy while it waits between jobs | low | run | changed by Marius, `756e8a7`; the busy wait open |
 | 12 | Landscape is forgotten at the next start | low | run | open |
-| 13 | «Flip V» and «Flip H» are never remembered | low | run | open |
-| 14 | The preview stretches the page to its box: a landscape page looks squashed | low | run | open |
-| 15 | A colour chosen with the colour button or the pipette does not update the preview | low | run (button), read (pipette) | open |
+| 13 | «Flip V» and «Flip H» are never remembered | low | run | **fixed** by Marius, `756e8a7` |
+| 14 | The preview stretches the page to its box: a landscape page looks squashed | low | run | **fixed**, `de444f8` |
+| 15 | A colour chosen with the colour button or the pipette does not update the preview | low | run (the pipette from 2026-12-08) | **fixed**, `9b37c52` |
 | 16 | A focused file that cannot be shown stops the panel, also with other files selected | low | run | open |
 
 ---
@@ -475,6 +480,14 @@ The batch spaces its jobs (3.5 s apart for the first ten, then 1.5, 1 and 0.5 s,
 
 A batch of twenty files keeps a core busy for about 50 seconds.
 
+**Status: changed by Marius in `756e8a7`**: the spacing is set once, from the number of jobs the batch will send, where
+it followed the count of jobs sent so far, and a job that fails lets the next one start at once. The loop still has no
+`Sleep`, so the wait keeps a core busy.
+
+Runs at `594a2a8` (batch PW of the fourth kit): PW.4, three files: 17,590 ms of processor time in 17,668 ms, against
+50 ms in five idle seconds before, as PL.1. PW.5, three files, every job refused: no wait between them, 6.7 s in all,
+the time taken to draw the three pages.
+
 ---
 
 ## 12. Landscape is forgotten at the next start
@@ -502,6 +515,12 @@ the print use, while `WriteSettingsPrintPanel()` saves the globals, unchanged si
 - **PA.2**: «Flip V» ticked: the preview flips; the registry keeps 0. **PA.3**: «Print now» prints it flipped.
   **PA.4**: the panel opened again: «Flip V» unticked.
 
+**Status: fixed by Marius in `756e8a7`**: `PrintDoFlipuH` and `PrintDoFlipuV` are in the script's Global block.
+
+Runs at `594a2a8` (batch PW): PW.1, both flips ticked, «Print now»: the page printed flipped both ways, and the registry
+holds 1 for both; PW.2, the panel opened again: both ticked; PW.3, «Flip H» unticked, then «Cancel»: the registry holds
+0 for it, and the panel opens with it unticked.
+
 ---
 
 ## 14. The preview stretches the page to its box
@@ -519,6 +538,23 @@ Clicks in the preview follow the stretched picture (`UIresponderPrintPreview()` 
 matches what was clicked, but the shapes are wrong, and the margins drawn around the page shift a click by about 2 % of
 the page (read).
 
+**Status: fixed in `de444f8`**, on Marius's answers to decision 14: the preview draws a bitmap of the box's own size,
+the paper fitted and centred on a mid grey (808080), the printed page inside its margins, which stay white like the
+paper. `printImageNow()` hands the printable area's place in the box to `UIresponderPrintPreview()`, which keeps it in
+a `Static` and maps clicks to it: 0 to 100 % span the printable area, and a click on the margins or the grey clamps to
+its edge. Before the first preview, or if the box's size changed since, clicks map to the whole box, as before.
+
+Runs at `594a2a8`, before the fix (batches PP and PX of the fourth kit, PX with «Large UI fonts», the box captured with
+`WM_PRINT`; a 480×320 photo, proportion 1.50): fitted to the page, the photo showed at 1.377 in portrait and 0.818 in
+landscape (PX: 1.382 and 0.820); a click on the box's top-left corner put the image's corner 3 to 7 px in, and a click
+at a quarter of the box 2 to 5 px off. With the fix: 1.49 to 1.51 in both orientations at both sizes; the image's corner
+lands 0 to 2 px from the pixel clicked (1 % of the printable width is about 2 px), and a click on the grey puts it at
+the printable area's corner. Batch PT4, 15 preview updates in each orientation: the drawing step (from the preview
+branch's start to the page details, the box's bitmap included) takes 7.1 and 5.0 ms (portrait, landscape; medians)
+instead of 16.4 and 12.4 ms; the whole update 42 and 36 ms instead of 49 and 50 ms.
+
+Not run: Windows.
+
 ---
 
 ## 15. A colour picked does not update the preview
@@ -531,6 +567,19 @@ not one of them.
 - **PA.6**: «Text colour» set to FF0000 through the button (the dialog stubbed): stored and saved, no preview update.
 
 The preview catches up at the next change of another control. The pipette was not run (read).
+
+**Status: fixed in `9b37c52`**, on Marius's answer to decision 15: the refresh chains of
+`InvokeStandardDialogColorPicker()` and `StartPickingColor()` end with a branch for the print panel
+(`AnyWindowOpen=57`), which calls `updateUIprintPreview()`. A colour pasted with Alt+click and the right-click pipette
+reach the same branches (read).
+
+Runs at `594a2a8`, before the fix (batch PQ of the fourth kit; a text of size 400 on the page; the colour dialog answers
+00FFFF; for the pipette the kit counts the main window as active, `PixelGetColor` answers FF00FF, and the loop ends
+after 0.7 s, as at a click): the button and the pipette store and save the colour, with no preview update; the previews
+hold no text pixels of the new colour until the opacity changes (then 393 magenta). With the fix: one update after
+each, with 387 cyan and 387 magenta text pixels; the panel is shown again after the pipette.
+
+Not run: Windows; a pick from the real screen.
 
 ---
 
@@ -669,6 +718,12 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
   misled (read). `PrintPosY`, `PrintPosW` and `PrintPosH` are written by the print panel alone; `ResizeImageGDIwin()`
   also tests `PrintPosY="D"`, which a number never matches (read).
 
+- **G. A pipette pick within 350 ms leaves the panel collapsed** (run, with the kit's stand-in; read for the cause):
+  `StartPickingColor()` collapses the panel with `toggleImgEditPanelWindow("forced")` and calls it again after the pick
+  to show it, but `toggleImgEditPanelWindow()` ignores calls less than 350 ms apart. In the first PQ run at `594a2a8`
+  the stand-in ended the pick at once, and the print panel stayed collapsed (`panelWinCollapsed=1`), its widget shown.
+  A real pick that quick is rare; it holds for every panel with a pipette (read).
+
 ---
 
 ## Checked and found correct
@@ -723,12 +778,16 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
    in `7971a5b`: delete it once the sizes are read, and on every exit of a print; with seen in passing D.
 10. Finding 10: read the two «Pages to print» controls only when they exist? **Answered** in `f98855a`: yes, by the
     list's handle.
-11. Finding 11: a `Sleep` in the batch's wait, keeping the spacing of 3.5, 1.5, 1 and 0.5 s?
+11. Finding 11: a `Sleep` in the batch's wait, keeping the spacing of 3.5, 1.5, 1 and 0.5 s? **Changed** by Marius in
+    `756e8a7`: the spacing from the batch's size, no wait after a failed job; no `Sleep`.
 12. Finding 12: read the orientation as a range of 1 to 2 (type 2)?
-13. Finding 13: declare the two flips `Global` in `printSettingsObj()` too, or add them to the script's Global block (two
-    new super-globals)?
+13. Finding 13: declare the two flips `Global` in `printSettingsObj()` too, or add them to the script's Global block
+    (two new super-globals)? **Answered** by Marius in `756e8a7`: the script's Global block.
 14. Finding 14: keep the page's proportions in the box, and map clicks to the page inside it, margins left out?
-15. Finding 15: add the print panel to the refresh branches of the colour button and the pipette?
+    **Answered** in `de444f8`: yes; the paper centred on a mid grey (808080), the margins white, and the printable
+    area's place kept in a `Static` of `UIresponderPrintPreview()`.
+15. Finding 15: add the print panel to the refresh branches of the colour button and the pipette? **Answered** in
+    `9b37c52`: yes, both.
 16. Finding 16: from the thumbnails with files selected, open the panel on the first selected file that loads, or
     without leaving the thumbnails?
 17. Small things: which to fix, and for g, which label (for instance «Automatically fit image to page»)?
@@ -855,6 +914,26 @@ with `DM_IN_BUFFER` into its own defaults for the rest of the process (probes D2
 taken from the defaults came out A5). Windows does not. A real «More options» dialog would therefore hide finding 1
 under Wine; the kit's stand-in builds its DEVMODE without that flag.
 
-Not run: Windows; a real print; the printer's own dialog; the pipette, whose loop follows the real mouse; Escape during
-a batch; a PDF (the runs used TIFFs, which take the same lines); an image opened in huge-image mode from disk (only one
-moved there); the title bar's «X»; the layouts in dark mode.
+Kit of findings 11, 13, 14 and 15 (2026-12-08): `.claude/scratch/print-fixes-14-15-2026-12-08/` (README.txt), a copy of
+the third, run in the shared Wine prefix. `run.sh` takes the test function's full name (`testPrP`, not `P`). Its
+`patch-pr.py` also: holds the left button for three polls and puts the cursor at a given pixel of the preview box,
+inside `UIresponderPrintPreview()`; in `StartPickingColor()`, counts the main window as active, has `PixelGetColor`
+answer a given colour and ends the loop after 0.7 s, as a click does, and logs how the loop ended; times the preview
+(the whole `updateUIprintPreview()` call, and its drawing step, from the preview branch's start to the page details).
+Its `tests-pr.ahk` captures the preview box with `WM_PRINT` into `preview-NN-<name>.png`. New batches:
+
+- **PP**, **PX**: the preview in portrait and landscape with «adapt» ticked; clicks at the box's centre (which unticks
+  «adapt»), its top-left corner, a quarter of it and its bottom-right corner; PX with «Large UI fonts».
+- **PQ**: a text on the page; the colour button, then the pipette, then the opacity: preview updates and text pixels.
+- **PT4**: 15 preview updates in each orientation, timed.
+- **PW**: the two flips ticked, printed, the panel again, one unticked with «Cancel»; the processor time of a batch of
+  three, and a batch of three refused jobs.
+
+Its results: `R-*` at `594a2a8`, `F-*` on the fixed text (PP, PX, PT4 on `de444f8`'s, PQ on `9b37c52`'s).
+`measure-previews.py <results dir>` measures the captured previews: the photo's place and proportion, the paper, the
+text pixels. The earlier batches PA.7 and PM press «&More options», which Marius's `9c6c131` replaced with the
+underlined text «Additional options»: they would now log the button as missing.
+
+Not run: Windows; a real print; the printer's own dialog; the pipette on the real screen (run only with the 2026-12-08
+kit's stand-ins); Escape during a batch; a PDF (the runs used TIFFs, which take the same lines); an image opened in
+huge-image mode from disk (only one moved there); the title bar's «X»; the layouts in dark mode.
