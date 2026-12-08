@@ -62308,9 +62308,9 @@ PanelAutoColors() {
     Gui, Add, Button, xs y+20 h%thisBtnHeight% w%btnWid% Default gBTNdoAutoImgColors, % (thumbsDisplaying=1) ? "&Process images" : "&Auto-adjust"
     Gui, Add, Button, x+5 hp w%thisW% gBtnCloseWindow, C&ancel
     winPos := (prevSetWinPosY && prevSetWinPosX && thumbsDisplaying!=1) ? " x" prevSetWinPosX " y" prevSetWinPosY : 1
-    Tooltip
     repositionWindowCenter("SettingsGUIA", hSetWinGui, PVhwnd, "Auto-adjust image colours: " appTitle)
     GuiRefreshSliders()
+    Tooltip
 }
 
 BTNdoAutoImgColors() {
@@ -102201,7 +102201,7 @@ PanelImgAutoCrop() {
        defu := (thumbsDisplaying=1) ? "Default" : ""
        If (thumbsDisplaying!=1)
           Gui, Add, Button, x+5 hp w%btnWid% Default gBTNautoCropRealtime vmainBtnACT, &Viewport preview
-       Gui, Add, Button, x+5 hp wp %defu% gBTNsaveAutoCroppedFile vbtn3, &Process files
+       Gui, Add, Button, x+5 hp w%btnWid% %defu% gBTNsaveAutoCroppedFile vbtn3, &Process files
     } Else
     {
        btnWid -= 10
