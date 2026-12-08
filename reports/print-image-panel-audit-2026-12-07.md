@@ -551,7 +551,11 @@ at a quarter of the box 2 to 5 px off. With the fix: 1.49 to 1.51 in both orient
 lands 0 to 2 px from the pixel clicked (1 % of the printable width is about 2 px), and a click on the grey puts it at
 the printable area's corner. Batch PT4, 15 preview updates in each orientation: the drawing step (from the preview
 branch's start to the page details, the box's bitmap included) takes 7.1 and 5.0 ms (portrait, landscape; medians)
-instead of 16.4 and 12.4 ms; the whole update 42 and 36 ms instead of 49 and 50 ms.
+instead of 16.4 and 12.4 ms; the whole update 42 and 36 ms instead of 49 and 50 ms. Batch PY, Ctrl+click at three
+quarters of the box after a click at a quarter: W and H become 52 and 96 % in landscape, 51 and 76 % in portrait, of the
+printable area, and the photo's right edge lands 0 to 1 px from the pixel clicked. Batches PE (huge-image mode) and PI
+(a preview after the panel closed) ran at `594a2a8` and on `9b37c52`'s text: their logs differ only in the size of the
+bitmap put in the box.
 
 Not run: Windows.
 
@@ -718,11 +722,12 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
   misled (read). `PrintPosY`, `PrintPosW` and `PrintPosH` are written by the print panel alone; `ResizeImageGDIwin()`
   also tests `PrintPosY="D"`, which a number never matches (read).
 
-- **G. A pipette pick within 350 ms leaves the panel collapsed** (run, with the kit's stand-in; read for the cause):
+- **G. A pipette pick within 350 ms leaves the panel collapsed** (run PG3, with the kit's stand-in; read for the cause):
   `StartPickingColor()` collapses the panel with `toggleImgEditPanelWindow("forced")` and calls it again after the pick
-  to show it, but `toggleImgEditPanelWindow()` ignores calls less than 350 ms apart. In the first PQ run at `594a2a8`
-  the stand-in ended the pick at once, and the print panel stayed collapsed (`panelWinCollapsed=1`), its widget shown.
-  A real pick that quick is rare; it holds for every panel with a pipette (read).
+  to show it, but `toggleImgEditPanelWindow()` ignores calls less than 350 ms apart. PG3.1, on `9b37c52`'s text, the
+  pick ended right after the first pixel read: the colour FF00FF is taken, and the print panel stays collapsed
+  (`panelWinCollapsed=1`), its widget shown, 2 s later still; PG3.2, a pick of 0.7 s: the panel comes back. A real pick
+  that quick is rare; it holds for every panel with a pipette (read).
 
 ---
 
@@ -928,11 +933,13 @@ Its `tests-pr.ahk` captures the preview box with `WM_PRINT` into `preview-NN-<na
 - **PT4**: 15 preview updates in each orientation, timed.
 - **PW**: the two flips ticked, printed, the panel again, one unticked with «Cancel»; the processor time of a batch of
   three, and a batch of three refused jobs.
+- **PY**: Ctrl+click for the size, in landscape and portrait.
+- **PG3**: seen in passing G: a pipette pick ended right after its first pixel read, then one of 0.7 s.
 
-Its results: `R-*` at `594a2a8`, `F-*` on the fixed text (PP, PX, PT4 on `de444f8`'s, PQ on `9b37c52`'s).
-`measure-previews.py <results dir>` measures the captured previews: the photo's place and proportion, the paper, the
-text pixels. The earlier batches PA.7 and PM press «&More options», which Marius's `9c6c131` replaced with the
-underlined text «Additional options»: they would now log the button as missing.
+Its results: `R-*` at `594a2a8`, `F-*` on the fixed text (PP, PX, PT4 on `de444f8`'s; PQ, PY, PG3, PE, PI on
+`9b37c52`'s). `measure-previews.py <results dir>` measures the captured previews: the photo's place and proportion, the
+paper, the text pixels. The earlier batches PA.7 and PM press «&More options», which Marius's `9c6c131` replaced with
+the underlined text «Additional options»: they would now log the button as missing.
 
 Not run: Windows; a real print; the printer's own dialog; the pipette on the real screen (run only with the 2026-12-08
 kit's stand-ins); Escape during a batch; a PDF (the runs used TIFFs, which take the same lines); an image opened in
