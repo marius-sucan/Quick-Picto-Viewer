@@ -50653,7 +50653,8 @@ StartPickingColor(a:=0, b:=0, c:=0, d:=0) {
          createLivePreviewBrush()
       SetTimer, fromCurrentPanelToColorsSwatch, -200
       livePreviewsImageEditing()
-   }
+   } Else If (AnyWindowOpen=57)
+      updateUIprintPreview()
 
    Return [h, initialColor]    ; new color, old color 
 }
@@ -60733,7 +60734,8 @@ InvokeStandardDialogColorPicker(hC, event, c) {
   {
      SetTimer, fromCurrentPanelToColorsSwatch, -200
      livePreviewsImageEditing()
-  }
+  } Else If (AnyWindowOpen=57)
+     updateUIprintPreview()
 }
 
 getCustomColorsFromImage(whichBitmap) {
