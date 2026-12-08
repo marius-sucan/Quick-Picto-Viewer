@@ -1311,6 +1311,8 @@ processDefaultKbdCombos(givenKey, thisWin, abusive, Az, simulacrum, deepSim) {
           func2Call := ["MenuResetVProtation"]
        Else If (HKifs("imgEditSolo", deepSim) || HKifs("liveEdit", deepSim) || HKifs("imgsLoaded", deepSim))
           func2Call := ["ResetImageView"]
+       Else If (!CurrentSLD && !maxFilesIndex && !validBMP(UserMemBMP))
+          func2Call := ["drawWelcomeImg", 1]
     } Else If (givenKey="^BSLASH")
     {
        If (isImgEditingNow()=1 && drawingShapeNow=1)
@@ -10847,7 +10849,7 @@ WinClickAction(winEventu:=0, thisCtrlClicked:=0, mX:=0, mY:=0) {
       If validBMP(UserMemBMP)
          Return
 
-      SetTimer, drawWelcomeImg, Off
+      welcomeSlidesTimer("off")
       Sleep, 5
       If ((A_TickCount - lastWinDrag>300) && (A_TickCount - lastContextMenuZeit>300))
          OpenDialogFiles()
@@ -72825,7 +72827,7 @@ BuildMainMenu(dummy:=0, givenCoords:=0) {
       Return
    }
 
-   SetTimer, drawWelcomeImg, Off
+   welcomeSlidesTimer("off")
    deleteMenus()
    ResetImgLoadStatus()
    Global lastWinDrag := A_TickCount
@@ -73274,7 +73276,7 @@ showThisMenu(menarg, forceIT:=0, manubarMode:=0, manuID:=0) {
    If (soloSliderWinVisible=1)
       destroySoloSliderWidget()
 
-   SetTimer, drawWelcomeImg, Off
+   welcomeSlidesTimer("off")
    mouseTurnOFFtooltip()
    addJournalEntry("Invoked UI menu: " menarg)
    Global lastOtherWinClose := A_TickCount
@@ -75725,7 +75727,7 @@ toggleScreenSaverMode() {
     If (screenSaverMode=1)
        SetTimer, drawWelcomeImg, -50
     Else
-       SetTimer, drawWelcomeImg, Off
+       welcomeSlidesTimer("off")
 
     lastInvoked := A_TickCount
 }
@@ -75982,13 +75984,15 @@ calculateTouchMargins(ByRef thisX, ByRef thisY, ByRef thisW, ByRef thisH) {
    thisH := mainHeight - thisY*2
 }
 
-drawWelcomeImg() {
+drawWelcomeImg(samePattern:=0) {
+    Static lastModelu := 1
     Critical, on
     ; SetTimer, detectTooltips, 200
     thisClippyIMG := isImgEditingNow()
     If (maxFilesIndex>0 || thisClippyIMG=1 || StrLen(CurrentSLD)>1 || AnyWindowOpen>0)
     {
        screenSaverMode := 0
+       welcomeSlidesTimer("off")
        Return
     }
 
@@ -75997,16 +76001,26 @@ drawWelcomeImg() {
        If (identifyThisWin()!=1)
        {
           screenSaverMode := 0
+          welcomeSlidesTimer("off")
           setWindowTitle(appTitle " v" appVersion, 1)
           Return
        }
     }
 
     thisZeit := A_TickCount
+    wasRunning := welcomeSlidesTimer("get")
     vpWinClientSize(mainWidth, mainHeight)
-    Random, modelu, 1, 24
-    If (modelu=8)
+    If (samePattern=1)
+    {
+       modelu := lastModelu
+    } Else
+    {
        Random, modelu, 1, 24
+       If (modelu=8)
+          Random, modelu, 1, 24
+    }
+
+    lastModelu := modelu
 
     Random, moduz, 1, 9
     Random, iterations, 10, 30
@@ -76016,7 +76030,7 @@ drawWelcomeImg() {
     {
        addJournalEntry("Welcome screen failed to render... mainBMP=" BMPcache " -- pG=" G)
        setWindowTitle(appTitle " v" appVersion, 1)
-       SetTimer, drawWelcomeImg, Off
+       welcomeSlidesTimer("off")
        Return
     }
 
@@ -76064,10 +76078,22 @@ drawWelcomeImg() {
     uiChangeMcursor("normal-extra")
     addJournalEntry("Welcome screen rendered in " A_TickCount - thisZeit " ms." r2 " - " r1)
     setWindowTitle(appTitle " v" appVersion, 1)
-    If (A_TickCount - thisZeit<250) || (screenSaverMode=1)
-       SetTimer, drawWelcomeImg, -3500
+    If (A_TickCount - thisZeit<250 || screenSaverMode=1) && (samePattern!=1 || wasRunning=1)
+       welcomeSlidesTimer("on")
     Else
-       SetTimer, drawWelcomeImg, Off
+       welcomeSlidesTimer("off")
+}
+
+welcomeSlidesTimer(mode) {
+   Static isOn := 0
+   If (mode="on")
+      SetTimer, drawWelcomeImg, -3500
+   Else If (mode="off")
+      SetTimer, drawWelcomeImg, Off
+
+   If (mode!="get")
+      isOn := (mode="on") ? 1 : 0
+   Return isOn
 }
 
 coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, minX, minY, startMode, previewMode:=0, usePrevious:=0) {
@@ -107784,7 +107810,7 @@ tlbrInvokeFunction(a, b, c) {
          Return
    }
 
-   SetTimer, drawWelcomeImg, Off
+   welcomeSlidesTimer("off")
    If (c!="kbd")
       deactivateTlbrKbdMode()
 
