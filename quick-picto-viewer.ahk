@@ -61095,10 +61095,10 @@ PanelJump2index() {
    imgPath := getIDimage(currentFileIndex)
    isAnim := (totalFramesIndex>0 && thumbsDisplaying!=1) ? "`fF: Skip to frame or page number" : ""
    fakeWinCreator(13, A_ThisFunc, 1)
-   If (maxFilesIndex<3 && thumbsDisplaying!=1 && totalFramesIndex>1)
+   If (maxFilesIndex<3 && thumbsDisplaying!=1 && totalFramesIndex>0)
    {
       simplex := 1
-      msgResult := msgBoxWrapper("panelu|Skip to given index: " appTitle, "Please type the number to skip to in the frames or pages list.`n`nTotal frames / pages: " groupDigits(totalFramesIndex) ".", "&Skip to|C&ancel", 1, "fast-forward", 0, 0, 0, "limit9050 +number", desiredFrameIndex, 2)
+      msgResult := msgBoxWrapper("panelu|Skip to given index: " appTitle, "Please type the number to skip to in the frames or pages list.`n`nTotal frames / pages: " groupDigits(totalFramesIndex + 1) ".", "&Skip to|C&ancel", 1, "fast-forward", 0, 0, 0, "limit9050 +number", desiredFrameIndex + 1, 2)
    } Else {
       msgResult := msgBoxWrapper("panelu|Skip to given index: " appTitle, "Please type the number to skip to in the files list`nand choose the action.`n`nTotal entries: " groupDigits(maxFilesIndex) "`nCurrent random index: " groupDigits(RandyIMGnow), "&Skip to...|C&ancel", 1, "fast-forward", 0, 0, "Skip to files list index`f`fR: Skip to index in the randomized files list`fS: Select from the current file index to the given index" isAnim, "limit9050", currentFileIndex, 2)
    }
@@ -61132,7 +61132,7 @@ PanelJump2index() {
       newJumpIndex := usrJumpIndex := Round(newJumpIndex)
       If (newJumpIndex>=0)
       {
-         If (msgResult.list=4 || msgResult.list=1 && simplex=1)
+         If (msgResult.list=4 || simplex=1)
          {
             desiredFrameIndex := clampInRange(usrJumpIndex - 1, 0, totalFramesIndex)
             RefreshImageFile()
