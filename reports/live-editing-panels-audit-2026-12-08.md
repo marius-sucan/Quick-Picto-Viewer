@@ -181,7 +181,7 @@ alpha the Apply passes and the «behind» fill changes nothing (read).
 **Status: fixed in `621a0e1`**, on Marius's answer: refuse with a message. On a huge image without alpha
 (`currIMGdetails.HasAlpha` not 1, the box's own test), «Fill behind image» opens nothing and shows the warning «The image
 lacks an alpha channel. There is nothing to fill behind.» (:54014), and the fill panel unticks «Fill behind» when it opens
-(:53082-53085), which also clears a tick left by an earlier huge RGBA image. Huge RGBA images and normal images behave as
+(:53081-53085), which also clears a tick left by an earlier huge RGBA image. Huge RGBA images and normal images behave as
 before.
 
 Runs at `70ba4f4`, before the fix: EH.3 as written (Q.3.1, log H-Q3); a second route, «Fill behind image» on a huge RGBA
@@ -214,7 +214,7 @@ showed nothing, and each Apply said «Failed to create gradient bitmap: drawFill
 and «Failed to fill selected area»; the image was unchanged.
 
 **Status: fixed in `bce1f69`**, on Marius's answer: keep the saved mode. On a huge image the fill panel shows «Solid
-colour» in place of «Random patterns», «Texture» or a blank (:53082-53085), and the settings writer does not save that
+colour» in place of «Random patterns», «Texture» or a blank (:53081-53085), and the settings writer does not save that
 «Solid colour» over a saved 5 or 6 (:50370): normal images keep the user's mode, and a mode picked on the huge image is
 saved as before. A blank saved before the fix is read back as the start-up value 1 at the next start (read).
 
@@ -673,7 +673,8 @@ selection inside the image left none.
 
 `FillSelectedArea()` (:18271) clones the whole image, then returns on a failed core fill (:18334-18339) without
 disposing the clone or calling `coreFillSelectedArea("kill")`. If the canvas had been expanded for a selection past the
-edge, the expansion stays and the selection is not restored. Finding 4's blank mode reaches this path at every Apply.
+edge, the expansion stays and the selection is not restored. Finding 4's blank mode reached this path at every Apply,
+until `bce1f69`.
 
 **Run EL.3:** three Applies with finding 4's blank mode: the live GDI+ bitmaps QPV tracks went 57 → 57 → 58 → 59.
 
