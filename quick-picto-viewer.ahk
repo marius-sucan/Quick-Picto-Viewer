@@ -57811,7 +57811,7 @@ livePreviewSimpleColorsAdjustImage(modus:=0, extraMode:=0) {
    If (doImgEditLivePreview!=1 || testSelectOutsideImgEntirely(useGdiBitmap()) && PasteInPlaceAutoExpandIMG=0 || thisInvertArea=0 && imgSelOutViewPort=1)
       Return
 
-   If markedSelectFile
+   If (markedSelectFile && !extraMode)
    {
       EllipseSelectMode := imgSelX1 := imgSelY1 := 0
       trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
