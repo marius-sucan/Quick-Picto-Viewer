@@ -428,7 +428,7 @@ SGDIPrint_SetDefaultPrinter(pPrinterName) {
 }
 
 SGDIPrint_OpenPrinterProperties(pPrinterName, hwndParent) {
-  out := DllCall("Winspool.drv\OpenPrinter", "uptr", &pPrinterName, "Ptr*", pPrinter, "uptr", 0, "uptr")
+  out := DllCall("Winspool.drv\OpenPrinter", "uptr", &pPrinterName, "uptr*", pPrinter, "uptr", 0, "uptr")
   If !out
      Return 0
 
@@ -438,7 +438,7 @@ SGDIPrint_OpenPrinterProperties(pPrinterName, hwndParent) {
 }
 
 SGDIPrint_AbortPrinter(pPrinterName) {
-  out := DllCall("Winspool.drv\OpenPrinter", "uptr", &pPrinterName, "Ptr*", pPrinter, "uptr", 0, "uptr")
+  out := DllCall("Winspool.drv\OpenPrinter", "uptr", &pPrinterName, "uptr*", pPrinter, "uptr", 0, "uptr")
   If !out
      Return 0
 
