@@ -52,8 +52,10 @@ and 15: finding 14 in `de444f8`, finding 15 in `9b37c52`. Before the fixes, 11, 
 `594a2a8` with a fourth kit (under «How this was checked»), and 14 and 15 held; the pipette of finding 15 was run for
 the first time. Seen in passing G is new. Seen in passing C is fixed too, on Marius's answers to decision 18, in
 `5fab20f`, `2e5a9e6`, `de4afaa` and `4718618`; each of its places was run first at `e71dc24` with a fifth kit (under «How
-this was checked»), and all held. Seen in passing H is new. Open: finding 11's busy wait, findings 12 and 16, the small
-things but a, f and i, and seen in passing F, G and H. Line numbers stay those of `4cf1e35`.
+this was checked»), and all held; two follow-ups came after a review of those fixes, on Marius's answers to decision 19,
+in `780769a` and `d7dede5`. Seen in passing H is new; its huge-image half is fixed in `d7dede5`. Open: finding 11's busy
+wait, findings 12 and 16, the small things but a, f and i, seen in passing F and G, and the warnings of H. Line numbers
+stay those of `4cf1e35`.
 
 ## Terms
 
@@ -732,6 +734,13 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
   page 2 of three (CF.1). The three-page and three-frame cases behave as before. Read, not run: the slideshow's test,
   the info box's line, a PDF, a real touch screen.
 
+  Two follow-ups, found by a review of these fixes and fixed on Marius's answers to decision 19. With «record seen
+  images» on, a playing animation is recorded when its third frame shows (:85534), so after `de4afaa` a two-frame GIF
+  was never recorded, where at `e71dc24` it was recorded as a still (CS, with `mustRecordSeenImgs=1`); `780769a` records
+  it at its last frame when it has two, `Min(2, totalFramesIndex)`, and with it the GIF is recorded at its second frame.
+  In huge-image mode `totalFramesIndex` held the page count (seen in passing H), so there `4718618`'s displays read
+  «[1/4]» on page 1 of three (CH); with `d7dede5` they read «[1/3]», then «2 / 3» and «3 / 3».
+
 - ✅ **D. `printSettingsObj()` never closed its printer handle** (run): it called `DllCall("ClosePrinter")` without
   «Winspool.drv\», which AutoHotkey looks up only in user32, kernel32, comctl32 and gdi32: the bug `194e287` fixed in
   `lib/sgdiprint.ahk`. Every run at `2a81959` logged ErrorLevel -4 after it, each time the panel built its DEVMODE: the
@@ -762,14 +771,22 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
   (`panelWinCollapsed=1`), its widget shown, 2 s later still; PG3.2, a pick of 0.7 s: the panel comes back. A real pick
   that quick is rare; it holds for every panel with a pipette (read).
 
-- **H. Frame counts that are an index, or either** (read): the warnings that an edit or a save keeps only the current
-  frame print `currIMGdetails.Frames`, the last frame's index, as the number of frames, and leave two-page images out
-  (`currIMGdetails.Frames>1`): `alertReduceColorDepth()` :17399, `alertReduceSaveColorDepth()` :17432,
-  `warnHugeImageNotFIM()` :21107 and `saveHugeVPimageFile()` :61041, so a three-page TIFF «has 2 frames or pages». In
-  huge-image mode the field comes from `viewportQPVimage.Frames`, which `lib/Class_screenQPVimage.ahk` fills with the
-  page count on FreeImage's multi-page path (:158) and with the count minus one on qpvmain.dll's (:285); these warnings
-  and the info box's count from it (:77654, :77656), which C's fix left as it was, are then a count or an index
-  depending on the loader.
+- **H. Frame counts that are an index, or either** (read for the warnings; run for huge-image mode): the warnings that
+  an edit or a save keeps only the current frame print `currIMGdetails.Frames`, the last frame's index, as the number of
+  frames, and leave two-page images out (`currIMGdetails.Frames>1`): `alertReduceColorDepth()` :17399,
+  `alertReduceSaveColorDepth()` :17432, `warnHugeImageNotFIM()` :21107 and `saveHugeVPimageFile()` :61041, so a
+  three-page TIFF «has 2 frames or pages». In huge-image mode the field, and `totalFramesIndex` with it (:78475), come
+  from `viewportQPVimage.Frames`. `LoadFimFile()` handed that object FreeImage's page count (:104332), which
+  `lib/Class_screenQPVimage.ahk` kept (:182), while qpvmain.dll's WIC path hands the last page's index (:285). Run CH at
+  `e71dc24`, a three-page TIFF 200,100 px wide opened with FreeImage: `totalFramesIndex` 3, and the third Ctrl+Up stayed
+  on page 3 instead of wrapping; a two-page one, 2. That half is fixed in `d7dede5`, on Marius's answer to decision 19:
+  `LoadFimFile()` hands over the last page's index, the object keeps any index above 0 (it kept only those above 1,
+  which would have dropped a two-page image's second page), and the four places that hand over a single edited frame
+  pass 0 instead of 1 (:20924, :21172, :21262, :22599). With it, CH: `totalFramesIndex` 2 and 1, «[1/3]», «2 / 3»,
+  «3 / 3», the third Ctrl+Up wraps to page 1; a photo moved into huge-image mode has no frames, as before (CH.5). The
+  undo, colour-depth and crop/resize/rotate edits of a huge image were read, not run. The object's own FreeImage loader
+  still stores the count (:158), but no caller reaches it: every `LoadImage()` call passes `externMode=1`. The warnings
+  are open.
 
 ---
 
@@ -843,6 +860,9 @@ l. **The text size is counted in printer dots** (read): the text is drawn on the
     frames as the minimum? The frame numbers shown from 0 over the last index: fix them now, or only record them?
     **Answered** in `5fab20f`, `2e5a9e6`, `de4afaa` and `4718618`: all six routes from two pages; the prompt repaired;
     two-frame animations play; the frame numbers fixed now, as the page number over the page count.
+19. After decision 18's fixes: at which frame should a playing animation be recorded as seen, now that two-frame ones
+    play? In huge-image mode, record the page count in H, or fix it at its root? **Answered** in `780769a` and
+    `d7dede5`: at its third frame, or at its last when it has two; the root fixed now.
 
 ---
 
@@ -1001,7 +1021,17 @@ and a three-frame GIF (two.gif, three.gif) and a folder of three files. New batc
   Image menu, X (`restartGIFplayback()`), `MenuOpenLastImg()`.
 
 Its results: `H-*` at `e71dc24`, `F-*` on `4718618`'s text (`steps/out/s4.ahk`; `steps/mkfix.py` builds the text after
-each of the four fixes, and `steps/loadstages.sh` loads each on the stock AutoHotkey with `/iLib`).
+each of the four fixes, and `steps/loadstages.sh` loads each on the stock AutoHotkey with `/iLib`). For decision 19:
+
+- **CS**: three.gif and two.gif with `mustRecordSeenImgs=1`, each call that records an image as seen logged.
+- **CH**: a three-page and a two-page TIFF 200,100 px wide, opened with FreeImage (`alwaysOpenWithFIM=1`, the WIC
+  loader off), so they open in huge-image mode: `totalFramesIndex`, the huge-image object's count, the title and three
+  Ctrl+Up; then a photo moved into huge-image mode. `H-CHw` and `F-CHw` are a first try with WIC on: it loaded the
+  pages without huge-image mode.
+
+`F5-CS` ran on `780769a`'s text, `F6-*` on `d7dede5`'s (`steps/mkfix2.py` builds both, and `lib6/` with its
+`Class_screenQPVimage.ahk`); CF, CJ and CG gave the same lines on it as on `4718618`'s, but for window titles that CJ
+logged only from its later runs.
 
 Not run: Windows; a real print; the printer's own dialog; the pipette on the real screen (run only with the 2026-12-08
 kit's stand-ins); Escape during a batch; a PDF (the runs used TIFFs, which take the same lines); an image opened in
