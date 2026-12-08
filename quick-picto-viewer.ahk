@@ -12574,7 +12574,7 @@ infoShowCurrentFrameIndex() {
     If (pdfModus && userPrivateMode!=1)
        nn := identifyPDFbookmarkIndex(desiredFrameIndex, 1)
 
-    showTOOLtip(l ": " desiredFrameIndex " / " totalFramesIndex nn, "changeDesiredFrame", 2, desiredFrameIndex/totalFramesIndex)
+    showTOOLtip(l ": " desiredFrameIndex + 1 " / " totalFramesIndex + 1 nn, "changeDesiredFrame", 2, desiredFrameIndex/totalFramesIndex)
     SetTimer, RemoveTooltip, % -msgDisplayTime
 }
 
@@ -77793,7 +77793,7 @@ ResizeImageGDIwin(imgPath, usePrevious, ForceIMGload) {
    canCancelImageLoad := 0
    infoFilesSel := (markedSelectFile>0) ? "[ " markedSelectFile " ] " : ""
    If (totalFramesIndex>0)
-      infoFrames := "["  desiredFrameIndex "/" totalFramesIndex "] "
+      infoFrames := "["  desiredFrameIndex + 1 "/" totalFramesIndex + 1 "] "
  
    pVwinTitle := (drawingShapeNow=1) ? "VECTOR EDITING: " winTitle : infoFilesSel infoFrames winTitle
    setWindowTitle(pVwinTitle, 1)
@@ -77819,8 +77819,8 @@ drawinfoBox(mainWidth, mainHeight, directRefresh, Gu, bonusInfo:=0) {
     infoFilesSel := (markedSelectFile>0) ? "`nFiles selected: " groupDigits(markedSelectFile) " ( " Round(markedSelectFile/maxFilesIndex*100, 2) "% )" : ""
     If (totalFramesIndex>0 || currIMGdetails.Frames>1) && (thumbsDisplaying!=1)
     {
-       thisFramesInfo := (totalFramesIndex>0) ? totalFramesIndex : currIMGdetails.Frames
-       infoFrames := "`nImage frames / pages: " desiredFrameIndex " / " thisFramesInfo
+       thisFramesInfo := (totalFramesIndex>0) ? totalFramesIndex + 1 : currIMGdetails.Frames
+       infoFrames := "`nImage frames / pages: " desiredFrameIndex + 1 " / " thisFramesInfo
     }
 
     zPlitPath(imgPath, 0, fileNamu, folderu, OutNameNoExt)
