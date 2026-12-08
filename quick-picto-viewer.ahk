@@ -53084,6 +53084,8 @@ PanelFillSelectedArea(dummy:=0, which:=0) {
     {
        FillAreaEllipseSection := 1440
        FillAreaGlassy := alphaMaskingMode := 1
+       If (currIMGdetails.HasAlpha!=1)
+          FillAreaDoBehind := 0
     } Else FillAreaDoBehind := 0
 
     Global PickuFillAreaColor, PickuFillArea2ndColor, txtLine4, uiPasteInPlaceAlphaDrawMode, infoFillAreaGradientView, UIbtnEditShape
@@ -54016,6 +54018,9 @@ PanelEraseSelectedArea() {
 PanelFillBehindBgrImage() {
     If (viewportQPVimage.imgHandle)
     {
+       If (currIMGdetails.HasAlpha!=1)
+          Return msgBeepTimer("WARNING: The image lacks an alpha channel. There is nothing to fill behind.")
+
        FillAreaDoBehind := 1
        SetTimer, PanelFillSelectedArea, -10
        Return
