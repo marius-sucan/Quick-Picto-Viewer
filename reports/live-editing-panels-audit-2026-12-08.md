@@ -385,12 +385,17 @@ comes for 74 and 81, «No» leaves the image whole and the panel closed, «Yes»
 nothing. After «Yes» on the RGBA TIFF, panel 74 ends on the FreeImage image again: seen in passing B, which `c4f1aae`
 shows at the second press.
 
-Panel 10's other controls, each on a fresh teleported image (run Sz, log F9-Sz, no journal error): the flips, the
-histogram, the zoom mode and «Align to centre» keep the FreeImage image; the colour depth, its dithering, the rotation
+Panel 10's other controls, each on a fresh teleported 480×320 image (run Sz, log F9-Sz, no journal error): the flips,
+the histogram, the zoom mode and «Align to centre» keep the FreeImage image; the colour depth, its dithering, the rotation
 and the background texture make the view load the file again, which replaces the image in memory and empties the huge
 undo history. The colour depth does so at `c4f1aae` too, through its menu with no panel open, and panel 10 did it there
-to the converted copy (run Sy, logs H-Sy, F9-Sy): seen in passing D. The rotation slider is now offered on huge images,
-which `changeImgRotationInVP()` refuses (:12345 at `c4f1aae`).
+to the converted copy (run Sy, logs H-Sy, F9-Sy): seen in passing D.
+
+Sz set the rotation's value in the test, not through the slider. Panel 10 enables the slider only when the image, turned
+by 45° at its full size, fits GDI+'s limits (:95384-95392 at `61f1953`), and `changeImgRotationInVP()` makes the same test
+(:12340 at `61f1953`). A teleported 480×320 image passes it: the slider is active, and a rotation loads the file again
+(run DR.2, fifth kit, at `61f1953`). An image in huge-image mode because of its size never passes it: on the 200100×300
+TIFF the slider is disabled, and a rotation is refused with «The image cannot be rotated in the viewport» (run DS).
 
 ## 8. The brush angle's randomizer pins every positive angle to 0°
 
@@ -922,7 +927,22 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
   `CloneScreenMainBMP()` and `LoadFimFile()`: the FreeImage image, with whatever the file lacks, and the huge undo history
   are gone. `CloneScreenMainBMP()` keys its cache on the dithering and the viewport rotation as well (:80159 at
   `c4f1aae`), and panel 10's colour depth, dithering, rotation and background texture take the same path (run Sz,
-  finding 7). A real huge file with unsaved edits was not tried.
+  finding 7); the rotation only on an image small enough for its slider (finding 7, run DR.2). A real huge file with
+  unsaved edits was not tried.
+
+  **Status, 2026-12-09:** Marius blocked the simulated colour depth on huge images in `c06e401` and `3773c1e`: Q and
+  Shift+Q refuse with a message (:11354 at `61f1953`), the menus leave out its items, and panel 10 disables its depth
+  list and its dithering and background texture boxes, and hides «B/W dithering». `61f1953` sets the depth back to the
+  default, and saves it, when a huge image opens from disk. After that load it builds again the **reload key**, the
+  settings that `ResizeImageGDIwin()` compares with those of the last load to decide whether to load the file again. Run
+  D (fifth kit; logs head-3773c1e-D, reset-only-D, new-D): 4 bits on a normal image, then each 200100×300 TIFF opened,
+  inverted, zoomed and redrawn. At `3773c1e` the depth stayed at 4 bits and the RGBA TIFF's `HasAlpha` became 0. With
+  the reset alone, the next redraw loaded the file again and the inversion was lost. At `61f1953` the depth is the
+  default, the file loads once, the inversion stays and `HasAlpha` stays 1. A teleport with 4 bits set also leaves the
+  depth at the default (run DR.1). Still open (read, not run): the Preferences box «Perform dithering on colour depth
+  changes» (:60115 at `61f1953`) makes a huge image load its file again; panel 40's depth list (:45306) works in
+  thumbnails mode while a huge image is still held, and the file loads again on the way back; after a huge image was
+  shown, Q is refused in thumbnails mode too.
 
 ## Checked and found correct
 
@@ -1079,3 +1099,13 @@ tool / Enter» items that `9002b43` removed. Before committing, the four texts w
 with `/iLib` and in full. **Wine and kit notes:** GDI+'s threshold works per channel, so pure red, white and black pass
 through it unchanged: a probe of the viewport's colours needs another mode as well. `GetPixel()` on `glHDC` reads the
 viewport. `prShow(i)` of the image already shown does not load it again.
+
+**Fifth kit (2026-12-09, seen in passing D and finding 7's rotation):** `.claude/scratch/depth-reset-huge-2026-12-09/`,
+a copy of the fourth kit with `tests-d.ahk` added (`QPV_HUGE=1`; the runner takes the full function name). The sources it
+ran are in its `src/`: `head-3773c1e.ahk`, `new.ahk` (that of `61f1953`) and `reset-only.ahk` (`61f1953` without the
+rebuilt reload key). Batches: **D** (`testHugeDepthReset`), 4 bits on a normal image, then each 200100×300 TIFF opened
+from disk, inverted, zoomed and redrawn, with the loads counted; **DR** (`testHugeRotationSlider`), 4 bits and a
+teleport, then panel 10's rotation slider and `changeImgRotationInVP()` on the teleported 480×320 image; **DS**
+(`testHugeRotationDisk`), the same on the 200100×300 TIFF. DR's run was stopped at its third step, which DS then ran on
+its own. Logs in its `results/`: head-3773c1e-D, reset-only-D, new-D, new-DS, and new-DR-excerpt (DR's lines, filtered
+from its log before the next run replaced it).
