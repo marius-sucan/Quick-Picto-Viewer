@@ -50,6 +50,16 @@ of `532e39e`, except in the status notes, which cite the commit they name.
 bug, in his view. Each ends with what changed and its runs; none was run on Windows. Seen in passing B to D are new.
 Open: findings 12, 18 to 20, 22 to 26 and 28 to 33, the small things and seen in passing A to D.
 
+**Status, 2026-12-09, evening.** Findings 12, 18, 19 and 20 were run again at `3baa27f` before any change, with a sixth
+kit (under «How this was checked»), and held as written; finding 18 does more harm than written, finding 19 has a second
+line and finding 20 an Offset Y case (each under its finding). Marius then answered four questions: finding 12 is fixed
+in `4005f65` (decision 3, now settled), finding 18 in `2b4f1e4` (decision 6, now settled), finding 19 in `0cdd83c` and
+finding 20 in `dc3e106`. Marius's `633fadb`, which came in meanwhile, touches none of their code: the four fixes were
+built again over it and their batches run again on those texts, with the same results. `633fadb` changes the «Airbrush
+mode» of the alpha-mask tabs (finding 24); it was not run, and finding 24 stays open here. Each of the four ends with
+what changed and its runs; none was run on Windows. Seen in passing E and F are new. Open: findings 22 to 26 and 28 to
+33, the small things and seen in passing A to F.
+
 ## Terms
 
 - **A live tool**: a panel opened with `isImgLiveEditor=1`. It draws its effect over the image in the viewport (the
@@ -87,15 +97,15 @@ Open: findings 12, 18 to 20, 22 to 26 and 28 to 33, the small things and seen in
 | 9 | Setting the brush's symmetry centre blanks the cloner's source X | 64 | medium | run (the offsets), read (the DLL's use) | **fixed**, `59407d7` |
 | 10 | Insert text on a huge image leaves roundness at 33 and drops the selection's rotation and cavity | 32 | medium | run | **intended**, not a bug (Marius) |
 | 11 | «Gradient tiling mode» is saved under a wrong key; tiling 2-4 is lost at the next start | 23 | medium | run | **fixed** by Marius, `22549b5` |
-| 12 | Pattern «Amount / Style / Detail» and the texture sliders return to their defaults when the panel is opened again | 23 | medium | run (new patterns, texture), read (old patterns) | open |
+| 12 | Pattern «Amount / Style / Detail» and the texture sliders return to their defaults when the panel is opened again | 23 | medium | run | **fixed**, `4005f65` |
 | 13 | Opening «Draw shapes» or «Draw parametric lines» on a huge image saves «Continuous» line style (and «Centred» pen alignment) over the user's | 65, 30 | medium | run (65), read (30) | **intended**, not a bug (Marius) |
 | 14 | Opening the fill panel on a huge image saves «Glass effect: Not activated» over the user's | 23 | medium | run | **intended**, not a bug (Marius) |
 | 15 | Insert text: «Flip text horizontally», «Apply blur effect» and «Rotate text by 90°» are never saved | 32 | medium | run | **fixed** by Marius, `9002b43` |
 | 16 | Five panels with alpha-mask tabs save the brush type as 1 or 2: the brush panel forgets Cloner, Smudge, Eraser… | 64 + 5 | medium | run (70), read (the others) | **intended**, not a bug (Marius) |
 | 17 | Brush options changed less than 0.3 s before closing the panel are not saved | 64 | medium | run | **intended**, not a bug (Marius) |
-| 18 | Cancel in «Adjust image colours (legacy)» resets the viewport's colour mode and colour depth, and saves that | 74, 10 | medium | run | open |
-| 19 | Huge image: «Wetness» 21 and 22 mix the start colour with the vertically mirrored pixel | 64 | medium | run | open |
-| 20 | Symmetry «Align to selection area»: the offset sliders show one part of the pattern and Apply writes another | 81 | medium | run | open |
+| 18 | Cancel in «Adjust image colours (legacy)» resets the viewport's colour mode and colour depth, and saves that | 74, 10 | medium | run | **fixed**, `2b4f1e4` |
+| 19 | Huge image: «Wetness» 21 and 22 mix the start colour with the vertically mirrored pixel | 64 | medium | run | **fixed**, `0cdd83c` |
+| 20 | Symmetry «Align to selection area»: the offset sliders show one part of the pattern and Apply writes another | 81 | medium | run | **fixed**, `dc3e106` |
 | 21 | Huge image: the flood fill's selection-mode shortcut steps into «Use alpha mask», which the panel does not offer there | 66 | medium | run (Wine), read (Windows) | **fixed** by Marius, `9002b43` |
 | 22 | «Stacked ridgelines» preview keeps the old band colours after the second colour changes | 23 | low | run | open |
 | 23 | A pattern applied without a preview reuses the layout of an earlier selection or of the welcome screen | 23 | low | run (earlier selection), read (welcome screen) | open |
@@ -493,7 +503,8 @@ and «- flip X/Y» (2-4) read back as the start-up value 5, «No gradient tiling
 
 ## 12. Pattern knobs and texture sliders return to their defaults
 
-**Checked:** run EE (tab 1: no reset), EE2 (the new patterns and texture); read (the old patterns' 10/1/1).
+**Checked:** run EE (tab 1: no reset), EE2 (the new patterns and texture); read (the old patterns' 10/1/1), run Ga.3
+(sixth kit).
 
 The three sliders under the pattern list serve every fill mode. `updateUIfillPanel()` relabels them for the mode when
 the «Fill» tab is shown (:58196-58225), and `GuiSetSliderProperties()` (:110237) resets a slider to its default whenever
@@ -505,6 +516,21 @@ saves the defaults.
 **Run EE2:** «Phyllotaxis» at 80/7/2, saved; panel closed and opened again: on tab 1 still 80/7/2; with tab 2 shown,
 50/0/5 in memory and in the registry. «Texture» at 150/90/120 came back as 100/30/30. A reset on a change of mode may be
 meant; on reopening it loses the user's values.
+
+**Runs at `3baa27f`** (sixth kit, log H-Ga): «Phyllotaxis» at 80/7/2 came back as 50/0/5 (Ga.1), «Texture» at
+150/90/120 as 100/30/30 (Ga.2), and «Corner anchored circles» at 30/5/3 as 10/1/1, the old patterns' knobs (Ga.3); each
+time the defaults were saved. A linear gradient at 150/40/160 kept its values (Ga.4): its labels are those the panel is
+built with. With the panel open the reset follows the labels, not the pattern (Ga.5): «Phyllotaxis» to «Corner anchored
+circles» kept Style 7 (both say «Style: $€»), and «Spirograph» to «Phyllotaxis» kept all three.
+
+**Status: fixed in `4005f65`**, on Marius's answer: only the reset on reopening goes. `setFillAreaPatternSliders()`
+(:58385 at `4005f65`) holds the labels and ranges of each mode, taken out of `updateUIfillPanel()`, which calls it
+(:58293). The panel's builder calls it too, right after the three sliders (:53236), with `keepValues` 1, which
+`GuiSetSliderProperties()` takes as `keepValue` (:110367-110371): the sliders get the saved mode's labels and keep the
+values read back. A change of mode or pattern with the panel open resets them as before. With the fix (log F12-Ga),
+Ga.1 to Ga.3 kept 80/7/2, 150/90/120 and 30/5/3, in memory and in the registry; Ga.4 to Ga.6 gave the lines of
+`3baa27f`. The pattern itself is still not saved (small thing b), so after a restart the kept values serve the start-up
+pattern; texture sizes above 200 come back as 200 (seen in passing F).
 
 ## 13. Opening «Draw shapes» or «Draw parametric lines» on a huge image overwrites line style
 
@@ -599,9 +625,28 @@ INIaction(1, "usrColorDepth", "General")
 INIaction(1, "imgFxMode", "General")
 ```
 
-**Run EI.1:** viewport in greyscale (`imgFxMode` 2) with 4-bit colour depth; panel 74 opened and cancelled: 1 and 1 in
-memory and in the INI. The settings of «Adjust viewport image view» (10) are gone though nothing was applied. After an
-Apply the reset is needed; whether Cancel should restore them is a decision (below).
+**Run EI.1:** viewport in personalised colours (`imgFxMode` 2; the batch's label said greyscale, which is 4) with 4-bit
+colour depth; panel 74 opened and cancelled: 1 and 1 in memory and in the INI. The settings of «Adjust viewport image
+view» (10) are gone though nothing was applied. After an Apply the reset is needed; whether Cancel should restore them is
+a decision (below).
+
+**Runs at `3baa27f`** (sixth kit, logs H-Gb, H-Ge): greyscale (`imgFxMode` 4) with 4 bits and dithering, panel 74 opened
+and cancelled: 1 and 1, in memory and in the INI (Gb.1). The panel's sliders are the viewport's personalised colours
+(`updatePanelColorSliderz()`), so Cancel does more harm than written: with personalised colours at brightness 1.5, a
+brightness moved in panel 74 to 0.5 (`lumosAdjust`) stayed after Cancel and was saved (Gb.3). The panel's «Dithering»
+unticked, then Cancel: the viewport's dithering became 0 (Ge.2). Opening panel 10 over panel 74 closes it the same way:
+panel 10 opened on «Original image colours» with that brightness (Ge.3). An Apply with «Close panel on apply» off and on
+reset the mode and depth to 1 (Gb.4, Ge.1); in Ge.1 (greyscale and a threshold, which Wine renders) the red pixel 40,40
+of the selection became black.
+
+**Status: fixed in `2b4f1e4`**, on Marius's answer: Cancel restores everything panel 74 changed.
+`legacyColorsPanelState()` (:94797 at `2b4f1e4`) keeps the viewport's colour settings when the panel opens (:94666):
+colour mode, colour depth, dithering, brightness, contrast, saturation, gamma, hue, channels, threshold and curves. The
+Apply drops them (:58106), before the close that «Close panel on apply» makes; `CloseWindow()` restores and saves them
+when they are still kept (:102926), and otherwise resets the mode and depth as before. Values moved in panel 74 and
+cancelled are forgotten. With the fix (logs F18-Gb, F18-Ge): Gb.1 and Ge.2 came back to greyscale, 4 bits and
+dithering; Gb.2 and Gb.3 to personalised colours, 8 bits and brightness 1.5; in Ge.3 panel 10 opened on those, its
+brightness slider at 0.11, which is 1.5; Gb.4 and Ge.1 gave the lines of `3baa27f`, the pixels included.
 
 ## 19. Huge image: «Wetness» 21 and 22 read the mirrored pixel
 
@@ -619,6 +664,19 @@ bottom as the cursor is from the top.
 
 **Run EJ.2:** a huge image, simple brush, wetness 22, one dab at 40,40 on red: the start colour read was 0xffffff, the
 white of the mirrored row 279.
+
+**Runs at `3baa27f`** (sixth kit, logs H-Gc, H-Gg): single dabs with wetness 22 and 21 (Gc). On the normal image the
+start colour was that under the cursor: red at 40,40, blue at 331,213, white at 331,212; on the teleported one, white
+at all three, from rows 279, 106 and 107. The per-dab sampling of wet strokes, `getPixelColorAvgFreeImage(…, tkX,
+imgH - tkY, …)` (:83319 at `3baa27f`), flips the row but lands one row above the cursor, and its four samples around it
+are mirrored too (read). A stroke with wetness 10 along row 215, three rows under the top edge of the blue block (Gg):
+the normal image sampled blue at each dab, the huge one 0x8787ff, blue mixed with the white above the edge.
+
+**Status: fixed in `0cdd83c`**, on Marius's answer: both rows. The start colour reads row `imgH - 1 - kY` (:83020 at
+`0cdd83c`) and the per-dab sampling `imgH - 1 - tkY` (:83335); the four samples around it stay mirrored. With the fix
+(logs F19-Gc, F19-Gg): the huge image's start colours were red, blue and white, as on the normal image, and the stroke
+along row 215 sampled blue at each dab, with the normal image's first mix (0xf300ff). A 24-bit FreeImage pixel reads
+with alpha 0; the start colour keeps only red, green and blue.
 
 ## 20. Symmetry: the offset sliders preview one area and Apply writes another
 
@@ -641,11 +699,25 @@ nmX := clampInRange(zw - nw, 1, zw)             ; zw: the pattern, nw: the selec
 offX := Round(nmX * (UserSymmetricaSelOffX/200))
 ```
 
-They agree only when the selection is half the pattern. A 200 px selection on a 1000 px image at 100 %: the preview
-shows columns 200-400, Apply writes 800-1000.
+They agree only at 0 %, when the selection is half the pattern, and at 100 % when it is wider than half. A 200 px
+selection on a 1000 px image at 100 %: the preview shows columns 200-400, Apply writes 800-1000.
 
 **Run EK.2:** a 480×320 image, selection 0,0-100,320, Offset X at 100 %: the preview took the offset 95 in its
 456-pixel pattern (21 % of the width), Apply 380 of 480 (79 %).
+
+**Runs at `3baa27f`** (sixth kit, logs H-Gd, H-Gf), the preview's offset in its 456×304 pattern against Apply's in
+480×320: a 100 px wide selection at Offset X 100 %, 95 against 380, and at 50 %, 48 against 190; 240 px at 100 % and
+50 %, 228 against 240 and 114 against 120, alike; 200 px at 75 %, 143 against 210; 400 px at 100 %, 76 against 80,
+alike, but at 50 %, 76 against 40. Offset Y with an 80 px high selection: 76 against 240 at 100 %, 38 against 120 at
+50 %.
+
+**Status: fixed in `dc3e106`**, on Marius's answer: the preview follows Apply. `livePreviewSymmetricaImgArea()` moves the
+offsets over the part of its pattern that the selection leaves free (:57696-57699 at `dc3e106`), as
+`SymmetrySelectedArea()` does (:20443). With the fix (logs F20-Gd, F20-Gf), every case took the same share of the pattern
+in both: 361 against 380 (79 %), 181 against 190, 200 against 210, 38 against 40; Offset Y 228 against 240 at 100 % and
+114 against 120 at 50 %; 361,228 against 380,240 for a 100×80 selection at 100 % and 100 %. Apply keeps its floor of one
+pixel (`clampInRange(zw - nw, 1, zw)`): a selection as wide as the image moves by up to one pixel at Apply and not in the
+preview (read).
 
 ## 21. Huge image: the flood fill's selection-mode shortcut steps into a hidden mode
 
@@ -944,6 +1016,19 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
   thumbnails mode while a huge image is still held, and the file loads again on the way back; after a huge image was
   shown, Q is refused in thumbnails mode too.
 
+- **E. The alpha mask's «Scale» returns to 100 whenever a panel with the mask tabs opens** (run Ga.6, sixth kit, panel
+  70; read for panels 23, 24/31, 32, 74 and 89): `uiADDalphaMaskTabs()` builds the slider as «Scale: $€ %» (:59841 at
+  `dc3e106`) and `updateUIalphaMaskStuff(1)` relabels it «Scale: $€%» (:49544), without the space, so
+  `GuiSetSliderProperties()` resets it to 100 (to 1 for «Blur strength», mask type 5), as in finding 12. Panel 70 runs
+  that relabel from a timer as it opens (:53318), the other panels when the mask's tab is shown. The scale is never saved
+  (its `RegAction()` is commented out, :50543), so the loss is within a session: in Ga.6 a scale of 150 on a
+  linear-gradient mask came back as 100 when panel 70 opened again.
+
+- **F. Texture sizes above 200 come back as 200** (run Gh, sixth kit, at `dc3e106`): «Texture» gives its two size
+  sliders the range 10 to 250 (:58411 at `dc3e106`), while the fill panel reads `FillAreaGradientPosA` and
+  `FillAreaGradientPosB` back clamped to 0-200 (:50456-50457). Since finding 12's fix the values survive reopening, which
+  shows it: 150/250/240, saved as such, came back as 150/200/200 and were saved so.
+
 ## Checked and found correct
 
 - F8 and the «Large UI fonts» and «Dark mode» rebuilds after panel 10 (run EA.2, EA.3): `openPreviousPanel()` calls
@@ -978,11 +1063,15 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
    on each stroke), or a record of the stroke's box taken before it (needs the box first)? **Settled, 2026-12-09:** the
    whole image, in `2937754`.
 3. **Finding 12.** Reset the pattern and texture sliders only on a change of mode or pattern, and keep them on reopening?
+   **Settled, 2026-12-09:** kept on reopening; a change of mode or pattern with the panel open resets them as before, in
+   `4005f65`.
 4. **Finding 15.** Save «Apply blur effect» and «Rotate text by 90°» with the other options, or keep them for the
    session only? Flip H is plainly a slip. **Settled, 2026-12-09:** saved, in Marius's `9002b43`.
 5. **Finding 16.** Give the mask tab's brush list its own variable (e.g. a separate `alphaBrushType`), or keep the shared
    one and only stop the save? **Settled, 2026-12-09:** neither; Marius judged finding 16 intended.
 6. **Finding 18.** Should Cancel in panel 74 restore the viewport's colour mode, colour depth and dithering?
+   **Settled, 2026-12-09:** a close without an Apply restores everything panel 74 changed in the viewport's colours, its
+   sliders included, in `2b4f1e4`.
 7. **Finding 21.** Stop the shortcut at 3 on huge images, or offer «Use alpha mask» there? **Settled, 2026-12-09:**
    stopped at 3, in Marius's `9002b43`.
 8. **Finding 26.** Is freehand drawing meant for «Circular / Polar» (then enable the box), or not (then drop 7 from
@@ -1109,3 +1198,25 @@ teleport, then panel 10's rotation slider and `changeImgRotationInVP()` on the t
 (`testHugeRotationDisk`), the same on the 200100×300 TIFF. DR's run was stopped at its third step, which DS then ran on
 its own. Logs in its `results/`: head-3773c1e-D, reset-only-D, new-D, new-DS, and new-DR-excerpt (DR's lines, filtered
 from its log before the next run replaced it).
+
+**Sixth kit (2026-12-09, findings 12, 18, 19, 20):** `.claude/scratch/live-edit-fixes-12-20-2026-12-09/`, a copy of the
+fifth kit with `tests-g.ahk` and `g-patch.py` added; `g-patch.py` logs the per-dab colour of wet strokes (`[kit]
+wetDab`), and `ep-patch.py`'s anchors accept the fixed lines. The sources it ran are in its `src/`. Batches (the
+function is `testEp<name>`):
+
+- **Ga**: the pattern, texture, old-pattern and gradient sliders, closed and reopened; changes of mode with the panel
+  open; panel 70's mask scale (12; seen in passing E).
+- **Gb**: panel 74 cancelled over greyscale with 4 bits, over personalised colours, with a brightness moved; an Apply
+  with the panel kept open (18).
+- **Ge**: an Apply with «Close panel on apply»; the panel's «Dithering» unticked before Cancel; panel 10 opened over
+  panel 74 (18).
+- **Gc**: single wet dabs on a normal and a teleported image (19). **Gg**: a wet stroke along a colour edge (19).
+- **Gd**, **Gf**: symmetry offsets X and Y, preview against Apply (20).
+- **Gh**: texture sizes over 200 (seen in passing F).
+
+Logs in its `results/`: H-* at `3baa27f`; F12-*, F18-*, F19-* and F20-* on the staged texts over `3baa27f`, each batch
+on its fix's text and on the text with all four, with the same lines; R12-*, R18-*, R19-* and R20-* on the same fixes
+built over Marius's `633fadb`, the files `4005f65`, `2b4f1e4`, `0cdd83c` and `dc3e106` commit (each committed file has
+the tested file's sha256), with the same lines as F*; D-Gh at `dc3e106`. Before committing, the texts were loaded by stock
+AutoHotkey 1.1.37.02 with `/iLib` and in full. Noise: a fresh profile's «Error loading INI settings» journal lines come
+and go with the timing.
