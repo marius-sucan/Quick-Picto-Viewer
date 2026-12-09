@@ -60,6 +60,14 @@ mode» of the alpha-mask tabs (finding 24); it was not run, and finding 24 stays
 what changed and its runs; none was run on Windows. Seen in passing E and F are new. Open: findings 22 to 26 and 28 to
 33, the small things and seen in passing A to F.
 
+**Status, 2026-12-09, night.** Findings 22 to 26 were run again at `48e19e2` before any change, with a seventh kit
+(under «How this was checked»). Findings 22, 23, 25 and 26 held as written; finding 23 has two more cases, and its
+welcome-screen case was not reached (both under the finding). Finding 24 was already fixed by Marius's `633fadb`, and
+the run confirms it. Marius then answered four questions: finding 22 is fixed in `86feb8c` (the second colour only),
+finding 23 in `3ff0d2a`, finding 25 in `02f29b3` and finding 26 in `b9c69b4` (decision 8, now settled); seen in passing
+G is new and, on his answer, fixed in `3963341`. Each ends with what changed and its runs; none was run on Windows.
+Open: findings 28 to 33, the small things and seen in passing A to F.
+
 ## Terms
 
 - **A live tool**: a panel opened with `isImgLiveEditor=1`. It draws its effect over the image in the viewport (the
@@ -107,11 +115,11 @@ what changed and its runs; none was run on Windows. Seen in passing E and F are 
 | 19 | Huge image: «Wetness» 21 and 22 mix the start colour with the vertically mirrored pixel | 64 | medium | run | **fixed**, `0cdd83c` |
 | 20 | Symmetry «Align to selection area»: the offset sliders show one part of the pattern and Apply writes another | 81 | medium | run | **fixed**, `dc3e106` |
 | 21 | Huge image: the flood fill's selection-mode shortcut steps into «Use alpha mask», which the panel does not offer there | 66 | medium | run (Wine), read (Windows) | **fixed** by Marius, `9002b43` |
-| 22 | «Stacked ridgelines» preview keeps the old band colours after the second colour changes | 23 | low | run | open |
-| 23 | A pattern applied without a preview reuses the layout of an earlier selection or of the welcome screen | 23 | low | run (earlier selection), read (welcome screen) | open |
-| 24 | In the alpha-mask tabs, «Airbrush mode» does nothing | 70 + 5 | low | run (70), read (the others: same builder) | open |
-| 25 | «Fill behind image»: «Roundness» runs the fill panel's handler; the value is not saved | 68 | low | run | open |
-| 26 | «Draw parametric lines», «Circular / Polar»: freehand drawing stays on while its box is greyed | 30 | low | run | open |
+| 22 | «Stacked ridgelines» preview keeps the old band colours after the second colour changes | 23 | low | run | **fixed**, `86feb8c` |
+| 23 | A pattern applied without a preview reuses the layout of an earlier selection or of the welcome screen | 23 | low | run (earlier selection), read (welcome screen) | **fixed**, `3ff0d2a` |
+| 24 | In the alpha-mask tabs, «Airbrush mode» does nothing | 70 + 5 | low | run (70), read (the others: same builder) | **fixed** by Marius, `633fadb` |
+| 25 | «Fill behind image»: «Roundness» runs the fill panel's handler; the value is not saved | 68 | low | run | **fixed**, `02f29b3` |
+| 26 | «Draw parametric lines», «Circular / Polar»: freehand drawing stays on while its box is greyed | 30 | low | run | **fixed**, `b9c69b4` |
 | 27 | «Apply tool / Enter» is listed for the viewport colours and brush panels, and closes them | 10, 64 | low | run | **fixed** by Marius, `9002b43` |
 | 28 | Flood fill toolbar sliders: the panel's slider is not updated and the value is not saved | 66 | low | run (not saved), read (the panel's slider) | open |
 | 29 | Alpha painting in «Adjust image colours (legacy)» never remembers the grey used | 74 | low | run | open |
@@ -755,6 +763,19 @@ old-sized bitmap until another option changes (that part may be a speed trade).
 **Run EK.3:** after a first preview, the second colour set to FFFFFF and then 000000: both previews got the cached bands
 (the kit's log line in `coredrawWelcomeImg()`: «cache hit=1»); Apply drew them anew with 000000.
 
+**Runs at `48e19e2`** (seventh kit, log H-V22), each colour set as the colour picker sets it: the variable,
+`RegAction()`, then `livePreviewsImageEditing()`, which never drops the pattern cache. The cached bands were those of
+the panel's first drawing, made with the default second colour FF2211, so the previews with FFFFFF and with 000000 both
+showed them (the pattern bitmap's mean ARGB 188,129,34,28 both times); with both caches dropped, 000000 gave
+188,15,18,21. After a zoom from 95% to 100% the preview asked for 120×100 and got the cached 114×95. Apply drew with
+000000.
+
+**Status: fixed in `86feb8c`**, on Marius's answer: the second colour only. The cache key holds `FillArea2ndColor` when
+the pattern is the ridgelines (:76247 at `86feb8c`). A zoom still reuses the cached bitmap, stretched, until another
+option changes, so that a zoom step does not redraw the pattern: under Wine a 750×500 redraw took 1-58 ms for the
+sixteen new patterns and 40-435 ms for the old ones (run V22.4). With the fix (logs F22-V22, FG-V22): FFFFFF and 000000
+gave different previews (191,129,130,125 and 191,21,22,17), the second equal to a drawing with the caches dropped.
+
 ## 23. A pattern applied without a preview reuses an old layout
 
 **Checked:** run EL.1 (an earlier selection), read (the welcome screen).
@@ -769,6 +790,22 @@ pattern comes out stretched to the new box and turned by the old angle.
 selection 200,20-260,300: Apply drew 60×280 in the 190×28 frame. With the preview on, the preview redrew in a 28×133
 frame and Apply used that.
 
+**Runs at `48e19e2`** (seventh kit, logs H-V23, H-V23b): EL.1's case held, Apply drew the tall selection, 60×280, in the
+wide one's 190×28 frame. Two more cases with the live preview off: «Rectangles» previewed with «Amount» 10, then 40:
+Apply drew the 10 stored rectangles, with the preview's pixels exactly; and «New layout» before Apply: Apply kept the
+previewed layout. The welcome-screen case was not reached: after the welcome screen's call, made directly (start mode 1,
+«Phyllotaxis»), the panel drew the pattern anew when it opened and when the pattern was chosen, even with the live
+preview off, and that replaced the welcome screen's frame; opening a live tool also turns the live preview on
+(`createSettingsGUI()` :28509 at `48e19e2`).
+
+**Status: fixed in `3ff0d2a`**, on Marius's answer: the same area and options. The stored layout carries a key of the
+area (the selection's size, or the image's when inverted), its rotation, the inversion, the start mode, «Amount»,
+«Style», «Detail» and the layout seed (:76280-76288 at `3ff0d2a`); without a match Apply draws the layout anew at its
+own size, as it did when the pattern differed. With the fix (logs F23-V23, F23-V23b, FG-V23, FG-V23b): the tall
+selection, the raised «Amount» and «New layout» drew fresh layouts. A previewed Apply still used the preview's frame
+with «Close panel on apply» ticked, inverted (228×152 for the 480×320 image) and on a canvas auto-expanded for a
+selection past the image's corner, and so did a selection moved without a change of size.
+
 ## 24. In the alpha-mask tabs, «Airbrush mode» does nothing
 
 **Checked:** run EF.3 (panel 70), read (the other panels: the same builder).
@@ -778,6 +815,12 @@ The box is the only control of `uiADDalphaMaskTabs()` with a fixed handler, `gup
 the old mode and the change is not saved.
 
 **Run EF.3:** panel 70, painting tab, simple brush: the box unticked, `BrushToolOverDraw` still 1.
+
+**Status: fixed by Marius in `633fadb`**, run at `48e19e2` (seventh kit, log H-V24). The box has its own handler,
+`UIalphaToggleAirBrush()` (:59895 at `48e19e2`), which reads it and saves it, and the mask brush halves its opacity in
+airbrush mode (:83681). In panel 70 each click on the box set the variable and the registry; one black dab on the white
+mask gave FF000000 with the box unticked and FF7F7F7F with it ticked; the panel opened again with 1 in memory showed the
+saved 0. The other panels were not run (the same builder). Seen in passing G was found on the way.
 
 ## 25. «Fill behind image»: «Roundness» is not saved
 
@@ -789,6 +832,12 @@ never runs.
 
 **Run EH.1:** roundness 10 → 90 ending with `updateUIfillPanel()`: the registry kept 10 and the panel reopened on 10;
 with `updateUIfillBehindPanel()`, 90 and 90.
+
+**Runs at `48e19e2`** (seventh kit, log H-V25) through the slider's own handler, `uiSlidersArray[…, 6]`, called as at a
+drag's end: it was `updateUIfillPanel()`; with 90 set, the registry kept 10 and the panel reopened on 10.
+
+**Status: fixed in `02f29b3`**: the slider runs `updateUIfillBehindPanel()` (:54144 at `02f29b3`). With the fix (logs
+F25-V25, FG-V25): the registry held 90 and the panel reopened on 90.
 
 ## 26. «Circular / Polar»: freehand drawing stays on while its box is greyed
 
@@ -804,6 +853,14 @@ actu := (DrawLineAreaBorderCenter<4 || DrawLineAreaLineGenerator=0) ? "SettingsG
 
 **Run EI2:** generator 7, «Line generator» ticked: the box ticked and disabled, `isFreeHandModus(5)` 1. A click inside the
 selection starts a new box instead of moving it, and the user cannot untick the box there.
+
+**Runs at `48e19e2`** (seventh kit, log H-V26): generators 1 to 8 with the box and «Line generator» ticked: the box
+enabled for 1-3 and greyed for 4-8; `isFreeHandModus(5)` 1 for 1-3 and for 7, 0 for 4, 5, 6 and 8. The `=7` came in
+`283377f`, when the list had six generators; «Circular / Polar» took the number 7 in `4a1b38a`.
+
+**Status: fixed in `b9c69b4`**, on Marius's answer to decision 8: 7 is dropped from `isFreeHandModus()` (:9962 at
+`b9c69b4`). With the fix (logs F26-V26, FG-V26): `isFreeHandModus(5)` is 0 for generator 7, as for 4, 5, 6 and 8; 1-3
+are unchanged.
 
 ## 27. «Apply tool / Enter» is listed for panels 10 and 64, and closes them
 
@@ -1031,6 +1088,15 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
   `FillAreaGradientPosB` back clamped to 0-200 (:50456-50457). Since finding 12's fix the values survive reopening, which
   shows it: 150/250/240, saved as such, came back as 150/200/200 and were saved so.
 
+- ✅ **G. While a mask is painted, T toggles «Airbrush mode» but not the tab's box, and the panel's next change undoes
+  it** (run V24.2, seventh kit, panel 70; read for panels 23, 32, 74 and 89): `toggleBrushAirMode()` (:81462 at `48e19e2`)
+  flips `BrushToolOverDraw` and saves it, but ticks the box only for panels 64, 24 and 31. In panel 70 the variable and
+  the registry became 1 and the box stayed unticked; the panel's own handler, `updateUIalphaMaskerPanel()`, then read the
+  box back: 0, saved.
+
+  **Status: fixed in `3963341`**, on Marius's answer: the box is ticked in panels 23, 32, 70, 74 and 89 too (:81476 at
+  `3963341`). With the fix (log FG-V24): the box followed to 1, and the handler kept it.
+
 ## Checked and found correct
 
 - F8 and the «Large UI fonts» and «Dark mode» rebuilds after panel 10 (run EA.2, EA.3): `openPreviousPanel()` calls
@@ -1077,7 +1143,7 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
 7. **Finding 21.** Stop the shortcut at 3 on huge images, or offer «Use alpha mask» there? **Settled, 2026-12-09:**
    stopped at 3, in Marius's `9002b43`.
 8. **Finding 26.** Is freehand drawing meant for «Circular / Polar» (then enable the box), or not (then drop 7 from
-   `isFreeHandModus()`)?
+   `isFreeHandModus()`)? **Settled, 2026-12-09:** not meant; 7 dropped, in `b9c69b4`.
 9. **Finding 30.** Is the 350 ms gate meant to merge quick dabs into one undo step? If so, should it still update
    `UserMemBMP`?
 10. **Small things d and g.** Which of the never-saved options are meant for the session only, and is «Sliced pie»
@@ -1223,3 +1289,24 @@ built over Marius's `633fadb`, the files `4005f65`, `2b4f1e4`, `0cdd83c` and `dc
 the tested file's sha256), with the same lines as F*; D-Gh at `dc3e106`; H-Gi at `633fadb` and R18-Gi on the committed text. Before committing, the texts were loaded by stock
 AutoHotkey 1.1.37.02 with `/iLib` and in full. Noise: a fresh profile's «Error loading INI settings» journal lines come
 and go with the timing.
+
+**Seventh kit (2026-12-09, findings 22 to 26):** `.claude/scratch/live-edit-fixes-22-26-2026-12-09/`, a copy of the
+sixth kit with `tests-h.ahk` and `h-patch.py` added. `h-patch.py` logs the pattern bitmap that the fill's preview and
+Apply get (`[kit] patternBmp`: its size and the mean ARGB of a 16×16 grid of its pixels) and the stored layout (`[kit]
+welcomeStore`), and makes the mask brush read the kit's mouse path. The sources it ran are in its `src/`;
+`build/mkfix.py` makes the staged texts. Batches (the function is `testEp<name>`):
+
+- **V22**: the ridgelines with the second colour changed, a zoom, Apply; the time of each pattern's redraw at 750×500
+  (22).
+- **V23**: the frame without a preview, the welcome screen's call, «Amount» and «New layout» with the preview off (23).
+  **V23b**: previewed Applies with «Close panel on apply», inverted, and on an auto-expanded canvas (23).
+- **V24**: panel 70's «Airbrush mode», one dab each way, the panel opened again; the T key and the panel's next change
+  (24, seen in passing G).
+- **V25**: panel 68's roundness through its slider's handler (25).
+- **V26**: the freehand box and `isFreeHandModus()` for each line generator (26).
+
+Logs in its `results/`: H-* at `48e19e2`; F22-*, F23-*, F25-* and F26-* on the staged text of each fix, and FG-* on the
+text with all five, with the same lines as their fix's; the files `86feb8c`, `3ff0d2a`, `02f29b3`, `b9c69b4` and
+`3963341` commit have the tested files' sha256. Before committing, the texts were loaded by stock AutoHotkey 1.1.37.02
+with `/iLib` and in full. The layout seed is random at each start, so the patterns' pixel means compare within one run
+only.
