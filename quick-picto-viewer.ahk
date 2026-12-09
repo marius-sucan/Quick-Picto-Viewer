@@ -57693,12 +57693,10 @@ livePreviewSymmetricaImgArea(modus:=0) {
       zw := imgSelW * fx
       zh := imgSelH * fy
 
-      mxz := clampInRange(ozw - zw, 0, zw)
-      tx := Round(zw * (UserSymmetricaSelOffX/200))
-      myz := clampInRange(ozh - zh, 0, zh)
-      ty := Round(zh * (UserSymmetricaSelOffY/200))
-      offX := clampInRange(tx, 0, mxz)
-      offY := clampInRange(ty, 0, myz)
+      mxz := max(ozw - zw, 0)
+      myz := max(ozh - zh, 0)
+      offX := Round(mxz * (UserSymmetricaSelOffX/200))
+      offY := Round(myz * (UserSymmetricaSelOffY/200))
       ; ToolTip, % xx "|" zw "|" mxz "|" offX , , , 2
       bx := (UserSymmetricaSelAligned=1) ? offX : xx
       by := (UserSymmetricaSelAligned=1) ? offY : yy
