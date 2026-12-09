@@ -47,8 +47,8 @@ of `532e39e`, except in the status notes, which cite the commit they name.
 «How this was checked»), and held as written; finding 7 has a second case, and finding 9 does more harm than written
 (both under their findings). Marius then answered the questions on them: finding 6 is fixed in `4f5ba9c`, finding 7 in
 `5dc6290` (decision 1, now settled), finding 8 in `3562078` and finding 9 in `59407d7`; finding 10 is intended, not a
-bug, in his view. Each ends with what changed and its runs; none was run on Windows. Seen in passing B and C are new.
-Open: findings 12, 18 to 20, 22 to 26 and 28 to 33, the small things and seen in passing A to C.
+bug, in his view. Each ends with what changed and its runs; none was run on Windows. Seen in passing B to D are new.
+Open: findings 12, 18 to 20, 22 to 26 and 28 to 33, the small things and seen in passing A to D.
 
 ## Terms
 
@@ -329,7 +329,9 @@ Apply: after Undo the initial area (20,20-119,89; 32,20-108,88 rotated) still di
 and a second Undo gave the applied image back. With the fix (log F6-Sf2): the level is the box 20,20-400,270
 (20,20-374,270 at 270°), and after Undo the image equals the copy taken before Apply in all three; a second Undo equals
 the applied image. Without «Erase» the level is the destination's box, 300,200-400,270, before and after the fix. EN.1
-with the four fixes (log F9-EN): the source pixel 40,40 is opaque red again after the first Undo.
+with the four fixes (log F9-EN): the source pixel 40,40 is opaque red again after the first Undo. With the source
+rotated by 45° and by 30° under «rotateSelBoundsKeepRatio» 0 (the runs above had 1), the erase stayed inside the
+initial area's box and Undo restored every byte (log F9-Sw).
 
 ## 7. On a huge image, panels 10, 74 and 81 convert the image and do not open
 
@@ -382,6 +384,13 @@ image; panels 74 and 81 convert and open at the first press, `imageLoading` 0; o
 comes for 74 and 81, «No» leaves the image whole and the panel closed, «Yes» converts and opens it; panel 10 asks
 nothing. After «Yes» on the RGBA TIFF, panel 74 ends on the FreeImage image again: seen in passing B, which `c4f1aae`
 shows at the second press.
+
+Panel 10's other controls, each on a fresh teleported image (run Sz, log F9-Sz, no journal error): the flips, the
+histogram, the zoom mode and «Align to centre» keep the FreeImage image; the colour depth, its dithering, the rotation
+and the background texture make the view load the file again, which replaces the image in memory and empties the huge
+undo history. The colour depth does so at `c4f1aae` too, through its menu with no panel open, and panel 10 did it there
+to the converted copy (run Sy, logs H-Sy, F9-Sy): seen in passing D. The rotation slider is now offered on huge images,
+which `changeImgRotationInVP()` refuses (:12345 at `c4f1aae`).
 
 ## 8. The brush angle's randomizer pins every positive angle to 0°
 
@@ -908,6 +917,13 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
   took the rotation branch for that reason («Rotating the image at 90°», FreeImage turning counter-clockwise), and in
   Sf2.2, with 4 set, the moved 100×70 area landed turned, as 49×70.
 
+- **D. The viewport's colour depth reloads a huge image from its file** (run Sy at `c4f1aae` and `59407d7`): on a
+  teleported image with no panel open, `MenuSetImageDepth4bits()` sets `RefreshImageFile`, which loads the file through
+  `CloneScreenMainBMP()` and `LoadFimFile()`: the FreeImage image, with whatever the file lacks, and the huge undo history
+  are gone. `CloneScreenMainBMP()` keys its cache on the dithering and the viewport rotation as well (:80159 at
+  `c4f1aae`), and panel 10's colour depth, dithering, rotation and background texture take the same path (run Sz,
+  finding 7). A real huge file with unsaved edits was not tried.
+
 ## Checked and found correct
 
 - F8 and the «Large UI fonts» and «Dark mode» rebuilds after panel 10 (run EA.2, EA.3): `openPreviousPanel()` calls
@@ -1050,6 +1066,10 @@ effects' decision, a pixel of the section the huge-image view draws, and each im
 - **St**: the conversion question on the 200100×300 TIFFs, answered «No» and «Yes» (finding 7).
 - **Su**: the image loads under panels 74 and 81 after «Yes» (seen in passing B).
 - **Sv**: `imageLoading` after a refused question (finding 7).
+- **Sw**: finding 6 with the source rotated under «rotateSelBoundsKeepRatio» 0.
+- **Sx**: panel 10's other controls one after another on one teleported image; its first change loaded the file again,
+  so the rest ran on a GDI+ image, and **Sz** ran each control on a fresh teleported image instead (finding 7).
+- **Sy**: the viewport colour depth on a teleported image, through the menu and through panel 10 (seen in passing D).
 
 Logs: C-EN, C-EB, C-EJ and C-EF are the first kit's batches at `c4f1aae`, in its `results/`. In this kit's `results/`:
 H-* at `c4f1aae`, B-Sg at `82ec30a`, X7a-* and X7b-* on the two experiment texts, and F6-*, F7-*, F8-* and F9-* on the
