@@ -22184,8 +22184,15 @@ HugeImagesApplyPasteInPlace() {
       If (PasteInPlaceOrientFlipX=1)
          FreeImage_FlipHorizontal(hFIFimgA)
 
+      allowRecord := 1
       If (PasteInPlaceEraseInitial=1 && PasteInPlaceToolMode=1 && r)
       {
+         imgSelX1 := xa
+         imgSelY1 := ya
+         imgSelX2 := xb
+         imgSelY2 := yb
+         defineRelativeSelCoords(imgW, imgH)
+         objD := InitHugeImgSelPath(1, imgW, imgH)
          EraseAreaInvert := EraseAreaFader := 0
          VPselRotation := oldSelectionArea[6]
          EllipseSelectMode := oldSelectionArea[5]
@@ -22195,6 +22202,11 @@ HugeImagesApplyPasteInPlace() {
          imgSelX1 := oldSelectionArea[1],            imgSelX2 := oldSelectionArea[3]
          imgSelY1 := oldSelectionArea[2],            imgSelY2 := oldSelectionArea[4]
          defineRelativeSelCoords(imgW, imgH)
+         objS := InitHugeImgSelPath(0, imgW, imgH)
+         uX1 := min(objS.bX1, objD.bX1)
+         uY1 := min(objS.bY1, objD.bY1)
+         recordUndoLevelHugeImagesNow(uX1, uY1, max(objS.bX2, objD.bX2) - uX1, max(objS.bY2, objD.bY2) - uY1, 0, 0)
+         allowRecord := 0
          r := HugeImagesApplyGenericFilters("erase initially selected area", 0, 0, 0)
          DllCall("qpvmain.dll\discardFilledPolygonCache", "int", 0)
       }
@@ -22218,7 +22230,7 @@ HugeImagesApplyPasteInPlace() {
          VPselRotation := 0
 
       ; hFIFimgA must be resized JIT at dw x dh.
-      r := HugeImagesApplyGenericFilters(friendly, 1, hFIFimgA, 0)
+      r := HugeImagesApplyGenericFilters(friendly, allowRecord, hFIFimgA, 0)
       terminatePasteInPlace()
       If (r!=1)
          FreeImage_UnLoad(hFIFimgA)
@@ -22386,7 +22398,8 @@ HugeImagesApplyGenericFilters(modus, allowRecord:=1, hFIFimgExtern:=0, warnMem:=
          ; TulTip(1, " | ", obju.x1, obju.y1, obju.x2 - 1, obju.y2 - 1, obju.imgSelW, obju.imgSelH, EllipseSelectMode, VPselRotation, 0, thisInvert)
          ; fnOutputDebug(thisRotation "|" A_ThisFunc ": " obju.x1 "|" obju.y1 "|" obju.x2 "|" obju.y2 "|" obju.imgSelW "|" obju.imgSelH)
          showTOOLtip("Applying " modus "`nProcessing main bitmap, please wait", 1)
-         recordUndoLevelHugeImagesNow(obju.bX1, obju.bY1, obju.bImgSelW, obju.bImgSelH, thisInvert, 0)
+         If (allowRecord=1)
+            recordUndoLevelHugeImagesNow(obju.bX1, obju.bY1, obju.bImgSelW, obju.bImgSelH, thisInvert, 0)
          QPV_PrepareHugeImgSelectionArea(obju.x1, obju.y1, obju.x2 - 1, obju.y2 - 1, obju.imgSelW, obju.imgSelH, shapeu, thisRotation, 0, thisInvert, "a", "a", 1)
          r := DllCall("qpvmain.dll\FillSelectArea", "UPtr", pBitsAll, "Int", imgW, "Int", imgH, "int", stride, "int", bpp, "int", newColor, "int", thisOpacity, "int", eraser, "int", userimgGammaCorrect, "int", thisBlendMode, "int", thisModesFlipped, "UPtr", gScan, "int", gStride, "int", gBpp, "int", opacityExtra, "int", thisKeepAlpha, "int", nBmpW, "int", nBmpH, "int", rescaleJIT, "int", rescaleJITfilter)
          If (hFIFimgExtern && r=1)
