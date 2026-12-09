@@ -110121,6 +110121,9 @@ GuiSlidersResponder(a, m_event, keyu) {
       givenVar := StrReplace(givenVar, "@")
 
    funcu := uiSlidersArray[whichSlider, 6]
+   If (funcu="dummy" && InStr(whichSlider, "@") && uiSlidersArray[givenVar, 6])
+      funcu := uiSlidersArray[givenVar, 6]
+
    maxV := uiSlidersArray[whichSlider, 3]
    minV := uiSlidersArray[whichSlider, 2]
    rangeu := maxV - minV
@@ -110202,6 +110205,9 @@ GuiSlidersResponder(a, m_event, keyu) {
       %givenVar% := PanelAskSliderValue(whichSlider, minV, maxV, varValue, defVal, uiSlidersArray[whichSlider, 5])
       If InStr(whichSlider, "@")
       {
+         If (uiSlidersArray[whichSlider, 6]="dummy")
+            GuiUpdateSliders(whichSlider)
+
          %funcu%(SubStr(whichSlider, 2), "given")
          Return
       }
@@ -110670,7 +110676,7 @@ GuiUpdateSliders(whichSlider, isHwnd:=0, obju:=0) {
    }
 
    If (updateSibling=1)
-      GuiUpdateSliders(givenVar, 0, obju)
+      GuiUpdateSliders(givenVar)
 }
 
 GuiUpdateSliderCtrlHiddenLabel(hwnd, whichSlider) {
