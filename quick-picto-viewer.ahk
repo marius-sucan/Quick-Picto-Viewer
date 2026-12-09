@@ -53233,6 +53233,7 @@ PanelFillSelectedArea(dummy:=0, which:=0) {
     GuiAddSlider("FillAreaGradientScale", 1,300, 100, "Scale: $€%", "updateUIfillPanel", 1, "x+5 wp h" ha)
     GuiAddSlider("FillAreaGradientPosA", 0,200, 0, "Position A", "updateUIfillPanel", 3, "xs y+15 wp hp")
     GuiAddSlider("FillAreaGradientPosB", 0,200, 200, "Position B", "updateUIfillPanel", 3, "x+5 wp hp")
+    setFillAreaPatternSliders(1)
     GuiAddDropDownList("xs y+15 wp AltSubmit Choose" FillAreaGradientWrapped " vFillAreaGradientWrapped gupdateUIfillPanel", "Tiled gradient|Tiled - flip X|Tiled - flip Y|Tiled - flip X/Y|No gradient tiling", "Gradient tiling mode")
     Gui, Add, Checkbox, x+5 hp Checked%FillAreaColorReversed% vFillAreaColorReversed gupdateUIfillPanel, &Reverse colours
     Gui, Add, Checkbox, xs y+8 hp Checked%userimgGammaCorrect% vuserimgGammaCorrect gupdateUIfillPanel, &Gamma correction
@@ -58284,41 +58285,12 @@ updateUIfillPanel(actionu:=0) {
        {
           GuiControl, SettingsGUIA: Show, FillAreaWelcomePattern
           GuiUpdateVisibilitySliders("SettingsGUIA: Hide", "FillAreaGradientAngle")
-          FillAreaGradientScale := clampInRange(FillAreaGradientScale, 1, 100)
-          FillAreaGradientPosB := clampInRange(FillAreaGradientPosB, 0, 9)
-          FillAreaGradientPosA := clampInRange(FillAreaGradientPosA, 0, 9)
-          If (FillAreaWelcomePattern>7)
-          {
-             GuiSetSliderProperties("FillAreaGradientScale", 1, 100, 50, "Amount: $€")
-             GuiSetSliderProperties("FillAreaGradientPosA", 0, 9, 0, "Style: $€")
-             GuiSetSliderProperties("FillAreaGradientPosB", 0, 9, 5, "Detail: $€", 1)
-             uiSlidersArray["FillAreaGradientPosA", 10] := 1
-             uiSlidersArray["FillAreaGradientPosB", 10] := 1
-          } Else
-          {
-             GuiSetSliderProperties("FillAreaGradientScale", 1, 100, 10, "Iterations")
-             GuiSetSliderProperties("FillAreaGradientPosA", 0, 9, 1, "Style: $€")
-             GuiSetSliderProperties("FillAreaGradientPosB", 0, 9, 1, "Petal details", 1)
-             uiSlidersArray["FillAreaGradientPosA", 10] := (FillAreaWelcomePattern=4 || FillAreaWelcomePattern=7) ? 1 : 0
-             uiSlidersArray["FillAreaGradientPosB", 10] := (FillAreaWelcomePattern=7) ? 1 : 0
-          }
        } Else
        {
           GuiControl, SettingsGUIA: Hide, FillAreaWelcomePattern
           GuiUpdateVisibilitySliders("SettingsGUIA: Show", "FillAreaGradientAngle")
-          uiSlidersArray["FillAreaGradientPosB", 10] := 1
-          If (FillAreaColorMode=6)
-          {
-             GuiSetSliderProperties("FillAreaGradientScale", 1,300, 100, "Scale", 1)
-             GuiSetSliderProperties("FillAreaGradientPosA", 10,250, 30, ".updateLabelFillAreaTextureX", 1)
-             GuiSetSliderProperties("FillAreaGradientPosB", 10,250, 30, ".updateLabelFillAreaTextureY", 1)
-          } Else
-          {
-             GuiSetSliderProperties("FillAreaGradientScale", 1,300, 100, "Scale: $€%", 1)
-             GuiSetSliderProperties("FillAreaGradientPosA", 0,200, 0, "Position A", 3)
-             GuiSetSliderProperties("FillAreaGradientPosB", 0,200, 200, "Position B", 3)
-          }
        }
+       setFillAreaPatternSliders()
 
        If (FillAreaColorMode=5)
        {
@@ -58407,6 +58379,44 @@ updateUIfillPanel(actionu:=0) {
     {
        SetTimer, WriteSettingsBrushPanel, -350
        SetTimer, WriteSettingsAlphaMaskPanel, -250
+    }
+}
+
+setFillAreaPatternSliders(keepValues:=0) {
+    If (FillAreaColorMode=5)
+    {
+       FillAreaGradientScale := clampInRange(FillAreaGradientScale, 1, 100)
+       FillAreaGradientPosB := clampInRange(FillAreaGradientPosB, 0, 9)
+       FillAreaGradientPosA := clampInRange(FillAreaGradientPosA, 0, 9)
+       If (FillAreaWelcomePattern>7)
+       {
+          GuiSetSliderProperties("FillAreaGradientScale", 1, 100, 50, "Amount: $€", 0, keepValues)
+          GuiSetSliderProperties("FillAreaGradientPosA", 0, 9, 0, "Style: $€", 0, keepValues)
+          GuiSetSliderProperties("FillAreaGradientPosB", 0, 9, 5, "Detail: $€", 1, keepValues)
+          uiSlidersArray["FillAreaGradientPosA", 10] := 1
+          uiSlidersArray["FillAreaGradientPosB", 10] := 1
+       } Else
+       {
+          GuiSetSliderProperties("FillAreaGradientScale", 1, 100, 10, "Iterations", 0, keepValues)
+          GuiSetSliderProperties("FillAreaGradientPosA", 0, 9, 1, "Style: $€", 0, keepValues)
+          GuiSetSliderProperties("FillAreaGradientPosB", 0, 9, 1, "Petal details", 1, keepValues)
+          uiSlidersArray["FillAreaGradientPosA", 10] := (FillAreaWelcomePattern=4 || FillAreaWelcomePattern=7) ? 1 : 0
+          uiSlidersArray["FillAreaGradientPosB", 10] := (FillAreaWelcomePattern=7) ? 1 : 0
+       }
+    } Else
+    {
+       uiSlidersArray["FillAreaGradientPosB", 10] := 1
+       If (FillAreaColorMode=6)
+       {
+          GuiSetSliderProperties("FillAreaGradientScale", 1,300, 100, "Scale", 1, keepValues)
+          GuiSetSliderProperties("FillAreaGradientPosA", 10,250, 30, ".updateLabelFillAreaTextureX", 1, keepValues)
+          GuiSetSliderProperties("FillAreaGradientPosB", 10,250, 30, ".updateLabelFillAreaTextureY", 1, keepValues)
+       } Else
+       {
+          GuiSetSliderProperties("FillAreaGradientScale", 1,300, 100, "Scale: $€%", 1, keepValues)
+          GuiSetSliderProperties("FillAreaGradientPosA", 0,200, 0, "Position A", 3, keepValues)
+          GuiSetSliderProperties("FillAreaGradientPosB", 0,200, 200, "Position B", 3, keepValues)
+       }
     }
 }
 
@@ -110354,11 +110364,11 @@ GuiSlidersResponder(a, m_event, keyu) {
    ; ToolTip, % b "==" a "\w=" w "/" givenVar "|nX=" nX "|r=" rangeu , , , 2
 }
 
-GuiSetSliderProperties(givenVar, varMin, varMax, varDefault, uiLabel, fillMode:=0) {
+GuiSetSliderProperties(givenVar, varMin, varMax, varDefault, uiLabel, fillMode:=0, keepValue:=0) {
     uiSlidersArray[givenVar, 2] := varMin
     uiSlidersArray[givenVar, 3] := varMax
     uiSlidersArray[givenVar, 4] := varDefault
-    If (uiSlidersArray[givenVar, 5]!=uiLabel)
+    If (uiSlidersArray[givenVar, 5]!=uiLabel && keepValue!=1)
        %givenVar% := varDefault
 
     uiSlidersArray[givenVar, 5] := uiLabel
