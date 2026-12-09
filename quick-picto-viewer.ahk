@@ -20720,7 +20720,7 @@ dummyDrawImage(pEffect, clrMatrix, zBitmap, G2, funcu) {
 }
 
 recordUndoLevelHugeImagesNow(imgSelPx, imgSelPy, imgSelW, imgSelH, invertArea:=0, doAsk:=1) {
-   Static lastu := [], hFIFimgA, lastImg
+   Static lastu := [], hFIFimgA, hFIFbufferA, lastImg
    If (imgSelPx="get-bmp")
    {
       Return lastu
@@ -20728,18 +20728,16 @@ recordUndoLevelHugeImagesNow(imgSelPx, imgSelPy, imgSelW, imgSelH, invertArea:=0
    {
       lastu := []
       hFIFimgA := ""
+      hFIFbufferA := ""
       Return
-   }
-
-   If hFIFimgA
-   {
-      FreeImage_UnLoad(hFIFimgA)
-      hFIFimgA := ""
-      lastu := []
    }
 
    If (imgSelPx="kill" || preventUndoLevels=1)
    {
+      FreeImage_UnLoad(hFIFimgA)
+      DestroyMemoryBuffer(hFIFbufferA)
+      hFIFimgA := ""
+      hFIFbufferA := ""
       ; flip and invert levels hold no bitmap
       lastu := []
       Return
@@ -20747,7 +20745,12 @@ recordUndoLevelHugeImagesNow(imgSelPx, imgSelPy, imgSelW, imgSelH, invertArea:=0
 
    recordSelUndoLevelNow()
    bpp := FreeImage_GetBPP(viewportQPVimage.imgHandle)
-   If (viewportQPVimage.LoadedWith!="FIM" || !isVarEqualTo(bpp, 24, 32))
+   isFIM := (viewportQPVimage.LoadedWith="FIM" && isVarEqualTo(bpp, 24, 32)) ? 1 : 0
+   copiesPixels := (imgSelPx!="entire-vp" && (invertArea=1 || isNumber(imgSelPx))) ? 1 : 0
+   If (hFIFimgA && !(isFIM && copiesPixels))
+      recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
+
+   If !isFIM
    {
       addJournalEntry("ERROR. Unable to record undo level. Image not loaded into memory as a FreeImage bitmap.")
       Return
@@ -20760,26 +20763,47 @@ recordUndoLevelHugeImagesNow(imgSelPx, imgSelPy, imgSelW, imgSelH, invertArea:=0
    }
 
    FreeImage_GetImageDimensions(viewportQPVimage.imgHandle, imgW, imgH)
-   If (imgSelPx="entire-vp" || invertArea=1)
+   If (imgSelPx="entire-vp")
    {
-      If memoryUsageWarning(imgW, imgH, bpp, 2, 0, 0)
+      ; the image itself becomes the level; with no copy made, the test is on the current memory load
+      If memoryUsageWarning(1, 1, bpp, 2, 0, 0)
       {
          addJournalEntry("WARNING: Undo level not recorded. Memory usage too high.")
          Return
       }
 
-      showTOOLtip("Recording undo level...", "nully")
+      obju := viewportQPVimage.DetachImage()
+      hFIFimgA := obju[1]
+      hFIFbufferA := obju[2]
+      lastu := [hFIFimgA, "entire-vp", 0, 0, imgW, imgH, EllipseSelectMode, VPselRotation, innerSelectionCavityX, innerSelectionCavityY, hFIFbufferA]
+      Return 1
+   }
+
+   If (invertArea=1)
+   {
       sTime := A_TickCount
+      If !refillUndoLevelHugeImages(hFIFimgA, 0, 0, imgW, imgH)
+      {
+         If hFIFimgA
+            recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
+
+         If memoryUsageWarning(imgW, imgH, bpp, 2, 0, 0)
+         {
+            addJournalEntry("WARNING: Undo level not recorded. Memory usage too high.")
+            Return
+         }
+
+         showTOOLtip("Recording undo level...", "nully")
+         sTime := A_TickCount
+         hFIFimgA := FreeImage_Copy(viewportQPVimage.imgHandle, 0, 0, imgW, imgH)
+         If !hFIFimgA
+            addJournalEntry("Failed to duplicate the main bitmap. Unable to record undo level.")
+         showTOOLtip("nully")
+      }
+
       calcImgSelection2bmp(0, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2, 0, 0, "a")
-      hFIFimgA := FreeImage_Copy(viewportQPVimage.imgHandle, 0, 0, imgW, imgH)
-      If !hFIFimgA
-         addJournalEntry("Failed to duplicate the main bitmap. Unable to record undo level.")
-      If (invertArea=1)
-         lastu := [hFIFimgA, "invertArea", imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, innerSelectionCavityX, innerSelectionCavityY]
-      Else
-         lastu := [hFIFimgA, "entire-vp", 0, 0, imgW, imgH, EllipseSelectMode, VPselRotation, innerSelectionCavityX, innerSelectionCavityY]
+      lastu := [hFIFimgA, "invertArea", imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, innerSelectionCavityX, innerSelectionCavityY]
       ; ToolTip, % imgSelPx "|" invertArea , , , 2
-      showTOOLtip("nully")
       loadTime := Round((A_TickCount - sTime)/60, 1)
       If (loadTime>30 && lastImg!=getIDimage(currentFileIndex))
       {
@@ -20792,20 +20816,28 @@ recordUndoLevelHugeImagesNow(imgSelPx, imgSelPy, imgSelW, imgSelH, invertArea:=0
    flastu := !isNumber(imgSelPx) ? imgSelPx : "img-crop"
    If (flastu="img-crop")
    {
-      If memoryUsageWarning(imgSelW, imgSelH, bpp, 3, 0, 0)
+      y1 := imgH - imgSelH - imgSelPy
+      sTime := A_TickCount
+      If !refillUndoLevelHugeImages(hFIFimgA, imgSelPx, y1, imgSelPx + imgSelW, y1 + imgSelH)
       {
-         addJournalEntry("WARNING: Undo level not recorded. Memory usage too high.")
-         Return
+         If hFIFimgA
+            recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
+
+         If memoryUsageWarning(imgSelW, imgSelH, bpp, 3, 0, 0)
+         {
+            addJournalEntry("WARNING: Undo level not recorded. Memory usage too high.")
+            Return
+         }
+
+         showTOOLtip("Recording undo level...", "nully")
+         sTime := A_TickCount
+         hFIFimgA := FreeImage_Crop(viewportQPVimage.imgHandle, imgSelPx, y1, imgSelW, imgSelH)
+         If !hFIFimgA
+            addJournalEntry("Failed to extract subsection of the main bitmap. Unable to record undo level.")
+         showTOOLtip("nully")
       }
 
-      showTOOLtip("Recording undo level...", "nully")
-      sTime := A_tickcount
-      y1 := imgH - imgSelH - imgSelPy
-      hFIFimgA := FreeImage_Crop(viewportQPVimage.imgHandle, imgSelPx, y1, imgSelW, imgSelH)
-      If !hFIFimgA
-         addJournalEntry("Failed to extract subsection of the main bitmap. Unable to record undo level.")
       lastu := [hFIFimgA, flastu, imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, innerSelectionCavityX, innerSelectionCavityY]
-      showTOOLtip("nully")
       loadTime := Round((A_TickCount - sTime)/60, 1)
       If (loadTime>30 && lastImg!=getIDimage(currentFileIndex))
       {
@@ -20823,6 +20855,22 @@ recordUndoLevelHugeImagesNow(imgSelPx, imgSelPy, imgSelW, imgSelH, invertArea:=0
    }
 
    Return hFIFimgA ? 1 : 0
+}
+
+refillUndoLevelHugeImages(hFIFimgA, x1, y1, x2, y2) {
+   ; copies the given area into the kept undo level, when the two have the same size and depth
+   hFIFimgV := hFIFimgA ? FreeImage_CreateView(viewportQPVimage.imgHandle, x1, y1, x2, y2) : 0
+   If !hFIFimgV
+      Return 0
+
+   r := 0
+   FreeImage_GetImageDimensions(hFIFimgV, imgW, imgH)
+   FreeImage_GetImageDimensions(hFIFimgA, mW, mH)
+   If (imgW=mW && imgH=mH && FreeImage_GetBPP(hFIFimgV)=FreeImage_GetBPP(hFIFimgA))
+      r := FreeImage_Paste(hFIFimgA, hFIFimgV, 0, 0, 256)
+
+   FreeImage_UnLoad(hFIFimgV)
+   Return r
 }
 
 undoRedoHugeImagesAct() {
@@ -20928,7 +20976,7 @@ undoRedoHugeImagesAct() {
       viewportQPVimage.DiscardImage()
       killQPVscreenImgSection()
       Sleep, 1
-      viewportQPVimage.LoadImage(imgPath, frameu, 0, 1, [hFIFimgA, 0, 0, sTime], 1)
+      viewportQPVimage.LoadImage(imgPath, frameu, 0, 1, [hFIFimgA, 0, obju[11], sTime], 1)
       SoundBeep 900, 100
       RemoveTooltip()
       currentImgModified := 1

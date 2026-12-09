@@ -63,6 +63,13 @@ Class screenQPVimage {
       }
    }
 
+   DetachImage() {
+      obj := [This.imgHandle, This.FimBuffer]
+      This.imgHandle := ""
+      This.FimBuffer := ""
+      Return obj
+   }
+
    FimGetRect(x, y, w, h, newW, newH, highQuality) {
      ; mgpx := Round((w * h)/1000000, 1)
      ; FreeImage_GetImageDimensions(This.imgHandle, zw, zh)
