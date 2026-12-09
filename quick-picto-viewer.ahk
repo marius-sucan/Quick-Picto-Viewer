@@ -2616,6 +2616,7 @@ endCaptureCloneBrush() {
    If (mustCaptureCloneBrush=1)
       quickBarPickCancel("end")
    mustCaptureCloneBrush := 0
+   setNewBrushSymmetryPoints("end")
    syncMenuBarState()
    createGUItoolbar()
 }
@@ -5867,7 +5868,7 @@ BtnSetBrushSymmetryCoords() {
    If (AnyWindowOpen!=64 || !isImgEditingNow())
       Return
 
-   tinyPrevAreaCoordX := "n"
+   setNewBrushSymmetryPoints("pending")
    liveDrawingBrushTool := 1
    showTOOLtip("Please click inside the image area to set the symmetry axis")
    ; SetTimer, RemoveTooltip, % -msgDisplayTime//2
@@ -5880,12 +5881,19 @@ BtnSetBrushSymmetryCoords() {
    quickBarPickCancel("show")
 }
 
-setNewBrushSymmetryPoints() {
+setNewBrushSymmetryPoints(modus:=0) {
+   Static isPending := 0
+   If (modus="pending" || modus="end")
+   {
+      isPending := (modus="pending") ? 1 : 0
+      Return
+   } Else If (modus="query")
+      Return isPending
+
    whichBitmap := useGdiBitmap()
    vpWinClientSize(mainWidth, mainHeight)
    trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
    thisZeit := kX := kY := 0
-   tinyPrevAreaCoordX := ""
    whileLoopExec := 1
    While, (determineLClickState()=1)
    {
@@ -10154,7 +10162,7 @@ WinClickAction(winEventu:=0, thisCtrlClicked:=0, mX:=0, mY:=0) {
       Return
    } Else If (AnyWindowOpen=64 && liveDrawingBrushTool=1`&& (mustCaptureCloneBrush=1 || isCtrlShift=1))
    {
-      If (tinyPrevAreaCoordX="n")
+      If setNewBrushSymmetryPoints("query")
       {
          setNewBrushSymmetryPoints()
       } Else
