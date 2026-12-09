@@ -6178,7 +6178,7 @@ applyIMGeditFunction() {
        GuiControl, SettingsGUIA: Enable, btnLiveApplyTool
        Return
     }
-    If (viewportQPVimage.imgHandle)
+    If (viewportQPVimage.imgHandle && AnyWindowOpen!=10)
        imgFxMode := 1
 
     If (AnyWindowOpen=24 || AnyWindowOpen=31)
@@ -17460,13 +17460,15 @@ downscaleHugeImagesForEditing() {
     If (AnyWindowOpen=64 || liveDrawingBrushTool=1)
        Return 0
 
-   trGdip_GetImageDimensions(useGdiBitmap(), w, h)
+   trGdip_GetImageDimensions(useGdiBitmap(), ow, oh)
+   w := ow
+   h := oh
    mgpx := Round((w * h)/1000000, 1)
    capIMGdimensionsGDIPlimits(w, h)
    nmgpx := Round((w * h)/1000000, 1)
-   If (mgpx>536.7)
+   If (w!=ow || h!=oh)
    {
-      msgResult := msgBoxWrapper(appTitle ": WARNING", "The open image has " mgpx " megapixels. The image editing tool you intend to use is not currently implemented for images above 536 MPx. Do you want to down-scale the image?`n`nThe image will be down-scaled to:`n" w " x " h " pixels`n" nmgpx " megapixels.", "&Yes|&No", 1, "exclamation")
+      msgResult := msgBoxWrapper(appTitle ": WARNING", "The open image is " ow " x " oh " pixels, " mgpx " megapixels. The image editing tool you intend to use is not currently implemented for images above 536 MPx or 199000 pixels on either side. Do you want to down-scale the image?`n`nThe image will be down-scaled to:`n" w " x " h " pixels`n" nmgpx " megapixels.", "&Yes|&No", 1, "exclamation")
       If (msgResult!="yes")
          Return -1
    }
@@ -28440,12 +28442,13 @@ createSettingsGUI(IDwin, thisCaller:=0, allowReopen:=1, isImgLiveEditor:=0) {
           Return
        }
 
-       rzx := isVarEqualTo(IDwin, 12, 23, 24, 25, 30, 31, 32, 55, 64, 65, 66, 70, 89) ? 0 : downscaleHugeImagesForEditing()
-       If (rzx<0 || rzx=1)
+       rzx := isVarEqualTo(IDwin, 10, 12, 23, 24, 25, 30, 31, 32, 55, 64, 65, 66, 70, 89) ? 0 : downscaleHugeImagesForEditing()
+       If (rzx<0)
        {
           openingPanelNow := 0
           Return
-       }
+       } Else If (rzx=1)
+          ResetImgLoadStatus()
     }
 
     lastZeitOpenWin := A_TickCount
@@ -28482,7 +28485,7 @@ createSettingsGUI(IDwin, thisCaller:=0, allowReopen:=1, isImgLiveEditor:=0) {
     o_ImgQuality := userimgQuality
     If (imgEditPanelOpened=1)
     {
-       If (viewportQPVimage.imgHandle)
+       If (viewportQPVimage.imgHandle && IDwin!=10)
        {
           imgFxMode := 1
           dummyTimerDelayiedImageDisplay(250)
@@ -102838,7 +102841,7 @@ CloseWindow(forceIT:=0, cleanCaches:=1) {
     killToneMapImageCacheObj()
     If (imgEditPanelOpened=1)
     {
-       If (viewportQPVimage.imgHandle)
+       If (viewportQPVimage.imgHandle && AnyWindowOpen!=10)
           imgFxMode := 1
 
        If (VisibleQuickMenuSearchWin=1)
