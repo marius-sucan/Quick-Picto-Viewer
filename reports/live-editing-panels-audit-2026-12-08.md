@@ -61,12 +61,12 @@ what changed and its runs; none was run on Windows. Seen in passing E and F are 
 33, the small things and seen in passing A to F.
 
 **Status, 2026-12-09, night.** Findings 22 to 26 were run again at `48e19e2` before any change, with a seventh kit
-(under «How this was checked»). Findings 22, 23, 25 and 26 held as written; finding 23 has two more cases, and its
-welcome-screen case was not reached (both under the finding). Finding 24 was already fixed by Marius's `633fadb`, and
-the run confirms it. Marius then answered four questions: finding 22 is fixed in `86feb8c` (the second colour only),
-finding 23 in `3ff0d2a`, finding 25 in `02f29b3` and finding 26 in `b9c69b4` (decision 8, now settled); seen in passing
-G is new and, on his answer, fixed in `3963341`. Each ends with what changed and its runs; none was run on Windows.
-Open: findings 28 to 33, the small things and seen in passing A to F.
+(under «How this was checked»). Findings 22, 23, 25 and 26 held as written; finding 23's welcome-screen case, read
+before, held in a run too, and the finding has two more cases (under the finding). Finding 24 was already fixed by
+Marius's `633fadb`, and the run confirms it. Marius then answered four questions: finding 22 is fixed in `86feb8c` (the
+second colour only), finding 23 in `3ff0d2a`, finding 25 in `02f29b3` and finding 26 in `b9c69b4` (decision 8, now
+settled); seen in passing G is new and, on his answer, fixed in `3963341`. Each ends with what changed and its runs;
+none was run on Windows. Open: findings 28 to 33, the small things and seen in passing A to F.
 
 ## Terms
 
@@ -116,7 +116,7 @@ Open: findings 28 to 33, the small things and seen in passing A to F.
 | 20 | Symmetry «Align to selection area»: the offset sliders show one part of the pattern and Apply writes another | 81 | medium | run | **fixed**, `dc3e106` |
 | 21 | Huge image: the flood fill's selection-mode shortcut steps into «Use alpha mask», which the panel does not offer there | 66 | medium | run (Wine), read (Windows) | **fixed** by Marius, `9002b43` |
 | 22 | «Stacked ridgelines» preview keeps the old band colours after the second colour changes | 23 | low | run | **fixed**, `86feb8c` |
-| 23 | A pattern applied without a preview reuses the layout of an earlier selection or of the welcome screen | 23 | low | run (earlier selection), read (welcome screen) | **fixed**, `3ff0d2a` |
+| 23 | A pattern applied without a preview reuses the layout of an earlier selection or of the welcome screen | 23 | low | run | **fixed**, `3ff0d2a` |
 | 24 | In the alpha-mask tabs, «Airbrush mode» does nothing | 70 + 5 | low | run (70), read (the others: same builder) | **fixed** by Marius, `633fadb` |
 | 25 | «Fill behind image»: «Roundness» runs the fill panel's handler; the value is not saved | 68 | low | run | **fixed**, `02f29b3` |
 | 26 | «Draw parametric lines», «Circular / Polar»: freehand drawing stays on while its box is greyed | 30 | low | run | **fixed**, `b9c69b4` |
@@ -790,21 +790,24 @@ pattern comes out stretched to the new box and turned by the old angle.
 selection 200,20-260,300: Apply drew 60×280 in the 190×28 frame. With the preview on, the preview redrew in a 28×133
 frame and Apply used that.
 
-**Runs at `48e19e2`** (seventh kit, logs H-V23, H-V23b): EL.1's case held, Apply drew the tall selection, 60×280, in the
-wide one's 190×28 frame. Two more cases with the live preview off: «Rectangles» previewed with «Amount» 10, then 40:
-Apply drew the 10 stored rectangles, with the preview's pixels exactly; and «New layout» before Apply: Apply kept the
-previewed layout. The welcome-screen case was not reached: after the welcome screen's call, made directly (start mode 1,
-«Phyllotaxis»), the panel drew the pattern anew when it opened and when the pattern was chosen, even with the live
-preview off, and that replaced the welcome screen's frame; opening a live tool also turns the live preview on
-(`createSettingsGUI()` :28509 at `48e19e2`).
+**Runs at `48e19e2`** (seventh kit, logs H-V23, H-V23b, H-V23c): EL.1's case held, Apply drew the tall selection,
+60×280, in the wide one's 190×28 frame. The welcome screen's case held too (V23c.1): with «Solid colour» saved, the
+welcome screen's call made directly (start mode 1, «Phyllotaxis»), then the panel opened, the live preview turned off
+and the pattern chosen, Apply drew the 200×200 selection in the welcome screen's 950×723 frame, turned by its random
+9.1°. Opening a live tool turns the live preview on (`createSettingsGUI()` :28509 at `48e19e2`), so the panel must open
+on another fill mode for the case to arise; a first try (V23.2) opened on the «Patterns» mode saved by V23.1, and its
+opening preview replaced the frame. Two more cases with the live preview off: «Rectangles» previewed with «Amount» 10,
+then 40: Apply drew the 10 stored rectangles, with the preview's pixels exactly; and «New layout» before Apply: Apply
+kept the previewed layout.
 
 **Status: fixed in `3ff0d2a`**, on Marius's answer: the same area and options. The stored layout carries a key of the
 area (the selection's size, or the image's when inverted), its rotation, the inversion, the start mode, «Amount»,
 «Style», «Detail» and the layout seed (:76280-76288 at `3ff0d2a`); without a match Apply draws the layout anew at its
-own size, as it did when the pattern differed. With the fix (logs F23-V23, F23-V23b, FG-V23, FG-V23b): the tall
-selection, the raised «Amount» and «New layout» drew fresh layouts. A previewed Apply still used the preview's frame
-with «Close panel on apply» ticked, inverted (228×152 for the 480×320 image) and on a canvas auto-expanded for a
-selection past the image's corner, and so did a selection moved without a change of size.
+own size, as it did when the pattern differed. With the fix (logs F23-V23, F23-V23b, FG-V23, FG-V23b, FG-V23c): the tall
+selection, the welcome screen's frame (now 200×200 at 0°), the raised «Amount» and «New layout» drew fresh layouts. A
+previewed Apply still used the preview's frame with «Close panel on apply» ticked, inverted (228×152 for the 480×320
+image), rotated by 30° and on a canvas auto-expanded for a selection past the image's corner, and so did a selection
+moved without a change of size.
 
 ## 24. In the alpha-mask tabs, «Airbrush mode» does nothing
 
@@ -1299,7 +1302,8 @@ welcomeStore`), and makes the mask brush read the kit's mouse path. The sources 
 - **V22**: the ridgelines with the second colour changed, a zoom, Apply; the time of each pattern's redraw at 750×500
   (22).
 - **V23**: the frame without a preview, the welcome screen's call, «Amount» and «New layout» with the preview off (23).
-  **V23b**: previewed Applies with «Close panel on apply», inverted, and on an auto-expanded canvas (23).
+  **V23b**: previewed Applies with «Close panel on apply», inverted, and on an auto-expanded canvas (23). **V23c**: the
+  welcome screen's frame with «Solid colour» saved; a previewed Apply rotated by 30° (23).
 - **V24**: panel 70's «Airbrush mode», one dab each way, the panel opened again; the T key and the panel's next change
   (24, seen in passing G).
 - **V25**: panel 68's roundness through its slider's handler (25).
