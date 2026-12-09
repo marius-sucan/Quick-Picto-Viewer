@@ -11351,7 +11351,7 @@ ToggleImgColorDepth(dir:=0) {
       Return
 
    If viewportQPVimage.imgHandle
-      Return msgBeepTimer("WARNING: Viewport color depth simulation is not available for images above 536 megapixels.")
+      Return msgBeepTimer("WARNING: Viewport colour depth simulation is not available for images above 536 megapixels.")
 
    lastInvoked := A_TickCount
    resetSlideshowTimer()
@@ -78802,6 +78802,10 @@ ResizeImageGDIwin(imgPath, usePrevious, ForceIMGload) {
     }
 
    prevImgPath := imgPath
+   ; loading a huge image resets the colour depth
+   If (viewportQPVimage.imgHandle)
+      extraID := desiredFrameIndex ColorDepthDithering vpIMGrotation usrTextureBGR usrColorDepth bwDithering
+
    IDprevImgPath := imgPath "-" userHQraw extraID
    vpWinClientSize(GuiW, GuiH, PVhwnd, 0)
    If (IMGresizingMode=3) ; original [100%]
@@ -79773,6 +79777,13 @@ LoadBitmapForScreen(imgPath, allowCaching, frameu, forceGDIp:=0) {
      calcIMGdimensions(w, h, 300, 300, newW, newH)
      If (viewportQPVimage.LoadTime>256)
         preventUndoLevels := 1
+
+     If (usrColorDepth>1)
+     {
+        usrColorDepth := 1
+        defineColorDepth()
+        INIaction(1, "usrColorDepth", "General")
+     }
 
      oBitmap := trGdip_CreateBitmap(A_ThisFunc, newW, newH)
      currIMGdetails := []
