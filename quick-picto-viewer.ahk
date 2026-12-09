@@ -76244,7 +76244,8 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
     ; ToolTip, % modelu "|" moduz "|" iterations , , , 2
     kimgSelW := max(ImgSelX1, ImgSelX2) - min(ImgSelX1, ImgSelX2)
     kimgSelH := max(ImgSelY1, ImgSelY2) - min(ImgSelY1, ImgSelY2)
-    thisState := "a" kimgSelW kimgSelH AnyWindowOpen VPselRotation FillAreaInverted FillAreaWelcomePattern modelu iterations moduz sweepRand minX minY startMode previewMode usePrevious
+    bgrKey := (modelu=24) ? FillArea2ndColor : ""     ; the ridgelines mix their bands with the second colour
+    thisState := "a" kimgSelW kimgSelH AnyWindowOpen VPselRotation FillAreaInverted FillAreaWelcomePattern modelu iterations moduz sweepRand minX minY startMode previewMode usePrevious bgrKey
     If (thisState=prevState && previewMode=1 && validBMP(prevBMPu))
        Return trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
  
