@@ -32,8 +32,11 @@ the decisions below concerned them): finding 1 in `11d6093`, finding 2 in `2ed07
 with a second kit (batches Q and R, under «How this was checked»), and held as written. Those runs also took up what the
 first ones had left out: the Apply of panels 55 and 74 with files marked (finding 1 had been run on the selection only),
 the batch with the link off, a «Fill behind» tick left by a 32-bit image with alpha (**RGBA**) reaching a 24-bit one, and
-huge images opened from disk. Each of the four ends with what changed and its runs. Open: findings 5 to 33, the small
-things and seen in passing A. Line numbers stay those of `532e39e`.
+huge images opened from disk. Each of the four ends with what changed and its runs.
+
+**Status, 2026-12-09.** Findings 13, 14, 16 and 17 are intended, not bugs, in Marius's view; each ends with that status,
+and decision 5 is settled with finding 16. Open: findings 5 to 12, 15 and 18 to 33, the small things and seen in passing
+A. Line numbers stay those of `532e39e`.
 
 ## Terms
 
@@ -73,11 +76,11 @@ things and seen in passing A. Line numbers stay those of `532e39e`.
 | 10 | Insert text on a huge image leaves roundness at 33 and drops the selection's rotation and cavity | 32 | medium | run | open |
 | 11 | «Gradient tiling mode» is saved under a wrong key; tiling 2-4 is lost at the next start | 23 | medium | run | open |
 | 12 | Pattern «Amount / Style / Detail» and the texture sliders return to their defaults when the panel is opened again | 23 | medium | run (new patterns, texture), read (old patterns) | open |
-| 13 | Opening «Draw shapes» or «Draw parametric lines» on a huge image saves «Continuous» line style (and «Centred» pen alignment) over the user's | 65, 30 | medium | run (65), read (30) | open |
-| 14 | Opening the fill panel on a huge image saves «Glass effect: Not activated» over the user's | 23 | medium | run | open |
+| 13 | Opening «Draw shapes» or «Draw parametric lines» on a huge image saves «Continuous» line style (and «Centred» pen alignment) over the user's | 65, 30 | medium | run (65), read (30) | **intended**, not a bug (Marius) |
+| 14 | Opening the fill panel on a huge image saves «Glass effect: Not activated» over the user's | 23 | medium | run | **intended**, not a bug (Marius) |
 | 15 | Insert text: «Flip text horizontally», «Apply blur effect» and «Rotate text by 90°» are never saved | 32 | medium | run | open |
-| 16 | Five panels with alpha-mask tabs save the brush type as 1 or 2: the brush panel forgets Cloner, Smudge, Eraser… | 64 + 5 | medium | run (70), read (the others) | open |
-| 17 | Brush options changed less than 0.3 s before closing the panel are not saved | 64 | medium | run | open |
+| 16 | Five panels with alpha-mask tabs save the brush type as 1 or 2: the brush panel forgets Cloner, Smudge, Eraser… | 64 + 5 | medium | run (70), read (the others) | **intended**, not a bug (Marius) |
+| 17 | Brush options changed less than 0.3 s before closing the panel are not saved | 64 | medium | run | **intended**, not a bug (Marius) |
 | 18 | Cancel in «Adjust image colours (legacy)» resets the viewport's colour mode and colour depth, and saves that | 74, 10 | medium | run | open |
 | 19 | Huge image: «Wetness» 21 and 22 mix the start colour with the vertically mirrored pixel | 64 | medium | run | open |
 | 20 | Symmetry «Align to selection area»: the offset sliders show one part of the pattern and Apply writes another | 81 | medium | run | open |
@@ -389,6 +392,8 @@ saved by the panels' write timers as the user's choices.
 **Run ED.4:** «Dashes» (3) saved; the shapes panel on a huge image and one control change: the registry held 1. Back on
 normal images the panels open on «Continuous» (and «Centred»).
 
+**Status: intended**, not a bug, in Marius's view (2026-12-09). Nothing changes.
+
 ## 14. Opening the fill panel on a huge image overwrites «Glass effect»
 
 **Checked:** run EH.2.
@@ -397,6 +402,8 @@ normal images the panels open on «Continuous» (and «Centred»).
 `FillAreaGlassy` (`alphaMaskingMode`'s writer is skipped in huge mode). Same pattern as finding 13.
 
 **Run EH.2:** glass 4 saved; the fill panel on a huge image: the registry held 1.
+
+**Status: intended**, not a bug, in Marius's view (2026-12-09). Nothing changes.
 
 ## 15. Three «Insert text» boxes are never saved
 
@@ -432,6 +439,8 @@ reads the saved value back when it opens.
 **Run ED.2:** type 5 saved; «Define alpha mask» opened (2 in memory), one control change: the registry held 2, and the
 brush panel opened on 2. The drop-down is bound to `vBrushToolType`, so the mask tab needs a variable of its own.
 
+**Status: intended**, not a bug, in Marius's view (2026-12-09). Nothing changes; decision 5 is settled with it.
+
 ## 17. Brush options changed just before closing are lost
 
 **Checked:** run EH.4.
@@ -442,6 +451,8 @@ only while `AnyWindowOpen=64` (:50489). A close within 0.3 s resets `AnyWindowOp
 brush options.
 
 **Run EH.4:** blur strength 5 → 77, close after 0.1 s: the registry held 5; after 0.7 s: 77.
+
+**Status: intended**, not a bug, in Marius's view (2026-12-09). Nothing changes.
 
 ## 18. Cancel in «Adjust image colours (legacy)» resets the viewport's colours
 
@@ -797,7 +808,7 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
 4. **Finding 15.** Save «Apply blur effect» and «Rotate text by 90°» with the other options, or keep them for the
    session only? Flip H is plainly a slip.
 5. **Finding 16.** Give the mask tab's brush list its own variable (e.g. a separate `alphaBrushType`), or keep the shared
-   one and only stop the save?
+   one and only stop the save? **Settled, 2026-12-09:** neither; Marius judged finding 16 intended.
 6. **Finding 18.** Should Cancel in panel 74 restore the viewport's colour mode, colour depth and dithering?
 7. **Finding 21.** Stop the shortcut at 3 on huge images, or offer «Use alpha mask» there?
 8. **Finding 26.** Is freehand drawing meant for «Circular / Polar» (then enable the box), or not (then drop 7 from
