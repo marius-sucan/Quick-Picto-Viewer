@@ -58103,6 +58103,7 @@ BtnAdjustColorsImgSelectedArea() {
    RegAction(1, "imgColorsFXopacity")
    RegAction(1, "EraseAreaInvert")
    o_imgFxMode := imgFxMode
+   legacyColorsPanelState("drop")
    GuiControlGet, closeEditPanelOnApply, SettingsGUIA:, closeEditPanelOnApply
    ViewPortBMPcache := trGdip_DisposeImage(ViewPortBMPcache, 1)
    prevImgEditZeit := A_TickCount
@@ -94662,6 +94663,7 @@ coreColorsAdjusterWindow(modus:=0) {
     UIimgFxMode := (imgFxMode>3) ? imgFxMode - 1 : imgFxMode
     If (idu=74)
     {
+       legacyColorsPanelState("save")
        userImgChannelAlvl := 1
        DesaturateAreaLevels := usrColorDepth
        DesaturateAreaDither := ColorDepthDithering
@@ -94790,6 +94792,29 @@ coreColorsAdjusterWindow(modus:=0) {
 
 WriteSettingsSimpleColorAdjustsPanel() {
    ReadSettingsSimpleColorAdjustsPanel(1)
+}
+
+legacyColorsPanelState(modus) {
+; the viewport colours found by panel 74, put back when it closes without an Apply
+   Static saved := ""
+   If (modus="save")
+   {
+      saved := []
+      For each, name in ["imgFxMode", "usrColorDepth", "ColorDepthDithering", "lumosAdjust", "GammosAdjust", "lumosGrayAdjust", "GammosGrayAdjust", "satAdjust", "realGammos", "imgThreshold", "chnRdecalage", "chnGdecalage", "chnBdecalage", "IntensityAlphaChannel", "hueAdjust", "zatAdjust", "lummyAdjust", "specialColorFXmode", "uiColorCurveFXchannel", "uiColorCurveFXmode"]
+         saved[name] := %name%
+      Return
+   } Else If (modus="restore" && IsObject(saved))
+   {
+      For name, value in saved
+      {
+         %name% := value
+         INIaction(1, name, "General")
+      }
+      saved := ""
+      Return 1
+   }
+
+   saved := ""
 }
 
 ReadSettingsSimpleColorAdjustsPanel(act:=0) {
@@ -102898,11 +102923,14 @@ CloseWindow(forceIT:=0, cleanCaches:=1) {
 
        If (AnyWindowOpen=74)
        {
-          usrColorDepth := imgFxMode := 1
-          ColorDepthDithering := DesaturateAreaDither
-          INIaction(1, "ColorDepthDithering", "General")
-          INIaction(1, "usrColorDepth", "General")
-          INIaction(1, "imgFxMode", "General")
+          If !legacyColorsPanelState("restore")
+          {
+             usrColorDepth := imgFxMode := 1
+             ColorDepthDithering := DesaturateAreaDither
+             INIaction(1, "ColorDepthDithering", "General")
+             INIaction(1, "usrColorDepth", "General")
+             INIaction(1, "imgFxMode", "General")
+          }
           defineColorDepth()
        } Else If (AnyWindowOpen=64)
        {
