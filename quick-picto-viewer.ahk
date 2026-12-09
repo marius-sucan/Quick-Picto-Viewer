@@ -81473,7 +81473,7 @@ toggleBrushAirMode() {
 
    BrushToolOverDraw := !BrushToolOverDraw
    friendly := (BrushToolOverDraw=1) ? "ACTIVATED" : "DEACTIVATED"
-   If isVarEqualTo(AnyWindowOpen, 64, 24, 31)
+   If isVarEqualTo(AnyWindowOpen, 64, 24, 31, 23, 32, 70, 74, 89)
       GuiControl, SettingsGUIA:, BrushToolOverDraw, % BrushToolOverDraw
 
    RegAction(1, "BrushToolOverDraw",, 1)
