@@ -95171,6 +95171,9 @@ updatePanelColorsInfo() {
    act := (usrColorDepth>1 && !viewportQPVimage.imgHandle) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
    GuiControl, % act, ColorDepthDithering
 
+   act := !viewportQPVimage.imgHandle ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
+   GuiControl, % act, usrColorDepth
+
    act := (IMGresizingMode=4) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
    o_bwDithering := (imgFxMode=4 && bwDithering=1) ? 1 : 0
    act := isVarEqualTo(imgFxMode, 2, 9, 10) || (imgFxMode=4 && o_bwDithering=0) ? 1 : 0
@@ -95194,7 +95197,7 @@ updatePanelColorsInfo() {
    uiSlidersArray["userImgChannelGlvl", 10] := actx
    uiSlidersArray["userImgChannelBlvl", 10] := actx
    uiSlidersArray["userImgChannelAlvl", 10] := actx
-   act := (imgFxMode=4) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
+   act := (imgFxMode=4 && !viewportQPVimage.imgHandle) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
    GuiControl, % act, bwDithering
 
    act := isVarEqualTo(imgFxMode, 2, 3, 4, 9, 10) && (o_bwDithering=0) ? 1 : 0
@@ -95207,12 +95210,10 @@ updatePanelColorsInfo() {
    act := (specialColorFXmode=7 && canEnableThese=1) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
    GuiControl, % act, uiColorCurveFXmode
    GuiControl, % act, uiColorCurveFXchannel
-
    If (AnyWindowOpen=74)
    {
       act := (imgFxMode>1 && liveDrawingBrushTool!=1) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
       GuiControl, % act, EraseAreaInvert
-
       act := (imgFxMode>1) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
       GuiControl, % act, DesaturateAreaLevels
       act := (imgFxMode>1 && DesaturateAreaLevels>1) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
