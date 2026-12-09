@@ -50369,10 +50369,7 @@ ReadSettingsFillAreaPanel(act:=0) {
     RegAction(act, "FillAreaBlendMode",, 2, 1, 26)
     RegAction(act, "FillAreaCutGlass",, 1)
     RegAction(act, "FillAreaClosedPath",, 1)
-    If (act=1 && viewportQPVimage.imgHandle && FillAreaColorMode=1)
-       RegRead, savedMode, % QPVregEntry "\PanelOptions", FillAreaColorMode
-    If (savedMode!=5 && savedMode!=6)
-       RegAction(act, "FillAreaColorMode",, 2, 1, 6)
+    RegAction(act, "FillAreaColorMode",, 2, 1, 6)
     RegAction(act, "FillAreaColorReversed",, 1)
     RegAction(act, "FillAreaGlassy",, 2, 1, 6)
     RegAction(act, "FillAreaRectRoundness",, 2, 4, 98)
@@ -59530,7 +59527,9 @@ PanelSeenIMGsOptions() {
 }
 
 ReadSettingsTextInArea(act:=0) {
-    RegAction(act, "TextInAreaFlipV",, 1)
+    RegAction(act, "TextInAreaVerticalia",, 1)
+    RegAction(act, "TextInAreaDoBlurs",, 1)
+    RegAction(act, "TextInAreaFlipH",, 1)
     RegAction(act, "TextInAreaFlipV",, 1)
     RegAction(act, "TextInAreaAlign",, 2, 1, 3)
     RegAction(act, "TextInAreaCharSpacing",, 2, -100, 255)
@@ -69531,7 +69530,7 @@ InvokeMenuBarEditorFile(manuID:=0, justBuild:=0) {
    If (drawing!=1)
       kMenu("pvMenuBarFile", "Add", "&Cancel / close panel`tEscape", "BtnCloseWindow")
 
-   If (!isVarEqualTo(AnyWindowOpen, 10  64, 66) && imgEditPanelOpened=1)
+   If (!isVarEqualTo(AnyWindowOpen, 10, 64, 66) && imgEditPanelOpened=1)
       kMenu("pvMenuBarFile", "Add", "Appl&y tool`tEnter", "applyIMGeditFunction")
 
    Try Menu, PVtActFile, Delete
@@ -72434,7 +72433,7 @@ BuildImgLiveEditMenu(givenCoords:=0) {
    drawing := isNowAlphaPainting()
    If (drawing!=1)
       kMenu("PVmenu", "Add", "&Cancel / close panel`tEscape", "BtnCloseWindow")
-   If (!isVarEqualTo(AnyWindowOpen, 10  64, 66) && imgEditPanelOpened=1)
+   If (!isVarEqualTo(AnyWindowOpen, 10, 64, 66) && imgEditPanelOpened=1)
       kMenu("PVmenu", "Add", "Appl&y tool`tEnter", "applyIMGeditFunction")
 
    Menu, PVmenu, Add
@@ -81923,7 +81922,8 @@ toggleBrushDrawInOutModes() {
 
    If (AnyWindowOpen=66) ; flood fill 
    {
-      FloodFillSelectionMode := clampInRange(FloodFillSelectionMode + 1, 1, 4, 1)
+      tmax := viewportQPVimage.imgHandle ? 3 : 4
+      FloodFillSelectionMode := clampInRange(FloodFillSelectionMode + 1, 1, tmax, 1)
       friendly := (FloodFillSelectionMode=1) ? "ANYWHERE" : "INSIDE"
       If (FloodFillSelectionMode=3)
          friendly := "OUTSIDE"
