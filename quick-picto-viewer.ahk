@@ -76268,9 +76268,6 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
        Return
     }
 
-    If (usePrevious=1 && prevObj.type!=modelu)
-       usePrevious := 0
-
     If (startMode!=1)
     {
        ; the panel's layout repeats from a kept seed until rerolled; nextSeed resumes the app's random numbers
@@ -76280,10 +76277,20 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
        Random,, % layoutSeed
     }
 
+    areaW := kimgSelW
+    areaH := kimgSelH
+    If (FillAreaInverted=1)
+       trGdip_GetImageDimensions(useGdiBitmap(), areaW, areaH)
+
+    ; Apply reuses the stored layout only when it was drawn for the same area and options
+    frameKey := "a" modelu "|" areaW "|" areaH "|" VPselRotation "|" FillAreaInverted "|" startMode "|" iterations "|" moduz "|" sweepRand "|" layoutSeed
+    If (usePrevious=1 && prevObj.key!=frameKey)
+       usePrevious := 0
+
     If (usePrevious!=1)
     {
        scaleuX := scaleuY := 1
-       prevObj.type := modelu
+       prevObj.key := frameKey
        prevObj.mW := mainWidth
        prevObj.mH := mainHeight
        Random, a, 22, 66
