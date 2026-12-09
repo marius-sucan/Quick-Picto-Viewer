@@ -646,7 +646,9 @@ Apply drops them (:58106), before the close that «Close panel on apply» makes;
 when they are still kept (:102926), and otherwise resets the mode and depth as before. Values moved in panel 74 and
 cancelled are forgotten. With the fix (logs F18-Gb, F18-Ge): Gb.1 and Ge.2 came back to greyscale, 4 bits and
 dithering; Gb.2 and Gb.3 to personalised colours, 8 bits and brightness 1.5; in Ge.3 panel 10 opened on those, its
-brightness slider at 0.11, which is 1.5; Gb.4 and Ge.1 gave the lines of `3baa27f`, the pixels included.
+brightness slider at 0.11, which is 1.5; Gb.4 and Ge.1 gave the lines of `3baa27f`, the pixels included. The viewport
+draws the restored colours (run Gi): over «Inverted colours», the red pixel 40,40 still drew cyan after Cancel (log
+R18-Gi), where at `633fadb` it drew red again (log H-Gi).
 
 ## 19. Huge image: «Wetness» 21 and 22 read the mirrored pixel
 
@@ -1213,10 +1215,11 @@ function is `testEp<name>`):
 - **Gc**: single wet dabs on a normal and a teleported image (19). **Gg**: a wet stroke along a colour edge (19).
 - **Gd**, **Gf**: symmetry offsets X and Y, preview against Apply (20).
 - **Gh**: texture sizes over 200 (seen in passing F).
+- **Gi**: the viewport's pixel, read from `glHDC`, after panel 74 is cancelled over «Inverted colours» (18).
 
 Logs in its `results/`: H-* at `3baa27f`; F12-*, F18-*, F19-* and F20-* on the staged texts over `3baa27f`, each batch
 on its fix's text and on the text with all four, with the same lines; R12-*, R18-*, R19-* and R20-* on the same fixes
 built over Marius's `633fadb`, the files `4005f65`, `2b4f1e4`, `0cdd83c` and `dc3e106` commit (each committed file has
-the tested file's sha256), with the same lines as F*; D-Gh at `dc3e106`. Before committing, the texts were loaded by stock
+the tested file's sha256), with the same lines as F*; D-Gh at `dc3e106`; H-Gi at `633fadb` and R18-Gi on the committed text. Before committing, the texts were loaded by stock
 AutoHotkey 1.1.37.02 with `/iLib` and in full. Noise: a fresh profile's «Error loading INI settings» journal lines come
 and go with the timing.
