@@ -54141,7 +54141,7 @@ PanelFillBehindBgrImage() {
     Gui, Add, Text, x15 y15 Section, Please set the shape, colour and opacity options`nto fill behind (semi-) transparent pixels.
     GuiAddDropDownList("xs y+10 Section w" slideWid " AltSubmit Choose" FillAreaShape " vFillAreaShape gupdateUIfillBehindPanel", "Rectangle|Rounded rectangle|Ellipse|Triangle|Right triangle|Rhombus|Custom shape", "Shape to fill")
     GuiAddDropDownList("x+5 wp-" ml + 5 " AltSubmit Choose" FillAreaCurveTension " vFillAreaCurveTension gupdateUIfillBehindPanel", "Polygonal|Smooth corners|Curve|Round curve|Bézier", "Vector path type")
-    GuiAddSlider("FillAreaRectRoundness", 4,98, 10, "Roundness", "updateUIfillPanel", 1, "xp yp w" slideWid " hp")
+    GuiAddSlider("FillAreaRectRoundness", 4,98, 10, "Roundness", "updateUIfillBehindPanel", 1, "xp yp w" slideWid " hp")
     GuiAddSlider("FillAreaEllipseSection", 1,1440, 1440, ".updateLabelEllipseSect", "updateUIfillBehindPanel", 3, "xp yp wp hp")
     GuiAddShapeEditBtn("xp+" slideWid - ml " yp hp w" ml)
     GuiAddSlider("userUIshapeCavity", 0,400, 0, "Shape cavity", "updateFillInnerCavity", 1, "xs y+5 w" slideWid " hp")
