@@ -83017,7 +83017,7 @@ ActPaintBrushNow() {
    MouseCoords2Image(mX, mY, 0, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, kX, kY, whichBitmap, 1, imgW, imgH)
    If ((BrushToolWetness=21 || BrushToolWetness=22) && BrushToolType<3)
    {
-      coloruA := (isLarge=1) ? FreeImage_GetPixelColor(viewportQPVimage.imgHandle, kX, kY, 1) : Gdip_GetPixelColor(whichBitmap, kX, kY, 1)
+      coloruA := (isLarge=1) ? FreeImage_GetPixelColor(viewportQPVimage.imgHandle, kX, imgH - 1 - kY, 1) : Gdip_GetPixelColor(whichBitmap, kX, kY, 1)
       startToolColor := SubStr(MixARGB(coloruA, "0xFF" startToolColor, (BrushToolWetness=21) ? 0.5 : 0.2), 5)
       thisWetness := 20
    } Else thisWetness := BrushToolWetness
@@ -83332,7 +83332,7 @@ ActPaintBrushNow() {
             offY := oMy - tkY
             If (BrushToolType<3 && BrushToolWetness>0)
             {
-               coloruY := (isLarge=1) ? getPixelColorAvgFreeImage(viewportQPVimage.imgHandle, tkX, imgH - tkY, "0xFF" o_startToolColor) : getPixelColorAvg(whichBitmap, tkX, tkY, "0xFF" o_startToolColor)
+               coloruY := (isLarge=1) ? getPixelColorAvgFreeImage(viewportQPVimage.imgHandle, tkX, imgH - 1 - tkY, "0xFF" o_startToolColor) : getPixelColorAvg(whichBitmap, tkX, tkY, "0xFF" o_startToolColor)
                startToolColor := SubStr(MixARGB(coloruY, "0xFF" startToolColor, thisWet), 5)
                startToolColor := RandomizeBrushColor(startToolColor)
             } Else If (BrushToolType<3)
