@@ -37,8 +37,10 @@ huge images opened from disk. Each of the four ends with what changed and its ru
 **Status, 2026-12-09.** Findings 13, 14, 16 and 17 are intended, not bugs, in Marius's view; each ends with that status,
 and decision 5 is settled with finding 16. Marius fixed findings 15, 21 and 27 in `9002b43` and finding 11 in `22549b5`,
 each as the report proposed (for 15 and 21, the first option of decisions 4 and 7, now settled); `9002b43` also removed
-the settings writer's half of finding 4's fix (under finding 4). Those changes were read at `22549b5`, not run. Open:
-findings 5 to 10, 12, 18 to 20, 22 to 26 and 28 to 33, the small things and seen in passing A. Line numbers stay those
+the settings writer's half of finding 4's fix (under finding 4). Those changes were read at `22549b5`, not run. Finding 5
+is fixed in `2937754`, on Marius's answer to decision 2 (the whole image); it was run again before the fix, at `838307a`,
+with a third kit (batches B1 and B2, under «How this was checked»), and ends with what changed and its runs. Open:
+findings 6 to 10, 12, 18 to 20, 22 to 26 and 28 to 33, the small things and seen in passing A. Line numbers stay those
 of `532e39e`, except in the status notes, which cite the commit they name.
 
 ## Terms
@@ -71,7 +73,7 @@ of `532e39e`, except in the status notes, which cite the commit they name.
 | 2 | «Link RGB thresholds» is ignored by the huge-image Apply and by the batch: only red is thresholded | 89 | high | run | **fixed**, `2ed07c5` |
 | 3 | «Fill behind image» on a huge image without alpha leaves «Fill behind» ticked and greyed; every fill on huge images is then refused | 68, 23 | high | run | **fixed**, `621a0e1` |
 | 4 | After «Random patterns» or «Texture», the fill panel on a huge image blanks «Shape fill mode» and saves the blank; fills then go wrong on any image | 23 | high | run | **fixed**, `bce1f69`; writer's half removed by Marius, `9002b43` |
-| 5 | Huge-image brush: Undo restores only the selection's box; strokes outside it stay | 64 | high | run | open |
+| 5 | Huge-image brush: Undo restores only the selection's box; strokes outside it stay | 64 | high | run | **fixed**, `2937754` |
 | 6 | Huge-image transform with «Erase the initially selected area»: Undo cannot bring the erased area back | 31 | high | run | open |
 | 7 | On a huge image, the viewport colours, legacy colours and symmetry panels convert the image to GDI+, drop its undo history, and do not open | 10, 74, 81 | medium-high | run | open |
 | 8 | The brush angle's randomizer pins every positive angle to 0° | 64 | medium | run | open |
@@ -260,6 +262,29 @@ the stroke.
 **Run EJ.1:** a huge image, a selection 60,50-120,100, «Ignore selection», a magenta stroke along y=280 from x=200 to 300
 (the kit fed the stroke loop a mouse path): the pixel 250,280 went from white to magenta, and after Undo it was still
 magenta. A control stroke inside the box, at 90,75, was undone back to red.
+
+**Status: fixed in `2937754`**, on Marius's answer to decision 2: the whole image. `ActPaintBrushNow()` (:83006-83010)
+records the selection's box only for «Paint inside selection» with a selection shown. In every other case on a huge
+image it records the whole image, `recordUndoLevelHugeImagesNow(0, 0, imgW, imgH)`, as a stroke without a selection
+always did. The cost named above is smaller since `838307a`: a record of the same size and depth as the undo level
+already kept is copied into that level, about five times faster than a fresh copy when `FreeImage.dll` was timed alone
+under Wine, so only the first stroke of a series pays for a fresh whole-image copy. Being image-sized, the record is
+also subject to what a stroke without a selection is: the memory guard can refuse it (the stroke is then painted with
+no undo), and a record that takes over about 1.8 s switches undo recording off for the session.
+
+Runs at `838307a`, before the fix (logs B1-head, B2-before; `82ec30a` gave the same B1 log). With the selection
+100,80-300,240 shown, a dab at 400,50 stayed after Undo under «Ignore selection area» and under «Paint outside
+selection»; a dab across the box's right edge kept the part outside the box (300,146-314,174); with an elliptical
+selection and «Paint outside selection», a dab in the box's corner kept the part outside the box. With the selection
+60,50-120,100, EJ.1's stroke stayed, as did a stroke that left the box (its part from x=120 on) and a smudge stroke
+outside the box. «Paint inside selection» painted nothing outside the box, with the simple, soft, eraser, effects,
+smudge, pinch and bulge brushes and with X symmetry, and each of those strokes was undone.
+
+With the fix (logs B1-fixed, B2-fixed): Undo removes every one of those strokes; the image then equals, in every pixel
+byte, a copy taken before the stroke. «Paint inside selection» still records the box (200×160 and 60×50 in the runs)
+and paints and undoes as before. With that selection rotated by 45° or made elliptical, «Paint inside selection» painted
+nothing outside the box either (log B3-fixed, run with the fix only). The cloner was not run, and the runs used a
+480×320 24-bit image.
 
 ## 6. Huge-image transform with «Erase the initially selected area» cannot be undone
 
@@ -824,7 +849,8 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
    open after converting, instead of needing a second press? Should QPV ask before converting below 536.7 MP, since the
    huge undo history is lost?
 2. **Finding 5.** On a huge image, record the whole image when the brush ignores or paints outside the selection (slow
-   on each stroke), or a record of the stroke's box taken before it (needs the box first)?
+   on each stroke), or a record of the stroke's box taken before it (needs the box first)? **Settled, 2026-12-09:** the
+   whole image, in `2937754`.
 3. **Finding 12.** Reset the pattern and texture sliders only on a change of mode or pattern, and keep them on reopening?
 4. **Finding 15.** Save «Apply blur effect» and «Rotate text by 90°» with the other options, or keep them for the
    session only? Flip H is plainly a slip. **Settled, 2026-12-09:** saved, in Marius's `9002b43`.
@@ -901,3 +927,16 @@ fixes, on the file `bce1f69` commits (sha256 4f3a59f1…). **Wine note:** under 
 pixel when it goes through GDI+'s effects (`Gdip_CreateEffect()`, `Gdip_BitmapApplyEffect()`), with or without marked
 files (log H-Q); with a threshold set (`userImgVPthreshold := 100`) it goes through an ImageAttributes draw, which Wine
 renders, so Q.1 sets one.
+
+**Third kit (2026-12-09, finding 5):** `.claude/scratch/undo-record-speed-2026-12-09/apptest/`, made for the huge-image
+undo record change of `838307a`. `run.sh <tag> <test function> <image under work/img> <source dir>` copies the app as the
+other kits do; `patch.py` appends `tests-undo.ahk`, makes `GetMouseCoord2wind()` return the kit's point, and makes the
+brush loop read the kit's mouse path (`uLClick()`). Batch B1 (`testB1`): single dabs without a selection and with one in
+each of the brush's three selection modes, five more brush types, an elliptical selection. Batch B2 (`testB2`): strokes
+of several dabs, EJ.1's among them, and two strokes without a selection. Batch B3 (`testB3`): «Paint inside selection»
+with the selection rotated by 45° and with an elliptical one. After each stroke the kit compares every pixel byte of the
+image with a copy taken before it, calls Undo, and compares again. Logs in its `results/`: B1-base at `82ec30a`, B1-head
+and B2-before at `838307a`, B1-fixed, B2-fixed and B3-fixed at `2937754`.
+
+Not examined: in B3, with the selection 100,80-300,240 rotated by 45° (`rotateSelBoundsKeepRatio` 0), a dab at 186,50, on
+the rotated corner that reaches above the unrotated box, painted nothing under «Paint inside selection».
