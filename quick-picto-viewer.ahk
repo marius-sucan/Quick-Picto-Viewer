@@ -59802,7 +59802,6 @@ uiADDalphaMaskTabs(t1, t2, labelu) {
     Global uiPasteInPlaceAlphaDrawMode, UIviewAlpha, infoAlphaMaskGradientView, UIresetAlphaCenter
     btnWid := 90,  txtWid := 310
     EditWid := 60, slideWid := 150
-
     If (PrefsLargeFonts=1)
     {
        slideWid := slideWid + 60
@@ -59860,7 +59859,7 @@ uiADDalphaMaskTabs(t1, t2, labelu) {
     BrushToolType := clampInRange(BrushToolType, 1, 2)
     Gui, Add, Checkbox, x+15 y+15 Section gBTNtoggleAlphaPainting Choose%uiPasteInPlaceAlphaDrawMode% vuiPasteInPlaceAlphaDrawMode, Enable alpha mask painting mode
     GuiAddDropDownList("xs y+10 Section AltSubmit w" txtWid2 " g" labelu " Choose" BrushToolType " vBrushToolType", "Simple solid colour|Soft edges brush", "Brush type")
-    Gui, Add, Checkbox, x+10 hp gupdateUIbrushTool Checked%BrushToolOverDraw% vBrushToolOverDraw , &Airbrush mode
+    Gui, Add, Checkbox, x+10 hp gUIalphaToggleAirBrush Checked%BrushToolOverDraw% vBrushToolOverDraw , &Airbrush mode
     Gui, Add, Text, xs y+10 hp w%sml% +0x200 Center gBtnToggleBrushColors vUIbtnBrushColorA +TabStop +hwndhBtnTglClrA, [X]
     GuiAddPickerColor("x+5 hp w" sml, "BrushToolAcolor")
     GuiAddColor("x+5 hp w60", "BrushToolAcolor")
@@ -59882,6 +59881,12 @@ uiADDalphaMaskTabs(t1, t2, labelu) {
     GuiAddSlider("BrushToolAngle", -180,180, 0, "Angle: $€°", labelu, 2, "x+10 wp hp")
     GuiAddSlider("BrushToolSoftness", 1,100, 3, "Softness", labelu, 1, "xs y+10 wp hp")
     GuiAddSlider("BrushToolDryingRate", 0,20, 0, "Dry-out rate", labelu, 1, "x+10 wp hp")
+}
+
+UIalphaToggleAirBrush() {
+    Gui, SettingsGUIA: Default
+    GuiControlGet, BrushToolOverDraw
+    RegAction(1, "BrushToolOverDraw",, 1)
 }
 
 uiPopulateFontsList(thisCtrl, guiu) {
@@ -83663,6 +83668,9 @@ ActDrawAlphaMaskBrushNow() {
    trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
    o_startToolColor := startToolColor := (BrushToolUseSecondaryColor=1) ? BrushToolBcolor : BrushToolAcolor
    thisMainOpacity := (BrushToolUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity
+   If (BrushToolOverDraw=1)
+      thisMainOpacity := thisMainOpacity//2 + 1
+
    thisHexOpacity := Format("{1:#x}", thisMainOpacity)
    pDPX := viewportDynamicOBJcoords.x,     pDPY := viewportDynamicOBJcoords.y
    pVPimgW := viewportDynamicOBJcoords.w,  pVPimgH := viewportDynamicOBJcoords.h
@@ -83729,12 +83737,6 @@ ActDrawAlphaMaskBrushNow() {
 
    Gdip_SetPixelOffsetMode(Gu, 2)
    thisOpacity := (BrushToolUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity
-   thisEraseOpacity := thisOpacity
-   thisEraserMode := (BrushToolOverDraw=1) ? 2 : 1
-   If (BrushToolEraserRestore=1)
-      thisEraserMode := 3
-
-   thisEraseOpacity := (thisEraserMode=1) ? 255 - thisEraseOpacity : thisEraseOpacity
    Gdip_GraphicsClear(2NDglPG, "0x00" WindowBgrColor)
    r2 := doLayeredWinUpdate(A_ThisFunc, hGDIinfosWin, 2NDglHDC)
    If ((A_TickCount - lastInvoked>250) && preventUndoLevels!=1)
