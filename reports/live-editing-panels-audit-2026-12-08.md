@@ -35,8 +35,11 @@ the batch with the link off, a «Fill behind» tick left by a 32-bit image with 
 huge images opened from disk. Each of the four ends with what changed and its runs.
 
 **Status, 2026-12-09.** Findings 13, 14, 16 and 17 are intended, not bugs, in Marius's view; each ends with that status,
-and decision 5 is settled with finding 16. Open: findings 5 to 12, 15 and 18 to 33, the small things and seen in passing
-A. Line numbers stay those of `532e39e`.
+and decision 5 is settled with finding 16. Marius fixed findings 15, 21 and 27 in `9002b43` and finding 11 in `22549b5`,
+each as the report proposed (for 15 and 21, the first option of decisions 4 and 7, now settled); `9002b43` also removed
+the settings writer's half of finding 4's fix (under finding 4). Those changes were read at `22549b5`, not run. Open:
+findings 5 to 10, 12, 18 to 20, 22 to 26 and 28 to 33, the small things and seen in passing A. Line numbers stay those
+of `532e39e`, except in the status notes, which cite the commit they name.
 
 ## Terms
 
@@ -67,30 +70,30 @@ A. Line numbers stay those of `532e39e`.
 | 1 | With files marked in the list, «Desaturate» and «Adjust image colours (legacy)» replace the selection with the whole image, and Apply edits the whole image | 55, 74 | high | run | **fixed**, `11d6093` |
 | 2 | «Link RGB thresholds» is ignored by the huge-image Apply and by the batch: only red is thresholded | 89 | high | run | **fixed**, `2ed07c5` |
 | 3 | «Fill behind image» on a huge image without alpha leaves «Fill behind» ticked and greyed; every fill on huge images is then refused | 68, 23 | high | run | **fixed**, `621a0e1` |
-| 4 | After «Random patterns» or «Texture», the fill panel on a huge image blanks «Shape fill mode» and saves the blank; fills then go wrong on any image | 23 | high | run | **fixed**, `bce1f69` |
+| 4 | After «Random patterns» or «Texture», the fill panel on a huge image blanks «Shape fill mode» and saves the blank; fills then go wrong on any image | 23 | high | run | **fixed**, `bce1f69`; writer's half removed by Marius, `9002b43` |
 | 5 | Huge-image brush: Undo restores only the selection's box; strokes outside it stay | 64 | high | run | open |
 | 6 | Huge-image transform with «Erase the initially selected area»: Undo cannot bring the erased area back | 31 | high | run | open |
 | 7 | On a huge image, the viewport colours, legacy colours and symmetry panels convert the image to GDI+, drop its undo history, and do not open | 10, 74, 81 | medium-high | run | open |
 | 8 | The brush angle's randomizer pins every positive angle to 0° | 64 | medium | run | open |
 | 9 | Setting the brush's symmetry centre blanks the cloner's source X | 64 | medium | run (the offsets), read (the DLL's use) | open |
 | 10 | Insert text on a huge image leaves roundness at 33 and drops the selection's rotation and cavity | 32 | medium | run | open |
-| 11 | «Gradient tiling mode» is saved under a wrong key; tiling 2-4 is lost at the next start | 23 | medium | run | open |
+| 11 | «Gradient tiling mode» is saved under a wrong key; tiling 2-4 is lost at the next start | 23 | medium | run | **fixed** by Marius, `22549b5` |
 | 12 | Pattern «Amount / Style / Detail» and the texture sliders return to their defaults when the panel is opened again | 23 | medium | run (new patterns, texture), read (old patterns) | open |
 | 13 | Opening «Draw shapes» or «Draw parametric lines» on a huge image saves «Continuous» line style (and «Centred» pen alignment) over the user's | 65, 30 | medium | run (65), read (30) | **intended**, not a bug (Marius) |
 | 14 | Opening the fill panel on a huge image saves «Glass effect: Not activated» over the user's | 23 | medium | run | **intended**, not a bug (Marius) |
-| 15 | Insert text: «Flip text horizontally», «Apply blur effect» and «Rotate text by 90°» are never saved | 32 | medium | run | open |
+| 15 | Insert text: «Flip text horizontally», «Apply blur effect» and «Rotate text by 90°» are never saved | 32 | medium | run | **fixed** by Marius, `9002b43` |
 | 16 | Five panels with alpha-mask tabs save the brush type as 1 or 2: the brush panel forgets Cloner, Smudge, Eraser… | 64 + 5 | medium | run (70), read (the others) | **intended**, not a bug (Marius) |
 | 17 | Brush options changed less than 0.3 s before closing the panel are not saved | 64 | medium | run | **intended**, not a bug (Marius) |
 | 18 | Cancel in «Adjust image colours (legacy)» resets the viewport's colour mode and colour depth, and saves that | 74, 10 | medium | run | open |
 | 19 | Huge image: «Wetness» 21 and 22 mix the start colour with the vertically mirrored pixel | 64 | medium | run | open |
 | 20 | Symmetry «Align to selection area»: the offset sliders show one part of the pattern and Apply writes another | 81 | medium | run | open |
-| 21 | Huge image: the flood fill's selection-mode shortcut steps into «Use alpha mask», which the panel does not offer there | 66 | medium | run (Wine), read (Windows) | open |
+| 21 | Huge image: the flood fill's selection-mode shortcut steps into «Use alpha mask», which the panel does not offer there | 66 | medium | run (Wine), read (Windows) | **fixed** by Marius, `9002b43` |
 | 22 | «Stacked ridgelines» preview keeps the old band colours after the second colour changes | 23 | low | run | open |
 | 23 | A pattern applied without a preview reuses the layout of an earlier selection or of the welcome screen | 23 | low | run (earlier selection), read (welcome screen) | open |
 | 24 | In the alpha-mask tabs, «Airbrush mode» does nothing | 70 + 5 | low | run (70), read (the others: same builder) | open |
 | 25 | «Fill behind image»: «Roundness» runs the fill panel's handler; the value is not saved | 68 | low | run | open |
 | 26 | «Draw parametric lines», «Circular / Polar»: freehand drawing stays on while its box is greyed | 30 | low | run | open |
-| 27 | «Apply tool / Enter» is listed for the viewport colours and brush panels, and closes them | 10, 64 | low | run | open |
+| 27 | «Apply tool / Enter» is listed for the viewport colours and brush panels, and closes them | 10, 64 | low | run | **fixed** by Marius, `9002b43` |
 | 28 | Flood fill toolbar sliders: the panel's slider is not updated and the value is not saved | 66 | low | run (not saved), read (the panel's slider) | open |
 | 29 | Alpha painting in «Adjust image colours (legacy)» never remembers the grey used | 74 | low | run | open |
 | 30 | A brush stroke started within 0.35 s of the last one is not recorded for undo | 64 | low | run | open |
@@ -226,6 +229,11 @@ patterns». With the fix (Q.4, log F-Q): on the huge image the list shows «Soli
 red at opacity 128 on white fills 255,127,127; on the normal image again the list shows «Texture» or «Random patterns»
 and Apply fills, with no «Failed…» message. «Radial gradient» and then «Solid colour» picked on the huge image are both
 saved (Q.4.3).
+
+**Changed in `9002b43`** by Marius: the settings writer saves `FillAreaColorMode` again with no test (:50372), so the
+«Solid colour» the panel forces on a huge image is saved over a saved 5 or 6, as with findings 13 and 14, which he
+judges intended. The panel still shows «Solid colour» there in place of a blank (:53089-53090), so no blank is saved and the
+fills that follow work (read, not run).
 
 ## 5. Huge-image brush: Undo restores only the selection's box
 
@@ -366,6 +374,9 @@ and «- flip X/Y» (2-4) read back as the start-up value 5, «No gradient tiling
 
 **Run EC.1:** tiling 3 saved: `PanelOptions` had no value, the key `\2` held 3; a read with the start-up value gave 5.
 
+**Status: fixed by Marius in `22549b5`**: the line has its empty section argument (:50380), so the value goes under
+`PanelOptions` and reads back clamped to 1-5 (read, not run). A value left under `…\Quick Picto Viewer\2` is no longer read.
+
 ## 12. Pattern knobs and texture sliders return to their defaults
 
 **Checked:** run EE (tab 1: no reset), EE2 (the new patterns and texture); read (the old patterns' 10/1/1).
@@ -420,6 +431,10 @@ RegAction(act, "TextInAreaFlipV",, 1)
 at all, while the blur amounts they switch on are saved.
 
 **Run ED.3:** all four ticked and saved: only `TextInAreaFlipV` was in the registry.
+
+**Status: fixed by Marius in `9002b43`**, on decision 4's first option: `ReadSettingsTextInArea()` saves
+`TextInAreaVerticalia`, `TextInAreaDoBlurs` and `TextInAreaFlipH` in place of the second `TextInAreaFlipV` line
+(:59530-59532); all three are super-globals (read, not run).
 
 ## 16. Panels with alpha-mask tabs save the brush type as 1 or 2
 
@@ -536,6 +551,9 @@ was 4, the list still showed «Flood outside»; after a control change the varia
 mode blank, and the huge fill would ignore the selection. Before any submit, mode 4 acts as «Flood inside» on huge images
 (read). The shortcut should stop at 3 there.
 
+**Status: fixed by Marius in `9002b43`**, on decision 7's first option: on huge images the shortcut cycles 1 to 3
+(`tmax`, :81925-81926; read, not run).
+
 ## 22. «Stacked ridgelines» preview keeps the old band colours
 
 **Checked:** run EK.3.
@@ -616,6 +634,9 @@ last branch closes the panel.
 **Run EA:** the File menu listed «Appl&y tool / Enter» with panel 10 and panel 64 open, as with 23; the call closed both.
 **Run EK.10:** with panel 10 open the context menu recorded «Collapse tool panel», «Cancel / close panel», «Apply tool»,
 «Apply colour effects inside selection»…
+
+**Status: fixed by Marius in `9002b43`**: both tests read `isVarEqualTo(AnyWindowOpen, 10, 64, 66)` (:69533, :72436),
+so neither menu lists «Apply tool» for panels 10, 64 and 66 (read, not run).
 
 ## 28. Flood fill toolbar sliders leave the panel stale and do not save
 
@@ -806,11 +827,12 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
    on each stroke), or a record of the stroke's box taken before it (needs the box first)?
 3. **Finding 12.** Reset the pattern and texture sliders only on a change of mode or pattern, and keep them on reopening?
 4. **Finding 15.** Save «Apply blur effect» and «Rotate text by 90°» with the other options, or keep them for the
-   session only? Flip H is plainly a slip.
+   session only? Flip H is plainly a slip. **Settled, 2026-12-09:** saved, in Marius's `9002b43`.
 5. **Finding 16.** Give the mask tab's brush list its own variable (e.g. a separate `alphaBrushType`), or keep the shared
    one and only stop the save? **Settled, 2026-12-09:** neither; Marius judged finding 16 intended.
 6. **Finding 18.** Should Cancel in panel 74 restore the viewport's colour mode, colour depth and dithering?
-7. **Finding 21.** Stop the shortcut at 3 on huge images, or offer «Use alpha mask» there?
+7. **Finding 21.** Stop the shortcut at 3 on huge images, or offer «Use alpha mask» there? **Settled, 2026-12-09:**
+   stopped at 3, in Marius's `9002b43`.
 8. **Finding 26.** Is freehand drawing meant for «Circular / Polar» (then enable the box), or not (then drop 7 from
    `isFreeHandModus()`)?
 9. **Finding 30.** Is the 350 ms gate meant to merge quick dabs into one undo step? If so, should it still update
