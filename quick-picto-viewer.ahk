@@ -11343,12 +11343,15 @@ DefineFXmodes() {
 }
 
 ToggleImgColorDepth(dir:=0) {
-    Static lastInvoked := 1, depthBar := ""
-    If (A_TickCount - lastInvoked < 50) || (thumbsDisplaying=1 && thumbsListViewMode>1)
-       Return
+   Static lastInvoked := 1, depthBar := ""
+   If (A_TickCount - lastInvoked < 50) || (thumbsDisplaying=1 && thumbsListViewMode>1)
+      Return
 
    If blockBrokenIMGrefresh(1)
       Return
+
+   If viewportQPVimage.imgHandle
+      Return msgBeepTimer("WARNING: Viewport color depth simulation is not available for images above 536 megapixels.")
 
    lastInvoked := A_TickCount
    resetSlideshowTimer()
@@ -17623,6 +17626,7 @@ MenuApplyVPcolorAdjustSelOutsideArea() {
 
 ApplyVPcolorAdjustSelectedArea(modus:=0) {
     Static prevFXmode := "n"
+
     If (thumbsDisplaying=1)
     {
        If (imgFxMode>1)
@@ -17635,6 +17639,9 @@ ApplyVPcolorAdjustSelectedArea(modus:=0) {
        applyIMGeditFunction()
        Return
     }
+
+    If (downscaleHugeImagesForEditing()<0)
+       Return
 
     startOperation := A_TickCount
     If InStr(modus, "outside")
@@ -71304,9 +71311,12 @@ createMenuImgSizeAdapt(dummy:=0) {
             kMenu("PVview", "Check", "Show viewport &grid")
 
          kMenu("PVview", "Add", "C&ycle histogram modes`tG", "MenuToggleImgHistogram",,,1)
-         keyu := (liveDrawingBrushTool=1 && thumbsDisplaying!=1 || AnyWindowOpen=63) ? "" : "`tQ"
-         kMenu("PVview", "Add", "C&ycle simulated colour depths" keyu, "MenuToggleImgColorDepth", "color",,1)
-         kMenu("PVview", "Add", "C&ycle colour display modes`tF", "MenuToggleImgFX", "colors",,1)
+         If (!viewportQPVimage.imgHandle)
+         {
+            keyu := (liveDrawingBrushTool=1 && thumbsDisplaying!=1 || AnyWindowOpen=63) ? "" : "`tQ"
+            kMenu("PVview", "Add", "C&ycle simulated colour depths" keyu, "MenuToggleImgColorDepth", "color",,1)
+            kMenu("PVview", "Add", "C&ycle colour display modes`tF", "MenuToggleImgFX", "colors",,1)
+         }
 
          infoThumbsList := defineListViewModes()
          infoThumbsMode := (thumbsDisplaying=1) ? "Switch to image view" : "Switch to " infoThumbsList " list view"
@@ -71359,7 +71369,13 @@ createMenuMainPreferences() {
 
    kMenu("PVperfs", "Add/Uncheck", "&Load Camera RAW files at high quality", "ToggleRAWquality")
    kMenu("PVperfs", "Add/Uncheck", "&High quality image resampling", "ToggleImgQuality")
-   kMenu("PVperfs", "Add/Uncheck", "&Perform dithering on colour depth changes", "ToggleImgColorDepthDithering", "color")
+   If !viewportQPVimage.imgHandle
+   {
+      kMenu("PVperfs", "Add/Uncheck", "&Perform dithering on colour depth changes", "ToggleImgColorDepthDithering", "color")
+      If (ColorDepthDithering=1)
+         kMenu("PVperfs", "Check", "&Perform dithering on colour depth changes")
+   }
+
    kMenu("PVperfs", "Add/Uncheck", "&Apply gamma correction", "toggleImgEditGammaCorrect", "image colors")
    kMenu("PVperfs", "Add/Uncheck", "&Apply colour management", "ToggleColorProfileManage", "profiles icc icm performance color")
    If (userPerformColorManagement=1)
@@ -71368,8 +71384,6 @@ createMenuMainPreferences() {
       kMenu("PVperfs", "Check", "&Apply gamma correction")
    If (minimizeMemUsage=1)
       kMenu("PVperfs", "Check", "&Limit memory usage")
-   If (ColorDepthDithering=1)
-      kMenu("PVperfs", "Check", "&Perform dithering on colour depth changes")
    If (userimgQuality=1)
       kMenu("PVperfs", "Check", "&High quality image resampling")
    If (userHQraw=1)
@@ -71539,10 +71553,14 @@ createMenuMainView() {
 
    If (thumbsListViewMode=1 || thumbsDisplaying!=1)
    {
-      createMenuColorDepth()
-      dontShow := (thumbsDisplaying=1 && minimizeMemUsage=1) ? 1 : 0
       Menu, PVview, Add
-      kMenu("PVview", "Add", "Simulated colour &depth", ":PVimgSdepth", "color")
+      If !viewportQPVimage.imgHandle
+      {
+         createMenuColorDepth()
+         kMenu("PVview", "Add", "Simulated colour &depth", ":PVimgSdepth", "color")
+      }
+
+      dontShow := (thumbsDisplaying=1 && minimizeMemUsage=1) ? 1 : 0
       If (dontShow!=1)
       {
          createMenuImgColorsFX()
@@ -95130,6 +95148,7 @@ updatePanelColorsInfo() {
    labulC := colorzFXinfoz[specialColorFXmode, 3], fillC := InStr(labulC, "|") ? 1 : 2
    If (uiColorCurveFXmode>=6 && specialColorFXmode=7)
       fillC := 1
+
    If (specialColorFXmode=7)
    {
       GuiControlGet, hwnd, hwnd, uiColorCurveFXmode
@@ -95143,15 +95162,13 @@ updatePanelColorsInfo() {
    GuiSetSliderProperties("lummyAdjust", thisMinC, thisMaxC, defC, StrReplace(labulC, "|") ": $€", fillC)
    If (AnyWindowOpen=10)
    {
-      act := isVarEqualTo(vpIMGrotation, 0, 90, 180, 270) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
+      act := (IMGresizingMode!=5 && isVarEqualTo(vpIMGrotation, 0, 90, 180, 270) && !viewportQPVimage.imgHandle) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
       GuiControl, % act, usrTextureBGR
-
       act :=  (IMGresizingMode=5) ? "SettingsGUIA: Disable" : "SettingsGUIA: Enable"
-      GuiControl, % act, usrTextureBGR
       GuiControl, % act, UIvpImgAlignCenter
    }
 
-   act := (usrColorDepth>1) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
+   act := (usrColorDepth>1 && !viewportQPVimage.imgHandle) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
    GuiControl, % act, ColorDepthDithering
 
    act := (IMGresizingMode=4) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
