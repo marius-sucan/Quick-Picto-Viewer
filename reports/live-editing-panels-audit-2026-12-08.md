@@ -927,7 +927,10 @@ memory, the registry still 205, and 205 after reopening.
 a Ctrl+click also redraws both sliders (:110208); the twin is drawn with its own bitmap (:110678). With the fix (log
 F-V28): 255 in the registry at once and after reopening; the panel's slider kept its 229 px; «Home» from the toolbar
 unticked «Cartoon mode» and greyed the four boxes; the Ctrl+click showed 50% and saved 128; the opacity slider saved 3,
-read back as 4 (seen in passing H).
+read back as 4 (seen in passing H). A mouse drag, twelve positions (V28d.1, the kit standing in for the mouse): 226
+saved, the panel's slider kept its 229 px; it was redrawn 14 times and its screen-reader label set twice, against 13 and
+0 at `09cd33b` (logs F-V28d, H-V28d); the drag took 1140 ms against 1072 ms, 720 of them the kit's waits. With the panel
+collapsed (V28d.2), «End» was saved at once and the panel opened again on 255.
 
 ## 29. Alpha painting in «Adjust image colours (legacy)» never remembers the grey
 
@@ -1357,6 +1360,8 @@ the toolbar's similarity slider with panel 66 open, moved by key; after each ste
 registry, the panel slider's label, its control's size, two pixels of its picture and the enabled state of four boxes.
 Steps: «End» (1); «Close» and reopening (2); «End», then «Follow thin lines», reopening (3); «Home» with «Cartoon mode»
 ticked, then «Home» on the panel's slider (4); a Ctrl+click giving 128, reopening (5); the opacity slider's «Home»,
-reopening (6). The kit closes the toolbar slider by calling `destroySoloSliderWidget()`; mouse drags and Esc were not
-run. Logs in its `results/`: H-V28 (steps 1-4) and H-V28b at `09cd33b`, F-V28 on the text `c07cb4a` commits (sources in
-`src/`). The fixed text was loaded by stock AutoHotkey 1.1.37.02 with `/iLib` and in full (`build/loadcheck.sh`).
+reopening (6). Batch **V28d** (`testEpV28d`): a mouse drag over twelve positions, the kit's `epDrag` standing in for the
+button, the cursor and one 60 ms pass each, with counts of the panel slider's redraws and label updates (1); the panel
+collapsed, «End», expanded, reopened (2). The kit closes the toolbar slider by calling `destroySoloSliderWidget()`; Esc
+and a click elsewhere were not run. Logs in its `results/`: H-V28 (V28 steps 1-4), H-V28b and H-V28d at `09cd33b`,
+F-V28 and F-V28d on the text `c07cb4a` commits (sources in `src/`). The fixed text was loaded by stock AutoHotkey 1.1.37.02 with `/iLib` and in full (`build/loadcheck.sh`).
