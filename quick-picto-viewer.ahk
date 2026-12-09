@@ -83003,8 +83003,11 @@ ActPaintBrushNow() {
    {
       defineRelativeSelCoords(imgW, imgH)
       objuSel := InitHugeImgSelPath(0, imgW, imgH)
-      If (isLarge=1)
+      ; only «Paint inside selection» keeps the strokes within the selection's box
+      If (isLarge=1 && useSelArea=1 && BrushToolOutsideSelection=2)
          recordUndoLevelHugeImagesNow(objuSel.bX1, objuSel.bY1, objuSel.bImgSelW, objuSel.bImgSelH)
+      Else If (isLarge=1)
+         recordUndoLevelHugeImagesNow(0, 0, imgW, imgH)
    }
 
    If (useSelArea=1)
