@@ -9959,7 +9959,7 @@ thumbsListClickResponder(mX, mY, mainWidth, mainHeight, mainParam, ctrlState, sh
 }
 
 isFreeHandModus(dotu) {
-   linez := (AnyWindowOpen=30 && (DrawLineAreaBorderCenter<4 || DrawLineAreaBorderCenter=7 || DrawLineAreaLineGenerator=0)) ? 1 : 0
+   linez := (AnyWindowOpen=30 && (DrawLineAreaBorderCenter<4 || DrawLineAreaLineGenerator=0)) ? 1 : 0
    dots := (AnyWindowOpen=30 && isFreeLineMode()) ? getFreeLineEnds() : [1, 2]   ; the two dots shown
    r := (dotu!=dots[1] && dotu!=dots[2] && dotu!=10 && freeHandSelectionMode=1 && imgEditPanelOpened=1 && (isVarEqualTo(AnyWindowOpen, 23, 65, 68) || linez=1)) ? 1 : 0
    Return r
