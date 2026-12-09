@@ -50377,7 +50377,7 @@ ReadSettingsFillAreaPanel(act:=0) {
     RegAction(act, "FillAreaGradientPosA",, 2, 0, 200)
     RegAction(act, "FillAreaGradientPosB",, 2, 0, 200)
     RegAction(act, "FillAreaGradientScale",, 2, 1, 300)
-    RegAction(act, "FillAreaGradientWrapped", 2, 1, 5)
+    RegAction(act, "FillAreaGradientWrapped",, 2, 1, 5)
     RegAction(act, "FillAreaInverted",, 1)
     RegAction(act, "FillAreaRemBGR",, 1)
     RegAction(act, "FillAreaApplyColorFX",, 1)
