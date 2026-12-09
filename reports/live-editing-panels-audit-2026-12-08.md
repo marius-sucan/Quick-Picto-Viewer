@@ -68,6 +68,13 @@ second colour only), finding 23 in `3ff0d2a`, finding 25 in `02f29b3` and findin
 settled); seen in passing G is new and, on his answer, fixed in `3963341`. Each ends with what changed and its runs;
 none was run on Windows. Open: findings 28 to 33, the small things and seen in passing A to F.
 
+**Status, 2026-12-09, late.** Marius could not reproduce finding 28. Run again at `09cd33b` with an eighth kit (under
+«How this was checked»), it held only in part. Its read half, that the panel's slider keeps the old value, was wrong:
+the toolbar sliders' `dummy` handler marks them as twins that the panel's slider follows. Its saving half holds only
+when nothing else in the panel changes before it closes. The finding is corrected, and on Marius's answer fixed in
+`c07cb4a`; not run on Windows. Seen in passing H is new. Open: findings 29 to 33, the small things and seen in passing
+A to F and H.
+
 ## Terms
 
 - **A live tool**: a panel opened with `isImgLiveEditor=1`. It draws its effect over the image in the viewport (the
@@ -121,7 +128,7 @@ none was run on Windows. Open: findings 28 to 33, the small things and seen in p
 | 25 | «Fill behind image»: «Roundness» runs the fill panel's handler; the value is not saved | 68 | low | run | **fixed**, `02f29b3` |
 | 26 | «Draw parametric lines», «Circular / Polar»: freehand drawing stays on while its box is greyed | 30 | low | run | **fixed**, `b9c69b4` |
 | 27 | «Apply tool / Enter» is listed for the viewport colours and brush panels, and closes them | 10, 64 | low | run | **fixed** by Marius, `9002b43` |
-| 28 | Flood fill toolbar sliders: the panel's slider is not updated and the value is not saved | 66 | low | run (not saved), read (the panel's slider) | open |
+| 28 | Flood fill toolbar sliders: a value set there is saved only by a later change in the panel, which keeps the old tolerance's greyed boxes | 66 | low | run | **fixed**, `c07cb4a` |
 | 29 | Alpha painting in «Adjust image colours (legacy)» never remembers the grey used | 74 | low | run | open |
 | 30 | A brush stroke started within 0.35 s of the last one is not recorded for undo | 64 | low | run | open |
 | 31 | Symmetry's Apply calls the alpha masker in preview mode: the mask's blur is about half | 81 | low | run | open |
@@ -886,17 +893,41 @@ last branch closes the panel.
 **Status: fixed by Marius in `9002b43`**: both tests read `isVarEqualTo(AnyWindowOpen, 10, 64, 66)` (:69533, :72436),
 so neither menu lists «Apply tool» for panels 10, 64 and 66 (read, not run).
 
-## 28. Flood fill toolbar sliders leave the panel stale and do not save
+## 28. Flood fill toolbar sliders are saved only by a later change in the panel
 
-**Checked:** run EK.9 (not saved), read (the panel's slider).
+**Checked:** run EK.9, V28 (eighth kit); read (the fill below tolerance 3).
 
-`tlbrFloodFillSlidersInvoker()` (:108217-108222) gives the toolbar's opacity and similarity sliders the handler `dummy`;
-the brush's twin passes `updateUIbrushSoloSlidersTool`, which updates the panel's slider and saves. The fill uses the
-new value, but the panel's slider shows the old one, the «tolerance below 3» enabling of updateUIfloodFillPanel() is not
-redone, and the value is lost at the next start.
+`tlbrFloodFillSlidersInvoker()` (:108217-108222) gives the toolbar's opacity and similarity sliders the handler `dummy`,
+which does nothing; the brush's twin passes `updateUIbrushSoloSlidersTool`, which saves through the panel's handler.
+The fill uses the new value, and `GuiUpdateSliders()` redraws the panel's slider with it: `dummy` on a toolbar slider
+marks a twin that the panel's slider follows (:110348, :110508). Nothing saves the value until another control of the
+panel runs `updateUIfloodFillPanel()` (:47471): closed before that, the panel opens again on the saved value, and so
+does the next start. That handler's «tolerance below 3» greying is not redone either: «Cartoon mode» stays ticked and
+the four boxes keep their state, a display fault only, since the fill ignores cartoon mode below 3 (:22453, :82733). A
+Ctrl+click on the toolbar slider, which asks for a value, sets it and redraws neither slider: stock AutoHotkey calls
+`dummy()` and drops the two extra arguments.
+
+The first version of this finding said the panel's slider kept the old value. That half was read, not run, and was
+wrong. EK.9 read the registry 0.9 s after the change and never closed the panel.
 
 **Run EK.9:** «End» on the toolbar's similarity slider: `FloodFillTolerance` 255, the registry still 10; «Home» on the
 panel's own slider: 0, and the registry 0.
+
+**Runs at `09cd33b`** (eighth kit, logs H-V28, H-V28b): «End» on the toolbar slider: the panel's slider read «Tolerance:
+100%», but its control shrank from 229 to 135 px, the toolbar slider's width, since it was drawn into that slider's
+bitmap; the next change in the panel restored it (seen under Wine). Closed with «Close» and opened again with nothing
+else touched: 10 again. With «Follow thin lines» clicked after the change: 255 saved and read back. Tolerance 255 with
+«Cartoon mode» ticked, then «Home» on the toolbar slider: 0, the box still ticked and the four boxes enabled; «Home» on
+the panel's slider unticked and greyed them. A Ctrl+click giving 128 (the kit stands in for the held Ctrl and the box):
+128 in memory, the panel's slider still at 0%, the registry 0, and 0 after reopening. The opacity slider, «Home»: 3 in
+memory, the registry still 205, and 205 after reopening.
+
+**Status: fixed in `c07cb4a`**, on Marius's answer: a toolbar slider marked `dummy` runs its panel twin's handler
+(:110124 at `c07cb4a`), so `updateUIfloodFillPanel()` redoes the greying and saves, as when the panel's own slider moves;
+a Ctrl+click also redraws both sliders (:110208); the twin is drawn with its own bitmap (:110678). With the fix (log
+F-V28): 255 in the registry at once and after reopening; the panel's slider kept its 229 px; «Home» from the toolbar
+unticked «Cartoon mode» and greyed the four boxes; the Ctrl+click showed 50% and saved 128; the opacity slider saved 3,
+read back as 4 (seen in passing H).
 
 ## 29. Alpha painting in «Adjust image colours (legacy)» never remembers the grey
 
@@ -1099,6 +1130,10 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
 
   **Status: fixed in `3963341`**, on Marius's answer: the box is ticked in panels 23, 32, 70, 74 and 89 too (:81476 at
   `3963341`). With the fix (log FG-V24): the box followed to 1, and the handler kept it.
+
+- **H. A flood fill opacity of 3 comes back as 4** (run V28.6, eighth kit, at `c07cb4a`): both opacity sliders, the
+  panel's and the toolbar's, reach 3 (:54021, :108383 at `c07cb4a`), while `ReadSettingsFloodFillPanel()` reads the
+  value back clamped to 4-255 (:47556). In F-V28 the toolbar's «Home» saved 3, and the panel opened again on 4.
 
 ## Checked and found correct
 
@@ -1314,3 +1349,14 @@ text with all five, with the same lines as their fix's; the files `86feb8c`, `3f
 `3963341` commit have the tested files' sha256. Before committing, the texts were loaded by stock AutoHotkey 1.1.37.02
 with `/iLib` and in full. The layout seed is random at each start, so the patterns' pixel means compare within one run
 only.
+
+**Eighth kit (2026-12-09, finding 28):** `.claude/scratch/finding-28-recheck-2026-12-09/`, a copy of the seventh kit
+with `tests-k.ahk` and `k-patch.py` added. `k-patch.py` logs each redraw of a toolbar slider's panel twin (`[kit]
+sibling`), and lets the batch stand in for a held Ctrl and the value box (`epCtrlValue`). Batch **V28** (`testEpV28`):
+the toolbar's similarity slider with panel 66 open, moved by key; after each step the log has the variable, the
+registry, the panel slider's label, its control's size, two pixels of its picture and the enabled state of four boxes.
+Steps: «End» (1); «Close» and reopening (2); «End», then «Follow thin lines», reopening (3); «Home» with «Cartoon mode»
+ticked, then «Home» on the panel's slider (4); a Ctrl+click giving 128, reopening (5); the opacity slider's «Home»,
+reopening (6). The kit closes the toolbar slider by calling `destroySoloSliderWidget()`; mouse drags and Esc were not
+run. Logs in its `results/`: H-V28 (steps 1-4) and H-V28b at `09cd33b`, F-V28 on the text `c07cb4a` commits (sources in
+`src/`). The fixed text was loaded by stock AutoHotkey 1.1.37.02 with `/iLib` and in full (`build/loadcheck.sh`).
