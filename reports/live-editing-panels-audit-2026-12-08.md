@@ -43,6 +43,13 @@ with a third kit (batches B1 and B2, under «How this was checked»), and ends w
 findings 6 to 10, 12, 18 to 20, 22 to 26 and 28 to 33, the small things and seen in passing A. Line numbers stay those
 of `532e39e`, except in the status notes, which cite the commit they name.
 
+**Status, 2026-12-09, later.** Findings 6 to 10 were run again at `c4f1aae` before any change, with a fourth kit (under
+«How this was checked»), and held as written; finding 7 has a second case, and finding 9 does more harm than written
+(both under their findings). Marius then answered the questions on them: finding 6 is fixed in `4f5ba9c`, finding 7 in
+`5dc6290` (decision 1, now settled), finding 8 in `3562078` and finding 9 in `59407d7`; finding 10 is intended, not a
+bug, in his view. Each ends with what changed and its runs; none was run on Windows. Seen in passing B and C are new.
+Open: findings 12, 18 to 20, 22 to 26 and 28 to 33, the small things and seen in passing A to C.
+
 ## Terms
 
 - **A live tool**: a panel opened with `isImgLiveEditor=1`. It draws its effect over the image in the viewport (the
@@ -74,11 +81,11 @@ of `532e39e`, except in the status notes, which cite the commit they name.
 | 3 | «Fill behind image» on a huge image without alpha leaves «Fill behind» ticked and greyed; every fill on huge images is then refused | 68, 23 | high | run | **fixed**, `621a0e1` |
 | 4 | After «Random patterns» or «Texture», the fill panel on a huge image blanks «Shape fill mode» and saves the blank; fills then go wrong on any image | 23 | high | run | **fixed**, `bce1f69`; writer's half removed by Marius, `9002b43` |
 | 5 | Huge-image brush: Undo restores only the selection's box; strokes outside it stay | 64 | high | run | **fixed**, `2937754` |
-| 6 | Huge-image transform with «Erase the initially selected area»: Undo cannot bring the erased area back | 31 | high | run | open |
-| 7 | On a huge image, the viewport colours, legacy colours and symmetry panels convert the image to GDI+, drop its undo history, and do not open | 10, 74, 81 | medium-high | run | open |
-| 8 | The brush angle's randomizer pins every positive angle to 0° | 64 | medium | run | open |
-| 9 | Setting the brush's symmetry centre blanks the cloner's source X | 64 | medium | run (the offsets), read (the DLL's use) | open |
-| 10 | Insert text on a huge image leaves roundness at 33 and drops the selection's rotation and cavity | 32 | medium | run | open |
+| 6 | Huge-image transform with «Erase the initially selected area»: Undo cannot bring the erased area back | 31 | high | run | **fixed**, `4f5ba9c` |
+| 7 | On a huge image, the viewport colours, legacy colours and symmetry panels convert the image to GDI+, drop its undo history, and do not open | 10, 74, 81 | medium-high | run | **fixed**, `5dc6290` |
+| 8 | The brush angle's randomizer pins every positive angle to 0° | 64 | medium | run | **fixed**, `3562078` |
+| 9 | Setting the brush's symmetry centre blanks the cloner's source X | 64 | medium | run (the offsets), read (the DLL's use) | **fixed**, `59407d7` |
+| 10 | Insert text on a huge image leaves roundness at 33 and drops the selection's rotation and cavity | 32 | medium | run | **intended**, not a bug (Marius) |
 | 11 | «Gradient tiling mode» is saved under a wrong key; tiling 2-4 is lost at the next start | 23 | medium | run | **fixed** by Marius, `22549b5` |
 | 12 | Pattern «Amount / Style / Detail» and the texture sliders return to their defaults when the panel is opened again | 23 | medium | run (new patterns, texture), read (old patterns) | open |
 | 13 | Opening «Draw shapes» or «Draw parametric lines» on a huge image saves «Continuous» line style (and «Centred» pen alignment) over the user's | 65, 30 | medium | run (65), read (30) | **intended**, not a bug (Marius) |
@@ -307,6 +314,23 @@ source pixel 40,40 had alpha 0 and the destination 350,235 was red. The first Un
 left the source at alpha 0; a second Undo swapped the destination back to red (the record holds one rectangle), and the
 source stayed at alpha 0.
 
+**Status: fixed in `4f5ba9c`**, on Marius's answer: the box around both areas (the other choice was the whole image).
+With «Erase» on, `HugeImagesApplyPasteInPlace()` measures the destination and the initial area with `InitHugeImgSelPath()`,
+as the paste and the erase measure them, and records the box around both before the erase (:22187-22209); the paste then
+records nothing (`allowRecord`, :22233, which the paste's branch of `HugeImagesApplyGenericFilters()` now honours,
+:22401). Undo restores both areas, and a second Undo puts the transform back. Without «Erase» the paste records its own
+box, as before. The record now runs while the initial area is the selection, so the selection history ends with the
+initial area where it ended with the destination: a selection undo right after Apply takes one more step.
+
+Runs at `c4f1aae`, before the fix (logs C-EN, H-Sf and H-Sf2, under «How this was checked»): EN.1 as written; with
+«Image orientation» at 0° (the branch that crops the source) and at 270° (the fresh profile's, which EN.1 had taken:
+seen in passing C), and with the source rotated by 30°, every pixel byte compared with copies taken before and after
+Apply: after Undo the initial area (20,20-119,89; 32,20-108,88 rotated) still differed from the copy taken before Apply,
+and a second Undo gave the applied image back. With the fix (log F6-Sf2): the level is the box 20,20-400,270
+(20,20-374,270 at 270°), and after Undo the image equals the copy taken before Apply in all three; a second Undo equals
+the applied image. Without «Erase» the level is the destination's box, 300,200-400,270, before and after the fix. EN.1
+with the four fixes (log F9-EN): the source pixel 40,40 is opaque red again after the first Undo.
+
 ## 7. On a huge image, panels 10, 74 and 81 convert the image and do not open
 
 **Checked:** run EB.1, EB.2, EB.4.
@@ -331,6 +355,34 @@ path.
 showed «Please wait, resizing image to 480 x 320 pixels», left the FreeImage image gone (huge undo actions 1 → 0) and
 `AnyWindowOpen=0`. «Fill behind image» and the fill panel kept the huge image.
 
+**A second case** (run S, fourth kit, at `c4f1aae`, log H-S): QPV asks only above 536.7 MP, but GDI+ also caps a side at
+199000 pixels. A 200100×300 TIFF (60 MP) opened in huge-image mode was shrunk to 199000×298, without a question, when
+panel 74, 10 or 81 opened; the conversion leaves `currentImgModified` as it was.
+
+**Status: fixed in `5dc6290`**, on Marius's answers to decision 1: panel 10 opens without a conversion, the panels that
+convert open at once, and QPV asks whenever the image would shrink. `createSettingsGUI()` lists panel 10 with the panels
+that keep the FreeImage image and returns only on a refusal or an error (:28445-28451); after a conversion it resets the
+image-loading state the conversion set, which stayed at 1 before (H-Sc). `createSettingsGUI()` (:28488),
+`applyIMGeditFunction()` (:6181) and `CloseWindow()` (:102844) still set «Original colours» on huge images for every
+other live tool, but not for panel 10, whose colours the huge-image view applies (`applyVPeffectsOnBMP()`, called by
+`retrieveQPVscreenImgSection()`): they stay after the panel closes. `downscaleHugeImagesForEditing()` asks whenever the
+size would change (:17469), now with the image's size: «The open image is 200100 x 300 pixels, 60.0 megapixels. The image
+editing tool you intend to use is not currently implemented for images above 536 MPx or 199000 pixels on either side. Do
+you want to down-scale the image?» A conversion that keeps the size stays silent, and still empties the huge undo
+history. A refusal leaves the panel closed and the image as it was.
+
+Runs at `c4f1aae`, before the fix (logs C-EB, H-S, H-Sc, H-St): EB as written; the 200100×300 TIFF shrunk by panels 74,
+10 and 81 without a question; after a conversion `imageLoading` stayed 1 for at least 2 s. Two experiments, each on
+`c4f1aae`'s text with one change, not committed (logs X7a-Sb4, X7b-Sc): panel 10 kept from the conversion opened on the
+FreeImage image, and its «Inverted colours» with a threshold turned the red square cyan, in the window and in the section
+the huge-image view drew, until closing put the red back; with the gate returning only on a refusal, panels 74 and 81
+opened at the first press, and 74's preview and Apply worked. With the fix (logs F7-EB, F7-St, F7-Sb3, F7-Sc, F7-Sv):
+panel 10 opens on the FreeImage image with the huge undo history kept, and the cyan stays after closing, as on a normal
+image; panels 74 and 81 convert and open at the first press, `imageLoading` 0; on the 200100×300 TIFFs the question
+comes for 74 and 81, «No» leaves the image whole and the panel closed, «Yes» converts and opens it; panel 10 asks
+nothing. After «Yes» on the RGBA TIFF, panel 74 ends on the FreeImage image again: seen in passing B, which `c4f1aae`
+shows at the second press.
+
 ## 8. The brush angle's randomizer pins every positive angle to 0°
 
 **Checked:** run EJ.3.
@@ -350,6 +402,13 @@ by the same value (:82977). The bound should be 360 (or the value wrapped).
 **Run EJ.3:** soft brush, aspect 60, random angle 30, a stroke of eight dabs: at angle +60 (passed as 240) the stroke start
 and every dab got 180; at angle -60 (120) they got 114, 134, 126, 94, 115, 146, 112, 122, 131.
 
+**Status: fixed in `3562078`**, on Marius's answer: the angle wraps around 360 (`Mod(Mod(a, 360) + 360, 360)`, :83003
+and :83174), so each angle keeps the whole spread of its randomness. Runs of batch EJ: at `c4f1aae` (log C-EJ) as
+written; with the fix (log F8-EJ, in the fourth kit, whose patcher accepts the new lines), at angle +60 the stroke start
+and the dabs got 220, 251, 267, 218, 245, 267, 266, 213, 249, and at -60 119, 136, 133, 98, 136, 96, 132, 135, 90. The
+kit's notes show that EJ.3 ran on the image EJ.1 had teleported (`prShow(1)` does not load the image already shown
+again); the angle is worked out alike for both kinds of image.
+
 ## 9. «Set centre» for symmetry blanks the cloner's source
 
 **Checked:** run EH.5 (the variable), EJ.4 (the offsets in a stroke), read (the DLL's use of a blank offset).
@@ -363,6 +422,19 @@ the user set is gone, without a word. What the DLL makes of the blank offset (pa
 **Run EH.5:** source 40/30, then `setNewBrushSymmetryPoints()`: X blank, Y 30. **Run EJ.4:** cloner, source 40/40 (set
 by the kit, not through «Define source»): a dab at 300,280 had the offset 260,240; after the centre pick a dab at 300,240
 had the offset «blank»,200.
+
+**Run Sd** (fourth kit, `c4f1aae`, log H-Sd), through «Set centre» (`BtnSetBrushSymmetryCoords()`) and the click handler
+(`WinClickAction()`, the pick's mouse loop fed by the kit): while the pick waited, the cloner's source read «n»/40;
+after the pick, blank/40, and the cloner dab and its mirror got the offsets «blank»,200. «Set centre» then Cancel
+(`StopCaptureClickStuff()`) left the «n» in place: the next Ctrl+Shift click, the cloner's source shortcut, set the
+symmetry point (from 0.4167,0.4719 to 0.25,0.3125, relative) instead of the cloner's source, and blanked X again.
+
+**Status: fixed in `59407d7`**, on Marius's answer: a Static flag. `setNewBrushSymmetryPoints()` keeps the pending pick
+in a Static (:5884-5891): «Set centre» sets it (:5871), the click handler asks it (:10165), and `endCaptureCloneBrush()`
+(:2619), which the end of the pick, Cancel and every panel opening call, clears it. Nothing writes the cloner's source
+any more. With the fix (logs F9-Sd, F9-EJ): the source stays 40/40 while the pick waits and after it, and the dab and
+its mirror got the offsets 260,200 and 60,200; after a cancelled pick the Ctrl+Shift click set the cloner's source to
+120/100 and left the symmetry point; EJ.4 kept 40/40 and gave 260,200 and 140,200.
 
 ## 10. Insert text on a huge image leaves roundness at 33 and drops rotation and cavity
 
@@ -383,6 +455,9 @@ restores the roundness (:13639-13642).
 **Run EF.1:** rotation 30, roundness 70, cavity 0.2: after Apply, rotation 0, roundness 33, cavity 0. The selection
 outline loses its rotation and cavity at once. `FillAreaRectRoundness` goes into every selection undo record, and
 «Draw shapes», which never reads it back, then draws rounded rectangles at 33.
+
+**Status: intended, not a bug** (Marius, 2026-12-09: «it is not a bug, leave it as is»), asked after a run at `c4f1aae`
+that held as written (log C-EF).
 
 ## 11. «Gradient tiling mode» is saved under a wrong key
 
@@ -821,6 +896,18 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
   number, which is always blank; the -1 it looks for is `prevOpenedWindow[1]`, set at :106450. Only the 400 ms half of the
   guard of panels 1, 33 and 61 works.
 
+- **B. Panel 74 reloads an RGBA image converted from huge-image mode** (run Su, fourth kit): after the conversion of a
+  200100×300 RGBA TIFF opened in huge-image mode, opening «Adjust image colours (legacy)» draws the image anew through
+  `ResizeImageGDIwin()`, `CloneScreenMainBMP()` and `LoadBitmapForScreen()`, which loads the file with `LoadFimFile()`,
+  then `ReloadThisPicture()` runs: the panel stays open over the FreeImage image, 200100×300 again, with no selection.
+  At `c4f1aae` it happens at the second press (log H-Su), since `5dc6290` at the first (F7-Su). The RGB TIFF and panel
+  81 keep the converted image. Not traced further.
+
+- **C. A fresh profile turns the transformed area by 270°** (read; run EN.1, Sf2.2): `PasteInPlaceOrientation` starts at
+  4 (:256 at `c4f1aae`), the list's «270°» (:50242), until a value is saved; the panel's reset sets 1 (:50304). EN.1
+  took the rotation branch for that reason («Rotating the image at 90°», FreeImage turning counter-clockwise), and in
+  Sf2.2, with 4 set, the moved 100×70 area landed turned, as 49×70.
+
 ## Checked and found correct
 
 - F8 and the «Large UI fonts» and «Dark mode» rebuilds after panel 10 (run EA.2, EA.3): `openPreviousPanel()` calls
@@ -842,12 +929,15 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
 - The brush's huge-image clone source rebases FreeImage's bottom-up rows correctly (:83351-83358), and its stroke-time
   wet sampling flips Y (:83203).
 - The drop-down sizes against their `Choose` and read-back ranges, other than findings 4 and 21 and small thing f.
+- After a huge-image brush Undo the shown selection stays as it was, also with the whole-image record of `2937754` (run
+  Sg, fourth kit, at `c4f1aae` and at `82ec30a`): `undoRedoHugeImagesAct()` puts the selection back as its last step.
 
 ## Decisions to make before fixing
 
 1. **Finding 7.** Should «Adjust viewport image view» (10) skip the conversion on huge images? Should the other panels
    open after converting, instead of needing a second press? Should QPV ask before converting below 536.7 MP, since the
-   huge undo history is lost?
+   huge undo history is lost? **Settled, 2026-12-09:** 10 skips the conversion, the others open once converted, and QPV
+   asks whenever the image would shrink, in `5dc6290`.
 2. **Finding 5.** On a huge image, record the whole image when the brush ignores or paints outside the selection (slow
    on each stroke), or a record of the stroke's box taken before it (needs the box first)? **Settled, 2026-12-09:** the
    whole image, in `2937754`.
@@ -915,8 +1005,8 @@ A-EK's steps 7 and 8 (run again in A-EL); a selection set by the kit needs `defi
 redisplay puts the old one back (A-EK's step 4, run again in A-EL), and «Limit selection to image bounds» clamps it to
 the image (A-EL's step 2, run again in A-EM); A-EJ's step 5 ran with no files list (run again in A-EJ5).
 
-Not examined: in A-EN the huge-image transform showed «Rotating the image at 90°» though no rotation was asked; the result
-was not turned.
+In A-EN the huge-image transform showed «Rotating the image at 90°» though no rotation was asked: the fresh profile's
+orientation is «270°» (seen in passing C), and the moved area, red all over, hid the turn.
 
 **Second kit (2026-12-08, findings 1 to 4):** `.claude/scratch/live-edit-fixes-1-4-2026-12-08/`, a copy of the first
 with batch Q (`testEpQ` in `tests-q.ahk`: findings 1, 2, 4 and 3, in that order) and batch R (`testEpR` in `tests-r.ahk`:
@@ -940,3 +1030,32 @@ and B2-before at `838307a`, B1-fixed, B2-fixed and B3-fixed at `2937754`.
 
 Not examined: in B3, with the selection 100,80-300,240 rotated by 45° (`rotateSelBoundsKeepRatio` 0), a dab at 186,50, on
 the rotated corner that reaches above the unrotated box, painted nothing under «Paint inside selection».
+
+**Fourth kit (2026-12-09, findings 6 to 10):** `.claude/scratch/live-edit-fixes-6-10-2026-12-09/`, a copy of the second
+kit. `run.sh` builds `tests-all.ahk` in the app folder and takes `QPV_PREFIX` and `QPV_APP`, so a second runner can work
+on copies of the Wine prefix and of `app/` (`app2/`). After `ep-patch.py` (its angle anchors accept the new lines),
+`s-patch.py` changes the scratch copy for the tests: the symmetry pick's mouse loop and the cloner's source pick read the
+kit's mouse path, `WinClickAction()` takes Ctrl+Shift from `epCtrlShift`, and log lines (`[kit] …`) report the viewport
+effects' decision, a pixel of the section the huge-image view draws, and each image load and display with its callers.
+`tests-s.ahk` holds the batches (the function is `testEp<name>`; log tags Sb2, Sb3 and Sf2 for the Two and Three ones):
+
+- **S**: panels 74, 10 and 81 on a 200100×300 TIFF opened in huge-image mode (finding 7's second case; `QPV_HUGE=1`).
+- **Sb**, **SbTwo**, **SbThree**: panel 10 kept from the conversion, its colours in the view (finding 7). Sb and SbTwo
+  probed colours a threshold leaves as they are (see below); SbThree adds «Inverted colours».
+- **Sc**: panels 74 and 81 at one press, and `imageLoading` (finding 7).
+- **Sd**: «Set centre», the pick, a cancelled pick and a Ctrl+Shift click, through the click handler (finding 9).
+- **Sf**, **SfTwo**: the huge-image transform with «Erase», orientations 0° and 270°, a rotated source and a control
+  without «Erase»; every pixel byte compared, the selection history logged (finding 6).
+- **Sg**: the selection after a huge-image brush Undo in the three selection modes (found correct).
+- **St**: the conversion question on the 200100×300 TIFFs, answered «No» and «Yes» (finding 7).
+- **Su**: the image loads under panels 74 and 81 after «Yes» (seen in passing B).
+- **Sv**: `imageLoading` after a refused question (finding 7).
+
+Logs: C-EN, C-EB, C-EJ and C-EF are the first kit's batches at `c4f1aae`, in its `results/`. In this kit's `results/`:
+H-* at `c4f1aae`, B-Sg at `82ec30a`, X7a-* and X7b-* on the two experiment texts, and F6-*, F7-*, F8-* and F9-* on the
+staged texts that became `4f5ba9c`, `5dc6290`, `3562078` and `59407d7`, built by an asserted-replacement script; each
+committed file has the tested file's sha256. Batch EA on the final text (log F9-EA) differs from A-EA only by the «Apply
+tool / Enter» items that `9002b43` removed. Before committing, the four texts were loaded by stock AutoHotkey 1.1.37.02
+with `/iLib` and in full. **Wine and kit notes:** GDI+'s threshold works per channel, so pure red, white and black pass
+through it unchanged: a probe of the viewport's colours needs another mode as well. `GetPixel()` on `glHDC` reads the
+viewport. `prShow(i)` of the image already shown does not load it again.
