@@ -83000,7 +83000,7 @@ ActPaintBrushNow() {
    {
       gR := BrushToolRandomAngle
       gR := Randomizer(-gR, gR, 2, 4)
-      thisToolAngle := clampInRange(thisToolAngle + gR, 0, 180)
+      thisToolAngle := Mod(Mod(thisToolAngle + gR, 360) + 360, 360)
    }
 
    thisToolAspectRatio := BrushToolAspectRatio
@@ -83171,7 +83171,7 @@ ActPaintBrushNow() {
          {
             gR := BrushToolRandomAngle
             gR := Randomizer(-gR, gR, 2, 4)
-            thisToolAngle := clampInRange(BrushToolAngle + 180 + gR, 0, 180)
+            thisToolAngle := Mod(Mod(BrushToolAngle + 180 + gR, 360) + 360, 360)
          }
 
          If (BrushToolRandomAspectRatio>0)
