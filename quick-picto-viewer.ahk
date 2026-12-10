@@ -139,6 +139,7 @@ Global PVhwnd := 1, hGDIwin := 1, hGDIthumbsWin := 1, pPen4 := "", pPen5 := "", 
    , imgSelLargerViewPort := 0, dynamicLiveObjVisible := 1, prevSelDotX := "", prevSelDotY := "", prevSelDotAx := "", prevSelDotAy := ""
    , userActionConflictingFile := 1, LastWasFastDisplay := 0, FontList := [], prevFileSavePath := ""
    , imgHUDbaseUnit := Round(OSDfontSize*2.5), lastLongOperationAbort := 1, brushBclrAlpha := "010101"
+   , brushAopacityAlpha := "", brushBopacityAlpha := ""
    , lastOtherWinClose := 1, editingSelectionNow := 0, EntryMarkedMoveIndex := 0, imgEditPanelOpened := 0, alphaMaskCoffsetY := 0
    , ForceNoColorMatrix := 0, prevFastDisplay := 1, hSNDmediaDuration, lastMenuBarUpdated := 1
    , imgSelX1 := 0, imgSelY1 := 0, imgSelX2 := -1, imgSelY2 := -1, adjustNowSel := 0, hasHamDistCached := 0
@@ -50548,6 +50549,8 @@ ReadSettingsAlphaMaskPanel(act:=0) {
     RegAction(act, "alphaMaskPreviewOpacity",, 2, 10, 255)
     RegAction(act, "brushAclrAlpha",, 3)
     RegAction(act, "brushBclrAlpha",, 3)
+    RegAction(act, "brushAopacityAlpha",, 2, 1, 255)
+    RegAction(act, "brushBopacityAlpha",, 2, 1, 255)
     If (alphaMaskingMode=1 && alphaMaskGradientScale<3)
        alphaMaskGradientScale := 100
 }
@@ -81769,10 +81772,18 @@ toggleAlphaPaintingMode() {
 
       RegAction(0, "brushAclrAlpha",, 3)
       RegAction(0, "brushBclrAlpha",, 3)
+      RegAction(0, "brushAopacityAlpha",, 2, 1, 255)
+      RegAction(0, "brushBopacityAlpha",, 2, 1, 255)
       BrushToolAcolor := (brushAclrAlpha!="") ? brushAclrAlpha : convertColorToGrayscale(BrushToolAcolor)
       BrushToolBcolor := (brushBclrAlpha!="") ? brushBclrAlpha : convertColorToGrayscale(BrushToolBcolor)
+      If (brushAopacityAlpha!="")
+         BrushToolAopacity := brushAopacityAlpha
+      If (brushBopacityAlpha!="")
+         BrushToolBopacity := brushBopacityAlpha
       updateColoredRectCtrl(BrushToolAcolor, "BrushToolAcolor")
       updateColoredRectCtrl(BrushToolBcolor, "BrushToolBcolor")
+      GuiUpdateSliders("BrushToolAopacity")
+      GuiUpdateSliders("BrushToolBopacity")
       BrushToolType := (BrushToolType=1) ? 1 : 2
       alphaMaskingMode := 5
       alphaMaskBMPchannel := 1
@@ -81854,8 +81865,12 @@ toggleAlphaPaintingMode() {
       showTOOLtip("Please wait, deactivating painting mode")
       brushAclrAlpha := convertColorToGrayscale(BrushToolAcolor)
       brushBclrAlpha := convertColorToGrayscale(BrushToolBcolor)
+      brushAopacityAlpha := BrushToolAopacity
+      brushBopacityAlpha := BrushToolBopacity
       RegAction(1, "brushAclrAlpha",, 3)
       RegAction(1, "brushBclrAlpha",, 3)
+      RegAction(1, "brushAopacityAlpha",, 2, 1, 255)
+      RegAction(1, "brushBopacityAlpha",, 2, 1, 255)
       lastPaintEventID := "a" A_TickCount userAlphaMaskBmpPainted randomu
       GuiControl, SettingsGUIA:, uiPasteInPlaceAlphaDrawMode, 0
       GuiControl, SettingsGUIA: Enable, doImgEditLivePreview
