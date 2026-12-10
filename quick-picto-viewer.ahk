@@ -18319,6 +18319,9 @@ FillSelectedArea() {
     {
        xa := imgSelX1, ya := imgSelY1
        xb := imgSelX2, yb := imgSelY2
+       oImgW := imgW
+       oImgH := imgH
+       oHasAlpha := currIMGdetails.HasAlpha
        zW := Round( ( max(ImgSelX1, ImgSelX2) - min(ImgSelX1, ImgSelX2) ) )
        zH := Round( ( max(ImgSelY1, ImgSelY2) - min(ImgSelY1, ImgSelY2) ) )
        pPath := coreCreateFillAreaShape(0, 0, zW, zH, FillAreaShape, VPselRotation, rotateSelBoundsKeepRatio, 2, 0)
@@ -18340,18 +18343,39 @@ FillSelectedArea() {
     trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
     calcImgSelection2bmp(0, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
     newBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, whichBitmap)
-    If !validBMP(newBitmap)
+    If validBMP(newBitmap)
     {
-       msgBeepTimer("Failed to fill selected area. Unable to allocate new bitmap.")
-       ResetImgLoadStatus()
-       Return
-    }
+       hasAlpha := currIMGdetails.hasAlpha
+       r := coreFillSelectedArea("no", newBitmap, 0, hasAlpha)
+    } Else
+       r := "no bitmap"
 
-    hasAlpha := currIMGdetails.hasAlpha
-    r := coreFillSelectedArea("no", newBitmap, 0, hasAlpha)
-    If (r="fail" || !validBMP(newBitmap))
+    If (r="fail" || r="no bitmap" || !validBMP(newBitmap))
     {
-       msgBeepTimer("Failed to fill selected area")
+       trGdip_DisposeImage(newBitmap, 1)
+       If (hasRanExpand=1)
+       {
+          oBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, whichBitmap, Round(zX), Round(zY), oImgW, oImgH, 0, 0, 1)
+          If validBMP(oBitmap)
+          {
+             wrapRecordUndoLevelNow(oBitmap, 0)
+             currIMGdetails.HasAlpha := oHasAlpha
+             prevImgSelX1 -= Round(zX)
+             prevImgSelX2 -= Round(zX)
+             prevImgSelY1 -= Round(zY)
+             prevImgSelY2 -= Round(zY)
+             VPstampBMPx -= Round(zX)
+             VPstampBMPy -= Round(zY)
+             imgSelX1 := xa
+             imgSelY1 := ya
+             imgSelX2 := xb
+             imgSelY2 := yb
+             defineRelativeSelCoords(oImgW, oImgH)
+          }
+          dummyTimerDelayiedImageDisplay(50)
+          dummyRefreshImgSelectionWindow()
+       }
+       msgBeepTimer((r="no bitmap") ? "Failed to fill selected area. Unable to allocate new bitmap." : "Failed to fill selected area")
        ResetImgLoadStatus()
        Return "fail"
     }
