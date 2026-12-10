@@ -254,7 +254,7 @@ Global previnnerSelectionCavityX := 0, previnnerSelectionCavityY := 0, prevNameS
    , EraseAreaFader := 0, EraseAreaOpacity := 190, blurAreaOpacity := 250, blurAreaAmount := 10
    , FillAreaOpacity := 250, FillAreaColor := OSDbgrColor, FillAreaShape := 1, FillAreaInverted := 0
    , PasteInPlaceAlignment := 3, PasteInPlaceOpacity := 255, PasteInPlaceAdaptMode := 1, PasteInPlaceQuality := 1
-   , PasteInPlaceOrientation := 4, showImgAnnotations := 0, blurAreaSoftEdges := 1, BlurAreaInverted := 0
+   , PasteInPlaceOrientation := 1, showImgAnnotations := 0, blurAreaSoftEdges := 1, BlurAreaInverted := 0
    , PasteInPlaceBlurAmount := 0, PasteInPlaceCropSel := 1, userCombineTiffKeepOrig := 1
 
 Global PasteInPlaceGamma := 0, PasteInPlaceSaturation := 0, PasteInPlaceHue := 0, PasteInPlaceLight := 0
@@ -49885,7 +49885,7 @@ ReadSettingsPasteInPlace(act:=0) {
     RegAction(act, "PasteInPlaceLight",, 2, -255, 255)
     RegAction(act, "PasteInPlaceSaturation",, 2, -100, 100)
     RegAction(act, "PasteInPlaceOpacity",, 2, 1, 512)
-    RegAction(act, "PasteInPlaceOrientation",, 2, 1, 7)
+    RegAction(act, "PasteInPlaceOrientation",, 2, 1, 4)
     RegAction(act, "PasteInPlaceOrientFlipX",, 1)
     RegAction(act, "PasteInPlaceOrientFlipY",, 1)
     RegAction(act, "PasteInPlaceQuality",, 1)
@@ -58504,7 +58504,6 @@ BtnDrawShapeSelectedArea() {
        Return
 
     Gui, SettingsGUIA: Default
-    updateUIfillPanel("noPreview")
     GuiControlGet, closeEditPanelOnApply, SettingsGUIA:, closeEditPanelOnApply
     ViewPortBMPcache := trGdip_DisposeImage(ViewPortBMPcache, 1)
     Sleep, 1
@@ -58517,6 +58516,7 @@ BtnDrawShapeSelectedArea() {
        HugeImagesDrawLineShapes()
     Else
        DrawLinesInSelectedArea(2)
+
     prevImgEditZeit := A_TickCount
     SetTimer, RemoveTooltip, -250
 }
@@ -72330,7 +72330,7 @@ createMenuLiveTools(dummy:=0) {
    kMenu("PVlTools", "Add", "Draw s&hape contours`tCtrl+L", "tlbrDrawShapesContour", "lines curve polygonal pie ellipse triangle rhombus rectangle arcs")
    kMenu("PVlTools", "Add", "&Draw parametric lines", "PanelDrawParametricLines", "lines arcs diagonals spiral rays spokes grids polar globe spike spirograph circular spikes maurer")
    kMenu("PVlTools", "Add", "Define alpha mas&k", "PanelSoloAlphaMasker")
-   kMenu("PVlTools", "Add", "&Insert te&xt`tShift+T", "PanelInsertTextArea")
+   kMenu("PVlTools", "Add", "Insert te&xt`tShift+T", "PanelInsertTextArea")
    kMenu("PVlTools", "Add", "S&ymmetry patterns", "PanelSymmetricaImage")
    kMenu("PVlTools", "Add", "&Adjust image colours`tU", "PanelAdjustColorsSimpleWindow", "colors")
    kMenu("PVlTools", "Add", "Adjust vie&wport colours and effects`tShift+U", "PanelColorsAdjusterVPwindow", "colors")
@@ -72344,7 +72344,7 @@ createMenuLiveTools(dummy:=0) {
    Else If (AnyWindowOpen=30)
       kMenu("PVlTools", "Check/Disable", "&Draw parametric lines")
    Else If (AnyWindowOpen=32)
-      kMenu("PVlTools", "Check/Disable", "&Insert te&xt`tShift+T")
+      kMenu("PVlTools", "Check/Disable", "Insert te&xt`tShift+T")
    Else If (AnyWindowOpen=55)
       kMenu("PVlTools", "Check/Disable", "Desaturate colour&s`tCtrl+G")
    Else If (AnyWindowOpen=64)
