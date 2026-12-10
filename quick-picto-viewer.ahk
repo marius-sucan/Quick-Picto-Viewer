@@ -82967,7 +82967,7 @@ calcBrushSymmetryCoords(tkX, tkY, imgW, imgH, ByRef skX, ByRef skY) {
 
 ActPaintBrushNow() {
    Critical, on
-   Static lastInvoked := 1, prevMX, prevMY
+   Static prevMX, prevMY
    If (A_TickCount - lastOtherWinClose<450)
       Return
 
@@ -83158,7 +83158,7 @@ ActPaintBrushNow() {
       }
    }
 
-   If (isLarge=0 && (A_TickCount - lastInvoked>350) && undoLevelsRecorded<2 && preventUndoLevels!=1)
+   If (isLarge=0 && undoLevelsRecorded<2 && preventUndoLevels!=1)
       recordUndoLevelNow("init", 0)
 
    dryZeit := A_TickCount
@@ -83456,19 +83456,18 @@ ActPaintBrushNow() {
    If (isLarge=0)
    {
       MouseMoveResponder()
-      If (((A_TickCount - lastInvoked>350) || preventUndoLevels=1) && validBMP(whichBitmap))
+      If validBMP(whichBitmap)
       {
          UserMemBMP := trGdip_DisposeImage(UserMemBMP, 1)
          UserMemBMP := trGdip_CloneBitmap(A_ThisFunc, whichBitmap)
          recordUndoLevelNow(0, whichBitmap)
-      } Else If !validBMP(whichBitmap)
+      } Else
          fnOutputDebug(A_ThisFunc ": no bitmap to record")
    }
 
    If (thisIndex>10 || lastWasLowQuality=1)
       SetTimer, wrapResizeImageGDIwin, -60
    SetTimer, ResetImgLoadStatus, -100
-   lastInvoked := A_TickCount
    Return
 
 DrawPaintBrushNowStep:
