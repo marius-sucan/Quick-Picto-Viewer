@@ -20463,8 +20463,7 @@ SymmetrySelectedArea() {
     allowAlphaMasking := decideAlphaMaskingFeaseable(UserSymmetricaUseAlpha)
     If (allowAlphaMasking=1 && validBMP(zBitmap))
     {
-       thisIDu := "ap" alphaMaskColorReversed alphaMaskingMode userAlphaMaskBmpPainted VPselRotation EllipseSelectMode imgSelPx imgSelPy imgSelW imgSelH UserSymmetricaInvertArea currentUndoLevel undoLevelsRecorded useGdiBitmap()
-       realtimePasteInPlaceAlphaMasker(1, zBitmap, thisIDu, newBitmap, 0, 0, 0, 0)
+       realtimePasteInPlaceAlphaMasker(0, zBitmap, "lol", newBitmap, 0, 0, 0, 0)
        If validBMP(newBitmap)
        {
           hasMasked := 1
