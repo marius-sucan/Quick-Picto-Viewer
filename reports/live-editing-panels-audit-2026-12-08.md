@@ -92,6 +92,17 @@ Seen in passing I was run again before the change, at `bab977b`, whose `quick-pi
 through the close button too, and in the registry after an exit with painting on. It is fixed in `ce2a8f3`; not run
 on Windows. Open: findings 30 to 33, the small things, seen in passing A to F, H, J and K, and decisions 9 and 10.
 
+**Status, 2026-12-10, evening.** Findings 30 to 33 were run again at `10c397f` before any change, with a tenth kit
+(under «How this was checked»), and held as written. Finding 30 does more harm than written: the next tool that starts
+from `UserMemBMP` erases the stroke left out. Finding 32 is wider: with «Limit memory usage» on, the whole mask leaks
+at every preview frame, in panel 70 and in the masker every live tool's preview uses. Finding 33's expanded canvas,
+read before, held in runs, and on a freshly opened image Undo cannot remove it (each under its finding). Marius's
+`1ac80da`, which came in meanwhile, touches none of their code; the fixes were built over it. On Marius's answers,
+finding 30 is fixed in `89af70b` (decision 9, now settled), finding 31 in `aba041c`, finding 32 in `73814f3` and
+finding 33 in `803917a`. Each ends with what changed and its runs; none was run on Windows. `1ac80da` fixes seen in
+passing C. Seen in passing L and M are new. Open: the small things, seen in passing A, B, D to F, H and J to M, and
+decision 10.
+
 ## Terms
 
 - **A live tool**: a panel opened with `isImgLiveEditor=1`. It draws its effect over the image in the viewport (the
@@ -147,10 +158,10 @@ on Windows. Open: findings 30 to 33, the small things, seen in passing A to F, H
 | 27 | «Apply tool / Enter» is listed for the viewport colours and brush panels, and closes them | 10, 64 | low | run | **fixed** by Marius, `9002b43` |
 | 28 | Flood fill toolbar sliders: a value set there is saved only by a later change in the panel, which keeps the old tolerance's greyed boxes | 66 | low | run | **fixed**, `c07cb4a` |
 | 29 | «Adjust image colours (legacy)» never reads or saves its alpha-mask tabs; the grey used is never remembered | 74 | medium | run | **fixed**, `67546fd` |
-| 30 | A brush stroke started within 0.35 s of the last one is not recorded for undo | 64 | low | run | open |
-| 31 | Symmetry's Apply calls the alpha masker in preview mode: the mask's blur is about half | 81 | low | run | open |
-| 32 | The alpha-mask preview leaks a bitmap per frame when the selection crosses the image or window edge | alpha tabs | low | run | open |
-| 33 | A fill that fails leaks a copy of the image and keeps an expanded canvas | 23 | low | run (leak), read (canvas) | open |
+| 30 | A brush stroke started within 0.35 s of the last one is not recorded for undo | 64 | low | run | **fixed**, `89af70b` |
+| 31 | Symmetry's Apply calls the alpha masker in preview mode: the mask's blur is about half | 81 | low | run | **fixed**, `aba041c` |
+| 32 | The alpha-mask preview leaks a bitmap per frame when the selection crosses the image or window edge | alpha tabs | low | run | **fixed**, `73814f3` |
+| 33 | A fill that fails leaks a copy of the image and keeps an expanded canvas | 23 | low | run | **fixed**, `803917a` |
 | 34 | The mask brush's grey gets about 5% lighter each time alpha painting ends, and is saved so | alpha tabs | medium | run | **fixed**, `a8033a0` |
 | 35 | With the toolbar shown, «Fill shapes» and «Insert text» put their colours' opacity in place of the mask brush's | 23, 32 | low | run | **fixed**, `2b02696` |
 
@@ -999,6 +1010,19 @@ The gate looks like a debounce for the undo list, which would not need to skip t
 **Run EJ5:** two dabs, A then B at once: the undo levels went 0 → 2 after A and stayed 2 after B, and `UserMemBMP`
 lacked B; Undo removed both, Redo brought back A only. Two dabs 0.8 s apart: 2 → 4 levels, and Redo brought back both.
 
+**Status: fixed in `89af70b`**, on Marius's answer to decision 9: every stroke is recorded. The 350 ms gate is gone from
+both of its sites, the stroke's start, which records the first level while fewer than two exist (:83161 at `89af70b`),
+and its end, which copies the image to `UserMemBMP` and records the level (:83459); `lastInvoked` went with it. A quick
+stroke now costs what every slower one already did: a copy of the image for `UserMemBMP` and one for the undo level.
+
+**Runs at `10c397f`** (tenth kit, batch Za, log H-Za): dab B started 10 ms after dab A ended; the undo levels went
+0 → 2 after A and stayed 2 after B, `UserMemBMP` lacked B, Undo removed both and Redo brought back A only (Z30.1); dabs
+800 ms apart went 2 → 4 and both came back (Z30.2). Worse than written (Z30.3): after dabs E and F, F started 22 ms
+after E ended, the brush panel closed and a fill of 20,20-80,60 applied elsewhere, F was gone from the image:
+`FillSelectedArea()` starts from `UserMemBMP`, as 29 lines of the script do (`validBMP(UserMemBMP) ? UserMemBMP :
+gdiBitmap`). **With the fix** (log F2-Za): B was recorded (2 → 3) and in `UserMemBMP`, Undo removed B only and Redo
+brought it back; F survived the fill.
+
 ## 31. Symmetry's Apply calls the alpha masker in preview mode
 
 **Checked:** run EL.5.
@@ -1010,6 +1034,14 @@ takes the viewport bitmap for «current image» masks (:15634) and scales a mask
 
 **Run EL.5:** the mask «Image bitmap» of the main image, blur 100, one selection: Symmetry's Apply called the masker with
 previewMode 1 and blurred the mask by 46; Desaturate's Apply with previewMode 0, and 84.
+
+**Status: fixed in `aba041c`.** `SymmetrySelectedArea()` passes 0 (:20466 at `aba041c`), and the cache key that only
+preview mode used is gone.
+
+**Runs at `10c397f`** (tenth kit, batch Za, Z31, log H-Za): as in EL.5, 46 against 84; `backupGdiBMP` was not valid at
+either Apply, so both masks came from the same image. The caches preview mode leaves were freed when the panel closed.
+**With the fix** (log F2-Za): Symmetry's Apply called the masker with previewMode 0 and blurred the mask by 84, as
+Desaturate's; 68 bitmaps were live after it, against 71 before the fix (70 before each Apply).
 
 ## 32. The alpha-mask preview leaks a bitmap per frame
 
@@ -1024,6 +1056,23 @@ leaks too. Dragging a slider or the selection piles them up.
 480×320 image: ten previews left ten more live bitmaps made by `getRectFromBitmap()` (2 → 12); ten more with the
 selection inside the image left none.
 
+**Status: fixed in `73814f3`**, widened on Marius's answer. With «Limit memory usage» on (`minimizeMemUsage`),
+`generateAlphaMaskBitmap()` keeps no cache and the mask it returns is the caller's, but in preview mode neither
+`livePreviewAlphaMasking()` nor `realtimePasteInPlaceAlphaMasker()` freed it (the masker freed it only outside preview
+mode, :15909-15911 at `1ac80da`): every preview frame of every live tool with an alpha mask leaked a whole mask. Both
+now free the crop and, unless the generator kept it, the mask (:15886, :15910 and :54434, :54444-54445 at `73814f3`).
+The generator hands out its cache only while memory usage is not limited (:15661), so a mask it cached before the
+option was turned on is replaced, never freed by a caller. In the masker, a crop outside preview mode was freed twice
+and the mask it came from kept (read; every caller that passes a selection uses preview mode); each is now freed once.
+
+**Runs at `10c397f`** (tenth kit, batches Zb and Zc, logs H-Zb, H-Zc): in panel 70 with a linear gradient and the
+selection past the image, ten previews left ten crops alive (Z32.1, as EM); inside the image, none (Z32.2). With «Limit
+memory usage» on before the panels opened, ten previews left ten masks alive in panel 70 (Z32.6.1) and ten in
+«Desaturate», through the masker (Z32.6.2); all stayed after the panels closed. Past the image, with the option on, 19
+more in panel 70 (Z32.4). Turned on over filled caches, the option changed nothing (Z32.3, Z32.5): the caches answered.
+**With the fix** (logs F2-Zb, F2-Zc): no case left a bitmap, though the crop ran ten times in Z32.1 and Z32.4 as before;
+in Z32.3 the mask cached before the option was turned on was freed (56 → 55 live bitmaps).
+
 ## 33. A failed fill leaks a copy of the image
 
 **Checked:** run EL.3 (the leak), read (the expanded canvas).
@@ -1034,6 +1083,30 @@ edge, the expansion stays and the selection is not restored. Finding 4's blank m
 until `bce1f69`.
 
 **Run EL.3:** three Applies with finding 4's blank mode: the live GDI+ bitmaps QPV tracks went 57 → 57 → 58 → 59.
+
+**Status: fixed in `803917a`**, on Marius's answers: a failed fill leaves the image as it was and frees only its copy.
+Both failures after the expansion, the fill's and that of the copy's allocation, now take one branch (:18353-18381 at
+`803917a`). It frees the copy and, when the canvas was expanded, crops it back to the original image, which the
+expansion only padded with transparent borders (:18358), then puts back the selection, `currIMGdetails.HasAlpha` and
+the coordinates the expansion shifted, `prevImgSelX1` to `prevImgSelY2`, `VPstampBMPx` and `VPstampBMPy`
+(:18361-18373). `currentImgModified` stays 1, as after any failed fill: `mergeViewPortEffectsImgEditing()` sets it
+before the expansion (:17558 at `1ac80da`). The fill's caches stay for a retry, and with them a painted alpha mask:
+`coreFillSelectedArea("kill")` still runs only after a fill that worked.
+
+**Runs at `10c397f`** (tenth kit, batches Zb and Zc, logs H-Zb, H-Zc) and at `1ac80da` (batch Zd, log H2-Zd): finding
+4's blank mode still fails (Marius's `9002b43` removed the writer's guard, under finding 4), and its Applies added a
+live bitmap each from the second on (Z33.1, as EL.3). The expanded canvas, read before, held. The kit makes the fill
+fail (`drawFillSelGradient()` returns nothing) or its copy (none is made); either left the image grown (600×400,
+511×360, 620×420, 570×400) with `HasAlpha` 1, and past the top or left edge the coordinates shifted. On a freshly
+opened image the expansion
+records the original as the first undo level and leaves the grown canvas unrecorded, so Undo changed nothing (Z33.3,
+Z33.5, D1, D3); after an earlier edit, Undo went to the level before that edit, and Redo to the edit's, without the
+expansion (Z33.7). **With the fix** (logs F2-Zb, F2-Zc, F2-Zd): the blank mode's Applies left no bitmap; each forced failure left
+the image as before Apply, its signature (every 8th pixel of every 8th row) the same, with the selection, `HasAlpha`
+and the shifted coordinates back, also for a rotated ellipse past the top-left corner and for a rectangle past both
+sides after an edit (D1, D2), and with the copy's message for the copy (D3); Undo then acted as if the Apply had not
+run. A fill that works (Z33.4, Z33.6, D4) expanded the canvas and recorded it, and Undo brought the original size back
+(at `10c397f` and `1ac80da` Z33.4 and D4 did not, through seen in passing M).
 
 ## 34. The mask brush's grey gets lighter each time alpha painting ends
 
@@ -1171,10 +1244,13 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
   At `c4f1aae` it happens at the second press (log H-Su), since `5dc6290` at the first (F7-Su). The RGB TIFF and panel
   81 keep the converted image. Not traced further.
 
-- **C. A fresh profile turns the transformed area by 270°** (read; run EN.1, Sf2.2): `PasteInPlaceOrientation` starts at
+- ✅ **C. A fresh profile turns the transformed area by 270°** (read; run EN.1, Sf2.2): `PasteInPlaceOrientation` starts at
   4 (:256 at `c4f1aae`), the list's «270°» (:50242), until a value is saved; the panel's reset sets 1 (:50304). EN.1
   took the rotation branch for that reason («Rotating the image at 90°», FreeImage turning counter-clockwise), and in
   Sf2.2, with 4 set, the moved 100×70 area landed turned, as 49×70.
+
+  **Status: fixed by Marius in `1ac80da`** (read, not run): the setting starts at 1 (:257 at `1ac80da`) and is read
+  back clamped to 1-4 (:49888).
 
 - **D. The viewport's colour depth reloads a huge image from its file** (run Sy at `c4f1aae` and `59407d7`): on a
   teleported image with no panel open, `MenuSetImageDepth4bits()` sets `RefreshImageFile`, which loads the file through
@@ -1272,6 +1348,24 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
   «FillAreaColor» `DrawLineAreaOpacity` (:50815 at `a4d9864`). When painting ends, the fill panel's handler puts
   `FillAreaOpacity` back about 100 ms later, so AP.6.2 ended on 250, the fill's.
 
+- **L. Paste in place, insert text and draw shapes keep an expanded canvas when they fail** (read): like the fill
+  before `803917a` (finding 33), the three expand the canvas first (:14234, :17963, :22838 at `1ac80da`) and leave it,
+  unrecorded, when the image copy or its graphics cannot be made; those branches also return before the selection is
+  put back (:14248-14262, :17973-17983, :22855-22865). Paste in place's failed transform (:14276) and insert text's
+  failed drawing (:18085) put the selection back but keep the canvas. Not run; not asked.
+
+- **M. A tool that fails after expanding the canvas can cost the image's first undo level when it is opened again**
+  (run D2, D4 at `1ac80da`, Z33.4 at `10c397f`, tenth kit): on a freshly opened image the expansion records the original
+  as the first level, and `recordUndoLevelNow()` then refuses a record whose key equals that one (:16915-16921 at
+  `1ac80da`); the key holds the image bitmap's address. When the tool fails, nothing is recorded after it, and the guard
+  stays armed. If the same file, opened again, gets the same address (read), the first-level record of its first edit
+  is refused («already recorded undo state» in the journal), the first level is taken later, from the edited image,
+  and Undo cannot bring the original back. In D4, after D3's failed fill, Undo kept the expanded 510×320; Z33.4, after
+  Z33.3, kept 600×400; in D2, after D1, Undo stopped at the earlier edit's result. Z33.6, after Z33.5's failure,
+  recorded the original: the address differed. Since `803917a` the fill no longer arms the guard: its rollback's
+  first-level call, with a first level present, clears it (:16963 at `1ac80da`); Z33.4, D2 and D4 recorded the
+  original in F2-Zb and F2-Zd, with no refusal. The three tools of seen in passing L still can. Not traced further; not asked.
+
 ## Checked and found correct
 
 - F8 and the «Large UI fonts» and «Dark mode» rebuilds after panel 10 (run EA.2, EA.3): `openPreviousPanel()` calls
@@ -1320,7 +1414,7 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
 8. **Finding 26.** Is freehand drawing meant for «Circular / Polar» (then enable the box), or not (then drop 7 from
    `isFreeHandModus()`)? **Settled, 2026-12-09:** not meant; 7 dropped, in `b9c69b4`.
 9. **Finding 30.** Is the 350 ms gate meant to merge quick dabs into one undo step? If so, should it still update
-   `UserMemBMP`?
+   `UserMemBMP`? **Settled, 2026-12-10:** every stroke is recorded, its own undo step, in `89af70b`.
 10. **Small things d and g.** Which of the never-saved options are meant for the session only, and is «Sliced pie»
     inverted on purpose?
 11. **Seen in passing I.** Should alpha painting's end give the brush tool back the colours and opacities it had when
@@ -1538,3 +1632,32 @@ handlers update that tab's controls only while it is the current tab (`CurrentPa
 what selecting it then does was not checked). F4-APc's «Error loading INI settings» journal
 lines come from its first panel opening inside QPV's 2.5 s start-up window, not from the change. Not run: panels
 24/31, a start whose mask bitmap cannot be made, Windows.
+
+**Tenth kit (2026-12-10, findings 30 to 33):** `.claude/scratch/live-edit-fixes-30-33-2026-12-10/`, a copy of the
+ninth kit with `tests-z.ahk` and `z-patch.py` added. `z-patch.py` logs each brush stroke's start and end with the time
+since the previous end (`[kit] strokeStart`, `strokeEnd`), and lets a batch make a fill fail: `drawFillSelGradient()`
+returns nothing (`zFailGradient`) or the fill's copy of the image is not made (`zFailClone`). Batches (the function is
+`testZ<letter>`):
+
+- **Za**: two dabs in quick succession and two 800 ms apart, with Undo and Redo, then two quick dabs followed by a fill
+  elsewhere (Z30.1 to Z30.3); the mask «Image bitmap» of the current image, blur 100, through Symmetry's and
+  Desaturate's Apply (Z31, as EL.5).
+- **Zb**: panel 70 with a linear gradient, ten previews each with the selection past the image or inside, «Limit memory
+  usage» off or on (Z32.1 to Z32.4); «Desaturate» with a mask, ten previews, the option turned on over filled caches
+  (Z32.5); finding 4's blank mode, three Applies (Z33.1); a forced failure inside the image and past its edge with
+  «Auto-expand canvas», then Undo, and a fill that works (Z33.2 to Z33.4).
+- **Zc**: panels 70 and 55 with «Limit memory usage» on before they open, ten previews (Z32.6); forced failures past
+  the edge on a fresh image and after an edit, with the undo levels' sizes, and a fill that works (Z33.5 to Z33.7).
+- **Zd**: forced failures with a rotated ellipse past the top-left corner, a rectangle past both sides after an edit,
+  a rotated triangle past the bottom-right with the copy failing, and a fill that works past the left edge; before and
+  after each, the image's size and a signature of every 8th pixel of every 8th row, the selection, `HasAlpha`,
+  `currentImgModified`, the undo levels and the coordinates the expansion shifts (D1 to D4).
+
+Logs in its `results/`: H-Za, H-Zb and H-Zc at `10c397f`; H2-Zd at `1ac80da`; F2-Za, F2-Zb, F2-Zc and F2-Zd on the
+text `803917a` commits, which holds the four fixes, built over `1ac80da` by `build/mkfix.py`, one step a commit (each
+committed file has the sha256 of the text built for it); F-Za to F-Zd on a first build of that text, which also kept
+and put back `currentImgModified`, two lines that changed nothing (the flag is 1 by then). The four texts were loaded
+by stock AutoHotkey 1.1.37.02 with `/iLib` and in full (`build/loadcheck.sh`). Not run: the masker's crop outside
+preview mode (no caller reaches it); with «Limit memory usage» on, masks made from an image or painted (they go through
+`realtimePasteInPlaceAlphaMaskRotator()`); the rollback with «Close panel on apply» ticked or «Limit memory usage» on;
+the three panels of seen in passing L; Windows.
