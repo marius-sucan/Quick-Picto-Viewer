@@ -1245,6 +1245,10 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
   the mask bitmap is made (:81846-81860), so a start whose bitmap cannot be made leaves the brush tool's colours alone
   (read: no run reached that branch, :81835-81843). After painting ends, the greyed opacity sliders of the «Paint mask»
   tab show the brush tool's opacities, as when the panel opens (78% in the runs, where the mask's 23% stayed before).
+  Each end follows a start that filled the static (read): opening a panel clears `liveDrawingBrushTool`, and of the
+  other sites that set it to 1, the keys, the brush menus and the mouse need it set already, the toolbar's brush buttons
+  and the selection toggles act only in panels 64 and 66, and `tlbrChangeBrushWet()` and `tlbrChangeBrushFXblur()` are
+  never called; in the mask panels only the toggle's start turns painting on.
 
   **Runs at `bab977b`** (batch E, log H4-APe), the brush tool at FF0000/200 and 0000FF/120, the mask at 404040/C0C0C0
   and 60/90: with opacity A moved to 33 while painting, memory and registry held 404040, C0C0C0, 33 and 90 right after
@@ -1528,6 +1532,9 @@ colour dialog, a new process reading the saved opacities back, Windows.
 
 Batch E's logs: H4-APe at `bab977b`; F4-APe on the text `ce2a8f3` commits, built by `build/mkfix4.py` (the committed
 file has its sha256), with F4-APc, F4-APc-notb, F4-APd and F4-APab on the same text. That text was loaded by stock
-AutoHotkey 1.1.37.02 with `/iLib` and in full. Panel 89 first ran in E. F4-APc's «Error loading INI settings» journal
+AutoHotkey 1.1.37.02 with `/iLib` and in full. Panel 89 first ran in E. In 74 and 89 the «Paint mask» tab was not the
+selected one, so the logs show its swatch hidden and its opacity slider still active after painting's end: their
+handlers update that tab's controls only while it is the current tab (`CurrentPanelTab`, read at :95397-95400 for 74;
+what selecting it then does was not checked). F4-APc's «Error loading INI settings» journal
 lines come from its first panel opening inside QPV's 2.5 s start-up window, not from the change. Not run: panels
 24/31, a start whose mask bitmap cannot be made, Windows.
