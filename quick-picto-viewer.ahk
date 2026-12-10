@@ -81852,10 +81852,10 @@ toggleAlphaPaintingMode() {
    } Else If (isAlphaMaskWindow()=1)
    {
       showTOOLtip("Please wait, deactivating painting mode")
-      RegAction(1, "brushAclrAlpha",, 3)
-      RegAction(1, "brushBclrAlpha",, 3)
       brushAclrAlpha := convertColorToGrayscale(BrushToolAcolor)
       brushBclrAlpha := convertColorToGrayscale(BrushToolBcolor)
+      RegAction(1, "brushAclrAlpha",, 3)
+      RegAction(1, "brushBclrAlpha",, 3)
       lastPaintEventID := "a" A_TickCount userAlphaMaskBmpPainted randomu
       GuiControl, SettingsGUIA:, uiPasteInPlaceAlphaDrawMode, 0
       GuiControl, SettingsGUIA: Enable, doImgEditLivePreview
@@ -94669,6 +94669,8 @@ coreColorsAdjusterWindow(modus:=0) {
     UIimgFxMode := (imgFxMode>3) ? imgFxMode - 1 : imgFxMode
     If (idu=74)
     {
+       ReadSettingsBrushPanel()
+       ReadSettingsAlphaMaskPanel()
        legacyColorsPanelState("save")
        userImgChannelAlvl := 1
        DesaturateAreaLevels := usrColorDepth
@@ -95466,7 +95468,11 @@ UpdateUIadjustVPcolors(dummy:=0) {
       livePreviewsImageEditing(0, A_ThisFunc, actionu, b)
 
    If (AnyWindowOpen=74)
+   {
       RegAction(1, "imgColorsFXopacity")
+      SetTimer, WriteSettingsBrushPanel, -350
+      SetTimer, WriteSettingsAlphaMaskPanel, -250
+   }
    SetTimer, WriteSettingsColorAdjustments, -150
 }
 
