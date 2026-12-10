@@ -81671,6 +81671,7 @@ toggleInvertAlphaMask() {
 
 toggleAlphaPaintingMode() {
    Critical, on
+   Static prevBrushToolClrs := []
    ; alpha mask painting, transform tool
    If !isImgEditingNow()
       Return
@@ -81770,20 +81771,6 @@ toggleAlphaPaintingMode() {
             generated := 1
       }
 
-      RegAction(0, "brushAclrAlpha",, 3)
-      RegAction(0, "brushBclrAlpha",, 3)
-      RegAction(0, "brushAopacityAlpha",, 2, 1, 255)
-      RegAction(0, "brushBopacityAlpha",, 2, 1, 255)
-      BrushToolAcolor := (brushAclrAlpha!="") ? brushAclrAlpha : convertColorToGrayscale(BrushToolAcolor)
-      BrushToolBcolor := (brushBclrAlpha!="") ? brushBclrAlpha : convertColorToGrayscale(BrushToolBcolor)
-      If (brushAopacityAlpha!="")
-         BrushToolAopacity := brushAopacityAlpha
-      If (brushBopacityAlpha!="")
-         BrushToolBopacity := brushBopacityAlpha
-      updateColoredRectCtrl(BrushToolAcolor, "BrushToolAcolor")
-      updateColoredRectCtrl(BrushToolBcolor, "BrushToolBcolor")
-      GuiUpdateSliders("BrushToolAopacity")
-      GuiUpdateSliders("BrushToolBopacity")
       BrushToolType := (BrushToolType=1) ? 1 : 2
       alphaMaskingMode := 5
       alphaMaskBMPchannel := 1
@@ -81856,6 +81843,21 @@ toggleAlphaPaintingMode() {
          Return
       }
 
+      RegAction(0, "brushAclrAlpha",, 3)
+      RegAction(0, "brushBclrAlpha",, 3)
+      RegAction(0, "brushAopacityAlpha",, 2, 1, 255)
+      RegAction(0, "brushBopacityAlpha",, 2, 1, 255)
+      prevBrushToolClrs := [BrushToolAcolor, BrushToolBcolor, BrushToolAopacity, BrushToolBopacity]
+      BrushToolAcolor := (brushAclrAlpha!="") ? brushAclrAlpha : convertColorToGrayscale(BrushToolAcolor)
+      BrushToolBcolor := (brushBclrAlpha!="") ? brushBclrAlpha : convertColorToGrayscale(BrushToolBcolor)
+      If (brushAopacityAlpha!="")
+         BrushToolAopacity := brushAopacityAlpha
+      If (brushBopacityAlpha!="")
+         BrushToolBopacity := brushBopacityAlpha
+      updateColoredRectCtrl(BrushToolAcolor, "BrushToolAcolor")
+      updateColoredRectCtrl(BrushToolBcolor, "BrushToolBcolor")
+      GuiUpdateSliders("BrushToolAopacity")
+      GuiUpdateSliders("BrushToolBopacity")
       lastPaintEventID := "a" A_TickCount userAlphaMaskBmpPainted randomu
       SetTimer, showLEDprimaryColor, -200
       If (ShowAdvToolbar=1)
@@ -81871,6 +81873,15 @@ toggleAlphaPaintingMode() {
       RegAction(1, "brushBclrAlpha",, 3)
       RegAction(1, "brushAopacityAlpha",, 2, 1, 255)
       RegAction(1, "brushBopacityAlpha",, 2, 1, 255)
+      BrushToolAcolor := prevBrushToolClrs[1]
+      BrushToolBcolor := prevBrushToolClrs[2]
+      BrushToolAopacity := prevBrushToolClrs[3]
+      BrushToolBopacity := prevBrushToolClrs[4]
+      delayedWriteTlbrColors(1)
+      updateColoredRectCtrl(BrushToolAcolor, "BrushToolAcolor")
+      updateColoredRectCtrl(BrushToolBcolor, "BrushToolBcolor")
+      GuiUpdateSliders("BrushToolAopacity")
+      GuiUpdateSliders("BrushToolBopacity")
       lastPaintEventID := "a" A_TickCount userAlphaMaskBmpPainted randomu
       GuiControl, SettingsGUIA:, uiPasteInPlaceAlphaDrawMode, 0
       GuiControl, SettingsGUIA: Enable, doImgEditLivePreview
