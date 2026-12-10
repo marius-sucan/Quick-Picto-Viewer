@@ -50834,9 +50834,9 @@ delayedWriteTlbrColors(act) {
 
 convertColorToGrayscale(hexClr) {
    Gdip_FromARGB("0xFF" hexClr, A, R, G, B)
-   R := R * 0.308
-   G := G * 0.650
-   B := B * 0.095
+   R := R * 0.2126
+   G := G * 0.7152
+   B := B * 0.0722
    Z := Round(snapToValues(R + G + B, 0, 255, 2, 1))
    thisColor := Gdip_ToARGB("0xFF", Z, Z, Z)
    clr := SubStr(Format("{1:#x}", thisColor), 5)
