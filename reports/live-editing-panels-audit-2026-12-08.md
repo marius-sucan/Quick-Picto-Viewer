@@ -75,6 +75,16 @@ when nothing else in the panel changes before it closes. The finding is correcte
 `c07cb4a`; not run on Windows. Seen in passing H is new. Open: findings 29 to 33, the small things and seen in passing
 A to F and H.
 
+**Status, 2026-12-10.** Marius reported that the «Paint mask» tab does not save or restore its settings in some panels.
+Run at `a4d9864` with a ninth kit (under «How this was checked»), finding 29 proved wider than written: panel 74 reads and
+saves none of the settings of its two alpha-mask tabs, the grey among them. Two more defects came up, now findings 34
+(the grey gets lighter each time painting ends) and 35 (panels 23 and 32 lose the mask brush's opacity when the toolbar
+is shown). On Marius's answers, finding 29 is fixed in `67546fd`, finding 34 in `a8033a0` and finding 35 in `2b02696`.
+Marius's `185b1d2`, which came in meanwhile, touches none of their code: the three fixes were built over it and run on
+those texts. Each ends with what changed and its runs; none was run on Windows. Seen in passing I to K are new; I, which
+the fixes of findings 29 and 35 widen, is decision 11. Open: findings 30 to 33, the small things, seen in passing A to F
+and H to K, and decisions 9 to 11.
+
 ## Terms
 
 - **A live tool**: a panel opened with `isImgLiveEditor=1`. It draws its effect over the image in the viewport (the
@@ -129,11 +139,13 @@ A to F and H.
 | 26 | «Draw parametric lines», «Circular / Polar»: freehand drawing stays on while its box is greyed | 30 | low | run | **fixed**, `b9c69b4` |
 | 27 | «Apply tool / Enter» is listed for the viewport colours and brush panels, and closes them | 10, 64 | low | run | **fixed** by Marius, `9002b43` |
 | 28 | Flood fill toolbar sliders: a value set there is saved only by a later change in the panel, which keeps the old tolerance's greyed boxes | 66 | low | run | **fixed**, `c07cb4a` |
-| 29 | Alpha painting in «Adjust image colours (legacy)» never remembers the grey used | 74 | low | run | open |
+| 29 | «Adjust image colours (legacy)» never reads or saves its alpha-mask tabs; the grey used is never remembered | 74 | medium | run | **fixed**, `67546fd` |
 | 30 | A brush stroke started within 0.35 s of the last one is not recorded for undo | 64 | low | run | open |
 | 31 | Symmetry's Apply calls the alpha masker in preview mode: the mask's blur is about half | 81 | low | run | open |
 | 32 | The alpha-mask preview leaks a bitmap per frame when the selection crosses the image or window edge | alpha tabs | low | run | open |
 | 33 | A fill that fails leaks a copy of the image and keeps an expanded canvas | 23 | low | run (leak), read (canvas) | open |
+| 34 | The mask brush's grey gets about 5% lighter each time alpha painting ends, and is saved so | alpha tabs | medium | run | **fixed**, `a8033a0` |
+| 35 | With the toolbar shown, «Fill shapes» and «Insert text» put their colours' opacity in place of the mask brush's | 23, 32 | low | run | **fixed**, `2b02696` |
 
 ## 1. With files marked, «Desaturate» and «Adjust image colours (legacy)» edit the whole image
 
@@ -932,7 +944,7 @@ saved, the panel's slider kept its 229 px; it was redrawn 14 times and its scree
 0 at `09cd33b` (logs F-V28d, H-V28d); the drag took 1140 ms against 1072 ms, 720 of them the kit's waits. With the panel
 collapsed (V28d.2), «End» was saved at once and the panel opened again on 255.
 
-## 29. Alpha painting in «Adjust image colours (legacy)» never remembers the grey
+## 29. «Adjust image colours (legacy)» never reads or saves its alpha-mask tabs
 
 **Checked:** run EL.4.
 
@@ -943,6 +955,29 @@ own write timers; panel 74's handler does not, so there the registry never chang
 
 **Run EL.4:** panel 74, the registry holding ffFFff: painting on gave ffFFff; with 202020 used, off: 222222 in memory,
 the registry still ffFFff; on again: ffFFff. The same with C0C0C0. Every activation brings back the saved white.
+
+**Wider than written** (ninth kit, at `a4d9864`): the grey is one setting of many. `coreColorsAdjusterWindow()` (:94635 at
+`a4d9864`) calls neither `ReadSettingsBrushPanel()` nor `ReadSettingsAlphaMaskPanel()`, which the other five panels with
+the tabs call when they open (:50210, :53127, :53276, :59683, :94885), and `UpdateUIadjustVPcolors()` saves only the
+colour adjustments (:95470). Panel 74's tabs therefore show what an earlier panel left in memory, or the start-up values
+when 74 is the first panel opened (nothing else reads these settings at start-up), and a change made in them is lost when
+the next panel reads the registry. The order described above is the grey's half: in the other panels the handler, which
+`BtnTabsInfoUpdate()` runs after each toggle (:52027), saves the new grey about 350 ms later and hides it.
+
+**Runs at `a4d9864`** (log H-APab; H2-APab at `185b1d2` the same): the registry held brush size 111, softness 77,
+«Invert mask» ticked and position A 50; panel 74, opened first, showed 50, 60, unticked and 0 (AP.1). Size 222 and
+softness 33 set through 74's handler left the registry at 111 and 77 (AP.2), and «Define alpha mask» (70), opened next,
+showed 111 and 77 (AP.3); the same change in 70 was saved (AP.4). Three painting cycles in 74 with the greys 808080 and
+404040 left the registry as it was (AP.5). In 70, with 303030 set while painting, the registry read in the same thread
+just after painting ended still held the old 606060, and 1.2 s later 333333, lightened by finding 34 (AP.5b, at
+`185b1d2`).
+
+**Status: fixed in `67546fd`**, on Marius's answers: panel 74 reads both tabs' settings when it opens (:94672-94673 at
+`67546fd`) and its handler saves them as the other panels do (:95470-95475); painting's end computes the greys before it
+saves them (:81855-81858). Cancel keeps the tabs' changes, as in the other panels; finding 18's restore covers the
+viewport's colours only. Saving in 74 also saves the brush type as 1 or 2 (finding 16, intended) and the greys as the
+brush tool's colours (seen in passing I). With the fix (log F1-APab): 74 opened on 111, 77, ticked and 50; 222 and 33
+were saved, and 70 opened on them; the registry followed 74's greys; in AP.5b the registry held the new grey at once.
 
 ## 30. A stroke within 0.35 s of the previous one is not recorded
 
@@ -991,6 +1026,49 @@ edge, the expansion stays and the selection is not restored. Finding 4's blank m
 until `bce1f69`.
 
 **Run EL.3:** three Applies with finding 4's blank mode: the live GDI+ bitmaps QPV tracks went 57 → 57 → 58 → 59.
+
+## 34. The mask brush's grey gets lighter each time alpha painting ends
+
+**Checked:** run AP.5, AP.6, AP.7 (ninth kit, at `a4d9864` and `185b1d2`); read (the picker, the colour dialog).
+
+`convertColorToGrayscale()` (:50835 at `a4d9864`) weights red, green and blue by 0.308, 0.650 and 0.095 (:50837-50839),
+which add up to 1.053, and snaps a result within 2 of 0 or 255 to it. When painting ends, `toggleAlphaPaintingMode()`
+converts the brush colours again (:81857-81858), though they are greys already, and the result is saved: an unchanged
+grey comes back about 5% lighter at each start and reaches white after enough cycles. The picker (:50723) and the colour
+dialog (:60903) convert a colour picked in the tab with the same weights, so a grey picked there is lightened at once
+(read; the kit's dialog stub answers before the conversion). Only alpha painting uses the function.
+
+**Runs at `a4d9864`** (logs H-APab, H-APc): in 70, three painting cycles with nothing touched gave 808080 → 878787 →
+8E8E8E → 969696 and 404040 → 434343 → 474747 → 4B4B4B, each value saved (AP.5); C0C0C0 → CACACA → D5D5D5 (AP.6). At
+`185b1d2` (log H2-APab), 245 of the 256 greys changed (AP.7), F1F1F1 and up all to FFFFFF.
+
+**Status: fixed in `a8033a0`**, on Marius's answer: the Rec. 709 weights 0.2126, 0.7152 and 0.0722 that the app's
+greyscale effects use (:50837-50839 at `a8033a0`; the effects at :29750, :38282). They add up to 1, so a grey maps to
+itself. Picked colours give other greys than before: FF0000 gives 363636 (was 4F4F4F), FF9900 A4A4A4 (was B2B2B2). With
+the fix (log F2-APab): 808080 and 404040 stayed through three cycles in 70 and in 74; of the 256 greys only 010101 and
+020202 (to 000000) and FDFDFD and FEFEFE (to FFFFFF) change, by the snap.
+
+## 35. With the toolbar shown, «Fill shapes» and «Insert text» lose the mask brush's opacity
+
+**Checked:** run AP.6 (ninth kit, at `a4d9864`, the toolbar shown and hidden).
+
+The mask brush has its own saved greys (`brushAclrAlpha`, `brushBclrAlpha`) but paints with the brush tool's opacities,
+`BrushToolAopacity` and `BrushToolBopacity`. With the toolbar shown and painting off, the handlers of panels 23 and 32
+copy their colours' opacities into those (:58364-58372, :60038-60049 at `a4d9864`), so that the toolbar shows the
+panel's colours; painting's end runs the handler, and its start restores only the greys (:81770-81773). The opacity set
+in the «Paint mask» tab is lost each time painting ends.
+
+**Runs at `a4d9864`** (logs H-APc, H-APc-notb): with the toolbar shown, opacity A set to 60 in the tab came back as 250,
+the fill's and the text's opacity, after painting ended, and stayed 250 when painting started again, in 23 and in 32. In
+70, and in all three with the toolbar hidden, it stayed 60.
+
+**Status: fixed in `2b02696`**, on Marius's answer: the mask brush has its own saved opacities, `brushAopacityAlpha` and
+`brushBopacityAlpha` (:142 at `2b02696`; read and saved with the other mask settings, :50552-50553). Painting's start
+puts them in the brush's opacities and redraws the tab's two sliders (:81775-81786); its end saves the opacities in use
+(:81868-81873). Until the first end they are blank, and painting starts on the brush tool's opacities as before. With the
+fix (logs F3-APc, F3-APc-notb): 60 came back at each start in 23 and 32 with the toolbar shown, the slider drawn at 23%;
+70, and the toolbar hidden, as before. Batch AB on the same text (log F3-APab) gave the results of findings 29 and 34
+again. Painting's start now hands the mask's opacities to the brush tool (seen in passing I).
 
 ## Small things
 
@@ -1138,6 +1216,27 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
   panel's and the toolbar's, reach 3 (:54021, :108383 at `c07cb4a`), while `ReadSettingsFloodFillPanel()` reads the
   value back clamped to 4-255 (:47556). In F-V28 the toolbar's «Home» saved 3, and the panel opened again on 4.
 
+- **I. After alpha painting, the brush tool keeps the mask brush's greys and opacities** (run AP.6, AP.8, ninth kit):
+  painting's start puts the greys in `BrushToolAcolor` and `BrushToolBcolor` (:81772-81773 at `a4d9864`), the colours of
+  the brush tool (64) and the toolbar, and its end does not put the old ones back; each panel's settings writer saves
+  them under the brush's keys (`delayedWriteTlbrColors()` :50827, through :50557). Only panels 23 and 32 with the toolbar
+  shown put their own colours back. At `a4d9864` red and blue became 434343 and CACACA, and the «Brushes tool» opened
+  with those, in 70 with the toolbar shown or hidden and in 23 and 32 with it hidden (logs H-APc, H-APc-notb). Since
+  `67546fd` panel 74 saves them too (log F1-APab). Since `2b02696` the mask's opacities follow the same way: with nothing
+  moved, the brush tool kept 200 and 120 at `a8033a0` and opened on 60 and 90 at `2b02696` (AP.8, logs H3-APd, F3-APd).
+  With the toolbar shown, opening panel 23 or 32 already puts those panels' colours in the same keys (AP.6.2, AP.6.3:
+  FF0000 and 200 became 252525 and 250), so the keys act as one current colour, as the brush type does in finding 16.
+  Decision 11.
+
+- **J. Painting a mask from «No alpha mask» unticks «Invert mask» and saves it** (run AP.5, ninth kit): with no mask to
+  start from, painting's first start sets `alphaMaskColorReversed` to 0 (:81810-81814 at `a4d9864`), and the panel's
+  writer saves it; in AP.5 the registry went from 1 to 0. Read as deliberate, since a fresh white bitmap inverted would
+  hide the whole area; not asked.
+
+- **K. The toolbar pairs the fill colour with the line tool's opacity** (read): `fromPanelColorsToColorsSwatch()` gives
+  «FillAreaColor» `DrawLineAreaOpacity` (:50815 at `a4d9864`). When painting ends, the fill panel's handler puts
+  `FillAreaOpacity` back about 100 ms later, so AP.6.2 ended on 250, the fill's.
+
 ## Checked and found correct
 
 - F8 and the «Large UI fonts» and «Dark mode» rebuilds after panel 10 (run EA.2, EA.3): `openPreviousPanel()` calls
@@ -1189,6 +1288,8 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
    `UserMemBMP`?
 10. **Small things d and g.** Which of the never-saved options are meant for the session only, and is «Sliced pie»
     inverted on purpose?
+11. **Seen in passing I.** Should alpha painting's end give the brush tool back the colours and opacities it had when
+    painting started?
 
 ## How this was checked
 
@@ -1365,3 +1466,25 @@ button, the cursor and one 60 ms pass each, with counts of the panel slider's re
 collapsed, «End», expanded, reopened (2). The kit closes the toolbar slider by calling `destroySoloSliderWidget()`; Esc
 and a click elsewhere were not run. Logs in its `results/`: H-V28 (V28 steps 1-4), H-V28b and H-V28d at `09cd33b`,
 F-V28 and F-V28d on the text `c07cb4a` commits (sources in `src/`). The fixed text was loaded by stock AutoHotkey 1.1.37.02 with `/iLib` and in full (`build/loadcheck.sh`).
+
+**Ninth kit (2026-12-10, findings 29, 34, 35):** `.claude/scratch/alpha-paint-tab-2026-12-10/`, a copy of the eighth
+kit with `tests-ap.ahk` added; `run.sh` hides the toolbar with `QPV_TOOLBAR=0` (it rewrites the app's UTF-16 INI). The
+batches move a slider as the custom sliders do, setting the variable and calling the panel's handler, and toggle
+painting with `toggleAlphaPaintingMode()`, as Ctrl+K does; each log line holds the brush and mask values in memory and
+in the registry. Batches (the function is `testAp<letters>`):
+
+- **AB**: panel 74 opened first in the process over seeded settings, size and softness moved in 74, then 70 (AP.1 to
+  AP.4); three painting cycles in 70 and in 74 (AP.5); the registry read in the same thread as painting's end (AP.5b);
+  `convertColorToGrayscale()` over the 256 greys and four colours (AP.7). AP.5b and AP.7 were added for the fixes and
+  first ran at `185b1d2`.
+- **C**: in 70, 23 and 32 over seeded brush colours, opacities and greys, painting on, opacity A to 60, off, on, off,
+  then panel 64 (AP.6); run with the toolbar shown and hidden.
+- **D**: brush opacities 200/120 and mask opacities 60/90 saved; painting on and off in 70 with nothing moved, then 64
+  (AP.8).
+
+Logs in its `results/`: H-APab, H-APc and H-APc-notb at `a4d9864`; H2-APab at `185b1d2`; F1-APab, F2-APab, F3-APab,
+F3-APc and F3-APc-notb on the texts `67546fd`, `a8033a0` and `2b02696` commit, built by `build/mkfix.py` (each committed
+file has the tested file's sha256); H3-APd at `a8033a0` and F3-APd at `2b02696`. The first and third texts were also
+loaded by stock AutoHotkey 1.1.37.02 with `/iLib` and in full (`build/loadcheck.sh`); the second, which changes three
+numbers, loaded in its runs. Not run: panels 24/31 and 89 (they share the toggle and the writers), the picker and the
+colour dialog, a new process reading the saved opacities back, Windows.
