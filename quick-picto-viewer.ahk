@@ -81455,7 +81455,7 @@ toggleBrushDoubleSize() {
    BrushToolDoubleSize := !BrushToolDoubleSize
    friendly := (BrushToolDoubleSize=1) ? "RADIUS" : "DIAMETER"
    showTOOLtip("Brush " friendly " size: " BrushToolSize " px", A_ThisFunc, 1, BrushToolSize/950)
-   If isVarEqualTo(AnyWindowOpen, 64, 24, 31)
+   If isVarEqualTo(AnyWindowOpen, 64, 24, 31, 23, 32, 70, 74, 89)
    {
       GuiControl, SettingsGUIA:, BrushToolDoubleSize, % BrushToolDoubleSize
       theSizeLabel := (BrushToolDoubleSize!=1) ? "Diameter: $€ px" : "Radius: $€ px"
