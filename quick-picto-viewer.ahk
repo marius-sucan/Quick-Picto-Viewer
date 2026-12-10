@@ -15658,7 +15658,7 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
     }
 
     thisState := "a" externBMP previewMode thisAlphaFile VPselRotation sizeIDu getAlphaMaskIDu() pa brushZeitung
-    If (thisState=prevState && validBMP(prevBMPu))
+    If (thisState=prevState && validBMP(prevBMPu) && minimizeMemUsage!=1)
     {
        ; fnOutputDebug("cached alpha mask bitmap used")
        Return prevBMPu
@@ -15883,6 +15883,7 @@ realtimePasteInPlaceAlphaMasker(previewMode, clipBMP, givenID, ByRef newBitmap, 
        Return
     }
 
+    uncachedMask := (previewMode!=1 || minimizeMemUsage=1) ? alphaMaskGray : 0
     If IsObject(offX)
     {
        ; ToolTip, % "cropping" , , , 2
@@ -15906,11 +15907,9 @@ realtimePasteInPlaceAlphaMasker(previewMode, clipBMP, givenID, ByRef newBitmap, 
 
     ; fnOutputDebug(A_ThisFunc "(): transformTool=" transformTool " | merger=" doMerger  " | preview=" previewMode)
     trGdip_DisposeImage(thisAlphaBitmap, 1)
+    trGdip_DisposeImage(uncachedMask, 1)
     If (previewMode!=1)
-    {
-       trGdip_DisposeImage(alphaMaskGray, 1)
        SetTimer, ResetImgLoadStatus, -100
-    }
 
     fnOutputDebug("redraw: " A_ThisFunc)
     prevBMPu := (previewMode!=1 || minimizeMemUsage=1) ? 0 : trGdip_CloneBitmap(A_ThisFunc, newBitmap)
@@ -54432,6 +54431,7 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
       msg := "Alpha mask type: " friendly "`nDimensions: " groupDigits(w) " x " groupDigits(h) " (" Round(w/h, 2) ")`nSelection dimensions: " groupDigits(imgSelW) " x " groupDigits(imgSelH) " (" Round(imgSelW / imgSelH, 2) ")"
       If validBMP(alphaMaskGray)
       {
+         uncachedMask := (minimizeMemUsage=1) ? alphaMaskGray : 0
          vpWinClientSize(mainWidth, mainHeight)
          If ((!isSelEntirelyWithinIMGbounds() || !isSelEntireVisible(mainWidth, mainHeight)) && objSel.invertArea=0 || objSel.invertArea=1)
          {
@@ -54441,7 +54441,8 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
          }
 
          trGdip_DrawImage(A_ThisFunc, 2NDglPG, alphaMaskGray, vPimgSelX, vPimgSelY, vPimgSelW, vPimgSelH,,,,, clrMatrix)
-         ; trGdip_DisposeImage(alphaMaskGray)
+         trGdip_DisposeImage(thisAlphaBitmap, 1)
+         trGdip_DisposeImage(uncachedMask, 1)
          If (dummy!="live" && !AnyWindowOpen)
             generateAlphaMaskBitmap("kill", 0)
          Else
