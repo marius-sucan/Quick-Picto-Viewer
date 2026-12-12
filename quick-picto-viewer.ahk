@@ -50175,6 +50175,8 @@ MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
     If (!validBMP(userClipBMPpaste) || !validBMP(viewportStampBMP))
     {
        openingPanelNow := 0
+       If hFIFimgA
+          FreeImage_UnLoad(hFIFimgA)
        oldSelectionArea := []
        viewportStampBMP := trGdip_DisposeImage(viewportStampBMP, 1)
        userClipBMPpaste := trGdip_DisposeImage(userClipBMPpaste, 1)
