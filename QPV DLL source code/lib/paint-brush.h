@@ -20,7 +20,6 @@
 std::vector<unsigned char*> brushOpacityChunks;
 std::vector<unsigned char*> brushOriginalPixelChunks;
 std::vector<size_t> activeBrushChunks;
-// std::unordered_map<UINT, unsigned char>  brushMoveImgData(1);
 int chunkGridW = 0;
 int chunkBytesPerPixel = 0;
 
