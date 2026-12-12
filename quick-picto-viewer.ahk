@@ -21867,6 +21867,9 @@ HugeImagesDrawParametricLines() {
       Else If (DrawLineAreaBorderCenter=8)
          kPath := coreDrawParametricLinesRose(x1, y1, x2, y2, imgSelW, imgSelH, straightLines)
 
+      If (kPath!=xPath)
+         Gdip_DeletePath(xPath)
+
       If kPath
       {
          rz := Gdip_GetPathPointsCount(kPath)
@@ -22025,7 +22028,8 @@ HugeImagesDrawParametricLines() {
             Gdip_DeleteMatrix(pMatrix)
             PointsF := ""
          }
-      }
+      } Else
+         Gdip_DeletePath(kPath)
 
       fnOutputDebug("Draw parametric lines in mask finished in: " SecToHHMMSS(Round((A_TickCount - startOperation)/1000, 3)))
       showTOOLtip("Drawing lines, please wait...`nStep: 3 / 3")
@@ -23621,6 +23625,9 @@ coreDrawParametricLinesTool(G2, previewMode, thisThick, imgSelPx, imgSelPy, imgS
        kPath := coreDrawParametricLinesPolar(x1, y1, x2, y2, imgSelW, imgSelH, thisThick, straightLines)
     Else If (DrawLineAreaBorderCenter=8)
        kPath := coreDrawParametricLinesRose(x1, y1, x2, y2, imgSelW, imgSelH, straightLines)
+
+    If (kPath!=pPath)
+       Gdip_DeletePath(pPath)
 
     If kPath
     {
