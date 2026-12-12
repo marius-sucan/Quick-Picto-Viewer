@@ -107,8 +107,9 @@ decision 10.
 this was checked»), and held. The parametric lines leak at every preview frame too, the flood fill's leak takes only an
 exact fill clicked on the fill colour, and the paste's leaks on one exit only (under the item). Marius's `44f0a9b`,
 which came in meanwhile, touches none of its code; the fixes were built over it. On Marius's answers, small thing h is
-fixed in `e09a232` to `7a5891d`, one commit a leak; not run on Windows. Open: the small things other than h, seen in
-passing A, B, D to F, H and J to M, and decision 10.
+fixed in `e09a232` to `7a5891d`, one commit a leak; not run on Windows. On his request, the false
+«prepareSelectionArea() failed» journal error those runs showed is fixed in `efd3053` (under the eleventh kit). Open:
+the small things other than h, seen in passing A, B, D to F, H and J to M, and decision 10.
 
 ## Terms
 
@@ -1724,6 +1725,15 @@ Each step logs the objects made since its start and still alive, the preview lay
 the image's after each Apply. Logs in its `results/`: H-La at `1da5a02` (L5 with older labels), H2-La at `44f0a9b`, F-La
 on the text `7a5891d` commits, which holds the five fixes, built over `44f0a9b` by `build/mkfix.py`, one step a commit
 (each committed file has the sha256 of the text built for it); `build/compare.py` compares two logs. The five texts were
-loaded by stock AutoHotkey 1.1.37.02 with `/iLib` and in full (`build/loadcheck.sh`). In the kit's runs every huge Apply
-journals «QPV_PrepareHugeImgSelectionArea() failed via DLL: prepareSelectionArea()» (five in each log, before and after
-the fixes) and still draws the lines; its cause was not looked into. Not run: as listed under small thing h.
+loaded by stock AutoHotkey 1.1.37.02 with `/iLib` and in full (`build/loadcheck.sh`). Up to `efd3053` every huge Apply
+in the kit's runs journaled «QPV_PrepareHugeImgSelectionArea() failed via DLL: prepareSelectionArea()» (five in each
+log, before and after the five fixes) and still drew the lines. With no points, `QPV_PrepareHugeImgSelectionArea()`
+passed the DLL a pointer to an empty list; when the cached mask holds under 2000 entries (after a rectangular
+selection), `prepareSelectionArea()` turns the cache off, tries to fill a polygon of 0 points and returns 0, and
+`prepareDrawLinesMask()`, called next, sets the mask up itself. Draw shapes with a centred contour did the same. On
+Marius's request `efd3053` passes NULL when there are no points; it also puts `drw` for `draw` in
+`recordUndoLevelNow()`'s key (his `44f0a9b`). Batch Lb (`testLb`): huge-image parametric lines without a crop and with
+an elliptical one, draw shapes centred and inside, two fills. Logs H-Lb at `50d238e`: the error in the first case of
+each tool; F6-Lb at `efd3053`: every call returns 1, the image signatures unchanged; F6-La: the lines of F-La, no
+journal error. Not run: the wrapper's cache path for a polygon selection (the fills took the rectangle path); as listed
+under small thing h.
