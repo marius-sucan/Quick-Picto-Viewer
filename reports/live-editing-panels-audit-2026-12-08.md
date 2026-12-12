@@ -103,6 +103,13 @@ finding 33 in `803917a`. Each ends with what changed and its runs; none was run 
 passing C. Seen in passing L and M are new. Open: the small things, seen in passing A, B, D to F, H and J to M, and
 decision 10.
 
+**Status, 2026-12-12.** Small thing h was run again at `1da5a02` before any change, with an eleventh kit (under «How
+this was checked»), and held. The parametric lines leak at every preview frame too, the flood fill's leak takes only an
+exact fill clicked on the fill colour, and the paste's leaks on one exit only (under the item). Marius's `44f0a9b`,
+which came in meanwhile, touches none of its code; the fixes were built over it. On Marius's answers, small thing h is
+fixed in `e09a232` to `7a5891d`, one commit a leak; not run on Windows. Open: the small things other than h, seen in
+passing A, B, D to F, H and J to M, and decision 10.
+
 ## Terms
 
 - **A live tool**: a panel opened with `isImgLiveEditor=1`. It draws its effect over the image in the viewport (the
@@ -1186,12 +1193,47 @@ g. **«Sliced pie» reads inverted** (read): ticked draws an open arc, unticked 
    :23773-23781). The fill panel forces 0 (:53090) and «Fill behind image» 1 (:54037), so the two fill different shapes
    for the same partial ellipse.
 
-h. **Small GDI+ leaks** (read): the erase preview on a huge image under 32 bits replaces its checkers brush by a black one
-   and leaks the brush and its 4×4 bitmap at each redraw (:54190-54201); `HugeImagesDrawParametricLines()` leaks one path
-   per Apply for generators 4-8 (:21766-21778); `livePreviewHugeImageFillSelArea()` disposes a bitmap while its bits are
-   locked and leaks the gradient bitmap and a path when a lock fails (:18970-18980); `ActFloodFillNow()` leaks a
-   full-image clone and its Graphics when a selection-mode fill returns 0 (:82737-82776); `MainPanelTransformArea()`
-   keeps the FreeImage copy of a pasted file when the panel fails to open on a huge image (:50010-50033, :50059-50068).
+h. ✅ **Small GDI+ leaks** (read; run L1 to L5, eleventh kit): the erase preview on a huge image under 32 bits replaces
+   its checkers brush by a black one and leaks the brush and its 4×4 bitmap at each redraw (:54190-54201);
+   `HugeImagesDrawParametricLines()` leaks one path per Apply for generators 4-8 (:21766-21778);
+   `livePreviewHugeImageFillSelArea()` disposes a bitmap while its bits are locked and leaks the gradient bitmap and a
+   path when a lock fails (:18970-18980); `ActFloodFillNow()` leaks a full-image clone and its Graphics when a
+   selection-mode fill returns 0 (:82737-82776); `MainPanelTransformArea()` keeps the FreeImage copy of a pasted file
+   when the panel fails to open on a huge image (:50010-50033, :50059-50068).
+
+   **Runs at `1da5a02`** (batch La, log H-La; at `44f0a9b` the same results, log H2-La): all five held. The kit counts
+   the GDI+ paths, brushes and Graphics objects made and deleted through `lib/Gdip_All.ahk`, and the bitmaps in QPV's
+   own record; the failures that are hard to cause (a LockBits, the paste's viewport stamp, the DLL's lines mask) were
+   forced. Ten preview frames of the erase panel on a teleported 24-bit image left ten checkers brushes, with «Fade
+   selected area» on or off; none on a 32-bit huge image or a normal image (L1). Beyond what is written above:
+
+   - the empty margins path also leaks in `coreDrawParametricLinesTool()`, one per preview frame on normal and huge
+     images and one per normal-image Apply, for generators 4 to 8 (ten frames, ten paths); the huge Apply also leaked
+     its lines path when the DLL's mask preparation failed (L2);
+   - the huge fill preview also leaks the invert path when the image copy's lock fails, with «Invert selection area»
+     (L3);
+   - the flood fill needs no failure to return 0: an exact fill (tolerance 0) in selection mode 2 or 3, clicked on a
+     pixel of the fill colour, returns 0 and leaves the full-size copy and its Graphics at each click (L4);
+   - the paste leaks on the «Failed to retrieve and prepare the image» exit only; the run forced the viewport stamp to
+     fail (L5). Read, not run: the same exit follows a failed copy of the stamp, a failed rescale already frees the
+     FreeImage copy (`rescaleFIMbmpGDIp()`), and so does the exit for a panel that does not open.
+
+   **Status: fixed**, on Marius's answers (2026-12-12): the erase preview deletes the checkers brush before the black
+   brush replaces it (`e09a232`, :54328); the parametric lines delete the margins path when another generator made the
+   lines, in `HugeImagesDrawParametricLines()` (:21873-21874) and `coreDrawParametricLinesTool()` (:23632-23633), and
+   the huge Apply deletes its lines path when the mask preparation fails (:22034-22035; `192ce19`); the huge fill
+   preview's two lock failures delete the invert path, and the gradient's unlocks the image copy before disposing it and
+   disposes the gradient bitmap (:18991, :19019-19024; `88dbda1`); the flood fill frees its copy and Graphics whenever
+   it made them (:82978-82982, `962c317`); the paste's failure exit frees the FreeImage copy this call loaded, through
+   its own handle, not `oldSelectionArea[11]`, which a call that loaded nothing may hold from before (:50178-50179,
+   `7a5891d`). Line numbers at `7a5891d`.
+
+   **Runs with the fixes** (log F-La): every count above is 0, the forced mask failure included; no path, brush or
+   Graphics is deleted twice and no bitmap is disposed while locked; the paste's exit frees its copy, and a broken file
+   pasted after a paste that opened frees nothing. The preview layer after the last frame (every 8th pixel of every 8th
+   row) and the image after each Apply and flood fill have the signatures of H2-La. Not run: the paste's clipboard
+   route, which ends in the same exit; a flood fill in selection mode 4 (the alpha mask) and one in mode 3 that changes
+   pixels, through the moved frees; the lock and stamp failures other than forced; Windows.
 
 i. **The flood fill refuses the first row and column** (read): `ActFloodFillNow()` tests `kX<1 || kY<1` (:82685) and
    answers «Please click inside the image» there.
@@ -1661,3 +1703,27 @@ by stock AutoHotkey 1.1.37.02 with `/iLib` and in full (`build/loadcheck.sh`). N
 preview mode (no caller reaches it); with «Limit memory usage» on, masks made from an image or painted (they go through
 `realtimePasteInPlaceAlphaMaskRotator()`); the rollback with «Close panel on apply» ticked or «Limit memory usage» on;
 the three panels of seen in passing L; Windows.
+
+**Eleventh kit (2026-12-12, small thing h):** `.claude/scratch/small-h-leaks-2026-12-12/`, a copy of the tenth kit
+with `tests-l.ahk` and `l-patch.py` added. `l-patch.py` wraps the functions of the scratch `lib/Gdip_All.ahk` that
+make and delete paths (the path iterator's subpaths too), brushes and Graphics objects: each live one is recorded with
+the two functions above its maker, and a second delete of one is logged. It also logs a bitmap disposed while locked
+and the unloading of the FreeImage copy a paste loaded, and lets the batch force failures: either LockBits of
+`livePreviewHugeImageFillSelArea()`, the paste's viewport stamp, the DLL's lines mask; and place the flood fill's
+click. Batch La (`testLa`):
+
+- **L1**: ten erase-preview frames on a teleported 24-bit image (fade on and off), a teleported 32-bit one and a normal
+  one.
+- **L2**: ten preview frames and an Apply per parametric generator: 4, 1, 8, 5, 6 and 7 on a normal image, 4, 1 and 7
+  on a huge one, 4 and 1 on a huge one with the mask failing.
+- **L3**: the huge fill preview, «Linear gradient», three frames with each lock failing or none, inverted or not.
+- **L4**: exact flood fills on the fill colour in selection modes 2, 3 and 1, and one in mode 2 on another colour.
+- **L5**: a file pasted on a huge image with the stamp failing; one that opens, then closes; a broken file after it.
+
+Each step logs the objects made since its start and still alive, the preview layer's signature after the last frame and
+the image's after each Apply. Logs in its `results/`: H-La at `1da5a02` (L5 with older labels), H2-La at `44f0a9b`, F-La
+on the text `7a5891d` commits, which holds the five fixes, built over `44f0a9b` by `build/mkfix.py`, one step a commit
+(each committed file has the sha256 of the text built for it); `build/compare.py` compares two logs. The five texts were
+loaded by stock AutoHotkey 1.1.37.02 with `/iLib` and in full (`build/loadcheck.sh`). In the kit's runs every huge Apply
+journals «QPV_PrepareHugeImgSelectionArea() failed via DLL: prepareSelectionArea()» (five in each log, before and after
+the fixes) and still draws the lines; its cause was not looked into. Not run: as listed under small thing h.
