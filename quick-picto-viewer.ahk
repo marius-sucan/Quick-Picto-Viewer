@@ -82971,7 +82971,10 @@ ActFloodFillNow() {
       trGdip_DisposeImage(gBitmap)
       trGdip_DisposeImage(kBitmap)
       trGdip_DisposeImage(alphaMaskGray)
+   }
 
+   If (hasCloned=1)
+   {
       trGdip_DisposeImage(thisBMP, 1)
       Gdip_DeleteGraphics(G2)
    }
