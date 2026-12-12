@@ -16911,7 +16911,9 @@ recordUndoLevelNow(actionu, recordedBitmap, dX:=0, dY:=0, forceAlpha:="x") {
       Return
 
    whichBitmap := useGdiBitmap()
-   thisAct := actionu recordedBitmap whichBitmap minimizeMemUsage currentFileIndex getIDimage(currentFileIndex)
+   trGdip_GetImageDimensions(whichBitmap, rw, rh)
+   trGdip_GetImageDimensions(recordedBitmap, drw, drh)
+   thisAct := actionu recordedBitmap whichBitmap rw rh draw drh minimizeMemUsage currentFileIndex getIDimage(currentFileIndex)
    if (prevAct=thisAct)
    {
       ; SoundBeep, 900, 900
