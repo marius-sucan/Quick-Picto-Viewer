@@ -15035,7 +15035,7 @@ QPV_PrepareHugeImgSelectionArea(x1, y1, x2, y2, w, h, mode, rotation, doFlip, in
    ; ToolTip, % Round(innerSelectionCavityX, 2) "|" Round(innerSelectionCavityY, 2) "|" Round(exclusion, 2) , , , 2
    ; ToolTip, % round(w/h, 2) "|" round(mod(rotation, 45), 2) "°|" w "|" h "`n"  rw "|" rh "`n" Round(xf, 2) "|" Round(yf, 2) , , , 2
    ; ToolTip, % round(xf, 2) "|" round(yf, 2) "|"  round(rotation, 2) "|" Round(exclusion, 2) , , , 2
-   r := DllCall("qpvmain.dll\prepareSelectionArea", "int", x1, "int", y1, "int", x2, "int", y2, "int", w, "int", h, "float", xf, "float", yf, "float", rotation, "int", mode, "int", doFlip, "float", exclusion, "int", invertArea, "UPtr", &PointsF, "int", PointsCount, "int", ppx1, "int", ppy1, "int", ppx2, "int", ppy2, "int", useCache, "int", ppofYa, "int", ppofYb)
+   r := DllCall("qpvmain.dll\prepareSelectionArea", "int", x1, "int", y1, "int", x2, "int", y2, "int", w, "int", h, "float", xf, "float", yf, "float", rotation, "int", mode, "int", doFlip, "float", exclusion, "int", invertArea, "UPtr", PointsCount ? &PointsF : 0, "int", PointsCount, "int", ppx1, "int", ppy1, "int", ppx2, "int", ppy2, "int", useCache, "int", ppofYa, "int", ppofYb)
    If (r!=1)
       addJournalEntry("ERROR: " A_ThisFunc "() failed via DLL: prepareSelectionArea()")
 
@@ -16913,7 +16913,7 @@ recordUndoLevelNow(actionu, recordedBitmap, dX:=0, dY:=0, forceAlpha:="x") {
    whichBitmap := useGdiBitmap()
    trGdip_GetImageDimensions(whichBitmap, rw, rh)
    trGdip_GetImageDimensions(recordedBitmap, drw, drh)
-   thisAct := actionu recordedBitmap whichBitmap rw rh draw drh minimizeMemUsage currentFileIndex getIDimage(currentFileIndex)
+   thisAct := actionu recordedBitmap whichBitmap rw rh drw drh minimizeMemUsage currentFileIndex getIDimage(currentFileIndex)
    if (prevAct=thisAct)
    {
       ; SoundBeep, 900, 900
