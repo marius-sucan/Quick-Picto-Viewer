@@ -54313,6 +54313,7 @@ livePreviewEraseArea() {
       bpp := FreeImage_GetBPP(viewportQPVimage.imgHandle)
       If (bpp<32)
       {
+         Gdip_DeleteBrush(thisub)
          blackBrush := Gdip_BrushCreateSolid(black)
          thisuuby := thisBrush := thisBrush2 := thisub := blackBrush
       }
