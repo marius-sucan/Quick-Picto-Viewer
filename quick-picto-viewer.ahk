@@ -18988,6 +18988,7 @@ livePreviewHugeImageFillSelArea() {
       {
          trGdip_DisposeImage(zBitmap)
          Gdip_DeletePath(pPath)
+         Gdip_DeletePath(invertPath)
          addJournalEntry(A_ThisFunc "(): Failed to generate live preview. Unable to lock the bitmap bits.")
          Return
       }
@@ -19015,10 +19016,12 @@ livePreviewHugeImageFillSelArea() {
             EZ := trGdip_LockBits(gradientsBMP, 0, 0, imgW, imgH, gStride, gScan, gData)
             If EZ
             {
-               ; trGdip_DisposeImage(gradientsBMP)
+               trGdip_DisposeImage(gradientsBMP)
                trGdip_GetImageDimensions(zBitmap, azW, azH)
+               Gdip_UnlockBits(zBitmap, iData)
                trGdip_DisposeImage(zBitmap)
                Gdip_DeletePath(pPath)
+               Gdip_DeletePath(invertPath)
                addJournalEntry(A_ThisFunc "(): Failed to lock the bits of the gradient bitmap in live preview. " imgW "/" imgH " | " zW "/" zH " | " azW "/" azH)
                gradientsBMP := ""
                Return
