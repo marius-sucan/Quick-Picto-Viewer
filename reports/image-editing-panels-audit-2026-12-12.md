@@ -1,0 +1,476 @@
+# Image-editing panels audit (the panels that are not live tools), 2026-12-12
+
+Scope: the thirteen image-editing panels that QPV opens as regular panels (`createSettingsGUI(<id>, A_ThisFunc)`, without
+`isImgLiveEditor`), their buttons and the actions those run. The fifteen live tools are covered by
+live-editing-panels-audit-2026-12-08.md and are left out here; so are, at Marius's choice, the tools that act on files
+rather than on the image in the viewport: «Resize/rotate/crop» (panel 18, and its advanced mode, panel 4), «JPEG
+lossless operations» (12) and «Adjust HDR tone-mapping» (42).
+
+- Filters: 26 «Blur filters» (`PanelBlurSelectedArea()` :54933), 69 «Radial blur» (:54732), 78 «Pixelate» (:54825),
+  79 «Sharpen» (:62560), 43 «Detect edges» (:55122), 44 «Add noise» (:55246), 80 «Automatic contrast / levels»
+  (`PanelAutoColors()` :62437);
+- transform: 28 «Adjust canvas size» (`PanelAdjustImageCanvasSize()` :95754), 73 «Resize image»
+  (`PanelEditorImgResize()` :52146), 17 «Auto-crop image(s)» (`PanelImgAutoCrop()` :103390);
+- helpers: 27 «New image» (`PanelNewImage()` :55435), 34 «Selection properties» (`PanelIMGselProperties()` :56058),
+  72 «Load freeform shape», the vector shapes manager (`PanelManageVectorShapes()` :52436);
+- what they share: `createSettingsGUI()` :28470, `CloseWindow()` :102927, `BtnCloseWindow()` :33010, the preview area
+  (`getTinyPreviewAreaBitmap()` :88111, `PanelsPanIMGpreviewClick()` :57118, the viewport clicks of `WinClickAction()`
+  :10230), `downscaleHugeImagesForEditing()` :17469 and the quick-action bar after an Apply (`quickBarUndoReopen()`
+  :28080).
+
+Line numbers are `quick-picto-viewer.ahk` on `development` at `2717350`. The audit changed no code.
+
+Eighteen findings, a list of small things, one thing seen in passing and seven decisions. Each one says how it was
+checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means
+it follows from the code and was not run. Findings 1 to 13 were run; 14 to 18 and most small things are read. Nothing
+was run on Windows. Each run carries a tag such as IC.2: the two letters name its batch (listed under «How this was
+checked»), the number its step in the batch's log.
+
+## Terms
+
+- **A regular panel**: a settings panel opened without `isImgLiveEditor`; the thirteen here are such panels. While one
+  is open, QPV refuses clicks, keys and menus in the main window, except the viewport clicks that move the preview area
+  of panels 26, 69, 78, 79, 43 and 44 (:10230-:10242). **Apply** is a panel's main button («Proceed», «Add noise»,
+  «Adjust canvas» and so on).
+- **Huge-image mode**: the image held by FreeImage (`viewportQPVimage.imgHandle` set) instead of GDI+. QPV uses it for
+  images over 536 MP or 199000 px on a side; «Convert / teleport viewport image to FreeImage»
+  (`MenuPerformTeleportToFIM()`) puts any image in it (**teleports** it), which is how most runs reached it.
+- **Saved, read back**: the panels keep their options under `HKCU\Software\Quick Picto Viewer\PanelOptions`;
+  `RegAction(1, name)` writes one (**saved**), a panel's `ReadSettings*()` reads them when it opens (**read back**).
+  A blank written there reads back as the variable's value at that moment (`INIaction()` :74440), which in a new session
+  is the start-up value.
+- **Marked files**: files selected in the files list (`markedSelectFile>0`). `getSelectedFiles(0, 1)` drops a selection
+  of exactly one file (:40767), so «marked» here means two or more.
+- **The one-second guard**: `msgBoxWrapper()` stamps `lastLongOperationAbort` when a box closes (:34103), and
+  `CloseWindow()` refuses to close a panel for the next 1000 ms unless it is called with `"yes"` (:102957-:102960);
+  `BtnCloseWindow()` passes `"yes"`.
+- **W x H mode** of «Adjust canvas size»: «Add margins to current image dimensions» unticked, the canvas given by width
+  and height; **margins mode**: that box ticked, the canvas given by margins added to the image.
+- **MP**: megapixels, millions of pixels.
+- **The kit**: the test scripts in `.claude/scratch/image-editing-panels-2026-12-12/` that start the real app under Wine,
+  drive it and log what it does (under «How this was checked»).
+
+## Summary
+
+| # | Finding | Panel | Harm | Checked | Status |
+|---|---------|-------|------|---------|--------|
+| 1 | «Create new image» over an edited image leaks the edited image, one full-size bitmap per Create | 27 | high | run | open |
+| 2 | Opening «Resize image» overwrites the saved batch and save settings with their start-up values | 73 | high | run | open |
+| 3 | «Adjust canvas size» with margins draws the image 1 px right and down; with no edges margin and no right (bottom) margin it cuts off the image's last column (row) | 28 | high | run | open |
+| 4 | «Adjust canvas size» in W x H mode turns the canvas by the rotation of the advanced «Resize/rotate/crop» (90° swaps width and height) | 28 | high | run | open |
+| 5 | «Add noise» fills the whole box of a rotated rectangle and the hole of a selection with a cavity | 44 | high | run | open |
+| 6 | With files marked, «Adjust canvas size» ignores the typed size, and «Use % percentages» loads the screen size, to which «Resize image» then resizes the image | 28, 73 | high | run | open |
+| 7 | Huge image: «Pixelate» with colour adjustments applies the opacity twice and sets «Avoid clamping» from the paste-in-place sliders | 78 | medium | run | open |
+| 8 | Huge image with files marked: «Auto-crop» blanks three shared settings and saves the blanks | 17 | medium | run | open |
+| 9 | «Detect edges» and «Add noise» applied within a second of a box run with their panel left open | 43, 44 | medium | run (43) | open |
+| 10 | «Automatic contrast / levels» set to «Both» records two undo levels; one Undo takes back only the second pass | 80 | medium | run | open |
+| 11 | Huge image smaller than the preview box: the previews of «Blur filters», «Radial blur» and «Pixelate» stay blank | 26, 69, 78 | medium | run | open |
+| 12 | With files marked, opening «Auto-crop» turns the converter's PDF choice into PNG and saves it | 17 | low | run | open |
+| 13 | A new image over GDI+'s limits replaces an image with unsaved edits without asking, and its undo history is purged | 27 | high | run | open |
+| 14 | Huge image: «Pixelate» gives a box filter for «Nearest neighbour», and nearest neighbour for «Bicubic» with «Invert selection area» | 78 | medium | read | open |
+| 15 | Saved freeform shapes reload with their cavity cut to 0.49 | 72, 34 | medium | read | open |
+| 16 | «Coordinates mode» in «Selection properties» moves the selection to the top-left quarter | 34 | medium | read | open |
+| 17 | «Blur filters»: the greyed-out Blur Y still decides «Proceed» and the vertical radius of «Dissolve» | 26 | low | read | open |
+| 18 | A change made less than 0.3 s before switching between «Blur filters» and «Radial blur» is lost | 26, 69 | low | read | open |
+
+## 1. «Create new image» over an edited image leaks the edited image
+
+**Checked:** runs IE and IL.
+
+`BtnCreateNewImage()` assigns the new bitmap to `UserMemBMP` (:56717) before it hands it to `wrapRecordUndoLevelNow()`
+(:56726). That function sees `newBitmap=UserMemBMP`, works on a clone of it (:16881), and then disposes `UserMemBMP`
+(:16895), which is now the new bitmap, not the edited image. Nothing else holds the edited image: undo levels keep
+their own clones (`recordUndoLevelNow()` :16929, :17008). So each «Create new image» over an edited image loses a
+bitmap the size of that image. When editing ends, `terminateIMGediting()` frees the bitmaps whose maker's name holds
+«recordUndoLevelNow» (:17108); one made by a tool stays allocated until QPV ends.
+
+**Run IE:** photo-a inverted in a selection, then «Create new image» at 300x200 twice. After each Create the previous
+`UserMemBMP` was still a valid bitmap (width 480, then 300) held by neither `UserMemBMP`, `gdiBitmap` nor any undo
+level; QPV's own count of live bitmaps rose by two per Create (27, 29, 31), one of them the expected undo level.
+**Run IL:** the same two Creates, then photo-b shown: the edited photo's bitmap, made by
+`EraseOrInvertOrGraySelectedArea()`, was still alive; the one made by `wrapRecordUndoLevelNow()` had been freed and its
+address reused by photo-b's loader.
+
+Fix direction: let `wrapRecordUndoLevelNow()` do the swap, as its other callers do (no `UserMemBMP := newBitmap` first).
+
+## 2. Opening «Resize image» overwrites the saved batch and save settings
+
+**Checked:** run IF.1.
+
+`updateUIresizeImgEditPanel()`, which runs when panel 73 opens and at every change in it, ends with `SetTimer,
+WriteSettingsImageProcessing, -250` (:52399). That writer (:39279) saves about 35 settings that belong to other panels
+(`coreReadSettingsImageProcessing(1)` :39283): the destination folder and «use it», the output format, the conflict
+action, the rotation and crop of «Resize/rotate/crop», the «simple» operations, JPEG quality and subsampling, lossless,
+compression, GIF palette options and more. They are read only by panels 4 and 18 (:96008, :104694), the converter, the
+save panel (its format options), auto-crop (some of them, :103374) and the batch workers, never at start-up. In a
+session where «Resize image» opens before those, it saves their start-up values over the user's. Panel 73's own writer
+is `WriteSettingsEditorResizePanel()` (:52131).
+
+**Run IF.1:** values written to the registry as a previous session would leave them, then panel 73 opened and closed
+with Cancel: `ResizeDestFolder` `C:\kit-dest` became the last opened folder stored in the settings file,
+`userDesireWriteFMT` 5 became 9, `userJpegQuality` 55 became 90, `userActionConflictingFile` 3 became 1,
+`ResizeRotationUser` 33 became 0, `userJpegSubsampling` 3 became 2, `ResizeUseDestDir` 1 became 0.
+
+## 3. «Adjust canvas size» with margins draws the image 1 px right and down
+
+**Checked:** runs IC.1.1 and IC.1.2.
+
+In margins mode («Add margins to current image dimensions») the canvas is `L + R + C + width` wide (:23965), C being
+«Edges margin», but the image goes to `Round(L + (C+1)/2)` (:23982, and the same for Y at :23983). For an even C,
+0 included, that is `L + C/2 + 1`: the left margin gets one pixel more than asked and the right one pixel less. With C=0
+and no right margin the image's last column falls outside the canvas and column 0 stays transparent (or takes the
+background colour); the same holds for rows with Top/Bottom.
+
+**Run IC.1.1:** photo-a (480x320, red at its top-left), Top 50, nothing else: the canvas was 480x370 as shown, but
+canvas pixels (0,50), (1,50) and (0,51) were transparent and (1,51) red, so the image sat at (1,51); its last column and
+row were cut off. **Run IC.1.2:** «Edges margin» 10 alone, on the 480x370 result of IC.1.1: the canvas was 490x380 and
+the image ended at x=485, a right margin of 4 px for 6 on the left.
+
+## 4. «Adjust canvas size» in W x H mode turns the canvas by another panel's rotation
+
+**Checked:** run IC.2.
+
+The width and height boxes of panel 28 call `EditResizeDimension()`, which it shares with the batch panels 4 and 18. It
+passes the result through `Gdip_GetRotatedDimensions()` with `ResizeRotationUser` (:96760, :96776), the «Rotation»
+slider of the advanced «Resize/rotate/crop» (panel 4, `PanelResizeImageWindow()` :95977, slider at :96068). «Adjust
+canvas» uses those «Calculated» values (`BTNadjustCanvasAction()` :95910). Once panel 4 or its simple mode, panel 18,
+has loaded a saved rotation in the session (:96008, :104694), or the user has set one there, panel 28 swaps width and
+height at 90° and makes the rotated bounding box at other angles; the image is then drawn into that canvas and
+clipped.
+
+**Run IC.2:** rotation 90 saved; the simple «Resize/rotate/crop» (panel 18) opened (it read 90) and closed; panel 28 in
+W x H mode, width 600 on a 490x380 image: the boxes showed 600x465, «Calculated» 465x600, and «Adjust canvas» made a
+465x600 canvas.
+
+## 5. «Add noise» fills the whole box of a rotated rectangle and the hole of a cavity
+
+**Checked:** runs IG.1.2, IH and IK.2.
+
+`coreAddNoiseSelectedArea()` cuts the noise to the selection's shape only when `EllipseSelectMode>0` (:24762-:24764);
+for a rectangle it clips to the path's bounding box (:24777) and draws the noisy copy over all of it (:24779, :24785).
+A rectangle rotated in the selection options or with a cavity therefore gets noise in its whole box. «Detect edges» clips
+to the path whatever the shape (:24618), and the huge-image noise passes the rotation on (:22612).
+
+**Run IH:** the white rectangle 40,120-150,300 of photo-a rotated by 30°, Gaussian noise at 100: 13547 pixels changed,
+99% of their bounding box 40,147-149,271, its four corners included. «Invert colours» on the same selection changed
+7050 pixels, 51% of that box, and none of its corners. **Runs IG.1.2 and IK.2:** the same rectangle unrotated with
+cavity 0.5: noise changed the centre, inside the hole, in 32 and 27 of 36 pixels sampled; «Invert colours» on the same
+selection left it untouched (0 of 36) and changed the area around it.
+
+## 6. With files marked, «Adjust canvas size» ignores the typed size and «Use % percentages» loads the screen size
+
+**Checked:** runs IC.3 and IG.4.
+
+`EditResizeDimension()` returns early when files are marked (:96730-:96741), as the batch panels need; panels 28 and 73
+always edit the image in the viewport. In panel 28 the «Calculated» size therefore never changes and «Adjust canvas»
+answers «The provided image dimensions are equal to the initial ones». `TglRszInPercentage()` loads the screen
+resolution into the boxes when files are marked (:96803-:96805), before it looks at panels 28 and 73; panel 73 then
+resizes the image to that.
+
+**Run IC.3:** photo-b and photo-c marked, the shown image 465x600; panel 28, width 600: «Calculated» stayed 465x600 and
+«Adjust canvas» gave that box; «Use % percentages» ticked and unticked filled in 1024x768, the screen of the Wine
+desktop. **Run IG.4:** the same two files marked, photo-a 480x320, panel 73 with the preset «Custom dimensions»: the same
+toggle filled in 1024x768, the panel showed «Image size: 1 024 x 683 px», and «Resize image» made the image 1024x683.
+
+## 7. Huge image: «Pixelate» applies the opacity twice to its colour adjustments
+
+**Checked:** run IJ; the comparison with normal images is read.
+
+With a blend mode and «Apply colour adjustments», `HugeImagesApplyGenericFilters("pixelate")` passes `blurAreaOpacity`
+to the colour pass on the small copy (`AdjustImageColorsPrecise` :22529) and again to the pixelation's blend
+(`PixelateHugeBitmap` :22537), so the colour shift scales with the square of the opacity. On normal images the colour
+adjustments are applied at full strength (`applyBlurColorsFX()` :24080) and the result is blended once at the opacity
+(:24335). The same branch also sets the super-global `userImgAdjustNoClamp` («Avoid clamping (slower)» of panel 89,
+«Adjust image colours», :95018) from the paste-in-place sliders (:22526), so panel 89's batch and the huge-image colour
+filters use that value until panel 89 is opened again.
+
+**Run IJ:** the 200x100 greys (100 | 200) teleported, Pixelate 2, blend «Lighten», Brightness +100: the grey of 100
+became 178 at opacity 255 and 120 at opacity 128, a shift of 26% of the full one where one fade gives 50% (the grey of
+200 reached 255 at full opacity, a clipped value, so it does not count). With the paste-in-place Brightness 50 and
+Contrast -10, `userImgAdjustNoClamp` went from 0 to 1. The normal path's colour adjustments go through GDI+ effects,
+which change no pixel under Wine, so the two paths could not be compared there.
+
+## 8. Huge image with files marked: «Auto-crop» blanks three shared settings and saves the blanks
+
+**Checked:** run IF.2.
+
+`UpdateUIautoCropParams()` reads the conflict action, «Preserve file date/time», the format and «Convert on save» back
+from the panel whenever files are marked (:103559-:103567), but the panel builds those controls only when
+`allowMulti=1`, which also needs a normal image (:103453). `GuiControlGet` on a control that does not exist blanks its
+variable, and the panel's writer (:103576) then saves `userDesireWriteFMT`, `userActionConflictingFile` and
+`PreserveDateTimeOnSave` blank; the converter, the resize panels and the save panel share them. The gate should be
+`allowMulti`. A single marked file does not trigger it: `getSelectedFiles(0, 1)` (:103438) drops it first.
+
+**Run IF.2:** the three seeded as 5, 2 and 1; photo-a teleported, two files marked, panel 17 opened: the three
+variables were blank at once, and so were the registry values 800 ms later.
+
+## 9. «Detect edges» and «Add noise» applied within a second of a box run with their panel left open
+
+**Checked:** runs ID.1 and IG.3 for panel 43; panel 44 read.
+
+`BtnIDedgesNow()` and `BtnAddNoiseNow()` close their panel with a plain `CloseWindow()` (:55347, :55355), which the
+one-second guard refuses; the other Apply buttons use `BtnCloseWindow()`. Within a second of any box (panel 43's own «?»
+help box, the down-scale question of `downscaleHugeImagesForEditing()`, a warning) the filter is applied with the panel
+still open, and the quick bar then offers no «Reopen panel» (:28088); a second press applies the filter again (read).
+Panel 44 has no box of its own before its Apply, so only a box from elsewhere sets it off.
+
+**Run ID.1:** a 200100x300 TIFF opened in huge-image mode, panel 43, «Process image», the down-scale box answered «Yes»:
+the image became 199000x298, modified, with two undo levels recorded, and panel 43 stayed open. Panel 79 in the same
+steps (ID.2) closed. **Run IG.3:** photo-a, panel 43, the «?» box answered, «Process image» 300 ms later: the image was
+marked modified with two undo levels, and the panel stayed open. No pixel was probed in either run.
+
+## 10. «Automatic contrast / levels» set to «Both» records two undo levels
+
+**Checked:** run IG.2.
+
+For «Both» on a normal image `BTNdoAutoImgColors()` calls `PolarRectSelectedArea()` twice (:62536, :62537), and each
+call records an undo level (`wrapRecordUndoLevelNow()` :20620). One Undo takes back only the second pass, which often
+changes nothing visible. The huge-image path records one level for both passes (:21447).
+
+**Run IG.2:** the greys (100 | 200), «Both»: they became 0 and 255 and `undoLevelsRecorded` went from 0 to 3, the
+level of the unedited image included; after one Undo they were still 0 and 255, after a second one 100 and 200.
+
+## 11. Huge image smaller than the preview box: the blur previews stay blank
+
+**Checked:** runs IA.3, IB, ID.3 and IJ.
+
+For the previews of panels 26, 69 and 78 (`uniformScale=1`) `getTinyPreviewAreaBitmap()` resets the area it copies to
+the size of the preview box (:88141-:88146), undoing the bounds to the image set just before (:88135-:88136), which
+the noise previews keep. On a huge-mode image it asks `ImageGetResizedRect()` (:88149-:88152) for a rectangle that runs
+past the image whenever the image is narrower or shorter than the box (with normal fonts 325x395 px for 26, 325x390 for
+78, 330x330 for 69); `FreeImage_RescaleRect()` answers null, nothing is drawn, and the preview shows the grey fill
+plus a journal error at each refresh. Normal images go through GDI+, which accepts such a rectangle.
+
+**Run IB:** photo-a teleported (480x320): `ImageGetResizedRect()` gave a bitmap for 325x320 and none for 325x395, with
+the image quality setting at 0 and at 1; panels 26 and 69 journalled «trGdip_DrawImage(). Internal error - invalid
+bitmap. Function called by getTinyPreviewAreaBitmap() with pBMP=0» at both settings, and so did 78 (IA.3). **Run ID.3:**
+the same for panel 69 on the 200100x300 TIFF, a real huge image, 300 px high. **Run IJ:** the same for 78 on the
+200x100 greys.
+
+## 12. With files marked, opening «Auto-crop» turns the converter's PDF choice into PNG
+
+**Checked:** run IF.3.
+
+The format list of panel 17 has no PDF, so it shows the converter's PDF (14) as PNG (8) (`getSharedWriteFmtIndex()`
+:64632, :103472). `UpdateUIautoCropParams()` reads the shown entry back into `userDesireWriteFMT`, and the panel's writer
+saves it (:103377) even when the panel is cancelled.
+
+**Run IF.3:** `userDesireWriteFMT` seeded as 14, two files marked, panel 17 opened and cancelled: the registry held 8.
+
+## 13. A new image over GDI+'s limits replaces an image with unsaved edits without asking
+
+**Checked:** run IK.1.
+
+`BtnCreateNewImage()` asks «save changes?» only when the current image is in huge-image mode (:56642). For a size over
+GDI+'s limits (over 536 MP, or over 199000 px on a side: `isImgSizeTooLarge()` :12328) it shows only «32-bits RGBA /
+24-bits RGB / Abandon» (:56622-:56632) and then, from a timer, converts the new image with `convertImageIntoHugeImage()`
+(:56737-:56738), which calls `terminateIMGediting()` (:21253). That disposes `UserMemBMP` and every undo level
+(:17097-:17112); its early return (:17093) needs `currentImgModified=2`, and «Create new image» has just set it to 1
+(:56715). An edited normal image is therefore gone with no question and no undo.
+
+**Run IK.1:** photo-a inverted in a selection (two undo levels), then «New image» 200100x10 (2 MP, over the side
+limit): the only box was the «32-bits / 24-bits» one, answered «32-bits RGBA»; after the conversion the image was
+200100x10 in huge-image mode with `undoLevelsRecorded=0`, and Undo answered «No undo action recorded».
+
+## 14. Huge image: «Pixelate» picks other filters than its list says
+
+**Checked:** read.
+
+On a huge image the list reads «Rescale (Nearest neighbour)|Rescale (Bicubic)|Rescale (Bilinear)». Without «Invert
+selection area» the index minus 1 goes to `FreeImage_RescaleRect()` (:22515), where 0 is FILTER_BOX: «Nearest
+neighbour» averages each block. With it the same value goes to `trFreeImage_Rescale()` (:22513), which subtracts 1 again
+(:15346) before `openCVresizeBitmapExtended()` passes it to `cv::resize()` (open-cv-func.h, lines 208 and 236), where 0
+is nearest and 1 linear: «Bicubic» becomes nearest neighbour. The other entries keep their meaning.
+
+## 15. Saved freeform shapes reload with their cavity cut to 0.49
+
+**Checked:** read.
+
+The cavity runs 0 to 0.99 everywhere it is set (`updateFillInnerCavity()` :53128, the paste of coordinates :56185, the
+drag :10511), and `saveCurrentVectorShape()` writes it as it is (:53095). The loaders cut it to 0.49:
+`BTNloadCustomShape()` (:52808-:52809), `loadSimplifiedPreviousVectorShape()` (:51045-:51046) and the gallery
+thumbnails (:52890). A shape saved with cavity 0.8 reloads as a much thicker ring.
+
+## 16. «Coordinates mode» in «Selection properties» moves the selection to the top-left quarter
+
+**Checked:** read.
+
+`updateUIchangeSelectionType()` writes 0, 0 and half the image (or 0, 0, 50, 50 %) into the four boxes (:56362-:56371)
+and applies them (:56373). The list is enabled only with «Define image selection coordinates in:» ticked, when the
+boxes drive the selection. `updateUIselEditsPropPanel()` (:56227) converts the current coordinates and is not used
+here. See decision 4.
+
+## 17. «Blur filters»: the greyed-out Blur Y still decides «Proceed» and «Dissolve»
+
+**Checked:** read.
+
+For «Blur (GDI+)» and «Dissolve» the panel greys out Blur Y and «Equal X/Y» (:57000-:57004). «Proceed» is enabled by
+`max(X, Y)` (:56975) while the Apply tests X alone for «Blur (GDI+)» (:24142): with X at 0 and a Y of 40 left from
+another mode, «Proceed» is enabled and answers «You have set the blur amount to zero». «Dissolve» takes its vertical
+radius from the greyed-out Blur Y (:24277); the preview does the same.
+
+## 18. A change made just before switching between «Blur filters» and «Radial blur» is lost
+
+**Checked:** read.
+
+Both panels save their options from a 300 ms timer (:57019, :56953). «Radial blur» in panel 26 and «Gaussian» in panel
+69 close the panel and open the other (`OpenPanelZoomBlur()` :55046, `OpenPanelBlur()` :54820), whose
+`ReadSettings*()` reads the registry at once (:54744). The first panel's pending write then runs and saves what was
+just read, the old values: a change of opacity, blend mode, inversion, mask or colours made less than 0.3 s before the
+switch is lost in both panels.
+
+## Small things
+
+✅ marks a fixed one.
+
+a. **The selection stays shown after Cancel** (run IA.1): panels 26, 69, 78, 79, 43, 44 and 34 show the selection when
+   they open (:54940, :54739, :54832, :62567, :55129, :55253, :56068), and Cancel leaves it shown. The filter openers
+   keep `wasSelect := editingSelectionNow` (:54938 and the like) and never read it.
+
+b. **The selection is shown before the panel can open** (read): the same openers toggle it before `createSettingsGUI()`
+   may refuse (the one-second guard) or close a live tool, whose `CloseWindow()` then puts `editingSelectionNow` back as
+   it was when the live tool opened (:103031).
+
+c. **No image** (runs IA.2, IK.4): with a list loaded and its shown file broken, the «imgsLoaded» key context still
+   holds (Shift+B reaches 26), and panels 26, 69, 78, 79, 43, 44, 80 and 34 open. The Apply buttons are enabled; that
+   of 26, 69, 43 and 44 closes the panel and fails with journal lines only («mergeViewPortEffectsImgEditing() error ...
+   operation abandoned»), that of 79 and 80 closes it with nothing logged. 78's is greyed: the pixelation amount starts
+   at 0 on a fresh profile (:285). 28 and 73 refuse with «No image seems to be loaded».
+
+d. **The new-image box names the wrong limit** (run IK.1): for a new image over 199000 px on a side but small in
+   megapixels (200100x10, 2 MP) the box still says «The image dimensions exceed 536 MPx» (:56626).
+
+e. **«Loose fitting» failure leaks** (read): when `QPV_PixelateBitmap()` fails (:24223-:24224) the exit leaves the
+   whole-image copy `metaBitmap` (:24159) and `bgrBMPu` (:24193) undisposed.
+
+f. **«D» presets keep «Invert noise»** (read): `BtnUIpresetsClouds()` sets `UserAddNoiseInvert := 0` (:55222, :55236)
+   but not the box, and the submit in `updateUIaddNoisePanel()` (:55394) reads the tick back.
+
+g. **A failed noise records an undo level** (read): `coreAddNoiseSelectedArea()` returns «error» when the noise bitmap
+   fails (:24740), which `addNoiseSelectedArea()` does not treat as failure (:24669): an unchanged undo level, no
+   message. In preview mode that exit leaves the Graphics of :24699.
+
+h. **«Radial blur» does not save «Apply colour adjustments»** (read): `ReadSettingsZoomBlurPanel()` (:54697) has no
+   `blurAreaApplyFX`; only 26 and the symmetry panel save it.
+
+i. **«Sharpen» and «Automatic contrast / levels» forget their position** (read): they compute `winPos` but do not pass
+   it (:62643, :62502), so `repositionedWindow` is 0 (:28338) and the position is never kept.
+
+j. **Blend-mode limits past the lists** (read): «Detect edges» lists 23 rows but reads and caps 24 (:55088, :55377,
+   :24607); «Add noise» lists 24 and reads up to 26 (:55102). Only a stored value out of range reaches them.
+
+k. **«Automatic contrast / levels» saves none of its options** (read): its mode, intensity and «entire image» have no
+   `RegAction`, and «Manual adjustments» drops a change not yet applied.
+
+l. **«Sharpen» after a huge-image conversion** (read): two early returns (:20314, :20329) leave the image-loading state
+   that `downscaleHugeImagesForEditing()` set.
+
+m. **«Resize image» pressed within 50 ms of a change** (read): `updateUIresizeImgEditPanel()` returns blank sizes inside
+   its 50 ms gate (:52315), which also gates the call from the Apply (:52201).
+
+n. **«Save image» in single-file «Auto-crop»** (read): it opens the save panel even when nothing was cropped
+   (`BTNsaveAutoCroppedFile()` :103915-:103919; the crop returns early on a whole-image selection, :25310).
+
+o. **«Select all» and «Select none» in «Selection properties»** (read): opened from a live tool, they close the panel
+   without going back to the tool (`BTNselectEntireImg()` :56376-:56377, `BTNselectNoneImg()` :56211); only «Back» does.
+
+p. **A false journal error for the Torus** (read): loading the built-in Torus sets `EllipseSelectMode := 1` and then
+   saves the temporary copy (:52709-:52717), which `saveCurrentVectorShape()` refuses for any non-freeform shape
+   (:53068), so «Failed to save vector shape to disk...» is journalled (:52631).
+
+q. **«Rename» in the shapes manager** (read): the name box starts with the last saved shape's name, not the selected
+   one (:52599); renaming to the same name or a case-only change is refused as «Another vector shape exists»; the
+   results of `FileMove` and `FileRecycle` are not checked, so «Delete» always reports success.
+
+r. **Alt letters used twice in a panel** (read): 28 «&Adjust canvas» and «C&ancel» (:95834, :95836); 17 with files
+   marked «&Preserve file date/time» and «&Process files», «&Convert on save to:» and «&Cancel» (:103470, :103515,
+   :103471, :103524); 27 «&Create new image» and «&Cancel» (:55484, :55486); 34 «&Select all» and «&Select none»
+   (:56124, :56125); 44 «&Allow transparency» and «&Add noise» (:55315); 80 «&Adjust the colours based on the entire
+   image», «&Auto-adjust» and «C&ancel» (:62494, :62499, :62500), and in the thumbnails «&Preserve file dates and times»
+   and «&Process images» (:62485, :62499).
+
+## Seen in passing
+
+✅ marks a fixed one.
+
+- **A. «Apply viewport colours» to marked files saves the batch settings unread** (read): its multi-file branch
+  (:96382-:96398) sets seven of the settings of finding 2 for its own batch and calls `WriteSettingsResizePanel()`
+  (:96332), which saves them and the rest of that list without reading them first, so the user's saved values give way
+  to the batch's and to start-up values. It is outside the thirteen panels.
+
+## Checked and found correct
+
+These come from the readers' notes and are read, unless marked run.
+
+- The re-open timers (`SetTimer, Panel…` at :20321, :24104, :24106, :24147, :24154, :24376, :24509, :62448) are not
+  dropped by the one-second guard in the normal flow: panels 26, 69, 78, 79 and 80 close with `BtnCloseWindow()` before
+  any box, so `createSettingsGUI()` finds no panel to close. All but :62448 fire only after «Reopen panel».
+- «Radial blur» and «Gaussian» (the switch between 26 and 69) are never refused: `BtnCloseWindow()` forces the close.
+- The viewport click and drag of panels 26, 69, 78, 79, 43 and 44 move their preview area (:10230-:10242).
+- Blur, radial blur, sharpen, edges and auto colours clip to the selection's path; QPV rotates paths within their box.
+- `BtnResetBlendMode()` covers every panel here that has a blend mode.
+- No super-global is used as a silent local in the forty functions of the filter panels scanned for it.
+- The huge-only «I», «A», «A» boxes of panel 78 are panel 89's colour options, not those of the viewport: they do not
+  touch «Adjust viewport image view» (panel 10).
+- `ChangeImageCanvasSize()` frees its objects on every exit; `batchAutoCropFiles()` locks each destination name;
+  `coreAutoCropFileProcessing()` frees its bitmaps on every exit; the shapes manager's thumbnails free theirs.
+- Names typed in the shapes manager are cleaned (`filterFileName()`) and an overwrite asks.
+
+## Decisions to make before fixing
+
+1. **Finding 2.** Drop the call to `WriteSettingsImageProcessing` from panel 73 (it has its own writer), or read those
+   settings first? Seen in passing A raises the same question.
+2. **Finding 6.** Should panels 28 and 73 ignore marked files altogether, since they edit only the viewport image?
+3. **Finding 13.** Ask «save changes?» before a new image over GDI+'s limits, as the huge-image branch does, or refuse
+   it while the image has unsaved edits? Small thing d is the same box.
+4. **Finding 16.** Convert the coordinates when the mode changes (`updateUIselEditsPropPanel()`), or is the reset meant?
+5. **«In Blur» / «Emboss» of «Detect edges»** (read): with a blend mode the slider also sets how many times the filter
+   and blend repeat, 1 to 10 (:24540; the preview at :24845). Keep the double meaning, or give it its own control?
+6. **Shared variables** (read): Pixelate's «Blur radius» is the X of «Blur filters» (`blurAreaAmount`); «Add noise»
+   uses their Blur Y and «Equal X/Y»; the origin of «Radial blur» (`tinyPrevAreaCoordX/Y`) is reset by 26, 78, 79, 43
+   and 44 when they open (:54965 and the like), and is not scaled when the Apply shrinks an image over 536 MP (:24443).
+   Give them their own variables? On a huge image 26 also forces «Invert» and the mask off and 79 forces its mode to
+   «Default» although both Apply buttons convert the image first, and «Pixelation mode» names other filters under the
+   same saved index on normal and huge images.
+7. **«Load» in the shapes manager** (read): it replaces a drawn freeform path and the «Last temporarily saved» copy
+   without asking (:52782-:52817). Keep it, or keep the drawn path somewhere first?
+
+## How this was checked
+
+Two helper agents read the panels, one the seven filters, the other the transform panels and the three helpers; I read
+the shared plumbing. Every finding of theirs reported here was read again at its lines before it went in, and every
+line cite was checked against its source line. The small things come from their notes and mine; what they say beyond
+the cited lines is the reading of whoever found them; a, c and d were run. The runs are mine. Every press of a panel
+button in the runs went through a posted click, which also reaches a greyed button; IK.4 logs the buttons' state for
+small thing c, and the other Apply buttons pressed have no greying rule or were enabled by the values set.
+
+The kit is `.claude/scratch/image-editing-panels-2026-12-12/`, a copy of the kit of small-h-leaks-2026-12-12 with this
+audit's batches in `tests-ie.ahk`. `run.sh <tag> <test function>` copies the app with the repo's DLLs, deletes
+`PanelOptions` from the registry, appends the tests through `patch-pr.py` (OSD messages, tooltips and journal errors
+become log lines) and makes the test images with `mkimages.py` (480x320 photos; 200x100 greys of 100 and 200; with
+`QPV_HUGE=1`, 200100x300 TIFFs that open in huge-image mode). `run-batches.sh <prefix> <tests...>` runs them in turn.
+Logs are in `results/H-<batch>.txt`. Wine is the FreeImage fork's private one, on a copy of its prefix.
+
+Batches (the function is `testI<letter>`), all at `2717350`:
+
+- **H-Ia**: every opener on a normal image, on a list whose shown file is broken, on a teleported image (findings 11;
+  small things a, c).
+- **H-Ib**: `ImageGetResizedRect()` inside and past a 480x320 FreeImage image; the blur previews at image quality 0
+  and 1 (11).
+- **H-Id** (`QPV_HUGE=1`): the down-scale question with panels 43, 79 and 69 (9, 11).
+- **H-Ic**: canvas margins, the saved rotation loaded by panel 18, marked files in panels 28 and 73 (3, 4, 6).
+- **H-Ie**: «Create new image» over an edited image, twice (1).
+- **H-If**: settings saved by opening panel 73, by auto-crop on a teleported image and on a normal one (2, 8, 12).
+- **H-Ig**: noise in a rotated rectangle and in a cavity, auto colours «Both» and two Undos, edges after the «?» box,
+  marked files in panel 73 (5, 10, 9, 6).
+- **H-Ih**: the changed area of noise and of «Invert colours» in the rotated rectangle (5).
+- **H-Ij**: huge-image pixelate with colour adjustments at opacity 255 and 128 (7, 11).
+- **H-Ik**: a new image over the side limit over an edited photo; the cavity under «Invert colours» and under noise;
+  the bitmaps after two Creates; the broken file again, logging the buttons' state (13, 5, 1; small things c, d).
+- **H-Il**: the makers of the bitmaps left by two Creates, before and after another image is shown (1).
+
+Not run: findings 14 to 18 and the small things marked «read»; anything on Windows. Under Wine, colour effects applied
+through GDI+ change no pixel, so the colour adjustments of the blur panels on normal images could not be measured
+(finding 7 compares with them by reading). Panel 72 keeps its shapes in the repo's tracked `resources/vector-shapes/`
+(the kit links `resources` to the repo), so no run used its Save, Rename or Delete. IC.1.2, IC.2 and IC.3 ran on the
+image the step before had changed (`prShow()` does not reload the image already shown); each step says which.
