@@ -120,6 +120,11 @@ back a wrong one (under each item). The runs also showed seen in passing N and O
 in `578a914`, N in `8e44234` and L in `5e4c895`; not run on Windows. Open: the small things other than h, seen in
 passing A, B, D to F, H, J, M and O, and decision 10.
 
+**Status, 2026-12-13, later.** The open small things were read again at `c7630d6`, with every commit Marius made since
+`532e39e`; nothing was run. Three are fixed by Marius: b in `6959993` and `3e4bd4d`, e and f in `1ac80da`. `1ac80da`
+also drops the second mnemonic of small thing a, whose wrong check stays (under each item). Open: the small things a,
+c, d, g and i to r, seen in passing A, B, D to F, H, J, M and O, and decision 10.
+
 ## Terms
 
 - **A live tool**: a panel opened with `isImgLiveEditor=1`. It draws its effect over the image in the viewport (the
@@ -592,7 +597,8 @@ circles» kept Style 7 (both say «Style: $€»), and «Spirograph» to «Phyll
 values read back. A change of mode or pattern with the panel open resets them as before. With the fix (log F12-Ga),
 Ga.1 to Ga.3 kept 80/7/2, 150/90/120 and 30/5/3, in memory and in the registry; Ga.4 to Ga.6 gave the lines of
 `3baa27f`. The pattern itself is still not saved (small thing b), so after a restart the kept values serve the start-up
-pattern; texture sizes above 200 come back as 200 (seen in passing F).
+pattern; texture sizes above 200 come back as 200 (seen in passing F). Marius's `3e4bd4d` has since saved the pattern
+(small thing b).
 
 ## 13. Opening «Draw shapes» or «Draw parametric lines» on a huge image overwrites line style
 
@@ -1176,8 +1182,17 @@ a. **«Switch live tool» checks the wrong entry** (read): `createMenuLiveTools(
    colours» when panel 74 is open (:72243), but that entry opens panel 89 (:72217); with 89 open nothing is checked, and
    choosing it again only logs «You cannot reopen the same window». «&Insert te&xt» has two mnemonics.
 
-b. **The chosen pattern is never saved** (run ED.1): `FillAreaWelcomePattern` has no `RegAction`; the registry held
+   **Status: half fixed by Marius in `1ac80da`** (read, not run): the entry is «Insert te&xt» (:72397 and :72411 at
+   `c7630d6`). The check stays wrong: with panel 74 open it marks «&Adjust image colours» (:72424-72425), which opens
+   panel 89 (:94971), and no entry is checked while panel 89 is open.
+
+b. ✅ **The chosen pattern is never saved** (run ED.1): `FillAreaWelcomePattern` has no `RegAction`; the registry held
    nothing after a save, and the list starts on «Horizontal lines» at every start.
+
+   **Status: fixed by Marius in `6959993` and `3e4bd4d`** (read, not run): `ReadSettingsFillAreaPanel()` saves the
+   pattern and reads it back clamped to 1-23, the list's 23 patterns (:50534 at `c7630d6`); the panel reads it when it
+   opens (:53188) and saves it through `WriteSettingsFillAreaPanel()` (:58513). `6959993` wrote the name with a
+   trailing space (status of 2026-12-13); `3e4bd4d` dropped the space.
 
 c. **Slider ranges differ from the read-back clamps** (read), so an end value moves by one or more after a restart: text,
    border and background opacity 2-255 vs 3-255 (:59665-59676, :59534-59544); `imgColorsFXopacity` 3-255 vs 2-255
@@ -1193,11 +1208,17 @@ d. **Settings never saved** (read): `DrawLineAreaCropShape`, `DrawLineAreaPolarM
    `BrushToolSymmetryX/Y`, `BrushToolPenData` (no `RegAction` or `INIaction` names any of them). Symmetry's hue, saturation, brightness and contrast sliders (`BlurArea*`)
    are saved only by the blur panels' readers (:54573-54584). Some are surely meant for the session only.
 
-e. **`BtnDrawShapeSelectedArea()` submits the wrong panel** (read): it calls `updateUIfillPanel("noPreview")` (:58407),
-   which returns at once in panel 65. No effect found: every control already submits through its own handler.
+e. ✅ **`BtnDrawShapeSelectedArea()` submits the wrong panel** (read): it calls `updateUIfillPanel("noPreview")`
+   (:58407), which returns at once in panel 65. No effect found: every control already submits through its own handler.
 
-f. **`PasteInPlaceOrientation` reads back clamped to 1-7** (:49806) for a four-row list (:50192): only an old or
+   **Status: fixed by Marius in `1ac80da`** (read, not run): `BtnDrawShapeSelectedArea()` (:58566 at `c7630d6`) no
+   longer calls `updateUIfillPanel()`.
+
+f. ✅ **`PasteInPlaceOrientation` reads back clamped to 1-7** (:49806) for a four-row list (:50192): only an old or
    hand-edited 5-7 reaches it, and then the next submit leaves it blank.
+
+   **Status: fixed by Marius in `1ac80da`** (read, not run), with seen in passing C: the setting is read back clamped
+   to 1-4 (:49942 at `c7630d6`), the list's four rows (:50330).
 
 g. **«Sliced pie» reads inverted** (read): ticked draws an open arc, unticked a pie wedge (`createPiePath()`
    :23773-23781). The fill panel forces 0 (:53090) and «Fill behind image» 1 (:54037), so the two fill different shapes
