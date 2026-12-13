@@ -116,9 +116,9 @@ checked»): at `6959993`, whose fill panel saved its pattern under a name ending
 its settings, with that name corrected in the kit's copy as Marius's `3e4bd4d` then did; and at `3e4bd4d`. K is wider
 than written: after the toolbar is shown again, the toolbar keeps the line tool's opacity. L held only for the canvas:
 the failures it names leave the selection where a success does, and the failures that reach the selection restore put
-back a wrong one (under each item). The runs also showed seen in passing N, new. On Marius's answers, K is fixed in
-`578a914`, N in `8e44234` and L in `5e4c895`; not run on Windows. Open: the small things other than h, seen in passing
-A, B, D to F, H, J and M, and decision 10.
+back a wrong one (under each item). The runs also showed seen in passing N and O, new. On Marius's answers, K is fixed
+in `578a914`, N in `8e44234` and L in `5e4c895`; not run on Windows. Open: the small things other than h, seen in
+passing A, B, D to F, H, J, M and O, and decision 10.
 
 ## Terms
 
@@ -1410,34 +1410,35 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
   fix (log F-KLb): 180 in memory and in the registry 120 ms after the panel opened, in the same thread as painting's
   end, and after the toolbar came back; «Draw shapes» still gave 77.
 
-- **L. Paste in place, insert text and draw shapes keep an expanded canvas when they fail** (read): like the fill
-  before `803917a` (finding 33), the three expand the canvas first (:14234, :17963, :22838 at `1ac80da`) and leave it,
-  unrecorded, when the image copy or its graphics cannot be made; those branches also return before the selection is
-  put back (:14248-14262, :17973-17983, :22855-22865). Paste in place's failed transform (:14276) and insert text's
-  failed drawing (:18085) put the selection back but keep the canvas. Not run; not asked.
+- ✅ **L. Paste in place, insert text and draw shapes keep an expanded canvas when they fail** (read; run KLa, KLc, KLd,
+  KLf, twelfth kit): like the fill before `803917a` (finding 33), the three expand the canvas first (:14234, :17963,
+  :22838 at `1ac80da`) and leave it, unrecorded, when the image copy or its graphics cannot be made; those branches also
+  return before the selection is put back (:14248-14262, :17973-17983, :22855-22865). Paste in place's failed transform
+  (:14276) and insert text's failed drawing (:18085) put the selection back but keep the canvas. Not run; not asked.
 
-  **Runs at `6959993`** (batches KLa and KLc, logs H-KLa, H-KLc) **and at `3e4bd4d`** (batch KLd, log H-KLd), a 480×320
-  image, «Auto-expand canvas» on, the selection -60,-40 to 200,150, turned by 15° for insert text and draw shapes and by
-  20° in KLd's paste, the failures forced by the kit: every failure kept the grown canvas, as written; what was read
-  about the selection was wrong both ways. When the image copy or its graphics failed, the selection stayed where a
-  successful Apply leaves it, moved with the canvas, its rotation kept (paste 0,-8 to 260,182 on 540×352, text 0,0 to
-  260,190 on 540×360, shapes 10,10 to 270,200 on 550×370). The failures that reach the restore (the paste's transform,
-  the text's drawing, the shapes' blend) put back the last level of the selection history, which held nothing of this
-  Apply: on a freshly opened image the expansion's own rectangle without rotation (paste -60,-32 to 480,320), after an
-  edit the selection's old coordinates, -60,-40 to 200,150, on the grown canvas. A retry after them grew the canvas
-  again: 594×384 (paste), 600×400 (text), 630×430 (shapes), 600×400 (parametric lines with a generator; KLd). In H-KLa
-  the text box was empty and insert text's own drawing failed, with the same result.
+  **Runs at `6959993`** (batches KLa and KLc, logs H-KLa, H-KLc) **and at `3e4bd4d`** (batches KLd and KLf, logs H-KLd,
+  H-KLf), a 480×320 image, «Auto-expand canvas» on, the selection -60,-40 to 200,150, turned by 15° for insert text and
+  draw shapes and by 20° in the pastes of KLd and KLf, the failures forced by the kit: every failure kept the grown
+  canvas, as written; what was read about the selection was wrong both ways. When the image copy or its graphics failed,
+  the selection stayed where a successful Apply leaves it, moved with the canvas, its rotation kept (paste 0,-8 to
+  260,182 on 540×352, text 0,0 to 260,190 on 540×360, shapes 10,10 to 270,200 on 550×370). The failures that reach the
+  restore (the paste's transform, the text's drawing, the shapes' blend) put back the last level of the selection
+  history, which held nothing of this Apply: on a freshly opened image the expansion's own rectangle without rotation
+  (paste -60,-32 to 480,320), after an edit the selection's old coordinates, -60,-40 to 200,150, on the grown canvas. A
+  retry after them grew the canvas again: on a fresh image 594×384 (paste), 600×400 (text), 630×430 (shapes) and 600×400
+  (parametric lines with a generator; KLd), after an edit 600×384, 600×400, 620×420 and 600×400 (KLf). In H-KLa the text
+  box was empty and insert text's own drawing failed, with the same result.
 
-  **Status: fixed in `5e4c895`**, on Marius's answers (record the moved selection, restore it at every exit, through
-  a helper; the canvas stays grown): the expansion records the moved selection in the selection history (:14238,
-  :17976, :22893 at `5e4c895`), and every exit, the early returns included, puts it back through
-  `restoreLastSelUndoLevel()` (:17350; :14264, :14292, :17998, :18113, :22914, :22948), which the fill's restore also
-  calls (:18409). With the fix (logs F-KLa, F-KLc, F-KLd): every failure, on a fresh image or after an edit, left the
-  moved selection with its rotation, and a retry drew without growing the canvas again. A failed Apply leaves one more
-  level in the selection history, the moved selection. Successful Applies left the same selections and history counts
-  as before; with the selection inside the image, where the canvas does not grow, the selections were the same.
-  Not run: free lines in parametric lines (they skip the expansion); the fill, whose restore only moved into the
-  helper; Windows.
+  **Status: fixed in `5e4c895`**, on Marius's answers (record the moved selection, restore it at every exit, through a
+  helper; the canvas stays grown): the expansion records the moved selection in the selection history (:14238, :17976,
+  :22893 at `5e4c895`), and every exit, the early returns included, puts it back through `restoreLastSelUndoLevel()`
+  (:17350; :14264, :14292, :17998, :18113, :22914, :22948), which the fill's restore also calls (:18409). With the fix
+  (logs F-KLa, F-KLc, F-KLd, F-KLf): every failure, on a fresh image or after an edit, left the moved selection with its
+  rotation, and a retry drew, one undo level more, without growing the canvas again. A failed Apply leaves one more
+  level in the selection history, the moved selection. Successful Applies left the same selections and history counts as
+  before; with the selection inside the image, where the canvas does not grow, the selections were the same. The fill,
+  whose restore only moved into the helper, gave the same lines in the tenth kit's batch Zd before and after (logs H-Zd,
+  F-Zd). Not run: free lines in parametric lines (they skip the expansion); Windows.
 
 - **M. A tool that fails after expanding the canvas can cost the image's first undo level when it is opened again**
   (run D2, D4 at `1ac80da`, Z33.4 at `10c397f`, tenth kit): on a freshly opened image the expansion records the original
@@ -1463,8 +1464,20 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
   A became 22aa44/77 (K) and B aa22cc/180: the active slot showed the second colour with the first one's opacity.
 
   **Status: fixed in `8e44234`**, on Marius's answer (the swap button's slots): both place each colour, with its
-  opacity, where the swap button does (:50872-50882, :58437-58438 at `5e4c895`). With the fix (log F-KLb), K.1.3 gave
-  A aa22cc/140 and B 22aa44/180; K.1.1 and K.1.2, the secondary colour off, A 22aa44/180 and B aa22cc/140, as before.
+  opacity, where the swap button does (:50872-50882, :58437-58438 at `5e4c895`). With the fix (log F-KLb), K.1.3 gave A
+  aa22cc/140 and B 22aa44/180; K.1.1 and K.1.2, the secondary colour off, A 22aa44/180 and B aa22cc/140, as before. In
+  «Linear gradient» with the secondary colour active (K.1.4, batch KLe), the toolbar held A 22aa44/180 and B aa22cc/140
+  at `3e4bd4d` (log H-KLe), A aa22cc/140 and B 22aa44/180 with the fix (F-KLe). With the swap button pressed twice in
+  «Solid colour» and in «Linear gradient» (K.5), each press followed by the panel's handler and by
+  `fromCurrentPanelToColorsSwatch()`: at `3e4bd4d` the latter moved the toolbar's colours to the other slots, A
+  aa22cc/77 and B 22aa44/180 after the first press, and in «Linear gradient» the handler gave A, 22aa44, the other
+  colour's 140; on `578a914`'s text (log FK-KLe) the colours still moved, with their own opacities; with the fix the
+  toolbar kept A 22aa44/180 and B aa22cc/140 throughout, only the active slot changing.
+
+- **O. Draw shapes and parametric lines fail without a word** (read; run L.3.2, L.3.3 of KLc, twelfth kit): when the
+  lines cannot be drawn or the blend fails, `DrawLinesInSelectedArea()` frees its bitmap and shows no message
+  (:22926-22940 at `5e4c895`), where paste in place and insert text say «Failed to …» at the same step. With the
+  drawing forced to fail, KLc logged no message, before and after `5e4c895`. Not asked.
 
 ## Checked and found correct
 
@@ -1813,14 +1826,19 @@ the pattern's saved name in the scratch copy. Batches:
 - **KLb** (`testKLb`): the toolbar's colours and opacities, the line tool's opacity 77 and the fill's 180 and 140
   saved: the fill panel opened in «Solid colour» and «Linear gradient», and with the secondary colour active (K.1);
   alpha painting ended in it (K.2); the toolbar hidden and shown (K.3); «Draw shapes» opened (K.4).
+- **KLe** (`testKLe`): K.1.4, «Linear gradient» with the secondary colour active; K.5, the swap button pressed twice in
+  «Solid colour» and in «Linear gradient», each press followed by the panel's handler and
+  `fromCurrentPanelToColorsSwatch()`.
+- **KLf** (`testKLf`): the four tools of KLd after an edit, the tool's own drawing failing, then a retry and Undo.
 
-Logs in its `results/`: H-KLa (its text box empty, so its insert-text control failed by itself) and H-KLc at
-`6959993` with the name corrected, H-KLb and H-KLd at `3e4bd4d`; F-* on the text `5e4c895` commits, built over
-`3e4bd4d` by `build/mkfix.py` (steps K, K2 and L, one a commit; each committed file has the sha256 of the text built for
-it); `build/summ.py` prints a line a case. A log's first line hashes the source file at the run's end: H-KLc's names
-`3e4bd4d`'s, pulled during the run. The three texts were loaded by stock AutoHotkey 1.1.37.02 with `/iLib` and in full
-(`build/loadcheck.sh`). Cases open the same file again, so the guard of seen in passing M refused a record in L.1.3 and
-L.1.4 of KLa and L.1.3 of KLc, before and after the fix. F-KLb journals 29 «Error loading INI settings» lines that
-H-KLb lacks: `INIaction()` logs a missing value only in the first 2.5 s after the start (:74489 at `5e4c895`), which
-that run's first opening of the fill panel fell within; they are the keys the batch does not set. Not run: as listed
-under L; Windows.
+Logs in its `results/`: H-KLa (its text box empty, so its insert-text control failed by itself) and H-KLc at `6959993`
+with the name corrected, H-KLb, H-KLd, H-KLe, H-KLf and H-Zd (the tenth kit's fill batch) at `3e4bd4d`, FK-KLe on the
+text `578a914` commits; F-* on the text `5e4c895` commits, built over `3e4bd4d` by `build/mkfix.py` (steps K, K2 and L,
+one a commit; each committed file has the sha256 of the text built for it); `build/summ.py` prints a line a case. A
+log's first line hashes the source file at the run's end: H-KLc's names `3e4bd4d`'s, pulled during the run. The three
+texts were loaded by stock AutoHotkey 1.1.37.02 with `/iLib` and in full (`build/loadcheck.sh`). Cases open the same
+file again, so the guard of seen in passing M refused a record in L.1.3 and L.1.4 of KLa and L.1.3 of KLc, before and
+after the fix. F-KLb journals 29 «Error loading INI settings» lines that H-KLb lacks: `INIaction()` logs a missing value
+only in the first 2.5 s after the start (:74489 at `5e4c895`), and that run's first `klSeed()`, which reads the fill
+panel's settings before K.1.1 opens the panel, fell within them; they are the keys the batch does not set. Not run: as
+listed under L; Windows.
