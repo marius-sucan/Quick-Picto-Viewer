@@ -25666,11 +25666,14 @@ PasteClipboardIMG(modus:=0, clipBMP:=0) {
     INIaction(1, "usrColorDepth", "General")
     INIaction(1, "imgFxMode", "General")
     INIaction(1, "vpIMGrotation", "General")
-    UserMemBMP := clipBMP
     If (isImgOpen=2)
+    {
        wrapRecordUndoLevelNow(clipBMP)
-    Else 
+    } Else
+    {
+       UserMemBMP := clipBMP
        gdiBitmap := trGdip_CloneBitmap(A_ThisFunc, clipBMP)
+    }
    
     If !wasHuge
        ShowTheImage("set-prev", imgPath)
