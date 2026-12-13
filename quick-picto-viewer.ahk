@@ -56667,7 +56667,7 @@ BtnCreateNewImage() {
     destroyGDIfileCache()
     discardViewPortCaches()
     disposeCacheIMGs()
-    terminateIMGediting()
+    terminateIMGediting("forced")
     If (viewportQPVimage.imgHandle)
     {
        viewportQPVimage.DiscardImage()
