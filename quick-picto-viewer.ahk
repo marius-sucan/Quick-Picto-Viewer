@@ -50511,7 +50511,7 @@ ReadSettingsFillAreaPanel(act:=0) {
     RegAction(act, "PasteInPlaceSaturation",, 2, -100, 100)
     RegAction(act, "alphaMaskClrAintensity",, 2, 0, 255)
     RegAction(act, "alphaMaskClrBintensity",, 2, 0, 255)
-    RegAction(act, "FillAreaWelcomePattern ",, 2, 1, 23)
+    RegAction(act, "FillAreaWelcomePattern",, 2, 1, 23)
     RegAction(act, "PasteInPlaceAutoExpandIMG",, 1)
     IniAction(act, "userimgGammaCorrect", "General", 1)
 }
@@ -56637,18 +56637,20 @@ BtnCreateNewImage() {
     RegAction(1, "NewImageReverseDimensions")
     stopGIFsPlayback()
     BtnCloseWindow()
-    isImgOpen := isImgEditingNow()
+    ; isImgOpen := isImgEditingNow()
+    If askAboutFileSave(" and a new image will be created")
+       Return
+
+    discardSRCfileCaches()
+    destroyGDIfileCache()
+    discardViewPortCaches()
+    disposeCacheIMGs()
+    terminateIMGediting()
     If (viewportQPVimage.imgHandle)
     {
-       If askAboutFileSave(" and a new image will be created")
-          Return
-
-       discardSRCfileCaches()
-       destroyGDIfileCache()
-       discardViewPortCaches()
-       disposeCacheIMGs()
-       terminateIMGediting()
-       isImgOpen := 0
+       viewportQPVimage.DiscardImage()
+       killQPVscreenImgSection()
+       recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
     }
 
     showTOOLtip("Creating the new image, please wait")
