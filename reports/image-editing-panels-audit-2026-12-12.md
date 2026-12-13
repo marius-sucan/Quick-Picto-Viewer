@@ -478,6 +478,8 @@ These come from the readers' notes and are read, unless marked run.
   `RefreshImageFileAction()` set `currentImgModified := 0` first; `SortFilesList()` clears `imgIndexEditing` after the
   sort; the slideshow ends the edit at its next image; `DeletePicture()` keeps the deleted image in memory on purpose;
   the rest restart or quit QPV. Not run: `doOpenStartFolder()` and `coreShowTheImage()` (with «Attempt to minimize memory usage»).
+  Since `9fc27cf` (Marius) «Close image and files list» and the teleport call `terminateIMGediting("forced")`, so they
+  end a saved edit themselves; IR at `9fc27cf` gave the same results as before it (Q-Ir).
 
 ## Decisions to make before fixing
 
@@ -543,7 +545,8 @@ save), IV (thumbnails: another entry removed, then the edited one, saved and not
 calls on the saved file, then another file). Logs **N-I?** are IP to IW at `3448b73`; **G-I?** are IP, IT, IV, IW, IQ,
 IR, IS and IM to IO with the fix of B; IQ, IR, IS and IM to IO matched their logs before it. **P-Ir** and **P-Ix** are
 IR and IX (after a save: «Purge undo levels», the file, Undo, invert, Undo, another file) at `5e62818`, the fix of D;
-IR.2 and IR.3 matched G-Ir. The JPEGs come from PIL
+IR.2 and IR.3 matched G-Ir. **Q-Ir** is IR at `9fc27cf`, which forces the end of the edit in «Close image and files
+list» and the teleport; it matched P-Ir. The JPEGs come from PIL
 (`mkjpegs.py`): GDI+ under Wine does not write JPEG.
 
 Not run: findings 14 to 18 and the small things marked «read»; anything on Windows. Under Wine, colour effects applied
