@@ -50851,12 +50851,14 @@ fromPanelColorsToColorsSwatch(ctrl, newColor) {
          BrushToolAopacity := OutlierFillOpacity
       } Else If (ctrl="FillAreaColor")
       {
-         BrushToolAcolor := newColor
-         BrushToolAopacity := FillAreaOpacity
+         x := (BrushToolUseSecondaryColor=1) ? "B" : "A"
+         BrushTool%x%color := newColor
+         BrushTool%x%opacity := FillAreaOpacity
       } Else If (ctrl="FillArea2ndColor")
       {
-         BrushToolBcolor := newColor
-         BrushToolBopacity := FillArea2ndOpacity
+         x := (BrushToolUseSecondaryColor=1) ? "A" : "B"
+         BrushTool%x%color := newColor
+         BrushTool%x%opacity := FillArea2ndOpacity
       }
 
       updateTlbrColorsSwatch()
@@ -58412,8 +58414,8 @@ updateUIfillPanel(actionu:=0) {
        %thisOpa% := FillAreaOpacity
     } Else If (ShowAdvToolbar=1 && liveDrawingBrushTool!=1)
     {
-       BrushToolAopacity := FillAreaOpacity
-       BrushToolBopacity := FillArea2ndOpacity
+       BrushToolAopacity := (BrushToolUseSecondaryColor=1) ? FillArea2ndOpacity : FillAreaOpacity
+       BrushToolBopacity := (BrushToolUseSecondaryColor=1) ? FillAreaOpacity : FillArea2ndOpacity
     }
 
     lastInvoked := A_TickCount
