@@ -17066,12 +17066,12 @@ MenuPurgeUndos() {
 }
 
 terminateIMGediting(modus:=0) {
-   lastZeitIMGsaved := []
    allowThis := (modus="forced" && (undoLevelsRecorded>0 || validBMP(UserMemBMP))) ? 0 : 1
    If (allowThis=1)
    {
       If (!validBMP(UserMemBMP) && undoLevelsRecorded>0 && currentFileIndex!=imgIndexEditing && minimizeMemUsage=1)
       {
+         lastZeitIMGsaved := []
          UserMemBMP := trGdip_DisposeImage(UserMemBMP, 1)
          userClipBMPpaste := trGdip_DisposeImage(userClipBMPpaste, 1)
          viewportStampBMP := trGdip_DisposeImage(viewportStampBMP, 1)
@@ -17094,10 +17094,17 @@ terminateIMGediting(modus:=0) {
          Return
       }
 
-      If (!validBMP(UserMemBMP) && undoLevelsRecorded<1) || (currentFileIndex=imgIndexEditing && undoLevelsRecorded>1 && currentImgModified=2)
+      If (!validBMP(UserMemBMP) && undoLevelsRecorded<1)
+      {
+         lastZeitIMGsaved := []
+         Return
+      }
+
+      If (currentFileIndex=imgIndexEditing && undoLevelsRecorded>1 && currentImgModified=2 && StrReplace(getIDimage(currentFileIndex), "||")=StrReplace(lastZeitIMGsaved[7], "||"))
          Return
    }
 
+   lastZeitIMGsaved := []
    currentImgModified := imgIndexEditing := 0
    UserMemBMP := trGdip_DisposeImage(UserMemBMP, 1)
    userClipBMPpaste := trGdip_DisposeImage(userClipBMPpaste, 1)
@@ -34762,6 +34769,9 @@ remCurrentEntry(silentus:=0, whichIndex:=0) {
    thisFileIndex := !whichIndex ? currentFileIndex : whichIndex
    If (!thisFileIndex || thisFileIndex<0)
       Return
+
+   If (thisFileIndex=imgIndexEditing)
+      terminateIMGediting("forced")
 
    imgPath := resultedFilesList[thisFileIndex, 1]
    dbIndex := resultedFilesList[thisFileIndex, 12]
