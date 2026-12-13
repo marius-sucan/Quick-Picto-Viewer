@@ -444,8 +444,12 @@ lines are at `3448b73`. All four come from its early return (:17097), which keep
   `UserMemBMP` were not, and the next invert edited the unflipped image. A «Save image» then would write the old
   orientation back (read). Without the save the flipped file shows, and the one unsaved edit is dropped without a
   question (control IU). Open; the fix of B does not cover it (same place, same file).
-- **D. «Purge undo levels» purges nothing on a saved edited image** (run IR.1): `MenuPurgeUndos()` (:17043) calls
-  `terminateIMGediting()` (:17053), whose early return keeps the levels and `UserMemBMP`. Open; not covered by B's fix.
+- ✅ **D. «Purge undo levels» purges nothing on a saved edited image** (run IR.1): `MenuPurgeUndos()` (:17043) calls
+  `terminateIMGediting()` (:17053), whose early return keeps the levels and `UserMemBMP`.
+  **Fixed by Marius in `5e62818`**: the purge calls `terminateIMGediting("forced")`. With the fix (IR.1, IX): the purge
+  freed `UserMemBMP` and both undo levels (live bitmaps 27 to 24); the viewport and the file kept the saved pixels; Undo
+  then did nothing; a new invert started two new levels on the saved image, and its Undo went back to the saved pixels;
+  showing photo-b left no edit behind.
 - **E. Ctrl+V over an edited image leaks the edited image** (run IQ): `PasteClipboardIMG()` assigns
   `UserMemBMP := clipBMP` (:25664) before `wrapRecordUndoLevelNow(clipBMP)` (:25666), finding 1's mechanism at
   `2717350`, so finding 1's fix direction («as its other callers do») does not hold for this caller. Run IQ: photo-a
@@ -537,7 +541,9 @@ Redo, «Save image»), IQ (Ctrl+V over an edited photo), IR (after a save: «Pur
 list», the teleport), IS (saved JPEG, «Flip horizontally», invert), IT and IU (the controls of IP and IS without the
 save), IV (thumbnails: another entry removed, then the edited one, saved and not), IW (two `terminateIMGediting()`
 calls on the saved file, then another file). Logs **N-I?** are IP to IW at `3448b73`; **G-I?** are IP, IT, IV, IW, IQ,
-IR, IS and IM to IO with the fix of B; IQ, IR, IS and IM to IO matched their logs before it. The JPEGs come from PIL
+IR, IS and IM to IO with the fix of B; IQ, IR, IS and IM to IO matched their logs before it. **P-Ir** and **P-Ix** are
+IR and IX (after a save: «Purge undo levels», the file, Undo, invert, Undo, another file) at `5e62818`, the fix of D;
+IR.2 and IR.3 matched G-Ir. The JPEGs come from PIL
 (`mkjpegs.py`): GDI+ under Wine does not write JPEG.
 
 Not run: findings 14 to 18 and the small things marked «read»; anything on Windows. Under Wine, colour effects applied
