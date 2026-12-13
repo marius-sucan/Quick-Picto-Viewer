@@ -50511,6 +50511,7 @@ ReadSettingsFillAreaPanel(act:=0) {
     RegAction(act, "PasteInPlaceSaturation",, 2, -100, 100)
     RegAction(act, "alphaMaskClrAintensity",, 2, 0, 255)
     RegAction(act, "alphaMaskClrBintensity",, 2, 0, 255)
+    RegAction(act, "FillAreaWelcomePattern ",, 2, 1, 23)
     RegAction(act, "PasteInPlaceAutoExpandIMG",, 1)
     IniAction(act, "userimgGammaCorrect", "General", 1)
 }
