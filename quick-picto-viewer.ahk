@@ -21253,9 +21253,7 @@ convertImageIntoHugeImage(newW, newH, quality, clr:=0) {
    sTime := A_TickCount
    whichBitmap := useGdiBitmap()
    If !validBMP(whichBitmap)
-   {
       Return msgBeepTimer("ERROR: The image visible in the viewport seems to be lost.`nUnable to transfer it to FreeImage.")
-   }   
 
    trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
    bitsDepth := (currIMGdetails.HasAlpha=1) ? 32 : 24
@@ -21271,7 +21269,7 @@ convertImageIntoHugeImage(newW, newH, quality, clr:=0) {
    totalFramesIndex := 0
    imgPath := StrReplace(getIDimage(currentFileIndex), "||")
    ShowTheImage("set-prev", imgPath)
-   terminateIMGediting()
+   terminateIMGediting("forced")
    If validBMP(gdiBitmap)
       gdiBitmap := trGdip_DisposeImage(gdiBitmap)
 
@@ -56727,10 +56725,6 @@ BtnCreateNewImage() {
        If G2
        {
           Gdip_GraphicsClear(G2, thisColor)
-          ; Gdip_SetClipRect(G2, tUserNewWidth//2, 0, tUserNewWidth, tUserNewHeight)
-          ; Gdip_GraphicsClear(G2, "0x99FFaa22")
-          ; Gdip_SetClipRect(G2, tUserNewWidth//1.25, 0, tUserNewWidth, tUserNewHeight)
-          ; Gdip_GraphicsClear(G2, "0x99FF1122")
           Gdip_DeleteGraphics(G2)
        } Else
           addJournalEntry("Failed to fill the new image with the user-defined background colour. GDI+ object was not created.")
@@ -68923,7 +68917,7 @@ closeDocuments() {
       Return
    }
 
-   terminateIMGediting()
+   terminateIMGediting("forced")
    PopulateIndexFilesStatsInfos("kill")
    SLDtypeLoaded := 1
    resetMainWin2Welcome()
