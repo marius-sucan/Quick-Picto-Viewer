@@ -450,11 +450,29 @@ lines are at `3448b73`. All four come from its early return (:17097), which keep
   freed `UserMemBMP` and both undo levels (live bitmaps 27 to 24); the viewport and the file kept the saved pixels; Undo
   then did nothing; a new invert started two new levels on the saved image, and its Undo went back to the saved pixels;
   showing photo-b left no edit behind.
-- **E. Ctrl+V over an edited image leaks the edited image** (run IQ): `PasteClipboardIMG()` assigns
+- ✅ **E. Ctrl+V over an edited image leaks the edited image** (run IQ): `PasteClipboardIMG()` assigns
   `UserMemBMP := clipBMP` (:25664) before `wrapRecordUndoLevelNow(clipBMP)` (:25666), finding 1's mechanism at
   `2717350`, so finding 1's fix direction («as its other callers do») does not hold for this caller. Run IQ: photo-a
   inverted, not saved, photo-c pasted: the edited bitmap stayed alive, held by nothing, also after photo-b was shown.
-  Open.
+  Every route was run again at `172d4e7` (lines there: :25669, :25671). `wrapRecordUndoLevelNow()` sees the paste
+  equal to `UserMemBMP`, records a clone of it and disposes of the paste, so the edited bitmap is lost whenever the
+  paste lands on an edited image: an unsaved edit (IQ), a saved one (IZ), an edited earlier paste (JB), with «Record
+  undo levels» off (JA), and by the scanner route (JE, `PasteClipboardIMG("scanner", …)` called directly). Whether it
+  is freed later depends on its maker: the end of the edit (`gdipObjectsTerminator("recordUndoLevelNow")`) frees only
+  bitmaps whose maker's label contains «recordUndoLevelNow». The bitmap a tool made (IQ, IZ, JE) stayed alive after
+  photo-b was shown, one full-size bitmap per paste, until the welcome screen (`resetMainWin2Welcome()`, the only
+  sweep with no filter; read) or the exit; those of JA and JB were freed when the edit ended (JA.2, JB.5). Undo and
+  Redo were right in every run (IZ, JB, JE). Not affected: a paste over an image with no edit (JD), over a huge image
+  (JC: the FreeImage image is dropped, the paste gets no undo level, nothing is left behind), with nothing open
+  (JB.1). The thumbnails branch leaks the same way when called directly (IY) and keeps the previous image's undo
+  levels, but nothing reaches it (read): there Ctrl+V runs `MenuPasteHDropFiles()`, the three menus list the paste
+  only outside thumbnails mode, the scanner returns, and a custom key runs only a function that the menus of the
+  current mode list (`testFuncIsInMenus()`).
+  **Fixed in `09d1448`**: `UserMemBMP := clipBMP` only in the branch without the undo record, so
+  `wrapRecordUndoLevelNow()` takes the paste itself and frees the edited image (`corePasteClipboardImg()` and the
+  scanner route already hand it over in the core format). With the fix the edited bitmap was freed at the paste: in
+  IQ, IZ and JE one live bitmap fewer, also after photo-b was shown; in JA and JB one fewer until the end of the edit,
+  the same after it. Undo and Redo gave the same pixels; JC, JD and IY matched their logs before it.
 
 ## Checked and found correct
 
@@ -546,7 +564,11 @@ calls on the saved file, then another file). Logs **N-I?** are IP to IW at `3448
 IR, IS and IM to IO with the fix of B; IQ, IR, IS and IM to IO matched their logs before it. **P-Ir** and **P-Ix** are
 IR and IX (after a save: «Purge undo levels», the file, Undo, invert, Undo, another file) at `5e62818`, the fix of D;
 IR.2 and IR.3 matched G-Ir. **Q-Ir** is IR at `9fc27cf`, which forces the end of the edit in «Close image and files
-list» and the teleport; it matched P-Ir. The JPEGs come from PIL
+list» and the teleport; it matched P-Ir. E was run again with seven more batches: IY (thumbnails mode, called
+directly), IZ (paste over a saved edit, Undo, Redo), JA («Record undo levels» off), JB (paste over an edited paste,
+Undo, end of the edit), JC (paste over a huge image), JD (paste over an image with no edit, Undo, Redo), JE (the
+scanner route, called directly, Undo). Logs **R-I?** and **R-J?** are IQ and these seven at `172d4e7`; **S-I?** and
+**S-J?** the same with the fix of E. The JPEGs come from PIL
 (`mkjpegs.py`): GDI+ under Wine does not write JPEG.
 
 Not run: findings 14 to 18 and the small things marked «read»; anything on Windows. Under Wine, colour effects applied
