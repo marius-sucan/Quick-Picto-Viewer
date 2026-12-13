@@ -20,7 +20,7 @@ lossless operations» (12) and «Adjust HDR tone-mapping» (42).
 
 Line numbers are `quick-picto-viewer.ahk` on `development` at `2717350`. The audit changed no code.
 
-Eighteen findings, a list of small things, eleven things seen in passing and seven decisions. Each one says how it was
+Eighteen findings, a list of small things, twelve things seen in passing and seven decisions. Each one says how it was
 checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means
 it follows from the code and was not run. Findings 1 to 13 were run; 14 to 18 and most small things are read. Nothing
 was run on Windows. Each run carries a tag such as IC.2: the two letters name its batch (listed under «How this was
@@ -471,6 +471,13 @@ lines are at `3448b73`. All four come from its early return (:17097), which keep
   «Discard», then photo-b); the rotation reset at the opening keeps the edit (JZ); a teleported JPEG asks at «Perform
   operation» and the reload drops its FreeImage image (JV). Not run: the multi-threaded batch routes (batches of two or
   three files run on one thread); they return through the same lines.
+
+  **Follow-up in `5b78297`**, after a second review: the edit of the transformed file now ends through
+  `terminateEditOfChangedFile()`, which also drops a FreeImage image (L), and the alpha gate is gone (H). Also run: a
+  selection survives a batch and «>>» + «Discard» on the fix (C-JN2; C-JY2, whose crop of photo-b came out 408x248), see
+  J; one unsaved edit (no question below three undo levels) ends silently in a batch that leaves its file out, as it did
+  when the panel opened at `4b3c360` (C-JO1, T-JO1); a crop of a teleported JPEG without an edit passes the size check
+  (C-JVC). On `5b78297` (logs C2-…) IS, JF, JI to JM, JQ, JU, JX, JXB, JXC, JCA, JCB and JAO gave the results above.
 - ✅ **D. «Purge undo levels» purges nothing on a saved edited image** (run IR.1): `MenuPurgeUndos()` (:17043) calls
   `terminateIMGediting()` (:17053), whose early return keeps the levels and `UserMemBMP`.
   **Fixed by Marius in `5e62818`**: the purge calls `terminateIMGediting("forced")`. With the fix (IR.1, IX): the purge
@@ -501,8 +508,8 @@ lines are at `3448b73`. All four come from its early return (:17097), which keep
   IQ, IZ and JE one live bitmap fewer, also after photo-b was shown; in JA and JB one fewer until the end of the edit,
   the same after it. Undo and Redo gave the same pixels; JC, JD and IY matched their logs before it.
 
-F to K turned up on 2026-12-13, while C was run again; their lines are at `4b3c360`. F, G and H were fixed with C, on
-Marius's picks.
+F to L turned up on 2026-12-13, while C was run again; their lines are at `4b3c360`. F, G and H were fixed with C, L
+after it, on Marius's picks.
 
 - ✅ **F. After a batch of «JPEG lossless operations», the image view keeps the old pixels of the shown file** (run JU):
   both batch routes end with an unforced redraw (`dummyTimerDelayiedImageDisplay(100)`, :94645 and :39144 in the
@@ -521,9 +528,11 @@ Marius's picks.
 - ✅ **H. In the thumbnails, panel 12 fails on every focused JPEG once an image with alpha was viewed** (run JW): the
   single-file operation runs only when `currIMGdetails.HasAlpha!=1` (:94503), and in the thumbnails `currIMGdetails`
   describes the image last loaded in the image view, not the focused file: after an RGBA PNG, the flip of a focused JPEG
-  ended with «The JPEG operation has failed. The file might not be a JPEG…». **Fixed in `cbb6c23`**: the gate applies in
-  the image view only; the transform itself refuses a file that is not a JPEG (`openStdIOU()` in the FreeImage fork
-  checks the type before writing). C-JW flips the JPEG.
+  ended with «The JPEG operation has failed. The file might not be a JPEG…». **Fixed in `cbb6c23`** (the gate in the
+  image view only) **and `5b78297`** (the gate dropped, on Marius's pick): the panel now opens over the edit, and after
+  an erase, which sets `HasAlpha`, the gate refused the JPEG once «Discard» was answered and kept the edit (C-JHA on
+  `cbb6c23`; at `4b3c360` the opening reloaded the file first, T-JHA). The transform itself refuses a file that is not a
+  JPEG (`openStdIOU()` in the FreeImage fork checks the type before writing). C2-JW and C2-JHA flip the JPEG.
 - **I. «Save» in the save question asked from the thumbnails opens the files list's save panel** (run JLS):
   `askAboutFileSave()` answers «Save» with `PanelSaveImg()` (:67208), which in the thumbnails opens «Save indexed files
   list» (`PanelSaveSlideShowu()`, :46852); the image is not saved. The same at `4b3c360`, where the question came when
@@ -532,13 +541,24 @@ Marius's picks.
   px** (runs JCA and JCB at `4b3c360`; PH-JCA logs the crop's inputs): with two unsaved edits and a selection of
   40,40-440,280, the crop received 0,0-2,2, the relative coordinates 0 to 0.01, the floor of
   `capSelectionRelativeCoords()` (:80950); the selection had collapsed after the edit ended at the opening. Without an
-  edit the same crop was right (PH-JCD, 408x248). Which call zeroed it was not traced. The fix of C removes this route,
-  since the edit now ends after the crop (C-JCA and PF-JCA, 408x248); other places that end an unsaved edit and then use
+  edit the same crop was right (PH-JCD, 408x248). Which call zeroed it was not traced; `defineRelativeSelCoords()` never
+  saw an empty image size there (PH2-JCA). The fix of C removes this route, since the edit now ends after the crop
+  (C-JCA and PF-JCA, 408x248), and the routes of the fix that end an edit while a selection is shown keep it (C-JN2, a
+  batch; C-JY2, «>>» + «Discard», then a crop of photo-b, 408x248). Other places that end an unsaved edit and then use
   the selection were not checked. Open.
 - **K. Two more actions write over the edited image's file without ending the edit** (read): «Resize/rotate/crop» (panel
   18, `BtnPerformSimpleProcessing()` :104843) when its save dialog overwrites the file or a batch has no destination
   folder, and «Apply viewport colour adjustments» (Shift+U, `filesListApplyColors()` :96400), which ends with an
   unforced redraw too (:96473). Left as they are on Marius's pick, to be run first. Open.
+- ✅ **L. A teleported image edited, then transformed from the thumbnails, stays shown** (runs JVT, JVB):
+  `terminateIMGediting()` does not drop the FreeImage image of a teleported or huge image, and from the thumbnails
+  `RefreshImageFile()` reloads nothing, so after «Discard» and the flip (one file, or a batch with it marked) the image
+  view showed the old edited image with its three undo actions over the flipped file, at `4b3c360` (T-JVT) and on
+  `cbb6c23` (C-JVT, C-JVB); in the image view the forced reload dropped it (JV). **Fixed in `5b78297`** on Marius's
+  pick: `terminateEditOfChangedFile()` drops it as «Create new image» does (`viewportQPVimage.DiscardImage()`,
+  `killQPVscreenImgSection()`, the huge undo levels), frees the shown bitmap so the image view loads the file, and
+  clears `currentImgModified` and `imgIndexEditing`, which `terminateIMGediting()` leaves set when only a FreeImage edit
+  exists. C2-JVT and C2-JVB show the flipped file.
 
 ## Checked and found correct
 
@@ -646,6 +666,12 @@ without an edit), JV (a teleported JPEG), JW (the alpha gate), JX, JXB, JXC and 
 size and of another), JCD (a crop without an edit), JAO («Active file only»), JLS («Save» from the thumbnails). Logs
 **T-…** are IS, IU and these at `4b3c360`, **C-…** the same on the fix of C; **PH-…** and **PF-…** are JCA and JCD with
 the crop's inputs logged, at `4b3c360` and on the fix. The box answers are queued before each press, as in IN.
+
+After a second review: JN2 and JY2 (a selection through a batch and through «>>» + «Discard», then a crop), JVT and JVB
+(a teleported image edited, from the thumbnails, one file and a batch), JVC (a crop of a teleported JPEG), JHA (an erase
+and an invert, then a flip), JO1 (one unsaved edit, its file not marked). Logs **T-…** of JHA, JVT and JO1 are at
+`4b3c360`, **C-…** on `cbb6c23`, **C2-…** on `5b78297` (IS, JF, JI to JM, JQ, JU, JV, JVB, JVC, JVT, JW, JX, JXB, JXC,
+JCA, JCB, JAO and JHA); **PH2-JCA** logs `defineRelativeSelCoords()` calls with an empty size, at `4b3c360`.
 
 Not run: findings 14 to 18 and the small things marked «read»; anything on Windows. Under Wine, colour effects applied
 through GDI+ change no pixel, so the colour adjustments of the blur panels on normal images could not be measured
