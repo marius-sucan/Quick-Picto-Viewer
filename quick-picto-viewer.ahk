@@ -17050,7 +17050,7 @@ MenuPurgeUndos() {
     If validBMP(gdiBitmap)
        pBitmap := Gdip_CloneBitmap(gdiBitmap)
 
-    terminateIMGediting()
+    terminateIMGediting("forced")
     gdipObjectsTerminator(0, 1)
     If (!validBMP(gdiBitmap) && pBitmap)
     {
