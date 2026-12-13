@@ -14235,6 +14235,7 @@ PasteInPlaceSelectedArea() {
        imgSelX1 := xa + zX, imgSelY1 := ya + zY
        imgSelX2 := xb + zX, imgSelY2 := yb + zY
        defineRelativeSelCoords(imgW, imgH)
+       recordSelUndoLevelNow()
     }
 
     startZeit := A_TickCount
@@ -14258,6 +14259,11 @@ PasteInPlaceSelectedArea() {
        viewportStampBMP := trGdip_DisposeImage(viewportStampBMP, 1)
        backupGdiBMP := trGdip_DisposeImage(backupGdiBMP, 1)
        viewportIDstampBMP := ""
+       If (hasRanExpand=1)
+       {
+          restoreLastSelUndoLevel()
+          SetTimer, dummyRefreshImgSelectionWindow, -125
+       }
        Return
     }
 
@@ -14283,9 +14289,7 @@ PasteInPlaceSelectedArea() {
     dummyTimerDelayiedImageDisplay(50)
     If (hasRanExpand=1)
     {
-       totalSelUndos := Round(undoSelLevelsArray.Count())
-       currentSelUndoLevel := clampInRange(totalSelUndos, 1, totalSelUndos)
-       restorePreviousSelections(currentSelUndoLevel)
+       restoreLastSelUndoLevel()
        SetTimer, dummyRefreshImgSelectionWindow, -125
     }
 }
@@ -17343,6 +17347,12 @@ restoreGivenVectorUndoLevel(levelu) {
    dummyTimerDelayiedImageDisplay(100)
 }
 
+restoreLastSelUndoLevel() {
+   totalSelUndos := Round(undoSelLevelsArray.Count())
+   currentSelUndoLevel := clampInRange(totalSelUndos, 1, totalSelUndos)
+   restorePreviousSelections(currentSelUndoLevel)
+}
+
 restorePreviousSelections(thisLevel) {
    selectionCoords := undoSelLevelsArray[thisLevel]
    If !selectionCoords
@@ -17961,7 +17971,10 @@ InsertTextSelectedArea() {
     ; before auto-expanding, which flags an opaque image as having alpha
     thisBlendMode := protectAlphaBlendMode(TextInAreaBlendMode)
     If (allowOutside=1)
+    {
        hasRanExpand := performAutoExpandCanvas(imgW, imgH)
+       recordSelUndoLevelNow()
+    }
 
     whichBitmap := validBMP(UserMemBMP) ? UserMemBMP : gdiBitmap
     trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
@@ -17980,6 +17993,11 @@ InsertTextSelectedArea() {
 
        SetTimer, ResetImgLoadStatus, -100
        trGdip_DisposeImage(metaBitmap)
+       If (hasRanExpand=1)
+       {
+          restoreLastSelUndoLevel()
+          SetTimer, dummyRefreshImgSelectionWindow, -125
+       }
        Return
     }
 
@@ -18092,9 +18110,7 @@ InsertTextSelectedArea() {
     addJournalEntry("Text drawn on image in: " etaTime)
     If (hasRanExpand=1)
     {
-       totalSelUndos := Round(undoSelLevelsArray.Count())
-       currentSelUndoLevel := clampInRange(totalSelUndos, 1, totalSelUndos)
-       restorePreviousSelections(currentSelUndoLevel)
+       restoreLastSelUndoLevel()
        SetTimer, dummyRefreshImgSelectionWindow, -125
     }
 }
@@ -18390,9 +18406,7 @@ FillSelectedArea() {
     dummyTimerDelayiedImageDisplay(50)
     If (hasRanExpand=1)
     {
-       totalSelUndos := Round(undoSelLevelsArray.Count())
-       currentSelUndoLevel := clampInRange(totalSelUndos, 1, totalSelUndos)
-       restorePreviousSelections(currentSelUndoLevel)
+       restoreLastSelUndoLevel()
        dummyRefreshImgSelectionWindow()
        ; ToolTip, % totalSelUndos "=" currentSelUndoLevel , , , 2
     }
@@ -22874,7 +22888,10 @@ DrawLinesInSelectedArea(modus) {
     imgSelX1 := o_imgSelX1 + offX,    imgSelY1 := o_imgSelY1 + offY
     imgSelX2 := o_imgSelX2 + offX,    imgSelY2 := o_imgSelY2 + offY
     If (hasRanExpand=1)
+    {
        defineRelativeSelCoords(imgW, imgH)
+       recordSelUndoLevelNow()
+    }
 
     whichBitmap := validBMP(UserMemBMP) ? UserMemBMP : gdiBitmap
     trGdip_GetImageDimensions(whichBitmap, rw, rh)
@@ -22892,6 +22909,11 @@ DrawLinesInSelectedArea(modus) {
 
        SetTimer, ResetImgLoadStatus, -100
        trGdip_DisposeImage(newBitmap)
+       If (hasRanExpand=1)
+       {
+          restoreLastSelUndoLevel()
+          dummyRefreshImgSelectionWindow()
+       }
        Return
     }
 
@@ -22923,9 +22945,7 @@ DrawLinesInSelectedArea(modus) {
     SetTimer, ResetImgLoadStatus, -100
     If (hasRanExpand=1)
     {
-       totalSelUndos := Round(undoSelLevelsArray.Count())
-       currentSelUndoLevel := clampInRange(totalSelUndos, 1, totalSelUndos)
-       restorePreviousSelections(currentSelUndoLevel)
+       restoreLastSelUndoLevel()
        dummyRefreshImgSelectionWindow()
        ; ToolTip, % totalSelUndos "=" currentSelUndoLevel , , , 2
     }
