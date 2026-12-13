@@ -54,7 +54,7 @@ checked»), the number its step in the batch's log.
 
 | # | Finding | Panel | Harm | Checked | Status |
 |---|---------|-------|------|---------|--------|
-| 1 | «Create new image» over an edited image leaks the edited image, one full-size bitmap per Create | 27 | high | run | open |
+| 1 | «Create new image» over an edited image leaks the edited image, one full-size bitmap per Create | 27 | high | run | **fixed**, `5d9a4f4` |
 | 2 | Opening «Resize image» overwrites the saved batch and save settings with their start-up values | 73 | high | run | open |
 | 3 | «Adjust canvas size» with margins draws the image 1 px right and down; with no edges margin and no right (bottom) margin it cuts off the image's last column (row) | 28 | high | run | open |
 | 4 | «Adjust canvas size» in W x H mode turns the canvas by the rotation of the advanced «Resize/rotate/crop» (90° swaps width and height) | 28 | high | run | open |
@@ -92,6 +92,27 @@ level; QPV's own count of live bitmaps rose by two per Create (27, 29, 31), one 
 address reused by photo-b's loader.
 
 Fix direction: let `wrapRecordUndoLevelNow()` do the swap, as its other callers do (no `UserMemBMP := newBitmap` first).
+
+**Status: fixed in `5d9a4f4`**, on Marius's answer, after a re-run at `9c7da5c` (the lines in this paragraph are at that
+commit). His `3e4bd4d` had closed the route above: the line that set `isImgOpen` is commented out (:56662), so
+`BtnCreateNewImage()` no longer calls `wrapRecordUndoLevelNow()`, and it runs `askAboutFileSave()` and
+`terminateIMGediting()` for every image before it makes the new one (:56663-:56670). One route stayed open: an edited
+image saved in place, then «Create new image». The save sets `currentImgModified := 2` (:61727); with two or more undo
+levels, `terminateIMGediting()` then returns at :17097 without freeing `UserMemBMP` or the undo levels, and
+`UserMemBMP := newBitmap` (:56742) drops the edited image. One bitmap was lost per edit, save and Create, and the old
+undo levels stayed with the new image: Undo brought back the photo, Redo the edited photo, and the new image could not
+be reached again. The fix calls `terminateIMGediting("forced")` (:56670), which skips those early returns whenever
+there is a bitmap or an undo level to free.
+
+Runs at `9c7da5c`, before the fix (logs M-I?): IE and IL as written left no bitmap behind. IM: photo-a inverted, saved
+in place with «Save image» in the save panel (35), «Create new image» 300x200: the edited 480x320 bitmap stayed alive,
+held by nothing, and QPV's count of live bitmaps rose from 27 to 28; the two undo levels of the photo stayed; Undo
+showed «Undo [ 1 / 2 ]» and the photo, Redo the inverted photo; the bitmap was still alive after photo-b was shown. IO:
+as IM, then a second Create, which freed the first new image. IN: two inverts, the «save?» box answered «Discard»: the
+edited bitmap was freed and the undo levels purged. With the fix (logs F-I?): in IM and IO the edited bitmap was freed
+(live bitmaps 27, then 25) and no undo level stayed (Undo and Redo «0 / 0», the new image shown); IN, IE and IL were
+unchanged; IK matched its `2717350` log except the random noise counts of IK.2.2 and IK.3, the unsaved route, which
+no longer leaks since `3e4bd4d` (25 live bitmaps instead of 32).
 
 ## 2. Opening «Resize image» overwrites the saved batch and save settings
 
@@ -468,6 +489,10 @@ Batches (the function is `testI<letter>`), all at `2717350`:
 - **H-Ik**: a new image over the side limit over an edited photo; the cavity under «Invert colours» and under noise;
   the bitmaps after two Creates; the broken file again, logging the buttons' state (13, 5, 1; small things c, d).
 - **H-Il**: the makers of the bitmaps left by two Creates, before and after another image is shown (1).
+
+Finding 1 was run again on 2026-12-13 with three more batches in `tests-im.ahk`: IM (edit, «Save image», Create, Undo,
+Redo), IN (two edits, «Discard» in the «save?» box) and IO (edit, «Save image», two Creates). Logs **M-I?** are IE, IL,
+IM, IN and IO at `9c7da5c`; **F-I?** are the same and IK on the fix (`run.sh <tag> <test> <source .ahk>`).
 
 Not run: findings 14 to 18 and the small things marked «read»; anything on Windows. Under Wine, colour effects applied
 through GDI+ change no pixel, so the colour adjustments of the blur panels on normal images could not be measured
