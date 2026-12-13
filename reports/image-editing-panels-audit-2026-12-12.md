@@ -20,7 +20,7 @@ lossless operations» (12) and «Adjust HDR tone-mapping» (42).
 
 Line numbers are `quick-picto-viewer.ahk` on `development` at `2717350`. The audit changed no code.
 
-Eighteen findings, a list of small things, five things seen in passing and seven decisions. Each one says how it was
+Eighteen findings, a list of small things, eleven things seen in passing and seven decisions. Each one says how it was
 checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means
 it follows from the code and was not run. Findings 1 to 13 were run; 14 to 18 and most small things are read. Nothing
 was run on Windows. Each run carries a tag such as IC.2: the two letters name its batch (listed under «How this was
@@ -437,13 +437,40 @@ lines are at `3448b73`. All four come from its early return (:17097), which keep
   after the removal, the invert and Undo stayed on photo-b, and photo-b.png kept photo-b; in IV removing another entry
   kept the edit, saved or not, and removing the edited one ended it; in IW two `terminateIMGediting()` calls on the
   saved photo-a kept the edit and the save record, and showing photo-b ended both.
-- **C. «JPEG lossless operations» on a saved edited image: the file changes, QPV keeps showing and editing the old
+- ✅ **C. «JPEG lossless operations» on a saved edited image: the file changes, QPV keeps showing and editing the old
   image** (run IS): opening the panel calls `terminateIMGediting()` (:94377), which keeps the saved edit; after the
   operation `RefreshImageFile()` (:94523) reloads through `IDshowImage(currentFileIndex, 3)` (:66969) and ends nothing.
   Run IS: a JPEG inverted and saved, then «Flip horizontally»: the file on disk was flipped, the viewport and
   `UserMemBMP` were not, and the next invert edited the unflipped image. A «Save image» then would write the old
   orientation back (read). Without the save the flipped file shows, and the one unsaved edit is dropped without a
-  question (control IU). Open; the fix of B does not cover it (same place, same file).
+  question (control IU). The fix of B does not cover it (same place, same file).
+  **Fixed in `cbb6c23`**, on Marius's answers. Run again at `4b3c360` first (logs T-…): IS as before; the save question
+  came when the panel opened (JF), «Cancel» there kept the panel closed (JG), and «Save» led through the save panel back
+  to C (JH); in the thumbnails, opening the panel with the focus on another file ended the edit and its undo levels,
+  without a question when saved (JI), after «Discard» when not (JJ); a saved edit stayed over the transformed file when
+  the edited file was the focused one (JK), in a batch (JM, JQ) and with «Active file only» (T-JAO). The fix:
+  - the panel no longer asks or ends anything when it opens;
+  - «Perform operation» on one file asks (`askAboutFileSave()`) only when that file is the edited image: in the image
+    view the shown image, in the thumbnails the focused entry when it is `imgIndexEditing`; a successful operation then
+    ends the edit with `terminateIMGediting("forced")` before `RefreshImageFile()`, a failed one keeps it. The check is
+    the new `askAboutEditedFileChange()`, after `askAboutFileSave()`;
+  - a batch (files marked) always asks; once past its own confirmation (the batch functions return 1 from there), the
+    new `terminateIMGeditingAfterBatch()` ends an unsaved edit, or a saved one whose file was among the marked JPEGs,
+    and the shown image is reloaded when its file was marked or the edit ended (F). A «No» at the batch's confirmation
+    ends nothing;
+  - «Crop image to selection» refuses, with a warning, when the edited image and its file differ in size: while the
+    panel is open the selection is drawn over the edit (at `4b3c360` the panel showed the file, the edit ended at the
+    opening: JF.2, JZ.2).
+
+  On the fix (logs C-…): IS shows the flipped file and the next invert edits it; JF asks at «Perform operation»; JG's
+  «Cancel» keeps the edit and the panel; JH's «Save», «Save image», «Perform operation» show the flipped file; JI and JJ
+  keep the edit (the same bitmap, the same levels), and Undo works on it afterwards; JK, JL, JM, JN, JQ, JR and JAO end
+  the edit and show the transformed file; JO and JS («Discard», the edited file not marked) end it, JP and JT (saved,
+  not marked) keep it; JCA crops as before, JCB refuses (the edit 240x160, the file 480x320). «<<» and «>>» needed
+  nothing: `coreNextPrevImage()` (:12701) asks before another image is shown, and the edit now reaches it (JY:
+  «Discard», then photo-b); the rotation reset at the opening keeps the edit (JZ); a teleported JPEG asks at «Perform
+  operation» and the reload drops its FreeImage image (JV). Not run: the multi-threaded batch routes (batches of two or
+  three files run on one thread); they return through the same lines.
 - ✅ **D. «Purge undo levels» purges nothing on a saved edited image** (run IR.1): `MenuPurgeUndos()` (:17043) calls
   `terminateIMGediting()` (:17053), whose early return keeps the levels and `UserMemBMP`.
   **Fixed by Marius in `5e62818`**: the purge calls `terminateIMGediting("forced")`. With the fix (IR.1, IX): the purge
@@ -473,6 +500,45 @@ lines are at `3448b73`. All four come from its early return (:17097), which keep
   scanner route already hand it over in the core format). With the fix the edited bitmap was freed at the paste: in
   IQ, IZ and JE one live bitmap fewer, also after photo-b was shown; in JA and JB one fewer until the end of the edit,
   the same after it. Undo and Redo gave the same pixels; JC, JD and IY matched their logs before it.
+
+F to K turned up on 2026-12-13, while C was run again; their lines are at `4b3c360`. F, G and H were fixed with C, on
+Marius's picks.
+
+- ✅ **F. After a batch of «JPEG lossless operations», the image view keeps the old pixels of the shown file** (run JU):
+  both batch routes end with an unforced redraw (`dummyTimerDelayiedImageDisplay(100)`, :94645 and :39144 in the
+  multi-threaded handler), which reuses the bitmap in memory: with no edit at all, entry 1 flipped on disk still showed
+  unflipped. **Fixed in `cbb6c23`**: the shown image is reloaded (`RefreshImageFile()`) after a batch that had it marked
+  or ended the edit; C-JU shows the flipped file.
+- ✅ **G. The files list's flips, rotations and crop transform the edited image's file and leave the old edit shown**
+  (runs JX, JXB, JXC, JXD, JCC): Shift+H/V/0/9 in the thumbnails and the menu's «Flip image(s) horizontally» to «Crop
+  image(s) to viewport selection» (`coreQuickImageFilesListActions()` :96497) never ask and never end the edit. A saved
+  edit stayed over the flipped file (JX one file, JXB a batch from the thumbnails, JXD from the image view); an unsaved
+  one stayed unflipped over the flipped file, so «Save image» would undo the flip (JXC); a crop applied the selection
+  drawn over a 240x160 edit to the 480x320 file in proportion (T-JCC, 368x248 cut from another place). **Fixed in
+  `cbb6c23`** on Marius's pick, with the rules of C through the same two helpers; `BtnPerformSimpleProcessing()` and
+  `batchSimpleProcessing()` only return 1 once past their confirmation, so panel 18 keeps its behaviour. On the fix JX,
+  JXB and JXD end the saved edit and show the flipped file, JXC asks first, JCC refuses.
+- ✅ **H. In the thumbnails, panel 12 fails on every focused JPEG once an image with alpha was viewed** (run JW): the
+  single-file operation runs only when `currIMGdetails.HasAlpha!=1` (:94503), and in the thumbnails `currIMGdetails`
+  describes the image last loaded in the image view, not the focused file: after an RGBA PNG, the flip of a focused JPEG
+  ended with «The JPEG operation has failed. The file might not be a JPEG…». **Fixed in `cbb6c23`**: the gate applies in
+  the image view only; the transform itself refuses a file that is not a JPEG (`openStdIOU()` in the FreeImage fork
+  checks the type before writing). C-JW flips the JPEG.
+- **I. «Save» in the save question asked from the thumbnails opens the files list's save panel** (run JLS):
+  `askAboutFileSave()` answers «Save» with `PanelSaveImg()` (:67208), which in the thumbnails opens «Save indexed files
+  list» (`PanelSaveSlideShowu()`, :46852); the image is not saved. The same at `4b3c360`, where the question came when
+  panel 12 opened, and on the fix of C, where it comes at «Perform operation». Open.
+- **J. «Discard» at panel 12's opening collapsed the selection, and «Crop image to selection» then cut the JPEG to 5x3
+  px** (runs JCA and JCB at `4b3c360`; PH-JCA logs the crop's inputs): with two unsaved edits and a selection of
+  40,40-440,280, the crop received 0,0-2,2, the relative coordinates 0 to 0.01, the floor of
+  `capSelectionRelativeCoords()` (:80950); the selection had collapsed after the edit ended at the opening. Without an
+  edit the same crop was right (PH-JCD, 408x248). Which call zeroed it was not traced. The fix of C removes this route,
+  since the edit now ends after the crop (C-JCA and PF-JCA, 408x248); other places that end an unsaved edit and then use
+  the selection were not checked. Open.
+- **K. Two more actions write over the edited image's file without ending the edit** (read): «Resize/rotate/crop» (panel
+  18, `BtnPerformSimpleProcessing()` :104843) when its save dialog overwrites the file or a batch has no destination
+  folder, and «Apply viewport colour adjustments» (Shift+U, `filesListApplyColors()` :96400), which ends with an
+  unforced redraw too (:96473). Left as they are on Marius's pick, to be run first. Open.
 
 ## Checked and found correct
 
@@ -570,6 +636,16 @@ Undo, end of the edit), JC (paste over a huge image), JD (paste over an image wi
 scanner route, called directly, Undo). Logs **R-I?** and **R-J?** are IQ and these seven at `172d4e7`; **S-I?** and
 **S-J?** the same with the fix of E. The JPEGs come from PIL
 (`mkjpegs.py`): GDI+ under Wine does not write JPEG.
+
+C and F to K were run on 2026-12-13 with the batches of `tests-jf.ahk` (`mkjpegs.py` also makes `jpegs3`, three JPEGs,
+and `jpegalpha`, an RGBA PNG beside a JPEG): JF, JG and JH (two unsaved edits, the question answered «Discard»,
+«Cancel», «Save»), JI to JL (the thumbnails, the focus on another file or on the edited one, saved or not), JM to JT
+(batches with the edited file marked or not, saved or not, from the image view and from the thumbnails), JU (a batch
+without an edit), JV (a teleported JPEG), JW (the alpha gate), JX, JXB, JXC and JXD (the files list's flip), JY
+(«Auto-crop selection», the panel closed, «>>»), JZ (the view rotated), JCA, JCB and JCC (crops over an edit of the same
+size and of another), JCD (a crop without an edit), JAO («Active file only»), JLS («Save» from the thumbnails). Logs
+**T-…** are IS, IU and these at `4b3c360`, **C-…** the same on the fix of C; **PH-…** and **PF-…** are JCA and JCD with
+the crop's inputs logged, at `4b3c360` and on the fix. The box answers are queued before each press, as in IN.
 
 Not run: findings 14 to 18 and the small things marked «read»; anything on Windows. Under Wine, colour effects applied
 through GDI+ change no pixel, so the colour adjustments of the blur panels on normal images could not be measured
