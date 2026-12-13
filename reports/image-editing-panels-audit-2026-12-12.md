@@ -20,7 +20,7 @@ lossless operations» (12) and «Adjust HDR tone-mapping» (42).
 
 Line numbers are `quick-picto-viewer.ahk` on `development` at `2717350`. The audit changed no code.
 
-Eighteen findings, a list of small things, one thing seen in passing and seven decisions. Each one says how it was
+Eighteen findings, a list of small things, five things seen in passing and seven decisions. Each one says how it was
 checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means
 it follows from the code and was not run. Findings 1 to 13 were run; 14 to 18 and most small things are read. Nothing
 was run on Windows. Each run carries a tag such as IC.2: the two letters name its batch (listed under «How this was
@@ -419,6 +419,39 @@ r. **Alt letters used twice in a panel** (read): 28 «&Adjust canvas» and «C&a
   (:96332), which saves them and the rest of that list without reading them first, so the user's saved values give way
   to the batch's and to start-up values. It is outside the thirteen panels.
 
+B to E turned up on 2026-12-13, when the other callers of `terminateIMGediting()` were checked after finding 1; their
+lines are at `3448b73`. All four come from its early return (:17097), which keeps the edit of a saved image
+(`currentImgModified=2`) while the place in the list is the one being edited (`imgIndexEditing`).
+
+- ✅ **B. A saved edited image outlives «Remove index entry», and «Save image» then writes it over the next file** (run
+  IP): «Remove index entry» (`remCurrentEntry()` :34760, from the delete box :41696) puts the next file at the same place
+  and shows it (:34812-:34813); the display's `terminateIMGediting()` (:78846) kept the edit. Run IP: photo-a inverted
+  and saved, its entry removed: the title named photo-b, but the viewport and `UserMemBMP` held the edited photo-a; an
+  invert edited that copy, Undo and Redo went through photo-a's levels, and «Save image» wrote photo-a's pixels into
+  photo-b.png. In the thumbnails, removing the edited entry left the edit at its place, saved or not (IV). Without the
+  save the display ended the edit and photo-b showed (control IT).
+  **Fixed in `533a45c`**, on Marius's answer: the early return also needs the file shown to be the one saved
+  (`lastZeitIMGsaved[7]`, the «||» of a deleted entry ignored); `lastZeitIMGsaved` is cleared where the edit ends, no
+  longer on every call, so it outlives the early return; `remCurrentEntry()` ends the edit with
+  `terminateIMGediting("forced")` when it removes the edited entry. With the fix: in IP photo-b showed its own pixels
+  after the removal, the invert and Undo stayed on photo-b, and photo-b.png kept photo-b; in IV removing another entry
+  kept the edit, saved or not, and removing the edited one ended it; in IW two `terminateIMGediting()` calls on the
+  saved photo-a kept the edit and the save record, and showing photo-b ended both.
+- **C. «JPEG lossless operations» on a saved edited image: the file changes, QPV keeps showing and editing the old
+  image** (run IS): opening the panel calls `terminateIMGediting()` (:94377), which keeps the saved edit; after the
+  operation `RefreshImageFile()` (:94523) reloads through `IDshowImage(currentFileIndex, 3)` (:66969) and ends nothing.
+  Run IS: a JPEG inverted and saved, then «Flip horizontally»: the file on disk was flipped, the viewport and
+  `UserMemBMP` were not, and the next invert edited the unflipped image. A «Save image» then would write the old
+  orientation back (read). Without the save the flipped file shows, and the one unsaved edit is dropped without a
+  question (control IU). Open; the fix of B does not cover it (same place, same file).
+- **D. «Purge undo levels» purges nothing on a saved edited image** (run IR.1): `MenuPurgeUndos()` (:17043) calls
+  `terminateIMGediting()` (:17053), whose early return keeps the levels and `UserMemBMP`. Open; not covered by B's fix.
+- **E. Ctrl+V over an edited image leaks the edited image** (run IQ): `PasteClipboardIMG()` assigns
+  `UserMemBMP := clipBMP` (:25664) before `wrapRecordUndoLevelNow(clipBMP)` (:25666), finding 1's mechanism at
+  `2717350`, so finding 1's fix direction («as its other callers do») does not hold for this caller. Run IQ: photo-a
+  inverted, not saved, photo-c pasted: the edited bitmap stayed alive, held by nothing, also after photo-b was shown.
+  Open.
+
 ## Checked and found correct
 
 These come from the readers' notes and are read, unless marked run.
@@ -436,6 +469,11 @@ These come from the readers' notes and are read, unless marked run.
 - `ChangeImageCanvasSize()` frees its objects on every exit; `batchAutoCropFiles()` locks each destination name;
   `coreAutoCropFileProcessing()` frees its bitmaps on every exit; the shapes manager's thumbnails free theirs.
 - Names typed in the shapes manager are cleaned (`filterFileName()`) and an overwrite asks.
+- The other callers of `terminateIMGediting()` (2026-12-13, lines at `3448b73`) leave no saved edit behind: «Close image
+  and files list» and the teleport to FreeImage free it (run IR.2, IR.3); `renewCurrentFilesList()` and
+  `RefreshImageFileAction()` set `currentImgModified := 0` first; `SortFilesList()` clears `imgIndexEditing` after the
+  sort; the slideshow ends the edit at its next image; `DeletePicture()` keeps the deleted image in memory on purpose;
+  the rest restart or quit QPV. Not run: `doOpenStartFolder()` and `coreShowTheImage()` (with «Attempt to minimize memory usage»).
 
 ## Decisions to make before fixing
 
@@ -493,6 +531,14 @@ Batches (the function is `testI<letter>`), all at `2717350`:
 Finding 1 was run again on 2026-12-13 with three more batches in `tests-im.ahk`: IM (edit, «Save image», Create, Undo,
 Redo), IN (two edits, «Discard» in the «save?» box) and IO (edit, «Save image», two Creates). Logs **M-I?** are IE, IL,
 IM, IN and IO at `9c7da5c`; **F-I?** are the same and IK on the fix (`run.sh <tag> <test> <source .ahk>`).
+
+Seen in passing B to E were run with eight batches in `tests-ip.ahk`: IP (saved, «Remove index entry», invert, Undo,
+Redo, «Save image»), IQ (Ctrl+V over an edited photo), IR (after a save: «Purge undo levels», «Close image and files
+list», the teleport), IS (saved JPEG, «Flip horizontally», invert), IT and IU (the controls of IP and IS without the
+save), IV (thumbnails: another entry removed, then the edited one, saved and not), IW (two `terminateIMGediting()`
+calls on the saved file, then another file). Logs **N-I?** are IP to IW at `3448b73`; **G-I?** are IP, IT, IV, IW, IQ,
+IR, IS and IM to IO with the fix of B; IQ, IR, IS and IM to IO matched their logs before it. The JPEGs come from PIL
+(`mkjpegs.py`): GDI+ under Wine does not write JPEG.
 
 Not run: findings 14 to 18 and the small things marked «read»; anything on Windows. Under Wine, colour effects applied
 through GDI+ change no pixel, so the colour adjustments of the blur panels on normal images could not be measured
