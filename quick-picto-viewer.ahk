@@ -50852,7 +50852,7 @@ fromPanelColorsToColorsSwatch(ctrl, newColor) {
       } Else If (ctrl="FillAreaColor")
       {
          BrushToolAcolor := newColor
-         BrushToolAopacity := DrawLineAreaOpacity
+         BrushToolAopacity := FillAreaOpacity
       } Else If (ctrl="FillArea2ndColor")
       {
          BrushToolBcolor := newColor
