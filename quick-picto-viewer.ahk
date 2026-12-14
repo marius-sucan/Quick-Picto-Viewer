@@ -52356,7 +52356,6 @@ BTNimgResizeEditor() {
     MouseMoveResponder()
     usrColorDepth := 1
     vpIMGrotation := 0
-    dropFilesSelection(1)
     RemoveTooltip()
     decideMaximumUndoLevels()
     dummyTimerDelayiedImageDisplay(50)
