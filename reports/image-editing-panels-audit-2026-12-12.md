@@ -20,7 +20,7 @@ lossless operations» (12) and «Adjust HDR tone-mapping» (42).
 
 Line numbers are `quick-picto-viewer.ahk` on `development` at `2717350`. The audit changed no code.
 
-Eighteen findings, a list of small things, fifteen things seen in passing and seven decisions. Each one says how it was
+Eighteen findings, a list of small things, sixteen things seen in passing and seven decisions. Each one says how it was
 checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means
 it follows from the code and was not run. Findings 1 to 13 were run; 14 to 18 and most small things are read. Nothing
 was run on Windows. Each run carries a tag such as IC.2: the two letters name its batch (listed under «How this was
@@ -56,10 +56,10 @@ checked»), the number its step in the batch's log.
 |---|---------|-------|------|---------|--------|
 | 1 | «Create new image» over an edited image leaks the edited image, one full-size bitmap per Create | 27 | high | run | **fixed**, `5d9a4f4` |
 | 2 | Opening «Resize image» overwrites the saved batch and save settings with their start-up values | 73 | high | run | open |
-| 3 | «Adjust canvas size» with margins draws the image 1 px right and down; with no edges margin and no right (bottom) margin it cuts off the image's last column (row) | 28 | high | run | open |
-| 4 | «Adjust canvas size» in W x H mode turns the canvas by the rotation of the advanced «Resize/rotate/crop» (90° swaps width and height) | 28 | high | run | open |
+| 3 | «Adjust canvas size» with margins draws the image 1 px right and down; with no edges margin and no right (bottom) margin it cuts off the image's last column (row) | 28 | high | run | **fixed**, `4c23646` |
+| 4 | «Adjust canvas size» in W x H mode turns the canvas by the rotation of the advanced «Resize/rotate/crop» (90° swaps width and height) | 28 | high | run | **fixed**, `0e6a97c` |
 | 5 | «Add noise» fills the whole box of a rotated rectangle and the hole of a selection with a cavity | 44 | high | run | open |
-| 6 | With files marked, «Adjust canvas size» ignores the typed size, and «Use % percentages» loads the screen size, to which «Resize image» then resizes the image | 28, 73 | high | run | open |
+| 6 | With files marked, «Adjust canvas size» ignores the typed size, and «Use % percentages» loads the screen size, to which «Resize image» then resizes the image | 28, 73 | high | run | **fixed**, `b8cbffe` |
 | 7 | Huge image: «Pixelate» with colour adjustments applies the opacity twice and sets «Avoid clamping» from the paste-in-place sliders | 78 | medium | run | open |
 | 8 | Huge image with files marked: «Auto-crop» blanks three shared settings and saves the blanks | 17 | medium | run | open |
 | 9 | «Detect edges» and «Add noise» applied within a second of a box run with their panel left open | 43, 44 | medium | run (43) | open |
@@ -147,6 +147,17 @@ canvas pixels (0,50), (1,50) and (0,51) were transparent and (1,51) red, so the 
 row were cut off. **Run IC.1.2:** «Edges margin» 10 alone, on the 480x370 result of IC.1.1: the canvas was 490x380 and
 the image ended at x=485, a right margin of 4 px for 6 on the left.
 
+**Status: fixed in `4c23646`**, after a re-run at `ed28778`; the lines in this paragraph are at `4d2506b`. The re-run
+(batch KA, logs Y-Ka) loaded photo-a afresh for each case and found the image in the canvas by its red top-left and blue
+bottom-right corners. Every case put it 1 px right of and below the place asked: Top 50 at (1,51), Left 20 alone at
+(21,1), each with its last column and row outside the canvas; «Edges margin» 10 gave 6 px on the left and top and 4 on
+the right and bottom, 11 gave 6 and 5; Top 7, Left 5, Right 3 and Bottom 9 became 8, 6, 2 and 8. With «Fill with a
+background colour», a 1 px strip of the colour ran down the image's left side. The fix places the image at
+`L + (C+1)//2` and `T + (C+1)//2` (:24018-:24019): an even edges margin splits evenly, and an odd one gives its extra
+pixel to the left and top, as before (Marius's pick). On the fix (Z-Ka) each case put the whole image where its margins
+say: at (0,50) and (20,0), 5 px on every side for an edges margin of 10, 6 and 5 for 11, and 7, 5, 3 and 9 for the
+mixed case; the background colour stayed outside the image.
+
 ## 4. «Adjust canvas size» in W x H mode turns the canvas by another panel's rotation
 
 **Checked:** run IC.2.
@@ -162,6 +173,13 @@ clipped.
 **Run IC.2:** rotation 90 saved; the simple «Resize/rotate/crop» (panel 18) opened (it read 90) and closed; panel 28 in
 W x H mode, width 600 on a 490x380 image: the boxes showed 600x465, «Calculated» 465x600, and «Adjust canvas» made a
 465x600 canvas.
+
+**Status: fixed in `0e6a97c`**, after a re-run at `ed28778` (batch KB, logs Y-Kb): a rotation of 90 saved and read by
+panel 18, then panel 28 in W x H mode with width 600 on a fresh photo-a: «Calculated» 400x600 and a 400x600 canvas; at
+30°, 720x646, the box of 600x400 turned by 30°. `EditResizeDimension()` now turns the size only while panel 4, the one
+with the rotation slider, is open (:96850-:96851 at `4d2506b`). Panel 73 never calls that function (its boxes and both
+toggles go to `updateUIresizeImgEditPanel()`), so the fix concerns panel 28 alone. On the fix (Z-Kb) both angles gave a
+600x400 canvas, and panel 4 at 90° still showed 400x600 (KB.3), as at `ed28778`.
 
 ## 5. «Add noise» fills the whole box of a rotated rectangle and the hole of a cavity
 
@@ -192,6 +210,20 @@ resizes the image to that.
 «Adjust canvas» gave that box; «Use % percentages» ticked and unticked filled in 1024x768, the screen of the Wine
 desktop. **Run IG.4:** the same two files marked, photo-a 480x320, panel 73 with the preset «Custom dimensions»: the same
 toggle filled in 1024x768, the panel showed «Image size: 1 024 x 683 px», and «Resize image» made the image 1024x683.
+
+**Status: fixed in `b8cbffe`**, on Marius's answer to decision 2 (both panels ignore marked files), after a re-run at
+`ed28778` (batch KC, photos b and c marked, a fresh photo-a shown, logs Y-Kc). In panel 28 «Calculated» stayed 480x320
+through width 600, height 500, «Keep aspect ratio» off and on again, «Use % percentages» on with a width of 50 % and off
+again, and «Adjust canvas» answered that the dimensions were unchanged; unticking «%» filled in 1024x768. A third gate
+kept «Keep aspect ratio» dead too: `TglRszKeepAratio()` recomputes only when no file is marked or both boxes are
+ticked. In panel 73 the toggle filled in 1024x768 and «Resize image» made photo-a 1024x683. The fix skips the
+marked-files branches for panels 28 and 73 in `EditResizeDimension()` (:96818 at `4d2506b`), `TglRszInPercentage()`
+(:96894) and `TglRszKeepAratio()` (:96931); panels 4 and 18 keep them. On the fix (Z-Kc) panel 28 followed each change
+(600x400, 600x500, 600x400, 480x320, 240x160, and 480x320 after unticking «%»), and «Adjust canvas» made a 600x400
+canvas with the files still marked. In panel 73 the toggle filled in 480x320, so the first «Resize image» refused
+(«The provided values are identical to the original size»), and width 600 then resized photo-a to 600x400. Panel 4
+with the same files still fills in the screen size (KC.3), as at `ed28778`. Panel 73 also unmarked every file after a
+resize; it keeps them now (seen in passing P).
 
 ## 7. Huge image: «Pixelate» applies the opacity twice to its colour adjustments
 
@@ -596,6 +628,17 @@ M to O turned up on 2026-12-14, while Marius's redo of C was checked; their line
   `4b3c360` (T-JXE, T-JNE); `5b78297` reloaded after the batch (C2-JXE), not after the flip (C2-JNE). With an edit that
   ends, the view is right (V-JXD). Left as it is (Marius).
 
+P turned up on 2026-12-14, while findings 3, 4 and 6 were fixed; its lines are at `ed28778`.
+
+- ✅ **P. «Resize image» unmarked every file after a resize** (run KD): `BTNimgResizeEditor()` ended with a silent
+  `dropFilesSelection(1)` (:52359), there since the panel came in (`dfe4c8b`, 2022), as in «Create new image» (:56778);
+  the clipboard paste (`PasteClipboardIMG()` :25692) does the same, and both still do. The resize's huge-image branch
+  and the other edits keep the files' selection. Y-Kd: photos b and c marked, «Resize image» to 600x400, and no file was
+  marked afterwards. **Fixed in `4d2506b`**, on Marius's pick («remove the unmarking, but make sure it doesn't break
+  anything»): nothing that runs after a resize reads the marks: the save question, the save panel and its «Save image»,
+  the quick-action bar's «Reopen panel», Undo and Redo, the shortcut contexts (read). Z-Kd kept both marks through the
+  resize, Undo, Redo, panel 73 opened again (its sizes taken from the 600x400 image) and «Adjust canvas» to 300x200.
+
 ## Checked and found correct
 
 These come from the readers' notes and are read, unless marked run.
@@ -626,6 +669,8 @@ These come from the readers' notes and are read, unless marked run.
 1. **Finding 2.** Drop the call to `WriteSettingsImageProcessing` from panel 73 (it has its own writer), or read those
    settings first? Seen in passing A raises the same question.
 2. **Finding 6.** Should panels 28 and 73 ignore marked files altogether, since they edit only the viewport image?
+   **Settled, 2026-12-14:** yes, in `b8cbffe`; panel 73 no longer unmarks the files after a resize either (seen in
+   passing P, `4d2506b`).
 3. **Finding 13.** Ask «save changes?» before a new image over GDI+'s limits, as the huge-image branch does, or refuse
    it while the image has unsaved edits? Small thing d is the same box.
 4. **Finding 16.** Convert the coordinates when the mode changes (`updateUIselEditsPropPanel()`), or is the reset meant?
@@ -720,6 +765,15 @@ after a save, then the crop), JCJ («Record undo levels» off, then the crop). *
 `d66afe1` (IS, IU, JF to JT, without JH) and `d63fbd3` (the rest, and JH); **W-…** at `f642557`; **X-…** at `d320d22`;
 **T-JXE**, **T-JVT0** and **T-JNE** at `4b3c360`; **C2-JXE**, **C2-JVT0** and **C2-JNE** on `5b78297`. `cmp-u.sh`
 compares two logs with the bitmap handles, the ticks and the kit's paths masked.
+
+Findings 3, 4 and 6 were run again on 2026-12-14 with the batches of `tests-kc.ahk`, each case on a freshly loaded
+photo-a: KA (margins mode: Top 50; Left 20; «Edges margin» 10; 11; Top 7, Left 5, Right 3 and Bottom 9; Top 50 with a
+background colour; `kcPlace()` finds the image by its red top-left and blue bottom-right corners), KB (a rotation of 90°
+and of 30° read by panel 18, then panel 28 in W x H mode; panel 4 as the control), KC (photos b and c marked: panel
+28's boxes and toggles, panel 73's «%» toggle and «Resize image»; panel 4 as the control) and KD (73's resize with the
+files marked, Undo, Redo, 73 and 28 opened again; seen in passing P). Logs **Y-K?** are at `ed28778`, **Z-K?** on the
+text of `4d2506b`; the start-up «Error loading INI settings» journal lines vary from run to run and were left out of
+the comparisons. That text loaded cleanly on the stock interpreter, with `/iLib` and in full.
 
 Not run: findings 14 to 18 and the small things marked «read»; anything on Windows. Under Wine, colour effects applied
 through GDI+ change no pixel, so the colour adjustments of the blur panels on normal images could not be measured
