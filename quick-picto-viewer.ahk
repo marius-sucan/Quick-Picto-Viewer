@@ -67250,23 +67250,11 @@ terminateIMGeditingAfterBatch(eligibleRegEx:="") {
    editIndex := (thumbsDisplaying=1) ? imgIndexEditing : currentFileIndex
    If (currentImgModified=1 || resultedFilesList[editIndex, 2]=1 && RegExMatch(resultedFilesList[editIndex, 1], eligibleRegEx))
    {
-      terminateEditOfChangedFile()
+      terminateIMGediting("forced")
       Return 1
    }
 
    Return resultedFilesList[currentFileIndex, 2]
-}
-
-terminateEditOfChangedFile() {
-   terminateIMGediting("forced")
-   If (viewportQPVimage.imgHandle)
-   {
-      viewportQPVimage.DiscardImage()
-      killQPVscreenImgSection()
-      recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
-      gdiBitmap := trGdip_DisposeImage(gdiBitmap, 1)
-      currentImgModified := imgIndexEditing := 0
-   }
 }
 
 MenuOpenLastImg(forceOpenGiven:=0, alreadyAsked:=0) {
@@ -94555,9 +94543,12 @@ BtnPerformJpegOp(modus:=0) {
     If (isEditedImg<0)
        Return
 
-    destroyGDIfileCache()
-    r := coreJpegLossLessAction(imgPath, jpegDesiredOperation)
-    ForceRefreshNowThumbsList()
+    If (thumbsDisplaying=1 || currIMGdetails.HasAlpha!=1)
+    {
+       destroyGDIfileCache()
+       r := coreJpegLossLessAction(imgPath, jpegDesiredOperation)
+       ForceRefreshNowThumbsList()
+    }
 
     If (modus!="extern")
     {
@@ -94569,7 +94560,7 @@ BtnPerformJpegOp(modus:=0) {
     If r
     {
        If (isEditedImg=1)
-          terminateEditOfChangedFile()
+          terminateIMGediting("forced")
 
        resultedFilesList[currentFileIndex, 4] := 1
        FlipImgV := FlipImgH := vpIMGrotation := 0
@@ -96593,7 +96584,7 @@ coreQuickImageFilesListActions(actu, losslessJpegs:=0) {
       If (r=1 && terminateIMGeditingAfterBatch())
          SetTimer, RefreshImageFile, -150
    } Else If (r=1 && isEditedImg=1)
-      terminateEditOfChangedFile()
+      terminateIMGediting("forced")
 }
 
 BTNsaveResizedIMG() {
