@@ -41678,6 +41678,17 @@ warnFramesActionPrevented(actu) {
   }
 }
 
+warnEditedImgCropPrevented() {
+   If (thumbsDisplaying=1 && currentFileIndex!=imgIndexEditing)
+      Return
+
+   If (validBMP(UserMemBMP) || undoLevelsRecorded>0 || viewportQPVimage.imgHandle && viewportQPVimage.actions>0)
+   {
+      msgBeepTimer("WARNING: The image is being edited.`nThe file cannot be cropped to the selection.")
+      Return 1
+   }
+}
+
 DeletePicture(dummy:=0) {
   Static lastInvoked := 1, prevDelFileIndex := -1
   If warnFramesActionPrevented("DELETE")
@@ -94517,6 +94528,9 @@ BtnPerformJpegOp(modus:=0) {
        Return
     }
 
+    If (jpegDesiredOperation=9 && warnEditedImgCropPrevented())
+       Return
+
     If (thumbsDisplaying=1 && currentFileIndex=imgIndexEditing || thumbsDisplaying!=1)
     {
        If askAboutFileSave()
@@ -96527,6 +96541,9 @@ coreQuickImageFilesListActions(actu, losslessJpegs:=0) {
    initFIMGmodule()
    filesElected := getSelectedFiles(0, 1)
    RegAction(0, "convertFormatUseMultiThreads",, 1)
+   If (actu=9 && filesElected<2 && warnEditedImgCropPrevented())
+      Return
+
    If (thumbsDisplaying=1 && currentFileIndex=imgIndexEditing || thumbsDisplaying!=1 || filesElected>1)
    {
       If askAboutFileSave()
