@@ -17066,6 +17066,14 @@ MenuPurgeUndos() {
 }
 
 terminateIMGediting(modus:=0) {
+   If (viewportQPVimage.imgHandle && modus="forced" && currentImgModified && viewportQPVimage.actions>1)
+   {
+      killQPVscreenImgSection()
+      recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
+      gdiBitmap := trGdip_DisposeImage(gdiBitmap, 1)
+      currentImgModified := imgIndexEditing := 0
+   }
+
    allowThis := (modus="forced" && (undoLevelsRecorded>0 || validBMP(UserMemBMP))) ? 0 : 1
    If (allowThis=1)
    {
@@ -94366,9 +94374,6 @@ PanelJpegPerformOperation() {
     If !PanelsCheckFileExists()
        Return
 
-    If askAboutFileSave()
-       Return
-
     filesElected := getSelectedFiles(0, 1)
     If (filesElected>1)
     {
@@ -94381,7 +94386,6 @@ PanelJpegPerformOperation() {
     If !(thisBtnHeight := createSettingsGUI(12, A_ThisFunc, 1, panelMode))
        Return
 
-    terminateIMGediting()
     If (thumbsDisplaying!=1)
     {
        If (vpIMGrotation>0)
@@ -94498,15 +94502,19 @@ BtnPerformJpegOp(modus:=0) {
     filesElected := getSelectedFiles(0, 1)
     If (filesElected>1 && modus!="single")
     {
-       batchJpegLLoperations()
+       If askAboutFileSave()
+          Return
+
+       zz := batchJpegLLoperations()
+       If zz
+          SetTimer, RefreshImageFile, -150
+
        Return
-    } Else If (currIMGdetails.HasAlpha!=1)
-    {
-       destroyGDIfileCache()
-       r := coreJpegLossLessAction(imgPath, jpegDesiredOperation)
-       ForceRefreshNowThumbsList()
     }
 
+    destroyGDIfileCache()
+    r := coreJpegLossLessAction(imgPath, jpegDesiredOperation)
+    ForceRefreshNowThumbsList()
     If (modus!="extern")
     {
        GuiControl, SettingsGUIA: Disable, mainBtnACT
@@ -94516,6 +94524,9 @@ BtnPerformJpegOp(modus:=0) {
     SetTimer, ResetImgLoadStatus, -100
     If r
     {
+       If (currentFileIndex=imgIndexEditing)
+          terminateIMGediting("forced")
+
        resultedFilesList[currentFileIndex, 4] := 1
        FlipImgV := FlipImgH := vpIMGrotation := 0
        If (SLDtypeLoaded=3)
@@ -94568,6 +94579,7 @@ batchJpegLLoperations() {
    failedFiles := countFilez := countTFilez := 0
    filesPerCore := calculateCoresRequired(filesElected)
    destroyGDIfileCache()
+   terminateIMGediting("forced")
    backCurrentSLD := CurrentSLD
    mustDoMultiCore := (convertFormatUseMultiThreads=1 && systemCores>1 && filesPerCore>=2) ? 1 : 0
    If (mustDoMultiCore=1)
@@ -94577,7 +94589,7 @@ batchJpegLLoperations() {
       infoResult := initWorkLoadMultiCoresJpegLL(filesElected)
       setPriorityThread(0)
       If (infoResult!="single-core")
-         Return
+         Return 1
    }
 
    If (infoResult="single-core")
@@ -94644,6 +94656,7 @@ batchJpegLLoperations() {
    ForceRefreshNowThumbsList()
    dummyTimerDelayiedImageDisplay(100)
    SetTimer, ResetImgLoadStatus, -50
+   Return 1
 }
 
 coreJpegLossLessAction(imgPath, jpegOperation) {
@@ -96502,6 +96515,9 @@ coreQuickImageFilesListActions(actu, losslessJpegs:=0) {
    initFIMGmodule()
    filesElected := getSelectedFiles(0, 1)
    RegAction(0, "convertFormatUseMultiThreads",, 1)
+   If askAboutFileSave()
+      Return
+
    If (actu=9 && filesElected>1)
    {
       msgResult := msgBoxWrapper(appTitle ": Confirmation", "Are you sure you want to crop the selected files? There are currently " groupDigits(filesElected) " selected files.`n`nThe crop operation IS irreversible!", 4, 0, "question")
@@ -96524,7 +96540,11 @@ coreQuickImageFilesListActions(actu, losslessJpegs:=0) {
    ResizeQualityHigh := ResizeInPercentage := 1
    ResizeUseDestDir := 0
    decideUserImgRotationOption()
-   BtnPerformSimpleProcessing("no-prompt", "extern", losslessJpegs)
+   r := BtnPerformSimpleProcessing("no-prompt", "extern", losslessJpegs)
+   If (r=1 && filesElected>1 || r=1 && currentFileIndex=imgIndexEditing)
+      terminateIMGediting("forced")
+
+   Return r
 }
 
 BTNsaveResizedIMG() {
@@ -104913,8 +104933,8 @@ BtnPerformSimpleProcessing(dummy:=0, contextu:="", losslessJpegs:=0) {
        }
 
        WriteSettingsResizeSimplePanel()
-       batchSimpleProcessing(simpleOpRotationAngle, SimpleOperationsScaleXimgFactor, SimpleOperationsScaleYimgFactor, losslessJpegs)
-       Return
+       r := batchSimpleProcessing(simpleOpRotationAngle, SimpleOperationsScaleXimgFactor, SimpleOperationsScaleYimgFactor, losslessJpegs)
+       Return r
     }
 
    imgPath := getIDimage(currentFileIndex)
@@ -104980,7 +105000,9 @@ BtnPerformSimpleProcessing(dummy:=0, contextu:="", losslessJpegs:=0) {
          SoundBeep, 300, 100
          If (contextu="extern")
             msgBeepTimer("ERROR: " msgu "`n" OutFileName, 0)
-         Else msgBoxWrapper(appTitle ": ERROR", msgu "`n`n" OutFileName, 0, 0, "error")
+         Else
+            msgBoxWrapper(appTitle ": ERROR", msgu "`n`n" OutFileName, 0, 0, "error")
+
          Return
       }
 
@@ -105001,6 +105023,7 @@ BtnPerformSimpleProcessing(dummy:=0, contextu:="", losslessJpegs:=0) {
             showTOOLtip("ERROR: Unable to save file. Code: " r "`n" OutFileName "`n" OutDir "\")
          Else
             msgBoxWrapper(appTitle ": ERROR", "Unable to save file, error code: " r ".`n`n" OutFileName "`n`n" OutDir "\", 0, 0, "error")
+
          SetTimer, RemoveTooltip, % -msgDisplayTime
          Return
       }
@@ -105040,6 +105063,7 @@ batchSimpleProcessing(rotateAngle, XscaleImgFactor, YscaleImgFactor, losslessJpe
          msgInfos .= "`n`nThe files will be saved in " ResizeDestFolder "\"
       Else
          msgInfos .= "`n`nThe files will be OVERWRITTEN."
+
       msgResult := msgBoxWrapper(appTitle ": Confirmation", msgInfos, 4, 0, "question")
       If (msgResult!="Yes")
          Return
@@ -105062,7 +105086,7 @@ batchSimpleProcessing(rotateAngle, XscaleImgFactor, YscaleImgFactor, losslessJpe
       infoResult := initWorkLoadMultiCoresSimpleImgProcessing(filesElected, losslessJpegs)
       setPriorityThread(0)
       If (infoResult!="single-core")
-         Return
+         Return 1
    }
 
    If (infoResult="single-core")
@@ -105160,6 +105184,8 @@ batchSimpleProcessing(rotateAngle, XscaleImgFactor, YscaleImgFactor, losslessJpe
    SetTimer, ResetImgLoadStatus, -50
    If (ResizeUseDestDir=1 && filesConverted>0)
       quickBarOpenResult(ResizeDestFolder)
+
+   Return (filesConverted>0) ? 1 : 0
 }
 
 batchSimpleColorsAdjusts() {
