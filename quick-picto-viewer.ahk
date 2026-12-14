@@ -18282,7 +18282,9 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
              trGdip_DisposeImage(wBitmap, 1)
        } Else If (alphaMaskingMode>1)
        {
-          getVPselSize(zW, zH, 1, 0)
+          zW := objSel.sw
+          zH := objSel.sh
+          capIMGdimensionsFormatlimits("qpv-live", 1, zW, zH)
           objSel.zw := zw,        objSel.zh := zh
           ; objSel.forceRect := (VPselRotation>0) ? 1 : 0
           ppk := "a" imgSelX1 imgSelY1
