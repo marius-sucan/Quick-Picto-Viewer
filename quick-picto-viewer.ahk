@@ -24015,8 +24015,8 @@ ChangeImageCanvasSize(userW, userH, userAddT, userAddB, userAddL, userAddR, user
                 Break
           }
        }
-       imgSelPx := Round(userAddL + (userAddC + 1)/2)
-       imgSelPy := Round(userAddT + (userAddC + 1)/2)
+       imgSelPx := userAddL + (userAddC + 1)//2
+       imgSelPy := userAddT + (userAddC + 1)//2
     } Else
     {
        newW := userW
