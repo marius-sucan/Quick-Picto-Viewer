@@ -70753,7 +70753,7 @@ createMenuAlphaMask(givenMenu:="PValpha") {
    If isThisWin
       kMenu(givenMenu, "Add/Uncheck", "&Paint alpha mask`tCtrl+K", "toggleAlphaPaintingMode")
    Else
-      kMenu(givenMenu, "Add", "&Define alpha mask`tM", "PanelSoloAlphaMasker")
+      kMenu(givenMenu, "Add", "&Edit alpha mask`tM", "PanelSoloAlphaMasker", "modify edit define create")
 
    infoMask := defineCurrentAlphaMask()
    If (liveDrawingBrushTool!=1)
@@ -72424,7 +72424,7 @@ createMenuLiveTools(dummy:=0) {
    kMenu("PVlTools", "Add", "Fill be&hind image", "PanelFillBehindBgrImage", "background")
    kMenu("PVlTools", "Add", "Draw s&hape contours`tCtrl+L", "tlbrDrawShapesContour", "lines curve polygonal pie ellipse triangle rhombus rectangle arcs")
    kMenu("PVlTools", "Add", "&Draw parametric lines", "PanelDrawParametricLines", "lines arcs diagonals spiral rays spokes grids polar globe spike spirograph circular spikes maurer")
-   kMenu("PVlTools", "Add", "Define alpha mas&k", "PanelSoloAlphaMasker")
+   kMenu("PVlTools", "Add", "Edit alpha mas&k", "PanelSoloAlphaMasker", "modify edit define create")
    kMenu("PVlTools", "Add", "Insert te&xt`tShift+T", "PanelInsertTextArea")
    kMenu("PVlTools", "Add", "S&ymmetry patterns", "PanelSymmetricaImage")
    kMenu("PVlTools", "Add", "&Adjust image colours`tU", "PanelAdjustColorsSimpleWindow", "colors")
@@ -72451,7 +72451,7 @@ createMenuLiveTools(dummy:=0) {
    Else If (AnyWindowOpen=68)
       kMenu("PVlTools", "Check/Disable", "Fill be&hind image")
    Else If (AnyWindowOpen=70)
-      kMenu("PVlTools", "Check/Disable", "Define alpha mas&k")
+      kMenu("PVlTools", "Check/Disable", "Edit alpha mas&k")
    Else If (AnyWindowOpen=74)
       kMenu("PVlTools", "Check/Disable", "&Adjust image colours`tU")
    Else If (AnyWindowOpen=81)
@@ -72791,7 +72791,7 @@ BuildImgLiveEditMenu(givenCoords:=0) {
    If isAlphaMaskPartialWin()
    {
       kMenu("PValpha", "Add", "Previe&w the alpha mask`tM", "ViewAlphaMaskNow")
-      kMenu("PValpha", "Add", "&Define alpha mask`tM", "PanelSoloAlphaMasker")
+      kMenu("PValpha", "Add", "&Edit alpha mask`tM", "PanelSoloAlphaMasker", "modify edit define create")
       kMenu("PValpha", "Add/Uncheck", "&Invert alpha mask`tN", "toggleInvertAlphaMask")
       If (editingSelectionNow=1)
          kMenu("PValpha", "Add", "&Capture selected area as alpha mask", "SetImageAsAlphaMask")
