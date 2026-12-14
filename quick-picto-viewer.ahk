@@ -17066,7 +17066,7 @@ MenuPurgeUndos() {
 }
 
 terminateIMGediting(modus:=0) {
-   If (viewportQPVimage.imgHandle && modus="forced" && currentImgModified && viewportQPVimage.actions>1)
+   If (viewportQPVimage.imgHandle && modus="forced" && currentImgModified && viewportQPVimage.actions>0)
    {
       killQPVscreenImgSection()
       recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
@@ -67213,6 +67213,10 @@ askAboutFileSave(msg:="", dontOpen:=0) {
                BtnCloseWindow()
                Sleep, -1
             }
+
+            If (thumbsDisplaying=1)
+               MenuReturnIMGedit()
+
             fn := Func("PanelSaveImg").Bind("img-save") 
             SetTimer, % fn, -150
          }
@@ -96523,8 +96527,11 @@ coreQuickImageFilesListActions(actu, losslessJpegs:=0) {
    initFIMGmodule()
    filesElected := getSelectedFiles(0, 1)
    RegAction(0, "convertFormatUseMultiThreads",, 1)
-   If askAboutFileSave()
-      Return
+   If (thumbsDisplaying=1 && currentFileIndex=imgIndexEditing || thumbsDisplaying!=1 || filesElected>1)
+   {
+      If askAboutFileSave()
+          Return
+   }
 
    If (actu=9 && filesElected>1)
    {
