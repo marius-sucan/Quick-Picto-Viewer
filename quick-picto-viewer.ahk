@@ -18290,6 +18290,7 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
           ppk := "a" imgSelX1 imgSelY1
           thisIDu := "a" previewMode VPselRotation zoomLevel imgFxMode ForceNoColorMatrix FlipImgH FlipImgV getIDvpFX() tinyPrevAreaCoordX tinyPrevAreaCoordY getVPselIDs("saiz-vpos") FillAreaApplyColorFX PasteInPlaceHue PasteInPlaceSaturation PasteInPlaceLight PasteInPlaceGamma clrGradientOffX clrGradientOffY TextInAreaFlipV TextInAreaFlipH TextInAreaAlign TextInAreaCharSpacing thisBlendMode TextInAreaValign TextInAreaBlurAmount TextInAreaBlurBorderAmount TextInAreaUsrMarginz TextInAreaBgrColor TextInAreaBgrEntire TextInAreaBgrUnified TextInAreaCutOutMode TextInAreaBgrOpacity TextInAreaBorderSize TextInAreaBorderOut TextInAreaBorderColor TextInAreaBorderOpacity TextInAreaFontBold TextInAreaFontColor TextInAreaFontItalic TextInAreaFontName
           thisIDu .= "b" TextInAreaFontLineSpacing TextInAreaFontOpacity TextInAreaFontSize TextInAreaFontStrike TextInAreaFontUline TextInAreaOnlyBorder TextInAreaPaintBgr TextInAreaRoundBoxBgr TextInAreaAutoWrap TextInAreaCaseTransform userimgGammaCorrect undoLevelsRecorded currentUndoLevel useGdiBitmap() getAlphaMaskIDu() ppk TextInAreaBlendMode BlendModesFlipped BlendModesPreserveAlpha
+          thisIDu .= "c" TextInAreaVerticalia "|" (objSel.dx - objSel.sx) "|" (objSel.dy - objSel.sy) "|" prevState
           realtimePasteInPlaceAlphaMasker(previewMode, newBitmap, thisIDu, maskedBitmap, objSel)
        }
 
