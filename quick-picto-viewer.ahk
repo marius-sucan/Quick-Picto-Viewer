@@ -67220,43 +67220,6 @@ askAboutFileSave(msg:="", dontOpen:=0) {
    Return r
 }
 
-askAboutEditedFileChange(imgPath, cropping) {
-; returns 1 when the focused file is the edited image and its edit may end, 0 for another file, -1 to stop
-   If (thumbsDisplaying=1 && currentFileIndex!=imgIndexEditing)
-      Return 0
-
-   If (cropping=1)
-   {
-      If validBMP(UserMemBMP)
-      {
-         trGdip_GetImageDimensions(UserMemBMP, imgW, imgH)
-      } Else If (viewportQPVimage.imgHandle)
-      {
-         imgW := viewportQPVimage.Width
-         imgH := viewportQPVimage.Height
-      }
-
-      If (imgW && GetImgFileDimension(imgPath, fileW, fileH) && (imgW!=fileW || imgH!=fileH))
-      {
-         msgBeepTimer("WARNING: The edited image and its file differ in size.`nThe file cannot be cropped to the selection.")
-         Return -1
-      }
-   }
-
-   Return askAboutFileSave() ? -1 : 1
-}
-
-terminateIMGeditingAfterBatch(eligibleRegEx:="") {
-   editIndex := (thumbsDisplaying=1) ? imgIndexEditing : currentFileIndex
-   If (currentImgModified=1 || resultedFilesList[editIndex, 2]=1 && RegExMatch(resultedFilesList[editIndex, 1], eligibleRegEx))
-   {
-      terminateIMGediting("forced")
-      Return 1
-   }
-
-   Return resultedFilesList[currentFileIndex, 2]
-}
-
 MenuOpenLastImg(forceOpenGiven:=0, alreadyAsked:=0) {
 ; alreadyAsked=1: the caller asked about the image, the list and the selection; returns 1 once the image is open
    If (thumbsDisplaying=1)
@@ -94403,6 +94366,9 @@ PanelJpegPerformOperation() {
     If !PanelsCheckFileExists()
        Return
 
+    If askAboutFileSave()
+       Return
+
     filesElected := getSelectedFiles(0, 1)
     If (filesElected>1)
     {
@@ -94415,6 +94381,7 @@ PanelJpegPerformOperation() {
     If !(thisBtnHeight := createSettingsGUI(12, A_ThisFunc, 1, panelMode))
        Return
 
+    terminateIMGediting()
     If (thumbsDisplaying!=1)
     {
        If (vpIMGrotation>0)
@@ -94531,19 +94498,9 @@ BtnPerformJpegOp(modus:=0) {
     filesElected := getSelectedFiles(0, 1)
     If (filesElected>1 && modus!="single")
     {
-       If askAboutFileSave()
-          Return
-
-       If (batchJpegLLoperations() && terminateIMGeditingAfterBatch("i)(.\.(jpeg|jpg|jpe))$"))
-          SetTimer, RefreshImageFile, -150
+       batchJpegLLoperations()
        Return
-    }
-
-    isEditedImg := askAboutEditedFileChange(imgPath, (jpegDesiredOperation=9))
-    If (isEditedImg<0)
-       Return
-
-    If (thumbsDisplaying=1 || currIMGdetails.HasAlpha!=1)
+    } Else If (currIMGdetails.HasAlpha!=1)
     {
        destroyGDIfileCache()
        r := coreJpegLossLessAction(imgPath, jpegDesiredOperation)
@@ -94559,9 +94516,6 @@ BtnPerformJpegOp(modus:=0) {
     SetTimer, ResetImgLoadStatus, -100
     If r
     {
-       If (isEditedImg=1)
-          terminateIMGediting("forced")
-
        resultedFilesList[currentFileIndex, 4] := 1
        FlipImgV := FlipImgH := vpIMGrotation := 0
        If (SLDtypeLoaded=3)
@@ -94623,7 +94577,7 @@ batchJpegLLoperations() {
       infoResult := initWorkLoadMultiCoresJpegLL(filesElected)
       setPriorityThread(0)
       If (infoResult!="single-core")
-         Return 1
+         Return
    }
 
    If (infoResult="single-core")
@@ -94690,7 +94644,6 @@ batchJpegLLoperations() {
    ForceRefreshNowThumbsList()
    dummyTimerDelayiedImageDisplay(100)
    SetTimer, ResetImgLoadStatus, -50
-   Return 1
 }
 
 coreJpegLossLessAction(imgPath, jpegOperation) {
@@ -96548,13 +96501,6 @@ coreQuickImageFilesListActions(actu, losslessJpegs:=0) {
 
    initFIMGmodule()
    filesElected := getSelectedFiles(0, 1)
-   If (filesElected>1 && askAboutFileSave())
-      Return
-
-   isEditedImg := (filesElected>1) ? 0 : askAboutEditedFileChange(getIDimage(currentFileIndex), (actu=9))
-   If (isEditedImg<0)
-      Return
-
    RegAction(0, "convertFormatUseMultiThreads",, 1)
    If (actu=9 && filesElected>1)
    {
@@ -96578,13 +96524,7 @@ coreQuickImageFilesListActions(actu, losslessJpegs:=0) {
    ResizeQualityHigh := ResizeInPercentage := 1
    ResizeUseDestDir := 0
    decideUserImgRotationOption()
-   r := BtnPerformSimpleProcessing("no-prompt", "extern", losslessJpegs)
-   If (filesElected>1)
-   {
-      If (r=1 && terminateIMGeditingAfterBatch())
-         SetTimer, RefreshImageFile, -150
-   } Else If (r=1 && isEditedImg=1)
-      terminateIMGediting("forced")
+   BtnPerformSimpleProcessing("no-prompt", "extern", losslessJpegs)
 }
 
 BTNsaveResizedIMG() {
@@ -104973,7 +104913,8 @@ BtnPerformSimpleProcessing(dummy:=0, contextu:="", losslessJpegs:=0) {
        }
 
        WriteSettingsResizeSimplePanel()
-       Return batchSimpleProcessing(simpleOpRotationAngle, SimpleOperationsScaleXimgFactor, SimpleOperationsScaleYimgFactor, losslessJpegs)
+       batchSimpleProcessing(simpleOpRotationAngle, SimpleOperationsScaleXimgFactor, SimpleOperationsScaleYimgFactor, losslessJpegs)
+       Return
     }
 
    imgPath := getIDimage(currentFileIndex)
@@ -105121,7 +105062,7 @@ batchSimpleProcessing(rotateAngle, XscaleImgFactor, YscaleImgFactor, losslessJpe
       infoResult := initWorkLoadMultiCoresSimpleImgProcessing(filesElected, losslessJpegs)
       setPriorityThread(0)
       If (infoResult!="single-core")
-         Return 1
+         Return
    }
 
    If (infoResult="single-core")
@@ -105219,8 +105160,6 @@ batchSimpleProcessing(rotateAngle, XscaleImgFactor, YscaleImgFactor, losslessJpe
    SetTimer, ResetImgLoadStatus, -50
    If (ResizeUseDestDir=1 && filesConverted>0)
       quickBarOpenResult(ResizeDestFolder)
-
-   Return 1
 }
 
 batchSimpleColorsAdjusts() {
