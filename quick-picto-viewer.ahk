@@ -96816,7 +96816,7 @@ EditResizeDimension(isWidth) {
       decideUserImgRotationOption()
 
    otherEdit := isWidth ? "userEditHeight" : "userEditWidth"
-   filesElected := getSelectedFiles()
+   filesElected := (AnyWindowOpen=73 || AnyWindowOpen=28) ? 0 : getSelectedFiles()
    If (filesElected>1 && ResizeKeepAratio=1 && ResizeInPercentage=1)
    {
       If isWidth
@@ -96892,7 +96892,7 @@ TglRszInPercentage() {
    GuiControlGet, ResizeInPercentage, SettingsGUIA:, ResizeInPercentage
    If (AnyWindowOpen!=18)
    {
-      filesElected := getSelectedFiles()
+      filesElected := (AnyWindowOpen=28 || AnyWindowOpen=73) ? 0 : getSelectedFiles()
       If (filesElected>1)
       {
          oImgW := ResolutionWidth
@@ -96929,7 +96929,7 @@ TglRszKeepAratio() {
    GuiControlGet, ResizeKeepAratio
    If (AnyWindowOpen=73)
       updateUIresizeImgEditPanel()
-   Else If (!markedSelectFile || ResizeKeepAratio=1 && ResizeInPercentage=1)
+   Else If (AnyWindowOpen=28 || !markedSelectFile || ResizeKeepAratio=1 && ResizeInPercentage=1)
       EditResizeWidth()
 
    RegAction(1, "ResizeKeepAratio")
