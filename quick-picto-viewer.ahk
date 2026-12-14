@@ -69841,7 +69841,7 @@ InvokeMenuBarFile(manuID:=0, justBuild:=0) {
 addUndoMenuItems(whichMenu) {
    If (!AnyWindowOpen && maxFilesIndex && CurrentSLD)
    {
-      kk := (thumbsDisplaying-1) ? "`tCtrl+Z" : ""
+      kk := (thumbsDisplaying=1) ? "`tCtrl+Z" : ""
       If hasFileIndexUndo(currentFileIndex)
          kMenu(whichMenu, "Add", "&Undo file action on focused item" kk, "MenuFileUndoAction", "history restore actions records")
 
@@ -71869,7 +71869,7 @@ createMenuCurrentFilesActs(dummy:=0) {
 
    Try Menu, PVcopy, Delete
    createMenuCopyFile("PVcopy")
-   kk := (thumbsDisplaying-1) ? "`tCtrl+Z" : ""
+   kk := (thumbsDisplaying=1) ? "`tCtrl+Z" : ""
    If hasFileIndexUndo(currentFileIndex)
       kMenu("PVfilesActs", "Add", "&Undo file action" kk, "MenuFileUndoAction", "history restore actions records")
 
@@ -94512,6 +94512,12 @@ BtnPerformJpegOp(modus:=0) {
        Return
     }
 
+    If (thumbsDisplaying=1 && currentFileIndex=imgIndexEditing || thumbsDisplaying!=1)
+    {
+       If askAboutFileSave()
+          Return
+    }
+
     destroyGDIfileCache()
     r := coreJpegLossLessAction(imgPath, jpegDesiredOperation)
     ForceRefreshNowThumbsList()
@@ -94524,6 +94530,7 @@ BtnPerformJpegOp(modus:=0) {
     SetTimer, ResetImgLoadStatus, -100
     If r
     {
+
        If (currentFileIndex=imgIndexEditing)
           terminateIMGediting("forced")
 
