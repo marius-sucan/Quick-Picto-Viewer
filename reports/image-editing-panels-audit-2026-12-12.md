@@ -20,7 +20,7 @@ lossless operations» (12) and «Adjust HDR tone-mapping» (42).
 
 Line numbers are `quick-picto-viewer.ahk` on `development` at `2717350`. The audit changed no code.
 
-Eighteen findings, a list of small things, twelve things seen in passing and seven decisions. Each one says how it was
+Eighteen findings, a list of small things, fifteen things seen in passing and seven decisions. Each one says how it was
 checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means
 it follows from the code and was not run. Findings 1 to 13 were run; 14 to 18 and most small things are read. Nothing
 was run on Windows. Each run carries a tag such as IC.2: the two letters name its batch (listed under «How this was
@@ -444,40 +444,41 @@ lines are at `3448b73`. All four come from its early return (:17097), which keep
   `UserMemBMP` were not, and the next invert edited the unflipped image. A «Save image» then would write the old
   orientation back (read). Without the save the flipped file shows, and the one unsaved edit is dropped without a
   question (control IU). The fix of B does not cover it (same place, same file).
-  **Fixed in `cbb6c23`**, on Marius's answers. Run again at `4b3c360` first (logs T-…): IS as before; the save question
-  came when the panel opened (JF), «Cancel» there kept the panel closed (JG), and «Save» led through the save panel back
-  to C (JH); in the thumbnails, opening the panel with the focus on another file ended the edit and its undo levels,
-  without a question when saved (JI), after «Discard» when not (JJ); a saved edit stayed over the transformed file when
-  the edited file was the focused one (JK), in a batch (JM, JQ) and with «Active file only» (T-JAO). The fix:
-  - the panel no longer asks or ends anything when it opens;
-  - «Perform operation» on one file asks (`askAboutFileSave()`) only when that file is the edited image: in the image
-    view the shown image, in the thumbnails the focused entry when it is `imgIndexEditing`; a successful operation then
-    ends the edit with `terminateIMGediting("forced")` before `RefreshImageFile()`, a failed one keeps it. The check is
-    the new `askAboutEditedFileChange()`, after `askAboutFileSave()`;
-  - a batch (files marked) always asks; once past its own confirmation (the batch functions return 1 from there), the
-    new `terminateIMGeditingAfterBatch()` ends an unsaved edit, or a saved one whose file was among the marked JPEGs,
-    and the shown image is reloaded when its file was marked or the edit ended (F). A «No» at the batch's confirmation
-    ends nothing;
-  - «Crop image to selection» refuses, with a warning, when the edited image and its file differ in size: while the
-    panel is open the selection is drawn over the edit (at `4b3c360` the panel showed the file, the edit ended at the
-    opening: JF.2, JZ.2).
+  Run again at `4b3c360` first (logs T-…): IS as before; the save question came when the panel opened (JF), «Cancel»
+  there kept the panel closed (JG), and «Save» led through the save panel back to C (JH); in the thumbnails, opening the
+  panel with the focus on another file ended the edit and its undo levels, without a question when saved (JI), after
+  «Discard» when not (JJ); a saved edit stayed over the transformed file when the edited file was the focused one (JK),
+  in a batch (JM, JQ) and with «Active file only» (T-JAO).
 
-  On the fix (logs C-…): IS shows the flipped file and the next invert edits it; JF asks at «Perform operation»; JG's
-  «Cancel» keeps the edit and the panel; JH's «Save», «Save image», «Perform operation» show the flipped file; JI and JJ
-  keep the edit (the same bitmap, the same levels), and Undo works on it afterwards; JK, JL, JM, JN, JQ, JR and JAO end
-  the edit and show the transformed file; JO and JS («Discard», the edited file not marked) end it, JP and JT (saved,
-  not marked) keep it; JCA crops as before, JCB refuses (the edit 240x160, the file 480x320). «<<» and «>>» needed
-  nothing: `coreNextPrevImage()` (:12701) asks before another image is shown, and the edit now reaches it (JY:
-  «Discard», then photo-b); the rotation reset at the opening keeps the edit (JZ); a teleported JPEG asks at «Perform
-  operation» and the reload drops its FreeImage image (JV). Not run: the multi-threaded batch routes (batches of two or
-  three files run on one thread); they return through the same lines.
+  First fixed in `cbb6c23` and `5b78297` (logs C-… and C2-…); Marius reverted both on 2026-12-14 (`a6b2bb8`, `252bc85`)
+  and **fixed it himself in `923e853` and `d66afe1`**, then `f642557` after a review (L, M, N); the crop refusal is
+  `d320d22`, on his rule. Lines here at `d320d22`:
+  - the panel no longer asks or ends anything when it opens (`PanelJpegPerformOperation()` :94387);
+  - «Perform operation» on one file asks (`askAboutFileSave()`) in the image view, and in the thumbnails when the
+    focused entry is the edited one (:94534); a successful operation on the edited file ends the edit with
+    `terminateIMGediting("forced")` (:94553) before `RefreshImageFile()`, a failed one keeps it;
+  - a batch (files marked) asks first; once past its own confirmation, `batchJpegLLoperations()` ends the edit
+    (:94608), its file marked or not, and the shown image is reloaded (:94526, F). A «No» at the batch's confirmation
+    ends nothing. A saved edit whose file is not marked loses its undo levels (JP, JT): intended, Marius;
+  - the alpha gate is gone (H);
+  - «Crop image to selection» refuses while the image is being edited (`warnEditedImgCropPrevented()` :41681, called
+    at :94531): an edited bitmap, any undo level or any FreeImage action refuses it, whatever the sizes, since the
+    selection is drawn over the edit and the crop applies to the file. In the thumbnails only the edited file is
+    refused; batches of marked files are not checked (Marius's pick).
 
-  **Follow-up in `5b78297`**, after a second review: the edit of the transformed file now ends through
-  `terminateEditOfChangedFile()`, which also drops a FreeImage image (L), and the alpha gate is gone (H). Also run: a
-  selection survives a batch and «>>» + «Discard» on the fix (C-JN2; C-JY2, whose crop of photo-b came out 408x248), see
-  J; one unsaved edit (no question below three undo levels) ends silently in a batch that leaves its file out, as it did
-  when the panel opened at `4b3c360` (C-JO1, T-JO1); a crop of a teleported JPEG without an edit passes the size check
-  (C-JVC). On `5b78297` (logs C2-…) IS, JF, JI to JM, JQ, JU, JX, JXB, JXC, JCA, JCB and JAO gave the results above.
+  On the redo (logs V-…, W-… and X-…, under «How this was checked»): IS, IU, JF to JO, JQ to JS, JU to JZ, JXB to JXD,
+  JAO, JN2, JY2, JVT, JVB, JHA and JO1 gave the results of the reverted fix: JF asks at «Perform operation», JG's
+  «Cancel» keeps the edit and the panel, JI and JJ keep the edit, JK to JN, JQ, JR and JAO end it and show the
+  transformed file, JO and JS («Discard», the edited file not marked) end it; JP and JT end the saved edit, as said.
+  With `923e853` alone the question never came for one file: JF lost two unsaved inverts (U-JF); `d66afe1` added it.
+  With `d320d22` a crop over an edit is refused, also over two inverts of the same size (X-JCA), with the crop as the
+  only edit, which gets no question (X-JCE), after a save (X-JCG), on a teleported image (X-JVC) and with «Record undo
+  levels» off (X-JCJ); the file stays 480x320 and the edit stays. Without an edit the crop is right (X-JCD, 408x248).
+  The way out keeps the selection: «Reload image» + «Discard», then the crop, 408x248 (X-JCH); after a save, «Purge
+  undo levels», then the crop (X-JCI, 408x240: QPV saved that JPEG on another block grid). «<<» and «>>» need
+  nothing: `coreNextPrevImage()` asks before another image is shown (JY). The multi-threaded batches were not run
+  (batches of two or three files run on one thread); they wait for their workers before they return
+  (`WorkLoadMultiCoreHandler()` :39036), so the reload after them cannot meet a file being written (read).
 - ✅ **D. «Purge undo levels» purges nothing on a saved edited image** (run IR.1): `MenuPurgeUndos()` (:17043) calls
   `terminateIMGediting()` (:17053), whose early return keeps the levels and `UserMemBMP`.
   **Fixed by Marius in `5e62818`**: the purge calls `terminateIMGediting("forced")`. With the fix (IR.1, IX): the purge
@@ -508,35 +509,42 @@ lines are at `3448b73`. All four come from its early return (:17097), which keep
   IQ, IZ and JE one live bitmap fewer, also after photo-b was shown; in JA and JB one fewer until the end of the edit,
   the same after it. Undo and Redo gave the same pixels; JC, JD and IY matched their logs before it.
 
-F to L turned up on 2026-12-13, while C was run again; their lines are at `4b3c360`. F, G and H were fixed with C, L
-after it, on Marius's picks.
+F to L turned up on 2026-12-13, while C was run again; their lines are at `4b3c360`, those of the fixes at `d320d22`.
+F, G, H and L were fixed with C, on Marius's picks, and redone by Marius with it on 2026-12-14.
 
 - ✅ **F. After a batch of «JPEG lossless operations», the image view keeps the old pixels of the shown file** (run JU):
   both batch routes end with an unforced redraw (`dummyTimerDelayiedImageDisplay(100)`, :94645 and :39144 in the
   multi-threaded handler), which reuses the bitmap in memory: with no edit at all, entry 1 flipped on disk still showed
-  unflipped. **Fixed in `cbb6c23`**: the shown image is reloaded (`RefreshImageFile()`) after a batch that had it marked
-  or ended the edit; C-JU shows the flipped file.
+  unflipped. **Fixed by Marius in `923e853`** (first in `cbb6c23`, reverted): the shown image is reloaded after every
+  batch (`SetTimer, RefreshImageFile, -150` :94526); V-JU shows the flipped file. The files list's batches are O.
 - ✅ **G. The files list's flips, rotations and crop transform the edited image's file and leave the old edit shown**
   (runs JX, JXB, JXC, JXD, JCC): Shift+H/V/0/9 in the thumbnails and the menu's «Flip image(s) horizontally» to «Crop
   image(s) to viewport selection» (`coreQuickImageFilesListActions()` :96497) never ask and never end the edit. A saved
   edit stayed over the flipped file (JX one file, JXB a batch from the thumbnails, JXD from the image view); an unsaved
   one stayed unflipped over the flipped file, so «Save image» would undo the flip (JXC); a crop applied the selection
-  drawn over a 240x160 edit to the 480x320 file in proportion (T-JCC, 368x248 cut from another place). **Fixed in
-  `cbb6c23`** on Marius's pick, with the rules of C through the same two helpers; `BtnPerformSimpleProcessing()` and
-  `batchSimpleProcessing()` only return 1 once past their confirmation, so panel 18 keeps its behaviour. On the fix JX,
-  JXB and JXD end the saved edit and show the flipped file, JXC asks first, JCC refuses.
+  drawn over a 240x160 edit to the 480x320 file in proportion (T-JCC, 368x248 cut from another place). **Fixed by
+  Marius in `923e853` and `f642557`** (first in `cbb6c23`, reverted), with the rules of C:
+  `coreQuickImageFilesListActions()` (:96536) asks in the image view, for a batch, and in the thumbnails when the focus
+  is on the edited file (:96547, N); after a batch, or after the edited file was transformed, it ends the edit
+  (:96576). `BtnPerformSimpleProcessing()` and `batchSimpleProcessing()` return 1 only once past their confirmation, so
+  panel 18 keeps its behaviour. The crop refuses while the image is being edited (:96544, `d320d22`, see C). V-JX,
+  V-JXB and V-JXD end the saved edit and show the flipped file, V-JXC asks first, W-JXF and W-JXG (the focus on another
+  file) neither ask nor end the edit, X-JCC refuses.
 - ✅ **H. In the thumbnails, panel 12 fails on every focused JPEG once an image with alpha was viewed** (run JW): the
   single-file operation runs only when `currIMGdetails.HasAlpha!=1` (:94503), and in the thumbnails `currIMGdetails`
   describes the image last loaded in the image view, not the focused file: after an RGBA PNG, the flip of a focused JPEG
-  ended with «The JPEG operation has failed. The file might not be a JPEG…». **Fixed in `cbb6c23`** (the gate in the
-  image view only) **and `5b78297`** (the gate dropped, on Marius's pick): the panel now opens over the edit, and after
-  an erase, which sets `HasAlpha`, the gate refused the JPEG once «Discard» was answered and kept the edit (C-JHA on
-  `cbb6c23`; at `4b3c360` the opening reloaded the file first, T-JHA). The transform itself refuses a file that is not a
-  JPEG (`openStdIOU()` in the FreeImage fork checks the type before writing). C2-JW and C2-JHA flip the JPEG.
-- **I. «Save» in the save question asked from the thumbnails opens the files list's save panel** (run JLS):
+  ended with «The JPEG operation has failed. The file might not be a JPEG…». **Fixed by Marius in `923e853`**: the gate
+  is gone (first in `cbb6c23` and `5b78297`, reverted). With the panel open over the edit, an erase, which sets
+  `HasAlpha`, made the gate refuse the JPEG once «Discard» was answered (C-JHA on `cbb6c23`; at `4b3c360` the opening
+  reloaded the file first, T-JHA). The transform itself refuses a file that is not a JPEG (`openStdIOU()` in the
+  FreeImage fork checks the type before writing). V-JW and V-JHA flip the JPEG.
+- ✅ **I. «Save» in the save question asked from the thumbnails opens the files list's save panel** (run JLS):
   `askAboutFileSave()` answers «Save» with `PanelSaveImg()` (:67208), which in the thumbnails opens «Save indexed files
   list» (`PanelSaveSlideShowu()`, :46852); the image is not saved. The same at `4b3c360`, where the question came when
-  panel 12 opened, and on the fix of C, where it comes at «Perform operation». Open.
+  panel 12 opened, and on the fix of C, where it comes at «Perform operation». **Fixed by Marius in `d63fbd3` and
+  `f642557`**: «Save» opens the image save panel (`PanelSaveImg("img-save")` :46867) after `MenuReturnIMGedit()` has
+  shown the edited image (:67229, `f642557`, M). W-JLS opens it on the edited image; W-JLS2 and W-JXH (a batch from the
+  thumbnails with the focus on another file) save the edited file and leave the others untouched.
 - **J. «Discard» at panel 12's opening collapsed the selection, and «Crop image to selection» then cut the JPEG to 5x3
   px** (runs JCA and JCB at `4b3c360`; PH-JCA logs the crop's inputs): with two unsaved edits and a selection of
   40,40-440,280, the crop received 0,0-2,2, the relative coordinates 0 to 0.01, the floor of
@@ -545,7 +553,9 @@ after it, on Marius's picks.
   saw an empty image size there (PH2-JCA). The fix of C removes this route, since the edit now ends after the crop
   (C-JCA and PF-JCA, 408x248), and the routes of the fix that end an edit while a selection is shown keep it (C-JN2, a
   batch; C-JY2, «>>» + «Discard», then a crop of photo-b, 408x248). Other places that end an unsaved edit and then use
-  the selection were not checked. Open.
+  the selection were not checked. Marius's redo keeps this route closed (V-JCA, 408x248, before `d320d22`); since
+  `d320d22` a crop over an edit is refused, and the way out keeps the selection (X-JCH: «Reload image» + «Discard»,
+  then the crop, 408x248). Open: the cause.
 - **K. Two more actions write over the edited image's file without ending the edit** (read): «Resize/rotate/crop» (panel
   18, `BtnPerformSimpleProcessing()` :104843) when its save dialog overwrites the file or a batch has no destination
   folder, and «Apply viewport colour adjustments» (Shift+U, `filesListApplyColors()` :96400), which ends with an
@@ -554,11 +564,37 @@ after it, on Marius's picks.
   `terminateIMGediting()` does not drop the FreeImage image of a teleported or huge image, and from the thumbnails
   `RefreshImageFile()` reloads nothing, so after «Discard» and the flip (one file, or a batch with it marked) the image
   view showed the old edited image with its three undo actions over the flipped file, at `4b3c360` (T-JVT) and on
-  `cbb6c23` (C-JVT, C-JVB); in the image view the forced reload dropped it (JV). **Fixed in `5b78297`** on Marius's
-  pick: `terminateEditOfChangedFile()` drops it as «Create new image» does (`viewportQPVimage.DiscardImage()`,
-  `killQPVscreenImgSection()`, the huge undo levels), frees the shown bitmap so the image view loads the file, and
-  clears `currentImgModified` and `imgIndexEditing`, which `terminateIMGediting()` leaves set when only a FreeImage edit
-  exists. C2-JVT and C2-JVB show the flipped file.
+  `cbb6c23` (C-JVT, C-JVB); in the image view the forced reload dropped it (JV). **Fixed by Marius in `923e853` and
+  `f642557`** (first in `5b78297`, reverted): `terminateIMGediting("forced")` now ends a FreeImage edit (:17069): it
+  frees the shown section, the huge undo levels and the shown bitmap, so the image view loads the file, and clears
+  `currentImgModified` and `imgIndexEditing`. `923e853` asked for two FreeImage actions, and the teleport alone counts
+  one: a teleported image without another edit stayed shown over the flipped file with `currentImgModified` at 1
+  (V-JVT0, at `d63fbd3`; the same at `4b3c360`, T-JVT0), and a crop of a teleported JPEG left `currentImgModified` at 1
+  (V-JVC). `f642557` takes one action: W-JVT0 shows the flipped file, W-JVC clears the flag; V-JVT and V-JVB show the
+  flipped file.
+
+M to O turned up on 2026-12-14, while Marius's redo of C was checked; their lines are at `d320d22`.
+
+- ✅ **M. «Save» answered in the thumbnails wrote the edited image over the focused file** (run JXG, at `d63fbd3`): the
+  image save panel, its «Save image» (`BTNsaveImgPanel()`) and `SaveClipboardImage()` take the file from
+  `currentFileIndex`, which in the thumbnails is the focused entry. Photo-a edited twice, the focus on photo-b, Shift+H:
+  the question named photo-a, «Save» opened the save panel for photo-b, and «Save image» wrote photo-a's edit into
+  j-photo-b.jpg; QPV then held photo-b as the edited image. Before `d63fbd3` that «Save» opened the files list's save
+  panel (I). **Fixed by Marius in `f642557`**: `askAboutFileSave()` shows the edited image first (`MenuReturnIMGedit()`
+  :67229), as `ToggleThumbsMode()` does after its own question (:4848); W-JXH saves photo-a and leaves photos b and c
+  untouched. Every caller of `askAboutFileSave()` stops on «Save», so the switch to the image view leaves none
+  half-run (read).
+- ✅ **N. The files list's flips, rotations and crop asked with the focus on another file, and «Discard» kept the
+  edit** (run JXF, at `d63fbd3`): since `923e853` `coreQuickImageFilesListActions()` asked on every call; with the
+  focus on photo-b, «Discard» flipped photo-b and kept photo-a's edit, and «Save» there led to M. **Fixed by Marius in
+  `f642557`**: one file in the thumbnails asks only when the focus is on the edited file (:96547); W-JXF and W-JXG
+  flip photo-b without a question and keep the edit.
+- **O. After a files-list batch from the image view, or a flip from the thumbnails, the image view keeps the old
+  pixels** (runs JXE, JNE): no edit, photos a and b marked, Shift+H in the image view: both flipped on disk, the view
+  still unflipped (JXE); photo-a viewed, then panel 12 flips it from the thumbnails, then the image view: unflipped
+  (JNE). The bitmap in memory is reused for a file changed on disk, F's mechanism through two more routes. The same at
+  `4b3c360` (T-JXE, T-JNE); `5b78297` reloaded after the batch (C2-JXE), not after the flip (C2-JNE). With an edit that
+  ends, the view is right (V-JXD). Left as it is (Marius).
 
 ## Checked and found correct
 
@@ -671,7 +707,19 @@ After a second review: JN2 and JY2 (a selection through a batch and through «>>
 (a teleported image edited, from the thumbnails, one file and a batch), JVC (a crop of a teleported JPEG), JHA (an erase
 and an invert, then a flip), JO1 (one unsaved edit, its file not marked). Logs **T-…** of JHA, JVT and JO1 are at
 `4b3c360`, **C-…** on `cbb6c23`, **C2-…** on `5b78297` (IS, JF, JI to JM, JQ, JU, JV, JVB, JVC, JVT, JW, JX, JXB, JXC,
-JCA, JCB, JAO and JHA); **PH2-JCA** logs `defineRelativeSelCoords()` calls with an empty size, at `4b3c360`.
+JCA, JCB, JAO and JHA), both reverted; **PH2-JCA** logs `defineRelativeSelCoords()` calls with an empty size, at
+`4b3c360`.
+
+Marius's redo of C was run on 2026-12-14 with the same batches and thirteen more: JVT0 (the teleport alone, one
+FreeImage action), JXE (a files-list batch without an edit, from the image view), JXF and JXG (the files-list flip with
+the focus on another file, the question answered «Discard», and «Save» then «Save image»), JXH (the same as a batch,
+«Save» then «Save image»), JLS2 (JLS, then «Save image» and the files read back), JNE (no edit: panel 12's flip from
+the thumbnails of the image last viewed), JCE (a crop as the only edit), JCF (the files-list crop with the focus on
+another file), JCG (a crop after a save), JCH and JCI (the ways out: «Reload image» with «Discard», «Purge undo levels»
+after a save, then the crop), JCJ («Record undo levels» off, then the crop). **U-JF** is at `923e853`; **V-…** at
+`d66afe1` (IS, IU, JF to JT, without JH) and `d63fbd3` (the rest, and JH); **W-…** at `f642557`; **X-…** at `d320d22`;
+**T-JXE**, **T-JVT0** and **T-JNE** at `4b3c360`; **C2-JXE**, **C2-JVT0** and **C2-JNE** on `5b78297`. `cmp-u.sh`
+compares two logs with the bitmap handles, the ticks and the kit's paths masked.
 
 Not run: findings 14 to 18 and the small things marked «read»; anything on Windows. Under Wine, colour effects applied
 through GDI+ change no pixel, so the colour adjustments of the blur panels on normal images could not be measured
