@@ -125,6 +125,15 @@ passing A, B, D to F, H, J, M and O, and decision 10.
 also drops the second mnemonic of small thing a, whose wrong check stays (under each item). Open: the small things a,
 c, d, g and i to r, seen in passing A, B, D to F, H, J, M and O, and decision 10.
 
+**Status, 2026-12-14.** Marius reported that the insert-text preview ignores the alpha mask, which alpha painting
+shows. Run at `169384b` with a thirteenth kit (under «How this was checked»): the preview built the mask at the
+selection's size for a bitmap the size of the text box, which `QPV_SetBitmapAsAlphaChannel()` refuses, so the mask showed
+only for a box past the window's edge. It is fixed in `201f7f4`: a gradient mask read 18 to 237 across the box in the
+preview, 19 to 239 after Apply. The alpha masker behind that preview kept stale results: finding 36, new, fixed in
+`a968b74`. On Marius's answer, `312bfff` turns the mask off when panel 32 opens on a huge image, whose Apply applies
+none. The three are pushed, on his request; not run on Windows. Open: the small things a, c, d, g and i to r, seen in
+passing A, B, D to F, H, J, M and O, and decision 10.
+
 ## Terms
 
 - **A live tool**: a panel opened with `isImgLiveEditor=1`. It draws its effect over the image in the viewport (the
@@ -186,6 +195,7 @@ c, d, g and i to r, seen in passing A, B, D to F, H, J, M and O, and decision 10
 | 33 | A fill that fails leaks a copy of the image and keeps an expanded canvas | 23 | low | run | **fixed**, `803917a` |
 | 34 | The mask brush's grey gets about 5% lighter each time alpha painting ends, and is saved so | alpha tabs | medium | run | **fixed**, `a8033a0` |
 | 35 | With the toolbar shown, «Fill shapes» and «Insert text» put their colours' opacity in place of the mask brush's | 23, 32 | low | run | **fixed**, `2b02696` |
+| 36 | Insert text with an alpha mask: the preview keeps the previous text after an edit that keeps the box's size, and its old crop after a pan with the box past both window edges | 32 | low | run | **fixed**, `a968b74` |
 
 ## 1. With files marked, «Desaturate» and «Adjust image colours (legacy)» edit the whole image
 
@@ -1174,6 +1184,44 @@ fix (logs F3-APc, F3-APc-notb): 60 came back at each start in 23 and 32 with the
 70, and the toolbar hidden, as before. Batch AB on the same text (log F3-APab) gave the results of findings 29 and 34
 again. Painting's start now hands the mask's opacities to the brush tool (seen in passing I, fixed in `ce2a8f3`).
 
+## 36. Insert text: with an alpha mask, the preview keeps the previous text
+
+**Checked:** run TM.5, TM.6, TM.7, TM.9 (thirteenth kit, at `169384b`).
+
+The insert-text preview masks its text through the alpha masker, `realtimePasteInPlaceAlphaMasker()` (:15842 at
+`169384b`). The masker keeps its last result under the ID it is given (a string of the values the result depends on)
+and the size of the bitmap, and returns that result while both match, a failed one too (:15863-15864, :15910,
+:15919-15920). The ID that `livePreviewInsertTextinArea()` gives (:18289-18290) names the text's options but not the
+text, «Rotate text by 90°» or the crop of a text box that passes the window. The text box is the rendered text's own
+rectangle, which the mask spans. So, with a mask on:
+
+- an edit that keeps the box's size, such as a change to a line shorter than the longest, shows the previous text;
+- zoomed in, with the box past both window edges, a pan keeps the bitmap's size, and the preview keeps the old crop:
+  the mask stays where it was while the text moves.
+
+Either lasts until another value of the ID changes. Apply is not affected.
+
+**Runs at `169384b`** (logs H2-TMb, H3-TMc): a white image, the text and its background the same green, a linear
+gradient mask from 0 at the left to 255 at the right. In TM.5 the middle line of three went from MM to MMMM and back:
+with the mask on, a hash of the preview over the box stayed the same for all three (the mask itself was missing then,
+see the status of 2026-12-14); with it off, MMMM changed the hash and MM brought it back. In TM.7, two lines of twelve
+M at zoom 2.55 made a box from -112 to 1061 in a 950-pixel window; after a pan of 89 pixels the mask's weights across
+the box read 37, 74, 110, 147, 183, 220 where a freshly built preview read 18, 54, 91, 127, 164, 200. With `201f7f4`
+alone (logs F1-TMb, F1c-TMc) the mask showed, over the previous text and with the old crop.
+
+**Status: fixed in `a968b74`.** The ID carries `prevState`, the state the reused text bitmap was rendered from,
+«Rotate text by 90°», and the crop's offset inside the box (`objSel.dx - sx`, `objSel.dy - sy`), which stays 0 for a
+box in view (:18293 at `a968b74`). It does not carry the panel's text: within 50 ms of a preview,
+`livePreviewInsertTextinArea()` reuses its last render while the panel's values are already new (:18169 at `169384b`),
+so an ID built from the text would keep the old render under the new text, and the render 100 ms later (:18316) would
+get it back. With the fix (logs F3-TMb, F3-TMc, F3b-TMe): MM, MMMM, MM gave three hashes, the first and last equal;
+MMMM set within 50 ms of a preview (TM.6) showed the old text at once and its own 900 ms later; after the pan the
+weights read 18, 54, 91, … as in a fresh preview; ten 89-pixel moves of a box in view masked nothing again (TM.9: no
+cache miss, as at `169384b`). A first version keyed on the window's position masked again at every move (log F2b-TMe:
+ten misses) and was replaced before it was pushed. The time of a preview call changed by less than the runs' noise
+(TM.8: with the mask off, which the fix does not touch, the same call averaged 36 to 71 ms from one run to another). Not
+run on Windows.
+
 ## Small things
 
 ✅ marks a fixed one.
@@ -1512,7 +1560,8 @@ r. **`prevOpenedWindow[5]` and `[6]` are never read** (read): `createSettingsGUI
   keeping the preview off the result just applied (not run, intent not confirmed).
 - `DrawLineAreaBlendMode` is read back clamped to 26 by both readers (:50413, :53570): the cap of 24 noted with the
   symmetry fixes of 2026-11-02 is gone.
-- The insert-text preview's cache key lacks rotation by 90° and the blend mode, both applied after the cached bitmap.
+- The insert-text preview's cache key lacks rotation by 90° and the blend mode, both applied after the cached bitmap
+  (that is the text bitmap's cache; the alpha masker's, which comes after the turn, is finding 36).
 - Symmetry has no huge-image branch: its Apply converts the image first (`mergeViewPortEffectsImgEditing()`).
 - The transform tool's 90° and 270° turns agree between GDI+ and FreeImage (:22065-22067); `HugeImagesApplyPasteInPlace()`'s
   `mustCopy` covers the three view-aliasing cases.
@@ -1863,3 +1912,34 @@ after the fix. F-KLb journals 29 «Error loading INI settings» lines that H-KLb
 only in the first 2.5 s after the start (:74489 at `5e4c895`), and that run's first `klSeed()`, which reads the fill
 panel's settings before K.1.1 opens the panel, fell within them; they are the keys the batch does not set. Not run: as
 listed under L; Windows.
+
+**Thirteenth kit (2026-12-14, the mask preview and finding 36):** `.claude/scratch/text-mask-preview-2026-12-14/`, a
+copy of the scripts of the image-editing panels audit's kit (`image-editing-panels-2026-12-12/`) with `tests-tm.ahk` and
+`tm-patch.py` added; `tm-patch.py` logs a `[kit]` line when the insert-text preview reuses its last render and when the
+alpha masker misses its cache. `mkimages.py` also makes three white 480×320 images. The text and its background are the
+same green, so the text box is one solid block and a pixel's mask weight reads as 255 minus its red; the mask is a
+linear gradient, intensity A 0 and B 255. The grids read the preview layer (`2NDglHDC`) at 5×7 points of the box.
+Batches (the function is `testTM<letter>`):
+
+- **TMa**: TM.1 the box in view, the preview against Apply; TM.2 the selection turned by 30°; TM.3 zoomed until the box
+  passes the window's edge; TM.4 alpha painting from the gradient and the painted mask after it ends, at fit zoom and
+  zoomed in.
+- **TMb**: TM.5 the middle line of three MM, MMMM, MM, mask on and off; TM.6 MMMM set within 50 ms of a preview.
+- **TMc**: TM.7 two lines of twelve M past both window edges, an 89-pixel pan, then a fresh preview: intensity A 1, then
+  0 (the masker keeps one result, and turning the mask off and on comes back to the same ID).
+- **TMd**: TM.8 the time of one preview call, mask on and off: steady, after text edits and after 89-pixel moves of the
+  view (`prevDestPosX` moved directly: a real pan's redraw runs its own preview first).
+- **TMe**: TM.9 one line MM centred in a selection that stays in view while zoomed, ten 89-pixel moves of the view: the
+  masker's misses. The selection must stay in view: the ID's `getVPselIDs("saiz-vpos")` part changes whenever its edge
+  crosses the window's edge.
+- **TMf**: TM.10 a mask chosen in panel 32 on the normal image, then the panel opened again on a huge image.
+
+Logs in its `results/`: H-*, H2-*, H3-TMc and Hb-TMe at `169384b`; F1-*, F1b-TMc and F1c-TMc on the text `201f7f4`
+commits; F3-* and F3b-TMe on `a968b74`'s; F4-TMf on `312bfff`'s; F2-*, F2b-* and F2c-TMc on the first version of
+`a968b74`, keyed on the window's position. The texts were built over `169384b` by `build/mkfix.py` (steps 1 to 3) and
+`build/mkfix4.py`; each committed file has the sha256 of the text built for it, and each was loaded by stock AutoHotkey
+1.1.37.02 with `/iLib` and in full (`build/loadcheck.sh`). Under Wine each text line draws as one solid block (GDI+'s
+format conversion does nothing there), so text edits were tested by line lengths, not letters: H-TMb, which changed
+digits, saw no change at all. Of the TMc logs only H3, F1c, F2c and F3 hold: the earlier ones lack the pan's redraw or
+the fresh preview; H-TMe, F2-TMe and F3-TMe moved the selection's edge across the window's. Not run: Windows; Apply
+against the preview with the text turned; «Rotate text by 90°» in the ID (read).
