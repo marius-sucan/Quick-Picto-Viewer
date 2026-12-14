@@ -59797,7 +59797,10 @@ PanelInsertTextArea() {
          , editF12, PickuTextInAreaFontColor, PickuTextInAreaBgrColor, PickuTextInAreaBorderColor, uiPasteInPlaceAlphaDrawMode
 
     If (viewportQPVimage.imgHandle)
+    {
        PasteInPlaceAutoExpandIMG := 0
+       alphaMaskingMode := 1
+    }
 
     widu := (PrefsLargeFonts=1) ? 55 : 40
     ml := (PrefsLargeFonts=1) ? 35 : 24
