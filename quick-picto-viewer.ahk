@@ -96848,6 +96848,9 @@ EditResizeDimension(isWidth) {
       lastEditRHChange := A_TickCount
    Sleep, 5
    givenAngle := (ResizeRotationUser>0) ? ResizeRotationUser : 360 + ResizeRotationUser
+   If (AnyWindowOpen!=4)
+      givenAngle := 0
+
    If (ResizeKeepAratio=1)
    {
       If isWidth
