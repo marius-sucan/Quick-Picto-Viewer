@@ -46853,9 +46853,9 @@ BTNsetImgWallpaper() {
       BtnCloseWindow()
 }
 
-PanelSaveImg() {
+PanelSaveImg(dummy:=0) {
     Global userDestinationFolder, editF5, uiSaveFmtChoice, btnSaveImgNow, btnSaveImgAs, uiSaveFmtNoOptions
-    If (thumbsDisplaying=1)
+    If (thumbsDisplaying=1 && dummy!="img-save")
     {
        PanelSaveSlideShowu()
        Return
@@ -67213,7 +67213,8 @@ askAboutFileSave(msg:="", dontOpen:=0) {
                BtnCloseWindow()
                Sleep, -1
             }
-            SetTimer, PanelSaveImg, -150
+            fn := Func("PanelSaveImg").Bind("img-save") 
+            SetTimer, % fn, -150
          }
          r := 1
       } Else If (msgResult="Discard")
