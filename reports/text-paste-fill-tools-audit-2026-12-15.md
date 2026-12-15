@@ -1,0 +1,850 @@
+# Insert text, paste in place and fill selection area: audit, 2026-12-15
+
+Scope: three live image-editing tools, each followed from its panel to the pixels it writes:
+
+- **Insert text** (panel 32): `PanelInsertTextArea()` :59762, its handler `updateUIInsertTextPanel()` :60046, the preview
+  `livePreviewInsertTextinArea()` :18133, Apply `InsertTextSelectedArea()` :17969, the text renderer both share
+  (`coreInsertTextInAreaBox()` :13283), and the second renderer used on huge images (`coreInsertTextHugeImages()` :13680,
+  called by `HugeImagesApplyInsertText()` :21547).
+- **Paste in place** (panel 24) with **Transform selected area** (panel 31), which is the same panel and code
+  (`MainPanelTransformArea()` :50096, `updateUIpastePanel()` :49553, `corePasteInPlaceActNow()` :16003 for preview and
+  Apply, `PasteInPlaceSelectedArea()` :14207, `HugeImagesApplyPasteInPlace()` :22121).
+- **Fill selection area** (panel 23): `PanelFillSelectedArea()` :53215, `updateUIfillPanel()` :58308, the preview
+  (`coreFillSelectedArea()` :19272), Apply (`coreImageFillSelectedArea()` :19534, a separate implementation), the
+  huge-image preview (`livePreviewHugeImageFillSelArea()` :18979) and the huge-image Apply (the fill branch of
+  `HugeImagesApplyGenericFilters()` :22341).
+- What the three share: the alpha-mask tabs (`generateAlphaMaskBitmap()` :15601, `realtimePasteInPlaceAlphaMasker()`
+  :15842), `QPV_PrepareHugeImgSelectionArea()` :14831, and the DLL functions they call (`FillSelectArea`,
+  `DrawTextBitmapInPlace`, `SetBitmapAsAlphaChannel`, `MergeBitmapsWithMask`, the blend modes).
+
+Line numbers are `quick-picto-viewer.ahk` on `development` at `509d9f8`; `cpp:` means `QPV DLL source code/qpv-main.cpp`
+at the same commit. The audit changed no code.
+
+The three tools were part of `live-editing-panels-audit-2026-12-08.md`, which covered fifteen panels. Its findings,
+small things and «seen in passing» entries are not repeated here, and the ones Marius judged intended (its findings 10,
+13, 14, 16 and 17) are left alone. This audit read every line of the three chains and compared, control by control,
+what the panel shows, what the preview draws, what Apply writes on a normal image and what it writes on a huge image.
+
+Twenty-five findings, a list of small things, and three lists at the end: preview differences that look deliberate,
+things checked and found correct, and decisions to make before fixing. Each finding says how it was checked: **run**
+means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02, and the log is in the kit
+(under «How this was checked»); **read** means it follows from the code and was not run. Every finding has a run; the
+parts that are only read say so. Nothing was run on Windows. Each run carries a tag such as TF.9: the tags are listed
+with their logs at the end.
+
+## Terms
+
+- **A live tool**: a panel that draws its effect over the image in the viewport (the **preview**) and changes the image
+  only at **Apply**. The preview is drawn on its own window layer; the runs read colours from that layer and, after
+  Apply, from the image.
+- **Normal image / huge image**: QPV holds an image with GDI+ (normal) or, beyond GDI+'s limits, with FreeImage
+  (**huge-image mode**, `viewportQPVimage.imgHandle` set). The two have separate Apply code. «Convert / teleport viewport
+  image to FreeImage» (`MenuPerformTeleportToFIM()`) puts any image in huge-image mode, which is how the runs reached it.
+- **Greyed**: a control the panel's handler disables or hides for the current combination of options.
+- **The alpha-mask tabs**: the «Alpha mask» and «Paint mask» tabs the three panels add on normal images. A mask has a
+  **type** («No alpha mask», «Linear gradient», «Radial gradient», «Box gradient», «Image bitmap», «Custom shape»).
+  Only «Image bitmap» shows two more lists: the bitmap's source and its **colour channel** («Red», «Green», «Blue»,
+  «Alpha», «All grey»; the variable `alphaMaskBMPchannel`).
+- **Saved**: written to the registry under `PanelOptions` by the panel's settings writer and read back when a panel
+  opens. A variable that is not saved lasts until QPV exits.
+- **The masker**: `realtimePasteInPlaceAlphaMasker()`, the function that applies the alpha mask to what a tool is about
+  to draw. It keeps its last result.
+- **The hatch**: the chequered pattern drawn where a result is transparent, in the previews as in the viewport.
+- **A cache key**: a function that keeps its last result compares a string made of its inputs (the key) with the one
+  of the last call, and returns the kept result when they are equal. An input missing from the key leaves an old
+  result on screen.
+- **Blend-mode numbering**: the panels' lists start at 1 («None»); «Clip to alpha» is 24, «Replace» 25, «Behind» 26.
+  The DLL receives the list value minus 1.
+- **The kit**: the test scripts in `.claude/scratch/text-paste-fill-audit-2026-12-15/` that start the real app under
+  Wine, drive the panels and log what they do.
+
+## Summary
+
+| # | Finding | Tool | Harm | Checked | Status |
+|---|---------|------|------|---------|--------|
+| 1 | With the alpha mask's colour-channel list left on «Alpha», Apply fills nothing, or, inverted, the whole image; the preview shows a normal fill | fill | high | run | open |
+| 2 | That hidden list switches gradient and shape masks off (with «Invert mask» it hides everything); with a blend mode on it is ignored and blue is read | text, paste, fill | medium-high | run | open |
+| 3 | Huge image: «Crop manipulated image» with «Rectangle» crops with the fill panel's last shape | paste / transform | medium-high | run | open |
+| 4 | The text lines outside the window when the preview was rendered stay missing after a pan; with «Rotate text by 90°» lines in view are missing | text | medium | run | open |
+| 5 | Zoomed out, turned text is larger in the preview than Apply draws it | text | medium | run | open |
+| 6 | Huge image: bottom-aligned text with a positive line spacing is cut and misplaced | text | medium | run | open |
+| 7 | Huge image: gradients run upside down compared with normal images | fill | medium | run | open |
+| 8 | With an alpha mask and no blend mode, «Flip horizontally / vertically» do not reach the preview | paste / transform | medium | run | open |
+| 9 | Image with alpha, a blend mode on: the preview applies the opacity twice | paste / transform | medium | run | open |
+| 10 | «Auto-expand canvas» ignores a turned object when the live preview is off | paste / transform | medium | run | open |
+| 11 | «Original image size»: a skewed object is squeezed in the preview | paste / transform | low-medium | run | open |
+| 12 | With an alpha mask, the preview ignores «Roundness», «New random seed» and other shape options | fill | low-medium | run (those two), read (the others) | open |
+| 13 | The greyed «Border blur» slider sets the padding of every text line | text | low-medium | run | open |
+| 14 | «Draw only the border»: the border is blurred by «Text blur» on normal images and by «Border blur» on huge ones | text | low-medium | run (which blur is used), read (the pixels) | open |
+| 15 | The greyed «Soft edges» box still softens the edge | transform | low | run | open |
+| 16 | The greyed «Glass effect» list still applies; under «Replace» it is offered and ignored | paste / transform | low | run (greyed), read («Replace») | open |
+| 17 | A mask taken from the «Transformed object» does not follow the object's flips and turns | paste / transform | low | run (flip, «90°»), read (free turns) | open |
+| 18 | «Apply colour adjustments» is offered for a solid colour with a blend mode, and does nothing on a normal image | fill | low | run | open |
+| 19 | «No gradient tiling» does nothing for a linear gradient | fill | low | run | open |
+| 20 | «Erase background behind the object»: on an image without alpha the preview shows no erasing | fill | low | run | open |
+| 21 | Huge image: colour adjustments are previewed at full strength and applied at the colours' opacity | fill | low | run | open |
+| 22 | «Object blur» at 1: the preview shows no fill | fill | low | run | open |
+| 23 | An inverted fill switches «Auto-expand canvas» off for the three tools, and saves it | fill | low | run | open |
+| 24 | «Leet speak» leaves digits as they are and writes V for W | text | low | run | open |
+| 25 | «Protect alpha channel» with no blend mode protects nothing, unlike in the other tools | fill | low | run | open |
+
+## 1. Fill: with the colour-channel list on «Alpha», Apply fills nothing
+
+**Checked:** run TF.9, TF.58.
+
+The fill's Apply builds a black-and-white picture of the shape to fill (`carvePathFromBitmap()` with its last argument
+2, :19612) and uses it as the alpha of the colour layer (:19641):
+
+```
+rzA := QPV_SetBitmapAsAlphaChannel(gradientsBMP, maskBitmap, !FillAreaInverted, 0, alphaMaskBMPchannel)
+```
+
+The last argument is the alpha-mask tab's colour-channel choice. It is passed here for a mask QPV drew itself, which
+has no meaningful channels: the picture is an opaque white bitmap with the shape painted opaque black (:19853-19857).
+For 1, 2, 3 and 5 the DLL reads red, green or blue, which are equal in a grey picture. For 4, «Alpha», it reads the
+picture's alpha (`cpp:`134-135), which is 255 everywhere. Inverted for a normal fill, that gives the colour layer an
+alpha of 0 everywhere: nothing is filled. With «Invert selection area» the value is not inverted, the colour layer
+stays opaque everywhere and the whole image is filled, the selection included. «Erase background behind the object»
+uses the same argument once more (:19644).
+
+The list is shown only for the «Image bitmap» mask type (:49659-49661). Its variable starts at 5 (:284), is not saved,
+and keeps its value for the session, also after the mask type goes back to «No alpha mask» and in the other panels
+that have the tabs. So once «Alpha» was chosen anywhere, every fill on a normal image fails until QPV restarts or the
+list is found again. The preview does not use the picture (it clips the colour layer with the shape's path, :19486),
+so it keeps showing the fill. The legitimate case fails too: a fill masked by the image's own alpha channel
+(«Image bitmap», «Main image», «Alpha») is exactly the combination that fills nothing.
+
+**Run TF.9:** a white 480×320 image, selection 100,60-300,200, solid `00FF00`. As opened (the list at 5): the preview's
+green box was 199×139 and Apply's 198×138. Then, in the «Alpha mask» tab: type «Image bitmap», channel «Alpha», type
+back to «No alpha mask» (the list is hidden again). The preview's box was the same 199×139; after Apply the image had
+no green pixel, and no message was shown. With «Invert selection area»: every sampled pixel of the image was
+green (38400 samples), where the same fill with the list back on «All grey» left the selection white (31400 samples,
+the pixel 200,130 white).
+
+**Run TF.58**, the legitimate case: an image with alpha, a solid `FF0000` fill over an opaque white area, mask «Image
+bitmap» from the «Main image». With the channel «All grey» the preview showed the fill and Apply wrote red in the
+selection (how much cannot be compared under Wine: «What Wine cannot show»). With «Alpha» the preview showed red over
+the selection (148×79) and after Apply the selection had no red pixel.
+
+**Fix direction:** pass no channel (or 1) where the mask is QPV's own picture, at :19641 and :19644.
+
+## 2. The hidden colour-channel list governs masks it does not belong to
+
+**Checked:** run TF.18 (insert text, gradient mask), TF.51 (the fill's preview), TF.49 and TF.64 (transform, blend
+mode).
+
+Two more effects of the same list.
+
+**a. Gradient and shape masks.** `realtimePasteInPlaceAlphaMasker()` applies every mask through
+`QPV_SetBitmapAsAlphaChannel(…, alphaMaskBMPchannel)` (:15907). The gradient masks are drawn in opaque greys
+(:15772-15773), and «Custom shape» as opaque white on black (:15755-15760), so with the list on «Alpha» the DLL reads
+255 everywhere: the mask does nothing, and with «Invert mask» it hides the whole object. The list is hidden for these
+mask types, so nothing on screen explains it. Preview and Apply agree with each other here.
+
+**Run TF.18:** insert text, a green text block, «Linear gradient» mask from 0 to 255. With the list on «All grey» the
+block's red channel ran 233, 179, 125, 71 across four points in the preview and 233, 179, 124, 70 after Apply. With
+the list set to «Alpha» (hidden, the type still «Linear gradient»): 0 at all four points, preview and Apply: no mask.
+With «Invert mask» as well: all four points white in the preview and after Apply: the text was not drawn at all.
+**Run TF.51:** the fill's preview with the same mask over a solid `00FF00`: the green ran 51, 180, 255, 255 across four
+points with «All grey» and was 255 at all four with «Alpha». (The fill's Apply then fills nothing: finding 1.)
+
+**b. With a blend mode, the list is ignored.** When the transform or paste tool has a blend mode on, the mask is
+applied by `QPV_MergeBitmapsWithMask()` instead, called without a channel (:15905). Its `whichChannel` defaults to 0
+(:15095), and the DLL uses it as a byte offset into the pixel (`cpp:`1162), where 0 is blue. So an «Image bitmap» mask
+is read from the blue channel whatever the list says, unless the list is on «All grey», which converts the bitmap to
+grey first (:15706-15707).
+
+**Run TF.49:** the transform tool on the photo's lower-right part (white with a blue block), moved over a white area;
+mask «Image bitmap» from the «Transformed object», channel «Red». With «No blend mode» the blue block was hidden, in
+the preview and after Apply (red is 0 there). With «Multiply» the blue block was drawn, `0,0,255` at both sampled
+points, in the preview and after Apply. **Run TF.64**, the other way round: the photo's red block, the same mask and
+channel. With «No blend mode» it was drawn (`255,0,0` at two points); with «Multiply» both points were white, in the
+preview and after Apply: the red block, whose blue is 0, was hidden. A blue block drawn and a red one hidden with
+the list on «Red»: the mask is read from blue.
+
+The same call without a channel serves other tools' masks (:20642, :58100, :83017); they were not run.
+
+**Fix direction:** in the masker, pass the list's value only for an «Image bitmap» mask, and pass it to
+`QPV_MergeBitmapsWithMask()` too, translated to that function's offsets. Decision 1.
+
+## 3. Huge image: the transform tool's rectangular crop uses the fill panel's shape
+
+**Checked:** run TF.35, TF.56, TF.57.
+
+On a huge image the transform and paste tools hand their crop shape to `QPV_PrepareHugeImgSelectionArea()` as mode 4
+(:22480-22481, :22488). That function starts by sorting out the fill's and the crop's simple shapes (:14844-14849):
+
+```
+If (mode=3 && FillAreaShape=3 && FillAreaEllipseSection<1440 || mode=4 && PasteInPlaceCropSel=1)
+   mode := 3
+Else If (mode=3 && FillAreaShape=1 || mode=4 && PasteInPlaceCropSel=1)
+   mode := 0
+Else If (mode=3 && FillAreaShape=3 || mode=4 && PasteInPlaceCropSel=3)
+   mode := 1
+```
+
+`mode=4 && PasteInPlaceCropSel=1`, the crop's «Rectangle», stands in the first test as well as in the second, where it
+belongs. The first one wins: the mode becomes 3, the fill tool's, and the shape is then built from `FillAreaShape`
+(:14956), the fill panel's shape list. While that variable is 1 the result is still a rectangle. After the fill panel
+was used with another shape in the session, or opened on an elliptical or freeform selection (:53226-53231), the
+transform tool's rectangle is cropped as an ellipse, a triangle or the custom shape. The preview builds its crop from
+`PasteInPlaceCropSel` (:16274) and shows the rectangle.
+
+The crop is on without the user asking whenever the transformed selection was turned: on a huge image the panel then
+ticks «Crop manipulated image» itself with «Rectangle» and the selection's angle (:50129-50136, :50308-50310).
+
+**Run TF.35:** a huge image; the fill panel opened, its shape list set, the panel closed with Cancel; then the
+transform tool on the photo's red block, «Crop manipulated image» ticked, shape «Rectangle», the object moved over a
+white area. With the fill's list left on «Rectangle»: the four corners and the centre of the object were red, in the
+preview and after Apply. With the fill's list left on «Ellipse»: the preview showed the four corners red; after Apply
+the four corners kept the original image (black, white, white and blue at the sampled points) and only the centre was
+red.
+
+**Run TF.57** (and TF.56), the crop tab untouched: a rectangular selection inside the red block, turned by 20°, opened
+the panel with the crop ticked, «Rectangle» and the angle 20. The red along image rows 180, 210 and 240 was at columns
+247-269, 239-321 and 282-313 in the preview, in both runs. After Apply with the fill's list on «Rectangle»: 247-282,
+236-323 and 283-312, the turned rectangle. With the fill's list on «Ellipse»: 244-296, 235-326 and 268-312, an
+ellipse.
+
+**Fix direction:** drop `|| mode=4 && PasteInPlaceCropSel=1` from the first test.
+
+## 4. Insert text: lines outside the window at render time stay missing
+
+**Checked:** run TF.29 (after a pan), TF.46 («Rotate text by 90°»).
+
+For speed, the preview does not render the text lines that fall outside the window: `coreInsertTextInAreaBox()` gets
+the window's top and bottom as offsets inside the selection (:18177-18181) and renders only the first two characters
+of a line beyond them, to keep its height (:13425, :13443). The preview keeps the resulting bitmap and reuses it while
+its inputs are the same (:18169). The view's position was meant to be one of them when lines were left out (:18167):
+
+```
+thisPos := (skippedLines>0) ? "a" prevDestPosY zoomLevel : 0
+```
+
+but `skippedLines` is set to 0 (:13406) and never counted up, so the view's position is never part of the key. After
+a pan the old bitmap is drawn at the new place, with empty space where the lines that were outside the window should
+be. They come back only when something else in the key changes (the text, an option, the selection's size).
+
+**Run TF.29:** a 480×320 image at zoom 6, ten lines of text filling the selection, top aligned, per-line background
+(so each line is a solid block). «Bold» was unticked at that view, which renders the text there; the window showed
+image rows 99 to 220. Along one window column the text was drawn from the top to row 707, the last row the layer
+shows. After six steps down
+(image rows 188 to 309) the text ended at window row 186, which is image row 219, the first view's bottom; it stayed
+so 2.5 s later. A fresh render at that view drew it to window row 498 (image row 271). Panning up from that fresh
+render showed the opposite gap: at image rows 40 to 160 the preview showed no text at all, and at rows 10 to 131 only
+the first line. Apply wrote all ten lines (image rows 10 to 269).
+
+**With «Rotate text by 90°»** lines are missing without any pan. The lines are left out by their place before the
+turn, against the window's vertical range (:13410 switches this off for a turned selection and for centred text, but
+not for `TextInAreaVerticalia`). After the turn those rows are columns, so the test drops lines that are in view.
+
+**Run TF.46:** the same image and zoom, ten lines turned by 90°: along one window row the preview had the text from
+x 0 to 225 and from 551 to 711, with a gap of two lines in between; Apply wrote that image row from x 10 to 279
+without a gap.
+
+**Fix direction:** count the lines left out in `skippedLines`, so the key holds the view when it matters, and do not
+leave lines out with `TextInAreaVerticalia=1`. The first makes a zoomed-in preview render again at each pan step.
+Decision 2.
+
+## 5. Insert text: turned text is larger in the preview when zoomed out
+
+**Checked:** run TF.1, TF.2; controls TF.1b, TF.3.
+
+Text turned by «Rotate text by 90°» or by a turned selection is drawn at its own size unless it is larger than the
+selection, in which case it is shrunk to fit. Apply decides that in image pixels (:18042-18047). The preview has the
+turned bitmap at a reduced size (the text is rendered with a smaller font for speed, factor `scaleuPreview`, :13331)
+and the selection in window pixels, and compares the two as they are (:18213-18218):
+
+```
+ppw := Round((max(kW, kH) * zoomLevel) * scaleuPreview)
+bW := (kW>imgSelW) ? imgSelW : ppw
+bH := (kH>imgSelH) ? imgSelH : ppw
+```
+
+`kW` and `kH` are bitmap pixels, `imgSelW` and `imgSelH` window pixels. When the bitmap is wider in its own pixels
+than the selection is on screen, although on screen it would fit, the preview takes the «too large» branch and
+`calcIMGdimensions()` then scales the text up to the selection's width (it enlarges whatever fits, `lib/Gdip_All.ahk`
+:9266-9274). That needs `zoomLevel × scaleuPreview` below 1. The factor grows with the font size and shrinks with
+the zoom (:13308-13315), so the condition holds for a zoomed-out image and a font that is not large for it: at zoom 0.5
+for sizes up to about 60, at zoom 0.2 up to about 250, and at any zoom below 1 for sizes under 14.
+
+**Run TF.1:** a 4800×3200 image shown whole (zoom 0.095), selection 1000,800-2000,2300, six lines at font size 100,
+«Rotate text by 90°»: the preview's text box measured 989×463 image pixels, the selection's full width; Apply drew
+792×392. With the box unticked (TF.1b) the two agreed: 379×800 and 392×792. **TF.2**, the box unticked and the
+selection turned by 30°: 968×1179 in the preview, 728×872 after Apply. **TF.3**, a 480×320 image at zoom 0.95 with
+«Rotate text by 90°»: 160×80 and 161×79, no difference (there the product is above 1).
+
+**Fix direction:** compare `kW * zoomLevel * scaleuPreview` with `imgSelW`, and the same for the height. No cost.
+
+## 6. Huge image: bottom-aligned text with a positive line spacing is cut
+
+**Checked:** run TF.6.
+
+The two text renderers place bottom-aligned lines differently. Both start below the box and step up; a guard puts the
+first line (the last line of text) flush with the bottom (:13517-13522 and :13806-13811):
+
+```
+thisY := thisY - imgH - lnSpace
+If (thisY>prevY)
+   thisY := maxH - imgH
+```
+
+In `coreInsertTextInAreaBox()` `prevY` starts at 0 (:13406), so the guard fires for the first line. In
+`coreInsertTextHugeImages()` it starts at the box's height (:13728), the guard does not fire, and the first line sits
+one line spacing above the bottom. The box's height is then reduced by the line spacing (:13850), which fits a
+negative value and is wrong for a positive one: the box comes out one spacing too short, the last line passes its
+bottom, and `DrawTextBitmapInPlace` drops the rows outside (`cpp:`1271-1273).
+
+The line spacing in question is «Line spacing» minus twice the line's padding, or «Line spacing» itself with a
+per-line background (:13701). It is positive whenever the slider is above the padding.
+
+**Run TF.6:** selection 40,40-440,280, two lines at font size 40 (each 53 rows high), bottom aligned, per-line
+background. Line spacing 40, normal image: the lines at rows 134-186 and 227-279. The same image in huge-image mode:
+174-226 and 267-279: the last line 13 rows high instead of 53, and the first 40 rows lower. Line spacing 0 and -20
+gave the same rows in both modes (174-279 and 194-279), and top-aligned text with spacing 40 was right on the huge
+image (40-92, 133-185). On a huge image the preview is drawn by the other renderer (:18181), so it shows the text
+whole (read; the huge preview was not measured in this run).
+
+**Fix direction:** start `prevY` at 0 in the huge renderer and drop the correction at :13850, or apply it only when
+the line spacing is negative.
+
+## 7. Huge image: gradients run upside down
+
+**Checked:** run TF.22; control TF.25.
+
+On a normal image a linear gradient at angle 90 runs from the first colour at the top to the second at the bottom. On
+a huge image the same settings give the first colour at the bottom. The huge Apply draws the gradient with GDI+
+(:22405), locks its bits (:22418) and hands them to `FillSelectArea`, which copies row by row (`cpp:`1042) into
+FreeImage's buffer. GDI+ stores the top row first and FreeImage the bottom row first, and nothing flips the gradient
+in between. The huge-image preview flips its own gradient to match (:19034), so preview and Apply agree with each
+other; what differs is the direction between normal and huge images, and between the huge image and the gradient
+thumbnail in the panel's «Fill» tab, which is drawn unflipped (:49797-49803). The same holds for anything vertical in
+a gradient: the angle's sign, the vertical offset set by dragging in the thumbnail, the centre of a radial or box
+gradient.
+
+**Run TF.22:** selection 100,60-300,260, linear gradient `000000` to `FFFFFF`, angle 90. Brightness down the middle
+column at seven rows, normal image: 13, 51, 90, 128, 166, 204, 243 in the preview and the same within 1 after Apply.
+The same image in huge-image mode: 240, 203, 164, 126, 87, 50, 11 in the preview and after Apply. **TF.25** (control):
+zoomed in with the selection past the window's bottom, the huge preview still matched its Apply.
+
+**Fix direction:** flip the gradient before the huge Apply and drop the preview's flip. Decision 3.
+
+## 8. Paste / transform: with an alpha mask, flips do not reach the preview
+
+**Checked:** run TF.11 (transform), TF.33 (paste in place).
+
+With an alpha mask on and no blend mode, the object is masked right after it is flipped and turned (:16111-16132).
+The masker keeps its last result under a key the caller builds (:16124):
+
+```
+thisIDu := "a" previewMode PasteInPlaceBlurAmount PasteInPlaceToolMode PasteInPlaceOrientation VPselRotation getAlphaMaskIDu() opacityExtra PasteInPlaceOpacity
+```
+
+The flips, the skew and «Soft edges» change the object and are not in it; the masker adds only the bitmap's size
+(:15863). A flip keeps the size, so the masker returns the masked object from before the flip, and the panel's own
+cache then keeps that until another option changes. Apply does not use the cache (:15919-15920) and flips.
+
+**Run TF.11:** the transform tool on the photo's upper-left part, whose red block is on the left. Without a mask,
+«Flip horizontally» moved the red from image columns 2-157 to 81-239 in the preview. With a «Linear gradient» mask on,
+ticking the box left the red at 2-157; Apply wrote it at 80-238. **TF.33:** «Paste in place» of a second photo with
+the mask on: the red stayed at columns 0-159 in the preview after the flip; Apply wrote it at 320-478.
+
+**Fix direction:** add `PasteInPlaceOrientFlipX`, `PasteInPlaceOrientFlipY`, `shearImgX`, `shearImgY` and
+`PasteInPlaceBlurEdgesSoft` to the key.
+
+## 9. Paste / transform on an image with alpha: the opacity counts twice in the preview
+
+**Checked:** run TF.12, TF.21, TF.34.
+
+With a blend mode on, the object is blended into a copy of the background, and the opacity slider is part of that
+blend (:16244-16245). On an image that has an alpha channel the preview then draws the background and, over it, the
+blended copy with the opacity once more (:16285-16299):
+
+```
+thisOpacity := (PasteInPlaceOpacity>255) ? 1 : PasteInPlaceOpacity/255
+r1 := trGdip_DrawImage(A_ThisFunc, G2, thisBMP, imgSelPx, imgSelPy,,,,,,, thisOpacity)
+```
+
+Apply, and the preview on an image without alpha, draw the blended copy at full opacity (:16307-16309). So at 50% the
+preview shows a quarter of the effect.
+
+**Run TF.21:** an image with alpha, a red block transformed over a white area, «Multiply», opacity 128, no mask: the
+preview showed `255,191,191`, Apply wrote `255,127,127`. With «No blend mode» the two agreed. **TF.12**, the same with
+a gradient mask on, which lightens the result: on the image with alpha `255,223,223` in the preview and `255,190,190`
+after Apply; on the photo without alpha `255,191,191` and `255,190,190`. **TF.34:** «Paste in place» on the image with alpha, «Multiply», opacity 128:
+a black area of the pasted photo was `191,191,191` in the preview and `127,127,127` after Apply.
+
+**Fix direction:** draw `thisBMP` at full opacity in that branch when a blend mode is on.
+
+## 10. Paste / transform: «Auto-expand canvas» ignores a turned object when the live preview is off
+
+**Checked:** run TF.39.
+
+Before Apply expands the canvas it works out where the object will land (`testAllowOutsidePasteInPlace()` :14178).
+For a turned object it needs the turned size, and it takes the fact that the object is turned from the last preview
+(:14187, :14195):
+
+```
+If (VPselRotation>0 && prevPasteInPlaceVPcoords[5]=1 && !viewportQPVimage.imgHandle)
+```
+
+`prevPasteInPlaceVPcoords` is written only by the preview (:16184), and the preview returns before that when the live
+preview is off (:16028). With the «Live preview» button off, the array holds what the last drawn preview left, usually
+«not turned»: the object's unturned size is used, the canvas is not expanded, or not enough, and the turned object's
+corners are cut at the image's edge.
+
+**Run TF.39:** the transform tool on a 160×100 area near the photo's lower-right corner, «Original image size»,
+«Auto-expand canvas» ticked, the object turned by 45°. With the live preview on, Apply grew the image from 480×320 to
+484×384. With the live preview switched off before the turn, the image stayed 480×320.
+
+**Fix direction:** decide from `VPselRotation` and the skew, which are known without a preview.
+
+## 11. Paste / transform, «Original image size»: a skewed object is squeezed in the preview
+
+**Checked:** run TF.30.
+
+With «Original image size» Apply draws the object at the size of the bitmap it ends with, after turn and skew
+(:16410-16411). The preview works its size out again from the untouched object, counts a turn (:16427-16433) and
+leaves the skew out, then draws the skewed bitmap into that smaller box (:16323). The skew is set by a drag in the
+viewport (:10519-10521).
+
+**Run TF.30:** the transform tool on the photo's 240×160 upper-left part, «Original image size». Unskewed, the red
+block measured 160×106 in the preview. With a horizontal skew of 0.5 the preview's red still measured 160×106 (with
+fewer red samples); Apply wrote it 212×106.
+
+**Fix direction:** in the preview take the skewed and turned bitmap's own size times its scale, as Apply does.
+
+## 12. Fill: with an alpha mask, the preview ignores «Roundness»
+
+**Checked:** run TF.40 («Roundness»), TF.53 («New random seed»); read for the other options.
+
+The same kind of key as in finding 8, in the fill's preview (:19505). It holds the colours, the gradient, the blend
+mode, the selection and the shape's number, but not what shapes the shape: `FillAreaRectRoundness`,
+`FillAreaEllipseSection`, `FillAreaCurveTension`, the points of a custom shape; nor the pattern
+(`FillAreaWelcomePattern`), the gradient's centre (`clrGradientCoffX`, `clrGradientCoffY`), or the pattern's seed:
+«New random seed» clears the gradient's cache only (:47580-47581). With a mask on, the preview keeps the old shape
+until another option changes. Apply does not use the cache.
+
+**Run TF.40:** «Rounded rectangle», solid `00FF00`, «Linear gradient» mask. At «Roundness» 4 a point near the
+selection's corner was filled in the preview (`0,201,0`). At 98 it was still `0,201,0`; Apply left that point white.
+Without the mask the preview followed: the point was empty at 98. **Run TF.53:** a «Random squares» pattern fill:
+without a mask «New random seed» changed the preview (a hash of its colours over the selection went from 1036876574 to
+1147683466); with the mask on the hash was 1922700245 before and after.
+
+**Fix direction:** add those variables to the key (and a counter the seed button bumps).
+
+## 13. Insert text: the greyed «Border blur» slider sets every line's padding
+
+**Checked:** run TF.5, TF.8.
+
+Each text line is rendered with a padding around it, where the border and the blur can spread. Both renderers take it
+from the larger of the two blur sliders (:13324-13325, :13695-13696):
+
+```
+thisBlurAmount := (TextInAreaDoBlurs=1) ? max(TextInAreaBlurAmount, TextInAreaBlurBorderAmount) // 2 : 0
+obs := borderSize := (TextInAreaBorderOut>1) ? TextInAreaBorderSize//2 + thisBlurAmount : thisBlurAmount
+```
+
+With «No border» the «Border blur» slider is greyed (:60117) and its value still counts. The padding widens each
+line's background, moves the lines apart or together, and narrows the width the text wraps at.
+
+**Run TF.8:** with «No border» and «Apply blur effect» ticked, the «Border blur» slider's enabled flag was 0 once the
+«Colours» tab was shown. **TF.5:** two lines at font size 40 with a per-line background, «Text blur» 2: with the greyed
+slider at 1 the text's box was 157×109 after Apply (158×110 in the preview); with it at 200 the box was 355×279
+(356×278).
+
+**Fix direction:** use `TextInAreaBlurBorderAmount` only when `TextInAreaBorderOut>1`.
+
+## 14. Insert text, «Draw only the border»: another slider blurs the border on huge images
+
+**Checked:** run TF.20 (which amount each renderer uses, logged by lines the kit adds); the pixels are read: under
+Wine a blurred text bitmap is drawn without its soft edge.
+
+With «Draw only the border» the normal renderer picks the border's bitmap as the line's bitmap (:13461) and blurs it
+with the «Text blur» amount (:13484-13485); the block that uses «Border blur» is skipped in this mode (:13546). The
+huge renderer blurs the border's bitmap with «Border blur» (:13769-13770). Both sliders are enabled. On a huge image
+the preview is drawn by the normal renderer, so the preview and Apply use different sliders. With «Unified block» as
+well, the normal renderer blurs the finished block, which then holds only borders, with «Text blur» (:13642-13643;
+read).
+
+**Run TF.20:** «Centred» border, «Draw only the border», «Text blur» 40, «Border blur» 5. Normal image: the border's
+bitmap was blurred by 40 at Apply (by 26, the reduced value, in the preview). Huge image: by 26 in the preview, by 5
+at Apply.
+
+**Fix direction:** decision 4: which slider governs a border drawn alone.
+
+## 15. Transform: the greyed «Soft edges» box still softens the edge
+
+**Checked:** run TF.24.
+
+«Soft edges» is enabled only while «Image blur» is above 1 (:49571-49572). The transform tool cuts its object to the
+shape of the selection it came from, for an elliptical, turned or hollow selection also without any blur (:16101),
+and softens that cut whenever the box is ticked (:14530-14531):
+
+```
+thisAmount := (PasteInPlaceBlurEdgesSoft=1) ? thisAmount//4 + 4 : 0
+```
+
+With «Image blur» at 0 that is 4, and it also moves the cut inwards.
+
+**Run TF.24:** an ellipse inside the photo's red block, transformed over a white area, «Image blur» 0. The box was
+disabled in both runs. Saved unticked: the ellipse's edge was hard after Apply (along one row, white at column 196
+and pure red at 200). Saved ticked: the edge ran white, `255,245,245`, `255,143,143`, `255,41,41`, red from column
+200 to 208, and the solid red area in the preview shrank from 139×87 to 129×78.
+
+**Fix direction:** soften only when `PasteInPlaceBlurAmount>1`, or leave the box enabled for the transform tool.
+Decision 5.
+
+## 16. Paste / transform: the greyed «Glass effect» list still applies
+
+**Checked:** run TF.28 (greyed and applied); read for «Replace».
+
+The list is enabled while the blend list is not on «No blend mode» (:49606-49607). The code decides by the blend mode
+it will really use (:16031, :16213-16217), and on an image with alpha «No blend mode» with «Protect alpha channel»
+is blended as «Clip to alpha» (`protectAlphaBlendMode()` :15275). The glass blur then runs with the list greyed. In
+the other direction, «Replace» leaves the list enabled and the code excludes it (:16213).
+
+**Run TF.28:** an image with alpha, «No blend mode», the glass list saved as «Strong»; the list was disabled. With
+«Protect alpha channel» ticked the list stayed disabled, and the preview blurred the background by 171 and Apply by
+180, the «Strong» value, blending as mode 24.
+
+**Fix direction:** enable the list by the same test the code uses. Decision 5.
+
+## 17. Paste / transform: a mask taken from the «Transformed object» does not follow it
+
+**Checked:** run TF.41 (flip), TF.52 (the «90°» orientation); read for a free turn.
+
+The mask type «Image bitmap» can take its bitmap from the «Transformed object». It is read from the object as it was
+before the panel's changes (:15651-15652), stretched to the size of the object after them, and applied to the
+flipped and turned object (:16111-16132). The mask is not flipped or turned with it. The mask's own «Angle» slider
+turns it, but there is nothing for a flip or for the 90° orientations, and a 90° turn stretches the mask across the
+swapped sides.
+
+**Run TF.41:** the photo's lower-right part (white with a blue block on the right), masked by its own red channel,
+which hides the blue block. Unflipped: no blue in the preview, none after Apply. With «Flip horizontally» saved before
+the panel opened: the left half of the blue block was drawn (image columns 2-78 in the preview, blue at 40,250 after
+Apply) and the object's white area on the other side was hidden instead. **Run TF.52:** the same object with the
+«90°» orientation and «Fill selection area entirely»: unturned, no blue in the preview or after Apply; turned, blue
+was drawn at image columns 2-78 in the preview and 0-80 after Apply.
+
+**Fix direction:** give the mask the object's flips and orientation when its source is the object. Decision 6.
+
+## 18. Fill: «Apply colour adjustments» is offered where it does nothing
+
+**Checked:** run TF.27.
+
+The box is enabled, and the blend list's label becomes «Blending mode + FX», for a glass effect, for any fill mode
+other than a solid colour, or for a blend mode other than «None», «Replace» and «Behind» (:58330, :58347). On a normal image the
+adjustments are applied in two places only: to the gradient, pattern or texture (:19390-19391, :19581-19582) and to
+the blurred background of the glass effect (:19432-19433, :19627-19632). A solid colour with a blend mode and no
+glass passes neither. On a huge image the same settings do adjust the result (:22494), which is probably where the
+panel's rule comes from.
+
+**Run TF.27:** normal image, solid colour, «Multiply», no glass, the box ticked, brightness 100: the box was enabled
+and the label read «Blending mode + FX», and `applyPersonalizedColorsBMP()` was not called once, neither for the
+preview nor for Apply. With a linear gradient it was called for both.
+
+**Fix direction:** decision 7: adjust the blended result on normal images too, or enable the box only where it acts.
+
+## 19. Fill: «No gradient tiling» does nothing for a linear gradient
+
+**Checked:** run TF.23.
+
+The tiling list is shown for every gradient. For a linear one its value reaches GDI+ through
+`clampInRange(FillAreaGradientWrapped - 1, 0, 3, 1)` (:19732); with the last argument 1 that function wraps a value
+above the range round to the lowest (:79495-79500), so «No gradient tiling» becomes «Tiled gradient». (GDI+ has no
+untiled mode for linear brushes.) The radial and box gradients get the value unchanged and do stop. The alpha mask's
+linear gradient is built the same way (:15783; read).
+
+**Run TF.23:** linear gradient `000000` to `FFFFFF` at scale 30. Brightness along the gradient at thirteen points,
+with «No gradient tiling»: 237, 45, 107, 174, 237, 45, 107, 174, 237, 45, 107, 174, 237 in the preview. With «Tiled
+gradient»: the same thirteen values. Apply gave 234, 43, 106, 170, … for both.
+
+**Fix direction:** decision 8: hide the entry for linear gradients, or fill the area beyond the gradient with its
+end colours.
+
+## 20. Fill: «Erase background behind the object» does not show in the preview of an image without alpha
+
+**Checked:** run TF.32.
+
+With the box ticked, the fill replaces the image under the shape, so a half-transparent colour leaves the image
+half-transparent there. The preview shows that by drawing a hatch under its result, but only when the image already
+has an alpha channel (:19446-19447). On an opaque image there is no hatch; the half-transparent result is drawn over
+the image, which shows through, and the preview looks like an ordinary half-transparent fill. Apply erases, and marks
+the image as having alpha (:19597-19598). The huge-image preview draws the hatch in every case (:19075-19077).
+
+**Run TF.32:** `00FF00` at opacity 100 over a white area, the box ticked. On the opaque photo the preview layer was a
+flat `0,100,0` at six points; on the image with alpha it alternated between `144,244,144` and `10,110,10`, the hatch.
+After Apply both images had `0,255,0` at alpha 100 there.
+
+**Fix direction:** draw the hatch whenever «Erase background behind the object» is ticked.
+
+## 21. Huge image: the fill's colour adjustments are previewed at full strength
+
+**Checked:** run TF.26 (one usable point).
+
+After a blended fill on a huge image the colour adjustments are applied to the result with an opacity. The preview
+uses the first colour's opacity for a solid colour and 255 for a gradient (:19095-19097); Apply uses, for a gradient,
+the larger of the two colours' opacities (:22496).
+
+**Run TF.26:** a gradient with both opacities at 100, «Multiply», brightness 100, over a white area: the preview
+showed `255,255,255` at the sampled point and Apply wrote `209,209,209`. The other two points lay on black and were 0
+in both.
+
+**Fix direction:** one rule for both; Apply's looks like the intended one.
+
+## 22. Fill: «Object blur» at 1 empties the preview
+
+**Checked:** run TF.31.
+
+A negative «Object blur» fills around the shape instead of inside it. The preview decides the side twice, with two
+different thresholds: `ainvertus := (FillAreaBlurAmount>1) ? 1 : 0` when it cuts the colour layer (:19331, :19361) and
+`FillAreaBlurAmount>0` when it cuts the blended result (:19456). At exactly 1 the first cut takes the negative side
+and the second the positive one, and nothing is left. Apply tests `FillAreaBlurAmount<0` (:19613).
+
+**Run TF.31:** solid `00FF00`. At 2 the preview and Apply both showed the fill. At 1 the preview showed the image
+unchanged at two points inside the selection; Apply filled them. (At -1 the preview was empty inside, as a negative
+value means; Apply could not be judged under Wine, which leaves `Gdip_BitmapApplyInvert()` without effect.)
+
+**Fix direction:** `FillAreaBlurAmount>0` at :19331.
+
+## 23. Fill: an inverted fill switches «Auto-expand canvas» off for the three tools
+
+**Checked:** run TF.48.
+
+The canvas cannot expand for an inverted selection, so the panel greys «Auto-expand canvas» (:58344) and Apply sets
+its variable to 0 (:58550-58551, again at :18325-18326). The variable is the saved setting itself, shared by the
+fill, text and paste panels, and the fill's settings writer, armed 350 ms earlier (:58464), saves it while it is 0.
+The box in the panel stays ticked.
+
+**Run TF.48:** «Auto-expand canvas» saved as 1, «Invert selection area» ticked. Before Apply: variable 1, registry 1,
+the box greyed. After Apply, the panel left open: variable 0, registry 0, the box still showing a tick. «Insert text»
+opened next had the option off.
+
+**Fix direction:** use a local copy in the two Apply functions.
+
+## 24. Insert text: «Leet speak» leaves digits unchanged and writes V for W
+
+**Checked:** run TF.19.
+
+The table (:13258) maps letters to digits and digits to letters, and V and W to each other. `applyTextTransform()`
+applies the pairs one after another to the whole text (:13267-13268), in the order the table is walked: `!`, the
+digits, `?`, then the letters. Each digit becomes its letter and that letter then becomes the digit again; V becomes W
+and then every W, the new ones included, becomes V. The same function serves the «Apply case» button and the
+rendering.
+
+**Run TF.19:** `VW vw 1234567890 ABEGIOSTZ` became `VV VV 1234567890 483610572`.
+
+The V and W half is in `bug-audit-2026-08-27.md` and the three audits before it, and is still there; the digits are
+new.
+
+**Fix direction:** transform character by character in one pass.
+
+## 25. Fill: «Protect alpha channel» with no blend mode protects nothing
+
+**Checked:** run TF.37.
+
+In insert text, paste in place, the lines and the brushes, the box with «No blend mode» blends as «Clip to alpha» on
+an image with alpha (`protectAlphaBlendMode()` :15275, used at :17987 and :16031; `63d9c32` brought text, lines and
+brushes in line with the paste). The fill has its own box (`FillAreaCutGlass`, :53304) and passes the blend list's value as it is (:19326, :19564); with «No blend
+mode» the DLL ignores the request (`lib/blend-modes.h` :273). So the same two settings clip in the other tools and
+fill everything here.
+
+**Run TF.37:** an image with alpha, a solid `0000FF` fill over a block whose alpha is 128, «No blend mode». With the
+box unticked and with it ticked the block came out `0,0,255` at alpha 255.
+
+**Fix direction:** decision 9: is the fill meant to follow the other tools?
+
+## Small things
+
+✅ marks a fixed one.
+
+a. **Opening a panel changes the selection for good** (run TF.38, TF.43). «Insert text» sets the selection's type to
+   a rectangle when it opens (:59786) and does not put it back: an elliptical selection was a rectangle after Cancel.
+   The transform panel replaces a turned ellipse 100,60-300,200 by the box of its shape, unturned, with fractional
+   coordinates (113.716743,59.999996-286.716743,199.999996), and Cancel leaves that; «Paste in place» squares the
+   selection the same way, leaves it so after Cancel, and makes no record in the selection history. The fill panel
+   left the selection as it was.
+
+b. **The font picker changes an odd size** (read). «Font picker» hands the dialog half the size and doubles what
+   comes back (:60012, :60028): 25 becomes 24 when the dialog is confirmed without a change. It also redraws the
+   preview without running the panel's handler, so the border's limit (:60056-60057) is not applied until the next
+   change.
+
+c. **«Text margins» replaces the padding instead of adding to it** (run TF.50). Any value above 1 becomes the line's
+   padding in place of the one worked out from the border and the blur (:13326-13327); 1 is ignored. A margin smaller
+   than half the border cuts the border at the line's edge. With a «Centred» border of 40 px in the text's colour, two
+   lines measured 195×185 at margins 0 and at 1, and 161×117 at 3: the border, 20 px wide around the letters, was cut
+   to 3.
+
+d. **An inverted fill with a blend mode forces «Tiled gradient»** (read): `updateUIfillPanel()` sets
+   `FillAreaGradientWrapped := 1` (:58322-58323) without changing the list, and the writer saves it.
+
+e. **«High quality image resampling» never reaches the turn and the skew** (read): `realtimePasteInPlaceRotator()`
+   passes `thisImgQuality` to `RotateAndSkewBitmap()` (:14425), a variable that function never sets, so GDI+'s default
+   interpolation is used at any setting.
+
+f. **The transform panel's Reset leaves some options on** (read): «Protect alpha channel», the flipped blend layers,
+   «Soft edges» and, on a huge image, the two «Alternate … adjustment mode» boxes are not reset
+   (:50477-50508), although the Help text says Reset makes sure «no effects are applied». It also sets
+   `FillAreaGradientAngle`, the fill panel's angle, to 0 (:50485).
+
+g. **A comment says «multiply / screen», the code passes lighten** (read, :19618): the DLL's mode 5 is «Lighten»;
+   «Screen» is 6. With the mask applied through a minimum afterwards the result is as intended for hard shapes.
+
+h. **Dead code** (read): `skippedLines` (finding 4); `thisBlendMode` in the text preview's mask key (:18291), never
+   set in that function; the two `thisObjBlurAmount<0` branches of the fill's preview (:19481-19484), a value that is
+   an absolute amount.
+
+i. **The character «┘» in the text becomes a line break** (read): the renderers use it to mark an empty line
+   (:13336, :13422) and do not expect it in the text.
+
+j. **A pie section left by the fill panel shows in the huge transform's crop preview** (read): the preview's crop
+   path reads `FillAreaEllipseSection` (:18489), whose slider the transform panel hides on a huge image (:49588); the
+   huge Apply crops a whole ellipse (:14848-14849).
+
+k. **A preview can be shown for a selection Apply refuses** (read): with «Auto-expand canvas» ticked and a blend
+   mode on, insert text and the paste refuse a selection that lies wholly outside the image (:58610-58614,
+   :49878-49882), while their previews draw it (:18150, :16028).
+
+l. **After an Apply on a huge image with the fill panel left open, the next preview fails** (run TF.14, TF.22,
+   TF.25, TF.26): the journal gets «livePreviewHugeImageFillSelArea(): Failed to capture viewport bitmap required for
+   the live preview». In those runs the preview worked again after the panel was closed and opened; whether a redraw
+   alone brings it back was not checked.
+
+## Preview differences that look deliberate
+
+Not findings: each trades exactness for speed, which Marius has asked previews to keep. Listed so that nobody takes
+them for new defects.
+
+- The text preview renders with a smaller font and scales the result by the ratio of two measured widths (:13323,
+  :13331). Heights do not scale by exactly that ratio: in TF.29 the same ten lines ended at image row 271 in the
+  preview and at 269 after Apply, and in TF.17 a render kept from zoom 0.95 and reused at zoom 6 ended at row 266.
+  The preview's bitmap is reused across zoom levels (the zoom is not in its key).
+- The fill's preview drops «Object blur», and the fill's and paste's previews drop the glass blur, when the zoom is
+  above 2 and the selection is not wholly in view, or when the selection is larger than the viewport (:19328, :16227).
+- The paste preview draws a grey placeholder for an object larger than the viewport unless «Force larger-than-viewport
+  preview» is ticked (:16170, :16324-16336).
+
+## Checked and found correct
+
+- A selection that overhangs the image's corner (-60,-40 to 200,150) with «Auto-expand canvas» off, and «Limit
+  selection area to image boundaries» off and on (run TF.65). With the limit on the three panels saw the selection as
+  0,0-200,150. In both states the fill, the text and a pasted photo were written where their previews showed them,
+  within 4 pixels. With the limit off the text's preview also draws the part that lies outside the image (its box
+  started at -60,-40), which Apply cannot write.
+- The plain geometry agrees between preview and Apply: the transform tool's three fit modes with the object turned by
+  30° (run TF.61: the same runs of pixels along three rows, within 2 pixels), the fill's six simple shapes on a
+  selection turned by 30° (run TF.62: the boxes within 4 pixels) and insert text's nine alignments (run TF.63: the
+  boxes within 1 pixel).
+- «Rotate text by 90°» turns the same way on a normal and a huge image (run TF.45: a long and a short line landed in
+  the same columns, preview and Apply).
+- The transform tool's «90°» and «270°» orientations agree between preview and Apply and between normal and huge
+  images (run TF.47: the red block at columns 293-399 for «90°» and 240-346 for «270°» in all four, within a pixel).
+- The text preview follows «Rotate text by 90°» although the box is not in its key: the turn is applied after the
+  kept bitmap (run TF.1 to TF.1b).
+- A selection whose first corner is the lower-right one is put in order before the fill panel uses it (run TF.16).
+- The huge-image fill preview crops its flipped gradient correctly when the selection passes the window (run TF.25).
+- Blend modes on an image with alpha, for insert text and for the fill: «None», «Multiply», «Clip to alpha» and
+  «Behind» over a half-transparent block and over opaque white gave the same colours in the preview and after Apply
+  (run TF.59, TF.60; where the result is half-transparent the preview shows it over its hatch).
+- «Replace» in the text preview and at Apply: the preview asks the DLL for mode 110 and Apply for 100 (:18303,
+  :18093); with the opacity argument at 0, as both pass it, the two modes give the same pixel (`lib/blend-modes.h`
+  :274-301; read).
+- `livePreviewInsertTextinArea()` calls `calcImgSelection2bmp()` with image sizes it has not read yet (:18166); with
+  its first argument 1 that function does not use them (read).
+- On a huge image the text's box is cropped at the left and bottom edges before `FillSelectArea` and needs no crop at
+  the top and right, where the DLL's loop stops by itself (:21623-21643; read).
+- Viewport flips are not merged into the image by these tools (:17623), so text drawn in a mirrored view is mirrored
+  on screen in the preview and after Apply alike (read).
+- The fill's Apply combines the shape with the alpha mask by «Lighten» on inverted greys and then takes the minimum
+  with the colour's alpha, which for hard shapes equals what the preview's masker does (read; no run could confirm
+  it: «What Wine cannot show»).
+
+## Decisions to make before fixing
+
+1. **Findings 1 and 2.** Should the channel list act only on «Image bitmap» masks (QPV's own masks always read as
+   grey), and should it also act when a blend mode is on? Should the list's value be saved, or reset to «All grey»
+   when the mask type changes?
+2. **Finding 4.** A zoomed-in text preview that leaves lines out has to render again when the view moves. At each pan
+   step (exact, slower while panning), or once when the pan ends, or should lines stop being left out below some
+   number of lines?
+3. **Finding 7.** Which direction is right on a huge image: the normal image's (flip the gradient at Apply, drop the
+   preview's flip), or leave both as they are?
+4. **Finding 14.** With «Draw only the border», which slider blurs the border: «Border blur» (as on huge images) or
+   «Text blur» (as on normal ones)?
+5. **Findings 13, 15 and 16.** For a greyed control, should the code stop reading it, or should the control be
+   enabled where the code reads it («Soft edges» for an elliptical transform, «Glass effect» under «Protect alpha
+   channel»)?
+6. **Finding 17.** Should a mask taken from the «Transformed object» be flipped and turned with it?
+7. **Finding 18.** Should colour adjustments act on a solid colour with a blend mode on normal images, as on huge
+   ones, or should the box be greyed there?
+8. **Finding 19.** Hide «No gradient tiling» for linear gradients, or make it work?
+9. **Finding 25.** Should the fill's «Protect alpha channel» with «No blend mode» clip to alpha, as in the other
+   tools?
+10. **Small thing a.** Should Cancel put back the selection's type and angle in «Insert text», «Paste in place» and
+    the transform panel?
+11. **Small thing c.** Is «Text margins» meant to replace the padding, or to add to it?
+
+## How this was checked
+
+The kit is `.claude/scratch/text-paste-fill-audit-2026-12-15/` (not in the repository's history; a copy of the
+scripts of the 2026-12-14 kit plus `tests-tf.ahk`, `tf-patch.py`, `run-seq.sh` and three more test images).
+`./run.sh <tag> <test function>` copies the repository's `quick-picto-viewer.ahk` and `lib/`, appends the test
+functions, links the repository's DLLs and starts the real application under headless Wine with the stock AutoHotkey
+1.1.37.02; the log lands in `results/<tag>.txt` and starts with the first 16 hex digits of the source's sha256,
+`e5871ff80ca7356a` for `509d9f8`. `qpvmain.dll` is the repository's binary (`66fcc7d`, 2026-12-02); the DLL's source
+has had only an unused include and a comment removed since.
+
+A test drives a panel as a user would where it matters: lists and boxes through their controls, so the panel's
+handler runs; sliders by setting their variable and redrawing them; the selection by its coordinates; pans through
+`PanIMGonScreen()`; Apply through `applyIMGeditFunction()`. It reads the preview from the preview layer (`2NDglHDC`)
+right after `corelivePreviewsImageEditing()`, and the image after Apply from the GDI+ or FreeImage bitmap. Most cases
+use solid colours so that a position or a size can be read as a bounding box or a run of pixels.
+
+`tf-patch.py` adds four log lines to the scratch copy, used by findings 14, 16 and 18: which blur amount each text
+renderer gives a line's bitmap, the glass blur the transform tool uses, and each call of
+`applyPersonalizedColorsBMP()`.
+
+| Log | Runs |
+|-----|------|
+| `H-testTFa` | TF.1, TF.1b, TF.2, TF.3 (finding 5) |
+| `H-testTFb` | TF.4 (a first pan test that did not reach finding 4's case) |
+| `H-testTFc` | TF.5 (finding 13) |
+| `H-testTFd` | TF.6 (finding 6) |
+| `H-testTFe` | TF.7 (a second pan test, text out of view), TF.8 (finding 13) |
+| `H-testTFf` | TF.9 (finding 1), TF.10 (finding 2, first try) |
+| `H-testTFg` | TF.11 (finding 8), TF.12 (finding 9) |
+| `H-testTFh` | TF.14, TF.15 (gradient tests at an angle that told nothing), TF.16 |
+| `H-testTFi` | TF.17 (preview differences), TF.18 (finding 2), TF.19 (finding 24), TF.20 (finding 14) |
+| `H-testTFj` | TF.21 (finding 9), TF.22 (finding 7), TF.23 (finding 19), TF.24 (finding 15), TF.25, TF.26 (finding 21), TF.27 (finding 18), TF.28 (finding 16) |
+| `H-testTFk` | TF.29 (finding 4), TF.30 (finding 11), TF.31 (finding 22), TF.32 (finding 20), TF.33 (finding 8), TF.34 (finding 9) |
+| `H-testTFl` | TF.35 (finding 3), TF.36 (finding 17, first try), TF.37 (finding 25) |
+| `H-testTFm` | TF.38 (small thing a) |
+| `H-testTFn` | TF.39 (finding 10), TF.40 (finding 12), TF.41 (finding 17), TF.43 (small thing a) |
+| `H-testTFo` | TF.44 (no data), TF.45, TF.46 (finding 4) |
+| `H-testTFp` | TF.47 |
+| `H-testTFq` | TF.48 (finding 23), TF.49 (finding 2) |
+| `H-testTFr` | TF.50 (small thing c) |
+| `H-testTFs` | TF.51 (finding 2), TF.52 (finding 17), TF.53 (finding 12), TF.56 (finding 3) |
+| `H-testTFt` | TF.57 (finding 3) |
+| `H-testTFu` | TF.58 (finding 1) |
+| `H-testTFv` | TF.59, TF.60 |
+| `H-testTFw` | TF.61, TF.62, TF.63 |
+| `H-testTFx` | TF.64 (finding 2), TF.65 |
+
+**What Wine cannot show.** Each text line is drawn as a solid block, so the text runs measure where lines are and how
+large, not glyphs or soft edges. Timing was not measured. GDI+ effects change no pixel under Wine. That takes out the
+fill's colour adjustments on normal images (`applyPersonalizedColorsBMP()`), the image-bitmap mask's brightness and
+contrast, and `Gdip_BitmapApplyInvert()` (`lib/Gdip_All.ahk` :9375), which is such an effect. The fill's Apply calls
+it to turn the alpha mask round, for a normal fill whenever «Invert mask» is unticked (:19620-19622), and for a
+negative «Object blur» (:19613-19614). So under Wine a masked fill's Apply comes out with the mask's complement: in
+TF.40 the selection's centre was `0,227,0` on the preview layer and `227,255,227` after Apply, and in TF.58 the
+amounts of red differ. Those two runs are used only for what does not depend on the mask's direction: the point
+outside the shape in TF.40, and the empty selection with the list on «Alpha» in TF.58, where the mask's content is not
+read at all. How a masked fill's Apply compares with its preview, pixel for pixel, needs Windows.
+
+**Not run:** anything on Windows; huge images opened from disk (all huge-image runs used a teleported 480×320 image);
+alpha painting; the fill's textures, and its patterns beyond TF.53; the paste from the clipboard (the paste runs used a file); the
+free turns in finding 17; the shape options other than «Roundness» in finding 12; a view flipped with the viewport's
+flips; the «Custom shape» mask; the huge transform's source-over-destination cases.
