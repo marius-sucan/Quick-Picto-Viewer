@@ -13180,8 +13180,7 @@ SimpleHardWrapText(TextToWrap, LengthLim) {
    return newLinez
 }
 
-Gdi_DrawTextInBox(theString, hFont, txtColor, bgrColor, marginSize:=0, scaleuPreview:=1, doFlipH:=0, doFlipV:=0, chrSpace:=0, lnAngle:=0, onlyBorder:=0, borderOut:=0, outlineSize:=0) {
-    startZeit := A_TickCount
+Gdi_MeasureTextInBox(theString, hFont, marginSize, scaleuPreview, chrSpace, lnAngle, ByRef boxW, ByRef boxH, ByRef rWidth:=0, ByRef rHeight:=0, ByRef oH:=0) {
     thisCharSpacing := Round(chrSpace / scaleuPreview)
     Gdi_MeasureString(hFont, theString, 1, oW, oH)
     ; Fnt_GetMultilineStringSizeDT(hFont, theString, 1, 0, oW, oH)
@@ -13194,10 +13193,16 @@ Gdi_DrawTextInBox(theString, hFont, txtColor, bgrColor, marginSize:=0, scaleuPre
 
     ; ToolTip, % oW "==" oH "==" reAdjustWtxtspacing , , , 2
     Gdip_GetRotatedDimensions(oW, oH, lnAngle/10, rWidth, rHeight)
+    boxW := rWidth + marginSize*2
+    boxH := rHeight + marginSize*2
+}
+
+Gdi_DrawTextInBox(theString, hFont, txtColor, bgrColor, marginSize:=0, scaleuPreview:=1, doFlipH:=0, doFlipV:=0, chrSpace:=0, lnAngle:=0, onlyBorder:=0, borderOut:=0, outlineSize:=0) {
+    startZeit := A_TickCount
+    thisCharSpacing := Round(chrSpace / scaleuPreview)
+    Gdi_MeasureTextInBox(theString, hFont, marginSize, scaleuPreview, chrSpace, lnAngle, r_Width, r_Height, rWidth, rHeight, oH)
     scaleu := Abs(lnAngle/900)
     scaleu2 := Abs((lnAngle*scaleu)/900)
-    r_Width := rWidth + marginSize*2
-    r_Height := rHeight + marginSize*2
     offsetY := (lnAngle<0) ? r_Width//2 - rWidth//2 : r_Height//2 - rHeight//2 + clampInRange(Floor(rHeight*(scaleu*1.9)), - rHeight*5, rHeight)
     offsetX := (lnAngle<0) ? r_Height//2 - rHeight//2 + Floor(rWidth*scaleu2)  : r_Width//2 - rWidth//2
     If (offsetY<(rHeight - oH + marginSize) && lnAngle>0)
@@ -13280,7 +13285,7 @@ BTNapplyCaseTransfm() {
    GuiControl, SettingsGUIA: Choose, TextInAreaCaseTransform, 1
 }
 
-coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0, allowCrop:=0) {
+coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0, allowCrop:=0, cropXa:=0, cropXb:=0) {
     Static OBJ_FONT := 6, testString := "This is going to be a test"
     Static cachedRawTXTbmps := []
     If (theString=0 && maxW="kill")
@@ -13357,6 +13362,8 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
     ; ToolTip, % maxH "|" testHa "|" borderSize , , , 2
     cropYa := Round(cropYa / scaleuPreview)
     cropYb := Round(cropYb / scaleuPreview)
+    cropXa := Round(cropXa / scaleuPreview)
+    cropXb := Round(cropXb / scaleuPreview)
     If (previewMode=1)
        borderSize := Round(borderSize/scaleuPreview)
     ; p := capIMGdimensionsFormatlimits("gdip", 0, maxW, maxH)
@@ -13407,11 +13414,96 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
     minedX := maxW, minedY := maxH
 
     rescaleWidthCharSpacing := (TextInAreaCharSpacing<0) ? (100 - Abs(TextInAreaCharSpacing))/90 : 1
-    allowOpti := (previewMode!=1 || VPselRotation!=0 || TextInAreaValign=2 || TextInAreaVerticalia=1) ? 0 : 1
+    allowOpti := (previewMode!=1 || VPselRotation!=0) ? 0 : 1
     thisHFont := (previewMode=1) ? hFontPreview : hFont
     prevImgH := imgH := (previewMode=1) ? testHb : testHa
     prevImgW := imgW := (previewMode=1) ? testWb : testWa
     pkzo := (TextInAreaBorderOut>1 && TextInAreaPaintBgr=1 && TextInAreaBgrUnified=1 && TextInAreaOnlyBorder=1) ? 1 : 0
+    lnVis := ""
+    If (allowOpti=1 && allowCrop=1 && totalLinez>1)
+    {
+       ; the lines placed as the loop below places them, so that those out of the window are measured, not drawn
+       lnVis := []
+       lnW := []
+       lnH := []
+       lnY := []
+       mY := (TextInAreaValign=3) ? maxH : 0
+       mPrevY := 0
+       mMaxW := 0
+       mMaxH := 0
+       mMinY := maxH
+       Loop, % totalLinez
+       {
+          mString := (TextInAreaValign=3) ? textArray[totalLinez - A_Index + 1] : textArray[A_Index]
+          If !Trimmer(mString)
+             Continue
+
+          Gdi_MeasureTextInBox(StrReplace(mString, "┘", " `n"), thisHFont, borderSize, scaleuPreview, TextInAreaCharSpacing, thisLineAngle, mW, mH)
+          If (mW>maxW)
+             calcIMGdimensions(mW, mH, maxW, mH, mW, mH)
+
+          mForceW := (mW>=maxW) ? maxW : mW
+          If (rescaleWidthCharSpacing<1)
+             mForceW -= (mForceW - Round(mForceW*rescaleWidthCharSpacing))//2.5
+
+          If (TextInAreaValign=3)
+          {
+             mY := mY - mH - lnSpace
+             If (mY>mPrevY)
+                mY := maxH - mH
+          }
+
+          lnY[A_Index] := mY
+          lnW[A_Index] := mW
+          lnH[A_Index] := mH
+          mMaxW := max(mForceW, mMaxW)
+          mMaxH := max(mY + mH, mMaxH)
+          mMinY := min(mY, mMinY)
+          If (TextInAreaValign!=3)
+          {
+             mY := mY + mH + lnSpace
+             If (mY<mPrevY)
+                mY := mPrevY + 2
+          }
+
+          mPrevY := mY
+          If (mY>maxH && TextInAreaValign!=3 || (mY + mH)<0 && TextInAreaValign=3)
+             Break
+       }
+
+       mMinY := clampInRange(mMinY, 0, maxH)
+       blockW := clampInRange(mMaxW, 1, maxW)
+       blockH := (TextInAreaValign=3) ? clampInRange(mMaxH - mMinY, 1, maxH) : clampInRange(mMaxH, 1, maxH)
+       If (TextInAreaVerticalia=1)
+       {
+          ; turned clockwise and fitted in the selection, as the preview does: the lines become columns
+          fitTurnedTextBox(blockH, blockW, maxW*zoomLevel*scaleuPreview, maxH*zoomLevel*scaleuPreview, zoomLevel, scaleuPreview, zbw, zbh)
+          fitu := zbw/(blockH*zoomLevel*scaleuPreview)
+          boxX := (TextInAreaAlign=3) ? maxW - blockH*fitu : (TextInAreaAlign=2) ? (maxW - blockH*fitu)/2 : 0
+          winA := cropXa - testHb
+          winB := cropXb + testHb
+       } Else
+       {
+          centreY := (TextInAreaValign=2) ? (maxH - blockH)/2 : 0
+          winA := cropYa - testHb
+          winB := cropYb + testHb
+       }
+
+       For lnIndex, lineY in lnY
+       {
+          If (TextInAreaVerticalia=1)
+          {
+             posB := boxX + (blockH - lineY + mMinY)*fitu
+             posA := posB - lnH[lnIndex]*fitu
+          } Else
+          {
+             posA := lineY + centreY
+             posB := posA + lnH[lnIndex]
+          }
+          lnVis[lnIndex] := (posB>=winA && posA<=winB) ? 1 : 0
+       }
+    }
+
     Loop, % totalLinez
     {
        thisuString := (TextInAreaValign=3) ? textArray[totalLinez - A_Index + 1] : textArray[A_Index]
@@ -13420,14 +13512,11 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
 
        wasCachedLine := 0
        thisuString := StrReplace(thisuString, "┘", " `n")
-       pzYa := (TextInAreaValign=3) ? thisY : thisY + prevImgH
-       pzYb := (TextInAreaValign=3) ? thisY - prevImgH : thisY
-       lineVisible := (((pzYa<=cropYa) || pzYb>=cropYb) && allowOpti=1 && allowCrop=1 && A_Index>1) ? 0 : 1
+       lineVisible := (IsObject(lnVis) && lnVis.HasKey(A_Index) && A_Index>1) ? lnVis[A_Index] : 1
        If (lineVisible=0)
           skippedLines++
        thisTXTid := "a" thisuString borderSize scaleuPreview TextInAreaFlipH TextInAreaFlipV TextInAreaCharSpacing TextInAreaOnlyBorder TextInAreaBorderOut TextInAreaBorderSize "||" TextInAreaFontName TextInAreaFontSize fntWeight TextInAreaFontItalic TextInAreaFontStrike TextInAreaFontUline fntQuality thisLineAngle TextInAreaCaseTransform TextInAreaValign
-       thisPartialTXTid := "a" thisuString borderSize scaleuPreview TextInAreaCharSpacing TextInAreaBorderSize "||" TextInAreaFontSize fntWeight thisLineAngle TextInAreaValign
-       If ((cachedRawTXTbmps[A_Index, 3]=thisTXTid && lineVisible=1 || cachedRawTXTbmps[A_Index, 4]=thisPartialTXTid && lineVisible=0) && previewMode=1)
+       If (cachedRawTXTbmps[A_Index, 3]=thisTXTid && lineVisible=1 && previewMode=1)
        {
           aa := validBMP(cachedRawTXTbmps[A_Index, 1]) ? trGdip_CloneBitmap(A_ThisFunc, cachedRawTXTbmps[A_Index, 1]) : 0
           bb := validBMP(cachedRawTXTbmps[A_Index, 2]) ? trGdip_CloneBitmap(A_ThisFunc, cachedRawTXTbmps[A_Index, 2]) : 0
@@ -13438,22 +13527,20 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
              fnOutputDebug(lineVisible "= visible | incorrect cached txt line=" A_Index)
        }
 
-       If !wasCachedLine
+       If (!wasCachedLine && lineVisible=1)
        {
           cachedRawTXTbmps[A_Index, 1] := trGdip_DisposeImage(cachedRawTXTbmps[A_Index, 1])
           cachedRawTXTbmps[A_Index, 2] := trGdip_DisposeImage(cachedRawTXTbmps[A_Index, 2])
-          srr := (lineVisible=1) ? thisuString : SubStr(thisuString, 1, 2)
-          fnOutputDebug("render txt line=" A_Index " / " totalLinez " | visible= " lineVisible)
-          objBMPs := Gdi_DrawTextInBox(srr, thisHFont, "FFffFF", "000000", borderSize, scaleuPreview, TextInAreaFlipH, TextInAreaFlipV, TextInAreaCharSpacing, 0, TextInAreaOnlyBorder, TextInAreaBorderOut, TextInAreaBorderSize)
+          fnOutputDebug("render txt line=" A_Index " / " totalLinez)
+          objBMPs := Gdi_DrawTextInBox(thisuString, thisHFont, "FFffFF", "000000", borderSize, scaleuPreview, TextInAreaFlipH, TextInAreaFlipV, TextInAreaCharSpacing, 0, TextInAreaOnlyBorder, TextInAreaBorderOut, TextInAreaBorderSize)
           If (previewMode=1)
           {
-             thisPartialTXTid := "a" srr borderSize scaleuPreview TextInAreaCharSpacing TextInAreaBorderSize "||" TextInAreaFontSize fntWeight thisLineAngle TextInAreaValign
-             thisTXTid := "a" srr borderSize scaleuPreview TextInAreaFlipH TextInAreaFlipV TextInAreaCharSpacing TextInAreaOnlyBorder TextInAreaBorderOut TextInAreaBorderSize "||" TextInAreaFontName TextInAreaFontSize fntWeight TextInAreaFontItalic TextInAreaFontStrike TextInAreaFontUline fntQuality thisLineAngle TextInAreaCaseTransform TextInAreaValign
              aa := validBMP(objBMPs[1]) ? trGdip_CloneBitmap(A_ThisFunc, objBMPs[1]) : 0
              bb := validBMP(objBMPs[2]) ? trGdip_CloneBitmap(A_ThisFunc, objBMPs[2]) : 0
-             cachedRawTXTbmps[A_Index] := [aa, bb, thisTXTid, thisPartialTXTid]
+             cachedRawTXTbmps[A_Index] := [aa, bb, thisTXTid]
           }
-       }
+       } Else If (lineVisible=0)
+          objBMPs := []
 
        If validBMP(objBMPs[1])
           trGdip_GetImageDimensions(objBMPs[1], imgW, imgH)
@@ -13474,14 +13561,18 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
              pBitmapContours := resizeBitmapToGivenRef(pBitmapContours, 0, maxW, imgH, 3, 1)
        }
 
-       If !validBMP(thisBMP)
+       If (lineVisible=0)
+       {
+          imgW := lnW[A_Index]
+          imgH := lnH[A_Index]
+       } Else If !validBMP(thisBMP)
        {
           fnOutputDebug(A_ThisFunc "(): an error occurred rendering txt line=" A_Index)
           imgW := prevImgW, imgH := prevImgH
           ; trGdip_DisposeImage(pBitmapContours)
           ; addJournalEntry(A_ThisFunc "(): ERROR. No valid bitmap generated for text line = " A_Index)
           ; Continue
-       } Else If (lineVisible=1)
+       } Else
        {
           If (doEffect && (TextInAreaBgrUnified!=1 || TextInAreaPaintBgr!=1))
              QPV_BlurBitmapFilters(thisBMP, thisBlur, thisBlur, 0)
@@ -18166,7 +18257,8 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
     vpWinClientSize(mainWidth, mainHeight)
     trGdip_GetImageDimensions(useGdiBitmap(), thisW, thisH)
     calcImgSelection2bmp(1, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
-    thisPos := (skippedLines>0) ? "a" prevDestPosY zoomLevel : 0
+    viewPart := "a" TextInAreaVerticalia ((TextInAreaVerticalia=1) ? prevDestPosX : prevDestPosY) zoomLevel
+    thisPos := (skippedLines>0) ? viewPart : 0
     baseState := "a" UserTextArea TextInAreaAlign TextInAreaValign TextInAreaDoBlurs TextInAreaBlurAmount TextInAreaBlurBorderAmount TextInAreaUsrMarginz TextInAreaBgrColor TextInAreaBgrEntire TextInAreaBgrUnified TextInAreaCutOutMode TextInAreaBgrOpacity TextInAreaBorderSize TextInAreaBorderOut TextInAreaBorderColor TextInAreaBorderOpacity TextInAreaFontBold TextInAreaFontColor TextInAreaFontItalic TextInAreaFontName TextInAreaFontLineSpacing TextInAreaFontOpacity TextInAreaFontSize TextInAreaFontStrike TextInAreaFontUline TextInAreaOnlyBorder TextInAreaPaintBgr TextInAreaRoundBoxBgr imgSelW imgSelH mainWidth mainHeight TextInAreaCharSpacing TextInAreaAutoWrap TextInAreaCaseTransform TextInAreaFlipH TextInAreaFlipV userimgGammaCorrect thisW thisH
     thisState := baseState thisPos
     posMoved := (thisPos!=prevPos) ? 1 : 0
@@ -18179,11 +18271,11 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
     } Else
     {
        ; ToolTip, % mainHeight "|" imgSelPy "|" imgSelH , , , 2
-       MouseCoords2Image(1, 1, 0, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, kX, kYa)
-       MouseCoords2Image(mainWidth + 2, mainHeight + 2, 0, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, kX, kYb)
+       MouseCoords2Image(1, 1, 0, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, kXa, kYa)
+       MouseCoords2Image(mainWidth + 2, mainHeight + 2, 0, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, kXb, kYb)
        kYa := (TextInAreaValign=13) ? thisH - kYa - imgSelY1 : kYa - imgSelY1
        kYb := (TextInAreaValign=13) ? thisH - kYb - imgSelY1 : kYb - imgSelY1
-       obju := coreInsertTextInAreaBox(UserTextArea, imgSelW, imgSelH, 1, kYa, kYb, 1)
+       obju := coreInsertTextInAreaBox(UserTextArea, imgSelW, imgSelH, 1, kYa, kYb, 1, kXa - imgSelX1, kXb - imgSelX1)
        ; obju := coreInsertTextInAreaBox(UserTextArea, imgSelW, imgSelH, 1, kYa, kYb, 1)
        If validBMP(obju[1])
        {
@@ -18192,7 +18284,7 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
           trGdip_DisposeImage(obju[1], 1)
           scaleuPreview := obju[6]
           skippedLines := obju[7]
-          prevState := baseState ((skippedLines>0) ? "a" prevDestPosY zoomLevel : 0)
+          prevState := baseState ((skippedLines>0) ? viewPart : 0)
           prevBase := baseState
           prevBMPu := textBoxu
           textBoxu := trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
@@ -18216,12 +18308,7 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
        xBitmap := trGdip_RotateBitmapAtCenter(A_ThisFunc, textBoxu, thisRotation, "-", 5, 0, 1)
        pkpl := (xbitmap="ok") ? textBoxu : xBitmap
        trGdip_GetImageDimensions(pkpl, kW, kH)
-       ppw := Round((max(kW, kH) * zoomLevel) * scaleuPreview)
-       bW := (kW * zoomLevel * scaleuPreview>imgSelW) ? imgSelW : ppw
-       bH := (kH * zoomLevel * scaleuPreview>imgSelH) ? imgSelH : ppw
-       bW := (bW>imgSelW) ? imgSelW : bW
-       bH := (bH>imgSelH) ? imgSelH : bH
-       calcIMGdimensions(kW, kH, bW, bH, zbw, zbh)
+       fitTurnedTextBox(kW, kH, imgSelW, imgSelH, zoomLevel, scaleuPreview, zbw, zbh)
        If validBMP(xBitmap)
        {
           trGdip_DisposeImage(textBoxu, 1)
@@ -18325,6 +18412,15 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
        SetTimer, livePreviewsImageEditing, % (mustGoTimer=2) ? -300 : -100
 
     lastInvoked := A_TickCount
+}
+
+fitTurnedTextBox(kW, kH, selW, selH, zoomu, scaleu, ByRef zbw, ByRef zbh) {
+    ppw := Round((max(kW, kH) * zoomu) * scaleu)
+    bW := (kW * zoomu * scaleu>selW) ? selW : ppw
+    bH := (kH * zoomu * scaleu>selH) ? selH : ppw
+    bW := (bW>selW) ? selW : bW
+    bH := (bH>selH) ? selH : bH
+    calcIMGdimensions(kW, kH, bW, bH, zbw, zbh)
 }
 
 FillSelectedArea() {
