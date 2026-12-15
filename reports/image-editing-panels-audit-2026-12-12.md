@@ -218,8 +218,8 @@ AG-Km): the rotated rectangle's noise had the invert's box, 40,148-149,272, and 
 cavity's centre stayed untouched (KE.3, KE.5), and KK, KL and KM found no pixel changed outside the shape in any of
 their twenty-two cases, freeform shapes and opaque plasma included, and no alpha lowered there; the plain rectangle and
 the ellipses gave what they gave at `3cff556`. Inside the shape, three pixels at the rotated rectangle's tips still lost
-alpha (KM.1; one at `3cff556`): seen in passing T. Seen in passing S is the alpha mask, which the 24-bit plasma drops
-the same way.
+alpha (KM.1; one at `3cff556`): seen in passing T. Seen in passing S was the alpha mask, which the 24-bit plasma dropped
+the same way (fixed in `bcee167`).
 
 ## 6. With files marked, «Adjust canvas size» ignores the typed size and «Use % percentages» loads the screen size
 
@@ -719,10 +719,18 @@ Q to T turned up on 2026-12-15, while findings 5, 7 and 8 were fixed; their line
   (`batchAutoCropFiles()`, read). **Fixed in `979ca54`**, on Marius's pick: the batch also needs the batch controls
   (:103994-:103996 at `979ca54`), the test of finding 8. On the fix KI computed the crop of photo-b and opened the save
   panel, the files untouched; the batch layout's «Process files» still runs the batch (KJ, as at `3cff556`).
-- **S. «Add noise» ignores the alpha mask for plasma noise without transparency** (read; the mechanism run in KL.5):
-  with «Allow transparency» off, `createPlasmaNoiseBitmap()` makes a 24-bit bitmap (:15570), and
-  `QPV_SetBitmapAsAlphaChannel()` locks it as 32-bit ARGB, so the alpha that the mask sets (:24809) is lost when the
-  lock is released. Finding 5's shape went the same way until its fix (KL.5: 4300 pixels outside an ellipse). Open.
+- ✅ **S. «Add noise» ignored the alpha mask for plasma noise without transparency** (run KO): with «Allow transparency»
+  off, `createPlasmaNoiseBitmap()` makes a 24-bit bitmap (:15570), and `QPV_SetBitmapAsAlphaChannel()` locks it as
+  32-bit ARGB, so the alpha that the mask sets (:24809) is lost when the lock is released; nothing fails or is logged.
+  KQ gave a 24-bit bitmap a black mask: its alpha stayed 255, where a 32-bit clone of it took 0. Run KO at `b2ec0f4`
+  (log AH3-Ko), under a linear-gradient mask black on the left and white on the right: opaque plasma changed the left
+  and the right 20 px of the selection by 241 per channel on average, as without the mask (KO.2, KO.4), where Gaussian
+  noise changed them by 15 and 87 and opaque «weird noise» by 44 and 254 (KO.1, KO.5). Finding 5's shape went the same
+  way until its fix (KL.5: 4300 pixels outside an ellipse). **Fixed in `bcee167`**, on Marius's request («convert the
+  plasma to 32 bits first»): the mask first gives the noise the core 32-bit ARGB format (`convertBmpToCoreFormat()`
+  :24799 at `bcee167`), a clone, as pastes and edits get it; the in-place `Gdip_BitmapSetColorDepth(…, 32)` answers
+  NotImplemented under Wine (KQ), where it could not be checked. On the fix (AS3-Ko) opaque plasma changed the left by
+  42 and the right by 241 (KO.2); the other cases kept their values.
 - **T. On a rotated or curved selection, the filters draw their box back at fractional coordinates** (run KM.1; read for
   the other filters): `GetPathRelativeBounds()` (:25232) passes the path's world bounds on unrounded, and «Add noise»
   (:24814, :24821), blur and pixelate (`BlurSelectedArea()` :24211, :24228, :24381) and «Detect edges» (:24632, :24658)
@@ -882,6 +890,13 @@ four controls changed without their g-labels, then the updater run). Logs **AH-�
 first text of the fixes, the same as `979ca54` for 7, Q, 8 and R, with finding 5 then fixed by a wider carve; **AC-Kk**
 and **AC-Kl** on that text with the path clip added; **AG-Ke**, **AG-Kk**, **AG-Kl**, **AG-Km** and **AG-Kn** on
 `979ca54`. Both fix texts loaded cleanly on the stock interpreter, with `/iLib` and in full.
+
+Seen in passing S was run on 2026-12-15 with two more batches: KO (a linear-gradient alpha mask, black on the left, over
+Gaussian noise, plasma with and without transparency and opaque «weird noise», and plasma without the mask; the mean
+change per channel of the left and right 20 px of the selection) and KQ (a 24-bit bitmap converted in place and cloned
+to 32-bit ARGB, each then given a black mask). Logs **AH3-Ko** are at `b2ec0f4`, **AS3-Ko** on the text of `bcee167`,
+**AS-Kq** a probe that calls the functions directly. The text of `bcee167` loaded cleanly on the stock interpreter, with
+`/iLib` and in full.
 
 Not run: findings 14 to 18 and the small things marked «read»; anything on Windows. Under Wine, colour effects applied
 through GDI+ change no pixel, so the colour adjustments of the blur panels on normal images could not be measured
