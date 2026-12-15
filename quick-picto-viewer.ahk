@@ -15880,7 +15880,7 @@ realtimePasteInPlaceAlphaMasker(previewMode, clipBMP, givenID, ByRef newBitmap, 
     }
 
     ; paintedImage := (InStr(alphaMaskRefBMP, "user-painted") && alphaMaskingMode=5) ? 1 : 0
-    alphaMaskGray := generateAlphaMaskBitmap(newBitmap, previewMode, offX, offY, offW, offH, 0, 0, transformTool)
+    alphaMaskGray := generateAlphaMaskBitmap(newBitmap, previewMode, offX, offY, offW, offH, 0, 1, transformTool)
     If !validBMP(alphaMaskGray)
     {
        addJournalEntry(A_ThisFunc "(). ERROR. Alpha mask bitmap was not successfully created.")
@@ -15904,7 +15904,7 @@ realtimePasteInPlaceAlphaMasker(previewMode, clipBMP, givenID, ByRef newBitmap, 
     If (doMerger=1)
        r := QPV_MergeBitmapsWithMask(newBitmap, clipBMP, alphaMaskGray, alphaMaskColorReversed, maskOpacity, 0, previewMode)
     Else
-       r := QPV_SetBitmapAsAlphaChannel(newBitmap, alphaMaskGray, alphaMaskColorReversed, alphaMaskReplaceMode, alphaMaskBMPchannel)
+       r := QPV_SetBitmapAsAlphaChannel(newBitmap, alphaMaskGray, alphaMaskColorReversed, alphaMaskReplaceMode)
 
     If !r
        addJournalEntry(A_ThisFunc "(): Failed to apply alpha mask to bitmap")
@@ -20638,7 +20638,7 @@ PolarRectSelectedArea(funcu, actionu, extraMod:=0, entireImg:=0) {
            allowAlphaMasking := decideAlphaMaskingFeaseable(1)
            If (allowAlphaMasking=1 && EraseAreaUseAlpha=1 && validBMP(gBitmap))
            {
-              alphaMaskGray := generateAlphaMaskBitmap(gBitmap, 0, 0, 0, 0, 0, 0, 0, 0)
+              alphaMaskGray := generateAlphaMaskBitmap(gBitmap, 0, 0, 0, 0, 0, 0, 1, 0)
               QPV_MergeBitmapsWithMask(gBitmap, zBitmap, alphaMaskGray, alphaMaskColorReversed)
               trGdip_DisposeImage(alphaMaskGray)
            }
