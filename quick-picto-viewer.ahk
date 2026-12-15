@@ -88207,8 +88207,10 @@ getTinyPreviewAreaBitmap(uniformScale, ByRef G, ByRef uiboxSizeW:=0, ByRef uibox
 
     If (viewportQPVimage.imgHandle)
     {
-       thisBMP := viewportQPVimage.ImageGetResizedRect(thisPrevieCoordX, thisPrevieCoordY, imgBoxSizeW, imgBoxSizeH, imgBoxSizeW, imgBoxSizeH, userimgQuality)
-       trGdip_DrawImage(A_ThisFunc, G, thisBMP, cX, cY, uiboxSizeW, uiboxSizeH)
+       srcW := min(imgBoxSizeW, imgW - thisPrevieCoordX)
+       srcH := min(imgBoxSizeH, imgH - thisPrevieCoordY)
+       thisBMP := viewportQPVimage.ImageGetResizedRect(thisPrevieCoordX, thisPrevieCoordY, srcW, srcH, srcW, srcH, userimgQuality)
+       trGdip_DrawImage(A_ThisFunc, G, thisBMP, cX, cY, Round(srcW*uiboxSizeW/imgBoxSizeW), Round(srcH*uiboxSizeH/imgBoxSizeH))
        trGdip_DisposeImage(thisBMP)
     } Else
        trGdip_DrawImage(A_ThisFunc, G, whichBitmap, cX, cY, uiboxSizeW, uiboxSizeH, thisPrevieCoordX, thisPrevieCoordY, imgBoxSizeW, imgBoxSizeH)
