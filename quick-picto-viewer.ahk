@@ -19638,10 +19638,10 @@ coreImageFillSelectedArea(whichBitmap:=0, ByRef hasAlpha:=0) {
       ; ToolTip, % maskBitmap " \ " BlurAmount "|" sizeu "=" doFX "=" glassBitmap , , , 2
       preserveAlpha := (FillAreaRemBGR=1) ? 0 : FillAreaCutGlass
       thisOpacity := (FillAreaColorMode>4) ? 255 - FillAreaOpacity : 0
-      rzA := QPV_SetBitmapAsAlphaChannel(gradientsBMP, maskBitmap, !FillAreaInverted, 0, alphaMaskBMPchannel)
+      rzA := QPV_SetBitmapAsAlphaChannel(gradientsBMP, maskBitmap, !FillAreaInverted, 0)
       QPV_BlendBitmaps(glassBitmap, gradientsBMP, thisBlendMode - 1, preserveAlpha, BlendModesFlipped, userimgGammaCorrect, 0, thisOpacity)
       If (thisBlendMode=25)
-         rzB := QPV_SetBitmapAsAlphaChannel(bgrBMPu, maskBitmap, FillAreaInverted, 0, alphaMaskBMPchannel)
+         rzB := QPV_SetBitmapAsAlphaChannel(bgrBMPu, maskBitmap, FillAreaInverted, 0)
       gradientsBMP := trGdip_DisposeImage(gradientsBMP, 1)
       maskBitmap := trGdip_DisposeImage(maskBitmap, 1)
    }
