@@ -55395,7 +55395,7 @@ BtnIDedgesNow() {
 
     updateUIedgesPanel("no")
     panelFunc := getHostPanelFunc()
-    CloseWindow()
+    BtnCloseWindow()
     detectEdgesSelectedArea()
     quickBarUndoReopen(panelFunc)
 }
@@ -55403,7 +55403,7 @@ BtnIDedgesNow() {
 BtnAddNoiseNow() {
    updateUIaddNoisePanel("no")
    panelFunc := getHostPanelFunc()
-   CloseWindow()
+   BtnCloseWindow()
    If (viewportQPVimage.imgHandle)
       HugeImagesApplyGenericFilters("noise filter")
    Else
