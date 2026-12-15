@@ -41,6 +41,11 @@ finding 4, open. Finding 2's fix also covers «Auto colours», which read alpha 
 second kit (under «How this was checked») ran each fix alone, then every test on the committed text. Each fixed finding
 ends with what changed and its runs. Line numbers are those of `509d9f8` throughout, the status notes included.
 
+**Status, 2026-12-15, night.** The commits above were pushed on Marius's «push» (`7dbf643..de8b2d6`). At his request the
+text preview also leaves out the turned and the centred lines the window does not show (`248d318`, not pushed; under
+finding 4). That change also ends a drift of the lines left out, which the audit had listed as a deliberate preview
+difference (corrected there).
+
 ## Terms
 
 - **A live tool**: a panel that draws its effect over the image in the viewport (the **preview**) and changes the image
@@ -74,7 +79,7 @@ ends with what changed and its runs. Line numbers are those of `509d9f8` through
 | 1 | With the alpha mask's colour-channel list left on «Alpha», Apply fills nothing, or, inverted, the whole image; the preview shows a normal fill | fill | high | run | **fixed**, `4e0dca3` |
 | 2 | That hidden list switches gradient and shape masks off (with «Invert mask» it hides everything); with a blend mode on it is ignored and blue is read | text, paste, fill | medium-high | run | **fixed**, `7548fb2` |
 | 3 | Huge image: «Crop manipulated image» with «Rectangle» crops with the fill panel's last shape | paste / transform | medium-high | run | **fixed**, `f83ef64` |
-| 4 | The text lines outside the window when the preview was rendered stay missing after a pan; with «Rotate text by 90°» lines in view are missing | text | medium | run | **fixed**, `41369d1` |
+| 4 | The text lines outside the window when the preview was rendered stay missing after a pan; with «Rotate text by 90°» lines in view are missing | text | medium | run | **fixed**, `41369d1`; follow-up `248d318` |
 | 5 | Zoomed out, turned text is larger in the preview than Apply draws it | text | medium | run | **fixed**, `4615841` |
 | 6 | Huge image: bottom-aligned text with a positive line spacing is cut and misplaced | text | medium | run | open |
 | 7 | Huge image: gradients run upside down compared with normal images | fill | medium | run | open |
@@ -330,6 +335,28 @@ long case, log `F4-testFXb`) and never leaving lines out (3.3 s a render in the 
 renders every line: in FX.7 (logs `H-testFXg`, `D6-testFXg`), the long case with «Rotate text by 90°» took 1.0 to 1.1 s
 a render, against 0.28 to 0.30 s at `7dbf643`, which left out lines in view; pans render nothing, no line being left
 out. Leaving out turned lines by the window's horizontal range would bring the cost back down.
+
+**Follow-up, `248d318`**, at Marius's request, on his answers to three questions: measure the lines left out instead of
+drawing their first two characters, for all text; leave out centred lines too; leave a selection turned by an angle as
+it is. A measuring pass places every line before any is drawn, sized as `Gdi_DrawTextInBox()` sizes it (its size part
+is now `Gdi_MeasureTextInBox()`). From the block's size, the preview's own fit (`fitTurnedTextBox()`, taken out of the
+preview) and the alignment give each turned line its columns after the clockwise turn, and the centring gives each
+centred line its rows; the lines out of the window, with a line's height around it, are measured and not drawn. The
+kept text is keyed on the view's X for turned text.
+
+Runs (the second kit; `T1-*` on the new text, `B6-*` on that of `de8b2d6`, `NC6-testFXj` on `de8b2d6`'s with no line
+left out): FX.8 pans turned text left and right at zoom 6 (ten short lines that fit; thirty long lines shrunk to fit,
+aligned right and centred), and FX.9 pans centred text up and down. The green runs were the same on both texts at every
+step, while the new one left out 4 of 10, 17 of 30 and 12 of 30 lines at its first render, and 1 to 3 of 10 for the
+centred text. FX.7's long turned case renders in 0.13 s, 50 of its 60 lines left out, against 1.0 to 1.1 s. When lines
+were left out, each pan stop now renders turned or centred text again (about 0.1 s each for FX.9's ten centred lines,
+which `de8b2d6` panned without rendering), as top-aligned text already did; top-aligned text costs as before (FX.2).
+The other text runs (TF.1-3, TF.5, TF.6, TF.17-20, TF.29, TF.44-46, TF.50, TF.59-65, FX.5, and the 2026-12-14 kit's
+mask runs `testTMa`, `testTMb`, `testTMc`, `testTMf`) gave the same results on both texts, except TF.17 and TF.29,
+where the new text ends where Apply does. A line wider than the selection is squeezed to its width and loses height;
+its two drawn characters were not squeezed, so each line left out above the window pushed the lines after it down:
+FX.10's block was 260 px high with no line left out and on the new text, 262 to 264 px on `de8b2d6`'s, and TF.29's last
+line ended 2 px below Apply's (TF.17: 5 px).
 
 ## 5. Insert text: turned text is larger in the preview when zoomed out
 
@@ -856,9 +883,9 @@ Not findings: each trades exactness for speed, which Marius has asked previews t
 them for new defects.
 
 - The text preview renders with a smaller font and scales the result by the ratio of two measured widths (:13323,
-  :13331). Heights do not scale by exactly that ratio: in TF.29 the same ten lines ended at image row 271 in the
-  preview and at 269 after Apply, and in TF.17 a render kept from zoom 0.95 and reused at zoom 6 ended at row 266.
-  The preview's bitmap is reused across zoom levels (the zoom is not in its key).
+  :13331), and its bitmap is reused across zoom levels (the zoom is not in its key): in TF.17 a render kept from zoom
+  0.95 and reused at zoom 6 ended at row 266, where Apply ends at 269. TF.29's 271 against 269, first listed here, was
+  not deliberate: the lines left out of the render kept their unsqueezed height (fixed in `248d318`, under finding 4).
 - The fill's preview drops «Object blur», and the fill's and paste's previews drop the glass blur, when the zoom is
   above 2 and the selection is not wholly in view, or when the selection is larger than the viewport (:19328, :16227).
 - The paste preview draws a grey placeholder for an object larger than the viewport unless «Force larger-than-viewport
@@ -974,7 +1001,7 @@ renderer gives a line's bitmap, the glass blur the transform tool uses, and each
 | `H-testTFx` | TF.64 (finding 2), TF.65 |
 
 **The second kit, for the fixes** (2026-12-15, evening): `.claude/scratch/text-paste-fill-fixes-1-5-2026-12-15/`,
-a copy of this kit's scripts plus `tests-fx.ahk` (FX.1 to FX.7), `fx-patch.py` (logs each text-preview render with its
+a copy of this kit's scripts plus `tests-fx.ahk` (FX.1 to FX.10), `mkcull.py` (the follow-up's text), `fx-patch.py` (logs each text-preview render with its
 duration and the count of lines left out), `mkfix.py` (builds a text with any of the fixes from `7dbf643`'s, each
 replacement asserted), `run-list.sh` (one run per line: tag, test, text) and two more test images (a block of
 transparent white; mid-tones for «Auto colours»). This kit gave the runs before the fixes, as `results/C-*`. With
@@ -989,6 +1016,8 @@ Contrast on an «Alpha» mask, finding 2; finding 26 with «Invert mask» untick
 | `F4-testFXb`, `NC-testFXb` | fix 4 rendering at each step; `7dbf643` leaving no line out | decision 2's alternatives |
 | `C6-*` | the fixes with a 100 ms pan wait | superseded by `D6-*` |
 | `D6-*` | the committed text (sha256 `fbe1005da5bde264`) | the eleven TF logs above, FX.1 to FX.7 |
+| `B6-*`, `B6b-testTMb`, `NC6-testFXj` | `de8b2d6` (`NC6`: no line left out) | the follow-up's baselines |
+| `T1-*`, `T1b-testTMb` | `248d318` (sha256 `07d0d6cf1516404f`) | the follow-up: FX.7 to FX.10 and the text runs |
 
 **What Wine cannot show.** Each text line is drawn as a solid block, so the text runs measure where lines are and how
 large, not glyphs or soft edges. Timing was not measured. GDI+ effects change no pixel under Wine. That takes out the
