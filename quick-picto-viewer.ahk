@@ -13407,7 +13407,7 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
     minedX := maxW, minedY := maxH
 
     rescaleWidthCharSpacing := (TextInAreaCharSpacing<0) ? (100 - Abs(TextInAreaCharSpacing))/90 : 1
-    allowOpti := (previewMode!=1 || VPselRotation!=0 || TextInAreaValign=2) ? 0 : 1
+    allowOpti := (previewMode!=1 || VPselRotation!=0 || TextInAreaValign=2 || TextInAreaVerticalia=1) ? 0 : 1
     thisHFont := (previewMode=1) ? hFontPreview : hFont
     prevImgH := imgH := (previewMode=1) ? testHb : testHa
     prevImgW := imgW := (previewMode=1) ? testWb : testWa
@@ -13423,6 +13423,8 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
        pzYa := (TextInAreaValign=3) ? thisY : thisY + prevImgH
        pzYb := (TextInAreaValign=3) ? thisY - prevImgH : thisY
        lineVisible := (((pzYa<=cropYa) || pzYb>=cropYb) && allowOpti=1 && allowCrop=1 && A_Index>1) ? 0 : 1
+       If (lineVisible=0)
+          skippedLines++
        thisTXTid := "a" thisuString borderSize scaleuPreview TextInAreaFlipH TextInAreaFlipV TextInAreaCharSpacing TextInAreaOnlyBorder TextInAreaBorderOut TextInAreaBorderSize "||" TextInAreaFontName TextInAreaFontSize fntWeight TextInAreaFontItalic TextInAreaFontStrike TextInAreaFontUline fntQuality thisLineAngle TextInAreaCaseTransform TextInAreaValign
        thisPartialTXTid := "a" thisuString borderSize scaleuPreview TextInAreaCharSpacing TextInAreaBorderSize "||" TextInAreaFontSize fntWeight thisLineAngle TextInAreaValign
        If ((cachedRawTXTbmps[A_Index, 3]=thisTXTid && lineVisible=1 || cachedRawTXTbmps[A_Index, 4]=thisPartialTXTid && lineVisible=0) && previewMode=1)
@@ -18132,7 +18134,7 @@ InsertTextSelectedArea() {
 
 livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
     Critical, on
-    Static lastInvoked := 1, prevBMPu, prevState, scaleuPreview := 1, skippedLines := 0
+    Static lastInvoked := 1, prevBMPu, prevState, scaleuPreview := 1, skippedLines := 0, prevBase, prevPos
     If (actionu="kill")
     {
        coreInsertTextInAreaBox(0, "kill", 0, 1, 0, 0)
@@ -18165,12 +18167,15 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
     trGdip_GetImageDimensions(useGdiBitmap(), thisW, thisH)
     calcImgSelection2bmp(1, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
     thisPos := (skippedLines>0) ? "a" prevDestPosY zoomLevel : 0
-    thisState := "a" UserTextArea TextInAreaAlign TextInAreaValign TextInAreaDoBlurs TextInAreaBlurAmount TextInAreaBlurBorderAmount TextInAreaUsrMarginz TextInAreaBgrColor TextInAreaBgrEntire TextInAreaBgrUnified TextInAreaCutOutMode TextInAreaBgrOpacity TextInAreaBorderSize TextInAreaBorderOut TextInAreaBorderColor TextInAreaBorderOpacity TextInAreaFontBold TextInAreaFontColor TextInAreaFontItalic TextInAreaFontName TextInAreaFontLineSpacing TextInAreaFontOpacity TextInAreaFontSize TextInAreaFontStrike TextInAreaFontUline TextInAreaOnlyBorder TextInAreaPaintBgr TextInAreaRoundBoxBgr imgSelW imgSelH mainWidth mainHeight TextInAreaCharSpacing TextInAreaAutoWrap TextInAreaCaseTransform TextInAreaFlipH TextInAreaFlipV userimgGammaCorrect thisW thisH thisPos
-    If (((A_TickCount - lastInvoked < 50) || (thisState=prevState)) && validBMP(prevBMPu))
+    baseState := "a" UserTextArea TextInAreaAlign TextInAreaValign TextInAreaDoBlurs TextInAreaBlurAmount TextInAreaBlurBorderAmount TextInAreaUsrMarginz TextInAreaBgrColor TextInAreaBgrEntire TextInAreaBgrUnified TextInAreaCutOutMode TextInAreaBgrOpacity TextInAreaBorderSize TextInAreaBorderOut TextInAreaBorderColor TextInAreaBorderOpacity TextInAreaFontBold TextInAreaFontColor TextInAreaFontItalic TextInAreaFontName TextInAreaFontLineSpacing TextInAreaFontOpacity TextInAreaFontSize TextInAreaFontStrike TextInAreaFontUline TextInAreaOnlyBorder TextInAreaPaintBgr TextInAreaRoundBoxBgr imgSelW imgSelH mainWidth mainHeight TextInAreaCharSpacing TextInAreaAutoWrap TextInAreaCaseTransform TextInAreaFlipH TextInAreaFlipV userimgGammaCorrect thisW thisH
+    thisState := baseState thisPos
+    posMoved := (thisPos!=prevPos) ? 1 : 0
+    prevPos := thisPos
+    If (((A_TickCount - lastInvoked < 50) || (thisState=prevState) || (posMoved=1 && baseState=prevBase)) && validBMP(prevBMPu))
     {
        textBoxu := trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
        If (thisState!=prevState)
-          mustGoTimer := 1
+          mustGoTimer := (posMoved=1 && baseState=prevBase) ? 2 : 1
     } Else
     {
        ; ToolTip, % mainHeight "|" imgSelPy "|" imgSelH , , , 2
@@ -18182,12 +18187,13 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
        ; obju := coreInsertTextInAreaBox(UserTextArea, imgSelW, imgSelH, 1, kYa, kYb, 1)
        If validBMP(obju[1])
        {
-          prevState := thisState
           trGdip_DisposeImage(prevBMPu, 1)
           textBoxu := Gdip_CloneBmpCoreArea(A_ThisFunc, obju[1], obju[2], obju[3], obju[4], obju[5],,, 1)
           trGdip_DisposeImage(obju[1], 1)
           scaleuPreview := obju[6]
           skippedLines := obju[7]
+          prevState := baseState ((skippedLines>0) ? "a" prevDestPosY zoomLevel : 0)
+          prevBase := baseState
           prevBMPu := textBoxu
           textBoxu := trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
        } Else Return
@@ -18315,8 +18321,8 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
     If (userimgGammaCorrect=1)
        Gdip_SetCompositingQuality(G2, 1)
 
-    If (mustGoTimer=1 && brushingMode=0)
-       SetTimer, livePreviewsImageEditing, -100
+    If (mustGoTimer && brushingMode=0)
+       SetTimer, livePreviewsImageEditing, % (mustGoTimer=2) ? -300 : -100
 
     lastInvoked := A_TickCount
 }
