@@ -18217,8 +18217,8 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
        pkpl := (xbitmap="ok") ? textBoxu : xBitmap
        trGdip_GetImageDimensions(pkpl, kW, kH)
        ppw := Round((max(kW, kH) * zoomLevel) * scaleuPreview)
-       bW := (kW>imgSelW) ? imgSelW : ppw
-       bH := (kH>imgSelH) ? imgSelH : ppw
+       bW := (kW * zoomLevel * scaleuPreview>imgSelW) ? imgSelW : ppw
+       bH := (kH * zoomLevel * scaleuPreview>imgSelH) ? imgSelH : ppw
        bW := (bW>imgSelW) ? imgSelW : bW
        bH := (bH>imgSelH) ? imgSelH : bH
        calcIMGdimensions(kW, kH, bW, bH, zbw, zbh)
