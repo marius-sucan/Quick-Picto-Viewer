@@ -14841,7 +14841,7 @@ QPV_PrepareHugeImgSelectionArea(x1, y1, x2, y2, w, h, mode, rotation, doFlip, in
 
    If !IsObject(pathCoords)
    {
-      If (mode=3 && FillAreaShape=3 && FillAreaEllipseSection<1440 || mode=4 && PasteInPlaceCropSel=1)
+      If (mode=3 && FillAreaShape=3 && FillAreaEllipseSection<1440)
          mode := 3
       Else If (mode=3 && FillAreaShape=1 || mode=4 && PasteInPlaceCropSel=1)
          mode := 0
