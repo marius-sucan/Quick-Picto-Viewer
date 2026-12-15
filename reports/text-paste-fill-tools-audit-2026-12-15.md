@@ -25,12 +25,22 @@ small things and «seen in passing» entries are not repeated here, and the ones
 13, 14, 16 and 17) are left alone. This audit read every line of the three chains and compared, control by control,
 what the panel shows, what the preview draws, what Apply writes on a normal image and what it writes on a huge image.
 
-Twenty-five findings, a list of small things, and three lists at the end: preview differences that look deliberate,
+Twenty-five findings (26 and 27 were added with the fixes), a list of small things, and three lists at the end: preview differences that look deliberate,
 things checked and found correct, and decisions to make before fixing. Each finding says how it was checked: **run**
 means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02, and the log is in the kit
 (under «How this was checked»); **read** means it follows from the code and was not run. Every finding has a run; the
 parts that are only read say so. Nothing was run on Windows. Each run carries a tag such as TF.9: the tags are listed
 with their logs at the end.
+
+**Status, 2026-12-15, evening.** Findings 1 to 5 are fixed, on Marius's answers to decisions 1 and 2 (settled below):
+finding 1 in `4e0dca3`, 2 in `7548fb2`, 3 in `f83ef64`, 4 in `41369d1` and 5 in `4615841`. Before any change the five were run again at
+`7dbf643`, whose `quick-picto-viewer.ahk` is that of `509d9f8`: the eleven logs of the audit's kit came out line for
+line the same (TF.53's hashes of a random pattern aside). The fixes turned up two defects the audit had not seen:
+finding 26, found while checking finding 1 and fixed in `fb7425d` at Marius's request, and finding 27, found while fixing
+finding 4, open. Finding 2's fix also covers «Auto colours», which read alpha masks the same way, as Marius chose. A
+second kit (under «How this was checked») ran each fix alone, then every test on the committed text. Each fixed finding
+ends with what changed and its runs. Line numbers stay those of `509d9f8`, except in the status notes, which cite the
+commit they name.
 
 ## Terms
 
@@ -62,11 +72,11 @@ with their logs at the end.
 
 | # | Finding | Tool | Harm | Checked | Status |
 |---|---------|------|------|---------|--------|
-| 1 | With the alpha mask's colour-channel list left on «Alpha», Apply fills nothing, or, inverted, the whole image; the preview shows a normal fill | fill | high | run | open |
-| 2 | That hidden list switches gradient and shape masks off (with «Invert mask» it hides everything); with a blend mode on it is ignored and blue is read | text, paste, fill | medium-high | run | open |
-| 3 | Huge image: «Crop manipulated image» with «Rectangle» crops with the fill panel's last shape | paste / transform | medium-high | run | open |
-| 4 | The text lines outside the window when the preview was rendered stay missing after a pan; with «Rotate text by 90°» lines in view are missing | text | medium | run | open |
-| 5 | Zoomed out, turned text is larger in the preview than Apply draws it | text | medium | run | open |
+| 1 | With the alpha mask's colour-channel list left on «Alpha», Apply fills nothing, or, inverted, the whole image; the preview shows a normal fill | fill | high | run | **fixed**, `4e0dca3` |
+| 2 | That hidden list switches gradient and shape masks off (with «Invert mask» it hides everything); with a blend mode on it is ignored and blue is read | text, paste, fill | medium-high | run | **fixed**, `7548fb2` |
+| 3 | Huge image: «Crop manipulated image» with «Rectangle» crops with the fill panel's last shape | paste / transform | medium-high | run | **fixed**, `f83ef64` |
+| 4 | The text lines outside the window when the preview was rendered stay missing after a pan; with «Rotate text by 90°» lines in view are missing | text | medium | run | **fixed**, `41369d1` |
+| 5 | Zoomed out, turned text is larger in the preview than Apply draws it | text | medium | run | **fixed**, `4615841` |
 | 6 | Huge image: bottom-aligned text with a positive line spacing is cut and misplaced | text | medium | run | open |
 | 7 | Huge image: gradients run upside down compared with normal images | fill | medium | run | open |
 | 8 | With an alpha mask and no blend mode, «Flip horizontally / vertically» do not reach the preview | paste / transform | medium | run | open |
@@ -87,6 +97,8 @@ with their logs at the end.
 | 23 | An inverted fill switches «Auto-expand canvas» off for the three tools, and saves it | fill | low | run | open |
 | 24 | «Leet speak» leaves digits as they are and writes V for W | text | low | run | open |
 | 25 | «Protect alpha channel» with no blend mode protects nothing, unlike in the other tools | fill | low | run | open |
+| 26 | With an «Image bitmap» alpha mask taken from an image with transparent parts, the fill's Apply masks those parts less than the preview shows, or not at all | fill | medium | run | **fixed**, `fb7425d` |
+| 27 | A change of letter case alone in the text box does not reach the preview | text | low | run | open |
 
 ## 1. Fill: with the colour-channel list on «Alpha», Apply fills nothing
 
@@ -128,6 +140,20 @@ the selection (148×79) and after Apply the selection had no red pixel.
 
 **Fix direction:** pass no channel (or 1) where the mask is QPV's own picture, at :19641 and :19644.
 
+**Status: fixed in `4e0dca3`.** Apply reads the shape's mask without a channel argument, that is from red (:19641,
+:19644); the picture is grey, so any colour channel gives the same, and the list reaches the fill only through the
+alpha mask itself (finding 2).
+
+Runs at `7dbf643`, before the fix: TF.9 and TF.58 as written (the audit's kit, logs `C-testTFf`, `C-testTFu`), and
+FX.1.3 (the second kit, log `H2-testFXa`), finding 1's own case in the one form Wine draws as Windows does («Invert
+mask» ticked, see the second kit): an image with a block of transparent white, a `0000FF` fill, mask «Image bitmap» from
+the «Main image», «Alpha»; the preview filled the block (`0,0,255`) and Apply left it empty (`0,0,0,0`). With the fix
+(logs `F1-*`, `D6-*`): TF.9.1's Apply fills the 198×138 box, TF.9.2's inverted Apply leaves the selection white (31400
+samples, as with «All grey»), and FX.1.3's Apply fills the block, as the preview does. TF.58 cannot show the fix under
+Wine: with «Invert mask» unticked Wine's Apply gives the mask's complement («What Wine cannot show»), which for «Alpha»
+over an opaque area is no fill at all (with fix 1 alone, `F1-testTFu`, red appeared only where the image's
+half-transparent block lands in the mask: finding 26).
+
 ## 2. The hidden colour-channel list governs masks it does not belong to
 
 **Checked:** run TF.18 (insert text, gradient mask), TF.51 (the fill's preview), TF.49 and TF.64 (transform, blend
@@ -166,6 +192,25 @@ The same call without a channel serves other tools' masks (:20642, :58100, :8301
 
 **Fix direction:** in the masker, pass the list's value only for an «Image bitmap» mask, and pass it to
 `QPV_MergeBitmapsWithMask()` too, translated to that function's offsets. Decision 1.
+
+**Status: fixed in `7548fb2`**, on Marius's answer to decision 1. The masker asks `generateAlphaMaskBitmap()` for a mask
+already turned grey by the chosen channel (its `doGrayScale` argument, which nine of its eleven callers passed) and
+reads it as grey (:15883, :15907): gradient and shape masks no longer pass through the list, and with a blend mode on
+the chosen channel is what `QPV_MergeBitmapsWithMask()` reads. «Auto colours» with «Apply alpha mask»
+(`PolarRectSelectedArea()` :20641), the eleventh caller, built its mask the same way and merged it from blue; it asks
+for a grey mask too, as Marius chose. Two side effects: an «Image bitmap» mask on «Red», «Green», «Blue» or «Alpha»
+costs one more pass when it is rebuilt («All grey», the default, paid it already), and the mask's Brightness and
+Contrast now act on an «Alpha» mask in every tool, as they did in the fill's Apply (GDI+ effects, not checked under
+Wine). The mask's blur, OpenCV's per-channel `cv::blur`, keeps an «Alpha» mask's soft edge after the conversion.
+
+Runs at `7dbf643`, before the fix: TF.18, TF.51, TF.49 and TF.64 as written (logs `C-*`), and FX.4 (log `H-testFXd`):
+«Auto colours» over an image with a reddish block (200,60,60) and a bluish one (60,60,200), the whole image selected so
+that the mask lies 1:1, mask «Image bitmap» from the «Main image»: «Red» and «Blue» gave the same result, the reddish
+block `242,14,14` and the bluish `47,47,211`: both read blue. With the fix (logs `F2a-*`, `F2ax-testFXd`, `D6-*`): with
+the list on «Alpha», TF.18's text keeps its gradient (233, 179, 125, 71 in the preview, 233, 179, 124, 70 after Apply, as
+with «All grey») and with «Invert mask» the inverted one; TF.51's fill preview keeps its gradient; under «Multiply» TF.49
+hides the blue block and TF.64 draws the red one, in the preview and after Apply, as with no blend mode; FX.4's «Red»
+gives the reddish block `211,47,47` and the bluish `14,14,242`, the mirror of «Blue», which is unchanged.
 
 ## 3. Huge image: the transform tool's rectangular crop uses the fill panel's shape
 
@@ -208,6 +253,19 @@ ellipse.
 
 **Fix direction:** drop `|| mode=4 && PasteInPlaceCropSel=1` from the first test.
 
+**Status: fixed in `f83ef64`.** The first test reads `If (mode=3 && FillAreaShape=3 && FillAreaEllipseSection<1440)`;
+the crop's «Rectangle» reaches the second test and is cropped by the DLL's rotated rectangle (mode 0). That also takes
+the selection's cavity, as the preview did: the preview allows the cavity for «Rectangle» and «Ellipse» on huge images
+(:16273) and the panel enables its slider for those two (:49597), but at `7dbf643` the huge Apply cropped a hollow
+selection solid.
+
+Runs at `7dbf643`, before the fix: TF.35 and TF.57 as written (logs `C-testTFl`, `C-testTFt`), and FX.3 (log
+`H-testFXc`): TF.57's case with the fill's list on «Rectangle», `rotateSelBoundsKeepRatio` 0 and 1, then a cavity of
+0.5, along whose row 210 the preview showed the hollow (227-253 and 309-332) and Apply cropped solid (225-334). With the
+fix (logs `F3-*`, `D6-*`): TF.35.2's four corners are red after Apply; TF.57.2 crops the turned rectangle (rows 180, 210
+and 240: 247-280, 236-323 and 285-312, as TF.57.1); FX.3's rows stay within 2 pixels of those of the polygon path for
+both ratios, and the cavity is cropped (225-252 and 307-334 along row 210).
+
 ## 4. Insert text: lines outside the window at render time stay missing
 
 **Checked:** run TF.29 (after a pan), TF.46 («Rotate text by 90°»).
@@ -246,6 +304,25 @@ without a gap.
 leave lines out with `TextInAreaVerticalia=1`. The first makes a zoomed-in preview render again at each pan step.
 Decision 2.
 
+**Status: fixed in `41369d1`**, on Marius's answer to decision 2: render once the pan stops. The renderer counts the
+lines it leaves out (:13425) and leaves none out with «Rotate text by 90°» (:13410). The preview keys its kept text on
+the view only when lines were left out, and now stores that key after the render, so a change in the count costs no
+second render. While the view moves, the kept text is drawn as before, the lines left out missing at the edges: a call
+made by a view change alone reuses it and arms a 300 ms timer, which each further step re-arms, and the timer's call
+renders the text for the view the pan stopped on. Dragging the image runs no preview at all (`vpImgPanningNow`); the
+steps come from the keyboard and the wheel.
+
+Runs at `7dbf643`, before the fix: TF.29 and TF.46 as written (logs `C-testTFk`, `C-testTFo`), and FX.2 (log
+`H-testFXb`): after one render, no render in 30 pan steps, and at the end only window rows 0-186 drawn, where the fix
+draws 0-486. With the fix (logs `D6-testFXb`, `D6-testTFk`, `D6-testTFo`): TF.29's text reaches the bottom of every
+view on the way down and up, and ends at window row 498 where the text ends; TF.46 has no gap (window columns 0-711).
+FX.2, renders under Wine (Windows will differ): the audit's case (ten lines at zoom 6, 36 to 125 ms a render) and 60
+lines of 120 «M» on the 4800×3200 image at zoom 1 (0.9 to 1.2 s a render, 41 of the 60 lines left out) gave one render
+per stop: 6 for six steps 1.3 s apart, 1 for twelve steps 20 ms apart, 1 for twelve steps 60 ms apart, none at an
+unchanged view. Measured before the choice: rendering at each step (twelve renders for the 60 ms steps, 13 s in the
+long case, log `F4-testFXb`) and never leaving lines out (3.3 s a render in the long case, against 0.9 s, log
+`NC-testFXb`); after it, a 100 ms wait still rendered at every other 60 ms step (log `C6-testFXb`).
+
 ## 5. Insert text: turned text is larger in the preview when zoomed out
 
 **Checked:** run TF.1, TF.2; controls TF.1b, TF.3.
@@ -275,6 +352,13 @@ selection turned by 30°: 968×1179 in the preview, 728×872 after Apply. **TF.3
 «Rotate text by 90°»: 160×80 and 161×79, no difference (there the product is above 1).
 
 **Fix direction:** compare `kW * zoomLevel * scaleuPreview` with `imgSelW`, and the same for the height. No cost.
+
+**Status: fixed in `4615841`.** The preview compares the text's size on screen, `kW * zoomLevel * scaleuPreview` and
+the same for the height, with the selection's (:18214-18215), as Apply compares the two in image pixels.
+
+Runs at `7dbf643`, before the fix: TF.1 to TF.3 as written (log `C-testTFa`). With the fix (logs `F5-testTFa`,
+`D6-testTFa`): TF.1 measures 800×379 in the preview for 792×392 after Apply, TF.2 716×863 for 728×872; the controls
+TF.1b and TF.3 are unchanged.
 
 ## 6. Huge image: bottom-aligned text with a positive line spacing is cut
 
@@ -655,6 +739,51 @@ box unticked and with it ticked the block came out `0,0,255` at alpha 255.
 
 **Fix direction:** decision 9: is the fill meant to follow the other tools?
 
+## 26. Fill: Apply weighs an «Image bitmap» mask by its source's alpha
+
+**Checked:** run FX.1.4 (the second kit), after the audit, while checking finding 1.
+
+With an alpha mask on, the fill's Apply combines the mask with the shape's own black-and-white mask by a blend
+(:19623: «Lighten», or «Multiply» for an inverted fill) and uses the result as the colour layer's alpha. The mask from
+`generateAlphaMaskBitmap()` keeps the alpha of its source image, and the DLL's blend weighs the top layer by its alpha
+(`lib/blend-modes.h`: over a pixel of alpha 0 the bottom layer stays as it is). So where the source is half transparent
+the mask counts by half, and where it is transparent not at all, the shape alone deciding. The preview's masker reads
+the mask's value whatever its alpha (`SetBitmapAsAlphaChannel`), so preview and Apply differ. Gradient and shape masks
+are opaque and not concerned.
+
+**Run FX.1.4:** the image with alpha, whose green block 200,0-239,39 is half transparent (`0,255,0,128`), the whole
+image selected (the «Main image» mask is the whole image fitted to the selection, so it then lies 1:1), a `0000FF` fill,
+mask «Image bitmap» from the «Main image», channel «Green», «Invert mask» ticked. The block's green, 255, inverted, hides
+the fill: the preview showed no fill there; Apply wrote `0,85,170,191`, the blue at half strength over the block. The
+red block, whose green is 0, was filled in both.
+
+A fully transparent pixel reads as black (in FX.1.1 the preview filled a block of transparent white, under «Invert
+mask»). With «Invert mask» unticked, the default, black hides the fill in the preview, while Apply, ignoring the mask
+there, fills (read: Wine shows the complement in that case).
+
+**Fix direction:** make the mask opaque before the blend.
+
+**Status: fixed in `fb7425d`**, at Marius's request: before the blend the mask takes the alpha of the shape's mask, which
+is opaque (`QPV_SetBitmapAsAlphaChannel(alphaMaskGray, maskBitmap, 0, 1, 4)`, the idiom of :20410). With the fix (log
+`D6-testFXa`): FX.1.4's Apply leaves the block as it was (`0,255,0,128`), as the preview shows; the red block is filled
+as before, and FX.1.1 to FX.1.3 are unchanged.
+
+## 27. Insert text: a change of letter case alone does not reach the preview
+
+**Checked:** run FX.5 (the second kit), after the audit, while fixing finding 4.
+
+The script never sets `StringCaseSense`, so `=` compares strings without regard to case. The text preview keeps its
+render while `thisState=prevState` (:18169), and the renderer keeps a line's bitmap while
+`cachedRawTXTbmps[A_Index, 3]=thisTXTid` (:13428); both keys hold the text. Typing «L» over «l» changes neither, so the
+preview keeps the old letters, also when another option renders it again, until the line changes otherwise. Apply
+renders anew and writes the new text.
+
+**Run FX.5:** at `7dbf643`, «llllllllll» at font size 40 measured 103×51 in the preview; with the box changed to
+«LLLLLLLLLL» the preview still measured 103×51, and again after the text's opacity was set to 254, which renders again;
+Apply wrote 259×52.
+
+**Fix direction:** compare the two keys with `==`, which respects case.
+
 ## Small things
 
 ✅ marks a fixed one.
@@ -694,7 +823,7 @@ g. **A comment says «multiply / screen», the code passes lighten** (read, :196
 
 h. **Dead code** (read): `skippedLines` (finding 4); `thisBlendMode` in the text preview's mask key (:18291), never
    set in that function; the two `thisObjBlurAmount<0` branches of the fill's preview (:19481-19484), a value that is
-   an absolute amount.
+   an absolute amount. `skippedLines` is counted since `41369d1`; the other two remain.
 
 i. **The character «┘» in the text becomes a line break** (read): the renderers use it to mark an empty line
    (:13336, :13422) and do not expect it in the text.
@@ -765,10 +894,12 @@ them for new defects.
 
 1. **Findings 1 and 2.** Should the channel list act only on «Image bitmap» masks (QPV's own masks always read as
    grey), and should it also act when a blend mode is on? Should the list's value be saved, or reset to «All grey»
-   when the mask type changes?
+   when the mask type changes? **Settled, 2026-12-15:** the list acts only on «Image bitmap» masks, with or without a
+   blend mode, through a grey mask built by `generateAlphaMaskBitmap()`, «Auto colours» included; its value stays in
+   memory as before, like the mask's type and source (finding 2, `7548fb2`).
 2. **Finding 4.** A zoomed-in text preview that leaves lines out has to render again when the view moves. At each pan
    step (exact, slower while panning), or once when the pan ends, or should lines stop being left out below some
-   number of lines?
+   number of lines? **Settled, 2026-12-15:** once the pan stops, 300 ms after the last step (finding 4, `41369d1`).
 3. **Finding 7.** Which direction is right on a huge image: the normal image's (flip the gradient at Apply, drop the
    preview's flip), or leave both as they are?
 4. **Finding 14.** With «Draw only the border», which slider blurs the border: «Border blur» (as on huge images) or
@@ -832,6 +963,23 @@ renderer gives a line's bitmap, the glass blur the transform tool uses, and each
 | `H-testTFv` | TF.59, TF.60 |
 | `H-testTFw` | TF.61, TF.62, TF.63 |
 | `H-testTFx` | TF.64 (finding 2), TF.65 |
+
+**The second kit, for the fixes** (2026-12-15, evening): `.claude/scratch/text-paste-fill-fixes-1-5-2026-12-15/`,
+a copy of this kit's scripts plus `tests-fx.ahk` (FX.1 to FX.5), `fx-patch.py` (logs each text-preview render with its
+duration and the count of lines left out), `mkfix.py` (builds a text with any of the fixes from `7dbf643`'s, each
+replacement asserted), `run-list.sh` (one run per line: tag, test, text) and two more test images (a block of
+transparent white; mid-tones for «Auto colours»). This kit gave the runs before the fixes, as `results/C-*`. With
+«Invert mask» ticked the fill's Apply calls no GDI+ invert, so FX.1 compares a masked fill's Apply with its preview
+pixel for pixel under Wine. Not checked for the fixes: Windows, and the GDI+ effects they touch (Brightness and
+Contrast on an «Alpha» mask, finding 2; finding 26 with «Invert mask» unticked).
+
+| Log (second kit) | Text | Runs |
+|-----|------|------|
+| `H2-testFXa`, `H-testFXb` [case B with 40 «M» a line], `H-testFXc`, `H-testFXd`, `H-testFXe` | `7dbf643` | FX.1 to FX.5 before the fixes |
+| `F1-*`, `F2a-*`, `F2ax-testFXd`, `F3-*`, `F5-testTFa` | each fix alone | the finding's TF runs, FX.1, FX.3, FX.4 |
+| `F4-testFXb`, `NC-testFXb` | fix 4 rendering at each step; `7dbf643` leaving no line out | decision 2's alternatives |
+| `C6-*` | the fixes with a 100 ms pan wait | superseded by `D6-*` |
+| `D6-*` | the committed text (sha256 `fbe1005da5bde264`) | the eleven TF logs above, FX.1 to FX.5 |
 
 **What Wine cannot show.** Each text line is drawn as a solid block, so the text runs measure where lines are and how
 large, not glyphs or soft edges. Timing was not measured. GDI+ effects change no pixel under Wine. That takes out the
