@@ -24795,13 +24795,6 @@ coreAddNoiseSelectedArea(whichBitmap, previewMode, Gu:=0) {
     If (UserAddNoiseInvert=1 && UserAddNoiseMode>1)
        Gdip_BitmapApplyInvert(noiseBMP)
 
-    If (previewMode!=1 && EllipseSelectMode>0)
-    {
-       maskBitmap := carvePathFromBitmap(noiseBMP, pPath, pB.x, pB.y, 0, 2, 0, 0, 0, 0, 2)
-       QPV_SetBitmapAsAlphaChannel(noiseBMP, maskBitmap, 1)
-       trGdip_DisposeImage(maskBitmap)
-    }
-
     If (allowAlphaMasking=1 && previewMode!=1 && alphaMaskingMode>1)
     {
        trGdip_GetImageDimensions(noiseBMP, zzw, zzh)
@@ -24810,7 +24803,10 @@ coreAddNoiseSelectedArea(whichBitmap, previewMode, Gu:=0) {
        trGdip_DisposeImage(alphaMaskGray)
     }
 
-    Gdip_SetClipRect(G2, imgSelPx, imgSelPy, imgSelW, imgSelH)
+    If (previewMode!=1)
+       Gdip_SetClipPath(G2, pPath)
+    Else
+       Gdip_SetClipRect(G2, imgSelPx, imgSelPy, imgSelW, imgSelH)
     thisBMP := Gdip_CloneBmpCoreArea(A_ThisFunc, whichBitmap, imgSelPx, imgSelPy, imgSelW, imgSelH, 0, 0, extendedClone)
     Gdip_GraphicsClear(G2)
     If (UserAddNoiseMode=1)
