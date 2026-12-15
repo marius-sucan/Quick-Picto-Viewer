@@ -56285,10 +56285,10 @@ dummyUIoffsetSelProperPanel() {
 updateUIselEditsPropPanel() {
    If (SelectionCoordsType=1)
    {
-      GuiControl, SettingsGUIA:, NewPosX1, % imgSelX1
-      GuiControl, SettingsGUIA:, NewPosY1, % imgSelY1
-      GuiControl, SettingsGUIA:, NewPosX2, % imgSelX2
-      GuiControl, SettingsGUIA:, NewPosY2, % imgSelY2
+      GuiControl, SettingsGUIA:, NewPosX1, % Round(imgSelX1)
+      GuiControl, SettingsGUIA:, NewPosY1, % Round(imgSelY1)
+      GuiControl, SettingsGUIA:, NewPosX2, % Round(imgSelX2)
+      GuiControl, SettingsGUIA:, NewPosY2, % Round(imgSelY2)
    } Else
    {
       trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
@@ -56415,19 +56415,7 @@ updateUIchangeSelectionType() {
 
    Gui, SettingsGUIA: Default
    GuiControlGet, SelectionCoordsType
-   GuiControlGet, userDefinedSelCoords
-   trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
-   GuiControl, SettingsGUIA:, NewPosX1, 0
-   GuiControl, SettingsGUIA:, NewPosY1, 0
-   If (SelectionCoordsType=1)
-   {
-      GuiControl, SettingsGUIA:, NewPosX2, % imgW//2
-      GuiControl, SettingsGUIA:, NewPosY2, % imgH//2
-   } Else
-   {
-      GuiControl, SettingsGUIA:, NewPosX2, 50
-      GuiControl, SettingsGUIA:, NewPosY2, 50
-   }
+   updateUIselEditsPropPanel()
    updateUIselPropPanel()
 }
 
