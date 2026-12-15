@@ -20,7 +20,7 @@ lossless operations» (12) and «Adjust HDR tone-mapping» (42).
 
 Line numbers are `quick-picto-viewer.ahk` on `development` at `2717350`. The audit changed no code.
 
-Eighteen findings, a list of small things, twenty things seen in passing and seven decisions. Each one says how it was
+Eighteen findings, a list of small things, twenty-one things seen in passing and seven decisions. Each one says how it was
 checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means
 it follows from the code and was not run. Findings 1 to 13 were run; 14 to 18 and most small things are read. Nothing
 was run on Windows. Each run carries a tag such as IC.2: the two letters name its batch (listed under «How this was
@@ -62,9 +62,9 @@ checked»), the number its step in the batch's log.
 | 6 | With files marked, «Adjust canvas size» ignores the typed size, and «Use % percentages» loads the screen size, to which «Resize image» then resizes the image | 28, 73 | high | run | **fixed**, `b8cbffe` |
 | 7 | Huge image: «Pixelate» with colour adjustments applies the opacity twice and sets «Avoid clamping» from the paste-in-place sliders | 78 | medium | run | **fixed**, `bed42f0` |
 | 8 | Huge image with files marked: «Auto-crop» blanks three shared settings and saves the blanks | 17 | medium | run | **fixed**, `d1857ba` |
-| 9 | «Detect edges» and «Add noise» applied within a second of a box run with their panel left open | 43, 44 | medium | run (43) | open |
-| 10 | «Automatic contrast / levels» set to «Both» records two undo levels; one Undo takes back only the second pass | 80 | medium | run | open |
-| 11 | Huge image smaller than the preview box: the previews of «Blur filters», «Radial blur» and «Pixelate» stay blank | 26, 69, 78 | medium | run | open |
+| 9 | «Detect edges» and «Add noise» applied within a second of a box run with their panel left open | 43, 44 | medium | run | **fixed**, `973d892` |
+| 10 | «Automatic contrast / levels» set to «Both» records two undo levels; one Undo takes back only the second pass | 80 | medium | run | **fixed**, `5f80f45` |
+| 11 | Huge image smaller than the preview box, or with the 2x preview smaller than twice the box: the previews of «Blur filters», «Radial blur» and «Pixelate» stay blank | 26, 69, 78 | medium | run | **fixed**, `7389e8f` |
 | 12 | With files marked, opening «Auto-crop» turns the converter's PDF choice into PNG and saves it | 17 | low | run | open |
 | 13 | A new image over GDI+'s limits replaces an image with unsaved edits without asking, and its undo history is purged | 27 | high | run | open |
 | 14 | Huge image: «Pixelate» gives a box filter for «Nearest neighbour», and nearest neighbour for «Bicubic» with «Invert selection area» | 78 | medium | read | open |
@@ -332,6 +332,19 @@ the image became 199000x298, modified, with two undo levels recorded, and panel 
 steps (ID.2) closed. **Run IG.3:** photo-a, panel 43, the «?» box answered, «Process image» 300 ms later: the image was
 marked modified with two undo levels, and the panel stayed open. No pixel was probed in either run.
 
+**Status: fixed in `973d892`**, on Marius's pick, after a re-run at `926a8d1` (batches KS, ID and KU, logs AT-Ks, AT-Id
+and AT-Ku); the lines in this paragraph are at `7389e8f`. KS.1 repeated IG.3 (panel 43, its «?» box answered, «Process
+image» 300 ms later) and KS.6 the same after setting `lastLongOperationAbort` to the current time, as a closing box sets
+it (:34145): both times the filter was applied, the panel stayed open, the quick bar offered only «Undo action», and a
+second press applied the filter again. Panel 44 has no box of its own, so KS.3 ran it with that stamp set by hand: the
+same. ID.1 repeated the down-scale route on the 200100x300 TIFF: panel 43 stayed open over the edited image, and KU.1,
+the same with the bar logged, showed only «Undo action». Without a box (KS.2, KS.4), and for panel 79 after the stamp
+(KS.5) or after its down-scale box (ID.2, KU.2), the panel closed and the bar offered «Reopen panel». Both Apply buttons
+now close their panel with `BtnCloseWindow()` (:55405, :55413), as the other Apply buttons do; it calls
+`CloseWindow("yes")`, which the one-second guard lets through (:103049). On the fix (FX-Ks, FX-Id, FX-Ku): KS.1, KS.3,
+KS.6, ID.1 and KU.1 closed the panel with the one edit recorded, and KS.1, KS.3, KS.6 and KU.1 logged «Reopen panel» on
+the bar (ID does not log it); KS.2, KS.4, KS.5, ID.2 and KU.2 went as at `926a8d1`.
+
 ## 10. «Automatic contrast / levels» set to «Both» records two undo levels
 
 **Checked:** run IG.2.
@@ -342,6 +355,31 @@ changes nothing visible. The huge-image path records one level for both passes (
 
 **Run IG.2:** the greys (100 | 200), «Both»: they became 0 and 255 and `undoLevelsRecorded` went from 0 to 3, the
 level of the unedited image included; after one Undo they were still 0 and 255, after a second one 100 and 200.
+
+**Status: fixed in `5f80f45`**, on Marius's pick, after a re-run at `926a8d1` (batch KT, log AT-Kt); the lines in this
+paragraph are at `7389e8f`. KT.1 repeated IG.2: three undo levels, the first Undo left 0 and 255, the second gave 100
+and 200 back. After an «Invert colours» of the greys' left half (155 | 200), «Both» added two levels and the first Undo
+changed nothing visible (KT.2.1). With «Minimize memory usage» on, QPV keeps one step back, and each edit first records
+the image as it stands as that step (`recordUndoLevelNow("init")` :16929): after «Both» the step held the contrast pass,
+so no Undo brought the inverted greys back (KT.2.2), and «Both» could not be undone. On cast-a, a 400x300 image of low
+contrast with a warm cast, the first Undo after «Both» changed 13673 to 111894 pixels: it took back the levels pass
+alone (KT.4). `PolarRectSelectedArea()` now runs the two passes itself (:20621-:20653): each crops the area from the
+image the pass before left, adjusts it and draws it back inside the selection's shape, as the two calls did, and the
+undo level is recorded once, at the end (:20658); `BTNdoAutoImgColors()` makes one call for every mode (:62593). A first
+pass that skips its level (`wrapRecordUndoLevelNow(…, 0)`) would not do: with «Minimize memory usage» the second pass
+would again record the contrast pass as the step back. The other fix put to Marius, both passes on the crop before it is
+drawn (as the batch, `batchAutoColorsFiles()`, and the huge-image route, `HugeImagesApplyAutoColors()`, run them), was
+built and run as well (log V2-Kt): one level too, but pixels other than the two calls' wherever the selection is not a
+plain rectangle, the alpha mask is on, or «Adjust the colours based on the entire image» is ticked (KT.4.2 to KT.4.4:
+13673 to 107565 pixels, up to 255 per channel; with the entire image ticked the levels pass took the original image's
+statistics). On the fix (FX-Kt): «Both» recorded one level; one Undo gave 100 and 200 back (KT.1), and the inverted
+greys, also with «Minimize memory usage» (KT.2.1, KT.2.2); the four cast-a results matched those at `926a8d1` pixel for
+pixel, and one Undo gave the original back each time (KT.4). With «Record undo levels» off nothing changed (KT.3), and
+the huge-image route is untouched. The other callers of `PolarRectSelectedArea()` gave the same pixels before and after
+the change, with one level each (KT2, logs AT-Kt2 and FX-Kt2): «Image contrast» and «RGB levels» alone in four
+selections (an ellipse; a rotated rectangle with «entire image»; a rotated rectangle with the alpha mask; the whole
+image), and «Rectangular to polar» and «Polar to rectangular» on a rectangle and an ellipse. When a pass fails to draw,
+the passes stop and none is kept (read; the two calls kept the contrast pass when the levels pass failed).
 
 ## 11. Huge image smaller than the preview box: the blur previews stay blank
 
@@ -359,6 +397,24 @@ the image quality setting at 0 and at 1; panels 26 and 69 journalled «trGdip_Dr
 bitmap. Function called by getTinyPreviewAreaBitmap() with pBMP=0» at both settings, and so did 78 (IA.3). **Run ID.3:**
 the same for panel 69 on the 200100x300 TIFF, a real huge image, 300 px high. **Run IJ:** the same for 78 on the
 200x100 greys.
+
+**Status: fixed in `7389e8f`**, on Marius's pick, after a re-run at `926a8d1` (batches KR, KR2 and KR3, logs AT-Kr,
+AT-Kr2 and AT-Kr3); the lines in this paragraph are at `7389e8f`. Each preview was read back from its control and
+compared with the preview of the same image shown normally. KR teleported photo-a (480x320) and tall-a (300x1000): all
+twelve previews of panels 26, 69 and 78 were grey, each with the journal error, with and without the 2x preview (a short
+click on the preview toggles it, `PanelsPanIMGpreviewClick()` :57237). KR2 found it wider: the 2x preview doubles the
+area copied when the image is taller than the box (:88202-:88205), so mid-a, 500x600, between the box and twice it, gave
+blank previews with the 2x preview (KR.16) and correct ones without it (KR.14). The teleported big-a, 800x900, over
+twice the box, gave the normal previews pixel for pixel, with the preview area where the panel puts it (KR.10, KR.12)
+and at the image's far corner (KR.18, KR.20). The huge-image branch now asks `ImageGetResizedRect()` only for the part
+of the area inside the image (:88210-:88212) and draws it at the scale of the whole area (:88213), so the rest of the
+box keeps its grey, as GDI+ leaves it for normal images; the sizes the function hands back are unchanged, and «Radial
+blur» places its centre with them. On the fix (FX-Kr, FX-Kr2): the fifteen blank previews matched their normal twins
+pixel for pixel, without journal errors; the other 45 matched those at `926a8d1`. The noise previews of panels 43, 44
+and 79 go through the same branch with an area that never runs past the image: KR3 found 43 and 79 identical before and
+after the change (AT-Kr3, V1-Kr3); three of the four huge-image previews of 44 were identical too, and the fourth and
+those of normal images differed only in the noise pattern, the image in the same place. ID.3 on the 200100x300 TIFF no
+longer journals the error (FX-Id). Seen in passing U is the 2x preview's placement, left as it is.
 
 ## 12. With files marked, opening «Auto-crop» turns the converter's PDF choice into PNG
 
@@ -739,6 +795,15 @@ Q to T turned up on 2026-12-15, while findings 5, 7 and 8 were fixed; their line
   (KM.1 on `979ca54`; one at `3cff556`). Since finding 5's fix the noise no longer lets that border through outside the
   shape (KL). The sub-pixel shift of the rest of the box cannot be seen on photo-a's white. Open.
 
+U turned up on 2026-12-15, while findings 9, 10 and 11 were fixed; its lines are at `7389e8f`.
+
+- **U. The 2x preview of «Blur filters», «Radial blur» and «Pixelate» sits off-centre** (runs KR.7, KR.15): with the 2x
+  preview the area is drawn at half size, but `getTinyPreviewAreaBitmap()` places it at the offset that centres the
+  image at full size (`cX`, `cY` :88192-:88193), which is 0 for an image wider or taller than the box. tall-a, 300x1000,
+  fills the left half of the box (KR.7: content from x 8 to 166 of 325), and mid-a, 500x600, its top-left (KR.15:
+  254x304 of 325x395); normal and huge images alike, the latter since finding 11's fix. Open: Marius chose to keep it
+  out of that fix.
+
 ## Checked and found correct
 
 These come from the readers' notes and are read, unless marked run.
@@ -897,6 +962,21 @@ change per channel of the left and right 20 px of the selection) and KQ (a 24-bi
 to 32-bit ARGB, each then given a black mask). Logs **AH3-Ko** are at `b2ec0f4`, **AS3-Ko** on the text of `bcee167`,
 **AS-Kq** a probe that calls the functions directly. The text of `bcee167` loaded cleanly on the stock interpreter, with
 `/iLib` and in full.
+
+Findings 9, 10 and 11 were run again on 2026-12-15 with the batches of `tests-kr.ahk` and the images of `mkkr.py`
+(tall-a, 300x1000; cast-a, 400x300, of low contrast with a warm cast; big-a, 800x900; mid-a, 500x600): KR (the previews
+of 26, 69 and 78 on photo-a and tall-a, normal and teleported, with and without the 2x preview, each read from its
+control with `STM_GETIMAGE` and saved), KR2 (the same on big-a and mid-a, and big-a with the preview area at its far
+corner), KR3 (the noise previews of 43, 44 and 79 on photo-a and big-a), KS (panels 43 and 44 applied 300 ms after the
+«?» box or after `lastLongOperationAbort` was set by hand, and alone; panel 79 as the control; the quick bar's buttons
+listed in touch-screen mode, where it shows) and KT («Both» on the greys with Undo and Redo, after an invert with and
+without «Minimize memory usage», with «Record undo levels» off, and on cast-a in four selections, each result saved),
+KT2 (the other callers of `PolarRectSelectedArea()`: «Image contrast» and «RGB levels» alone in four selections and both
+polar transforms, each result saved) and KU (ID's down-scale route for 43 and 79, the quick bar logged); ID and KU ran
+with `QPV_HUGE=1`. `krcmp.py` compares the previews of a normal image with those of its teleported twin. Logs **AT-…**
+are at `926a8d1`; **V1-…** on the first text of the three fixes, which differs from the committed one by two comment
+lines; **V2-Kt** on the other fix of finding 10 (both passes on the crop); **FX-…** on the text of `7389e8f`. The texts
+of `973d892`, `5f80f45` and `7389e8f` loaded cleanly on the stock interpreter, with `/iLib` and in full.
 
 Not run: findings 14 to 18 and the small things marked «read»; anything on Windows. Under Wine, colour effects applied
 through GDI+ change no pixel, so the colour adjustments of the blur panels on normal images could not be measured
