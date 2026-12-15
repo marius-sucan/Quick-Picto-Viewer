@@ -24165,7 +24165,7 @@ BlurSelectedArea(modus:="") {
     calcImgSelection2bmp(1, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
     o_blurAreaYamount := blurAreaYamount
     o_blurAreaAmount := blurAreaAmount
-    If (blurAreaEqualXY=1 && modus!="pixelate")
+    If ((blurAreaEqualXY=1 || blurAreaMode=1 || blurAreaMode=10) && modus!="pixelate")
     {
        o_blurAreaYamount := blurAreaAmount
        If isInRange(blurAreaMode, 2, 4)
@@ -57016,7 +57016,7 @@ updateUIblurPanel(a:=0,b:=0) {
        GuiControl, % actu, mainBtnACT
     } Else If (AnyWindowOpen=26)
     {
-       pr := (blurAreaEqualXY=1) ? blurAreaAmount : max(blurAreaAmount, blurAreaYamount)
+       pr := (blurAreaEqualXY=1 || blurAreaMode=1 || blurAreaMode=10) ? blurAreaAmount : max(blurAreaAmount, blurAreaYamount)
        actu := (testAllowSelInvert() && BlurAreaInverted=0) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
        If (pr>1)
        {
@@ -57253,7 +57253,7 @@ livePreviewBlurPanel() {
     If (AnyWindowOpen=78)
        thisBlurAmount := thisBlurAmountY := 0
 
-    If (blurAreaEqualXY=1 && AnyWindowOpen=26)
+    If ((blurAreaEqualXY=1 || blurAreaMode=1 || blurAreaMode=10) && AnyWindowOpen=26)
     {
        thisBlurAmountY := (doubleBlurPreviewArea=1) ? blurAreaAmount//2 : blurAreaAmount
        If isInRange(blurAreaMode, 2, 4)
