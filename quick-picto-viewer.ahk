@@ -19626,6 +19626,7 @@ coreImageFillSelectedArea(whichBitmap:=0, ByRef hasAlpha:=0) {
          doi := (FillAreaInverted=1) ? alphaMaskColorReversed : !alphaMaskColorReversed
          If (doi=1)
             Gdip_BitmapApplyInvert(alphaMaskGray)
+         QPV_SetBitmapAsAlphaChannel(alphaMaskGray, maskBitmap, 0, 1, 4)
          QPV_BlendBitmaps(maskBitmap, alphaMaskGray, alphaBlendMode, 0, 0, 0)
          alphaMaskGray := trGdip_DisposeImage(alphaMaskGray, 1)
       }
