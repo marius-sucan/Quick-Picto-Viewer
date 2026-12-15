@@ -103991,8 +103991,9 @@ CoreAutoCropAlgo(pBitmap, varTolerance, threshold, silentMode:=0, doubleSize:=0,
 
 BTNsaveAutoCroppedFile() {
     UpdateUIautoCropParams()
+    GuiControlGet, hasBatchCtrls, Hwnd, userDesireWriteFMT
     filesElected := getSelectedFiles(0, 1)
-    If (filesElected>1 && !viewportQPVimage.imgHandle)
+    If (hasBatchCtrls && filesElected>1 && !viewportQPVimage.imgHandle)
     {
        batchAutoCropFiles()
        Return
