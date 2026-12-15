@@ -20617,35 +20617,42 @@ PolarRectSelectedArea(funcu, actionu, extraMod:=0, entireImg:=0) {
     }
 
     setImageLoading()
-    if (actionu=3 && entireImg=1)
-       mainBMP := trGdip_CloneBitmap(funcu, newBitmap)
-
-    zBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, newBitmap, imgSelPx, imgSelPy, imgSelW, imgSelH, 0, 0, 1)
     Gdip_SetClipPath(G2, pPath)
-    r0 := trGdip_GraphicsClear(A_ThisFunc, G2)
-    If (actionu=1)
-       gBitmap := QPV_PolarTransformBitmap(A_ThisFunc, "rect2polarIMG", zBitmap)
-    Else If (actionu=2)
-       gBitmap := QPV_PolarTransformBitmap(A_ThisFunc, "polar2rectIMG", zBitmap)
-    Else If (actionu=3)
+    passes := (actionu=3 && extraMod=3) ? 2 : 1
+    Loop, % passes
     {
-        gBitmap := trGdip_CloneBitmap(A_ThisFunc, zBitmap)
-        QPV_autoContrastBitmap(gBitmap, extraMod, mainBMP, entireImg)
-        allowAlphaMasking := decideAlphaMaskingFeaseable(1)
-        If (allowAlphaMasking=1 && EraseAreaUseAlpha=1 && validBMP(gBitmap))
-        {
-           alphaMaskGray := generateAlphaMaskBitmap(gBitmap, 0, 0, 0, 0, 0, 0, 0, 0)
-           QPV_MergeBitmapsWithMask(gBitmap, zBitmap, alphaMaskGray, alphaMaskColorReversed)
-           trGdip_DisposeImage(alphaMaskGray)
-        }
-        trGdip_DisposeImage(mainBMP)
-    }
+       thisMod := (passes=2) ? A_Index : extraMod
+       if (actionu=3 && entireImg=1)
+          mainBMP := trGdip_CloneBitmap(funcu, newBitmap)
 
-    trGdip_DisposeImage(zBitmap, 1)
-    r1 := trGdip_DrawImage(A_ThisFunc, G2, gBitmap, imgSelPx, imgSelPy, imgSelW, imgSelH)
+       zBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, newBitmap, imgSelPx, imgSelPy, imgSelW, imgSelH, 0, 0, 1)
+       r0 := trGdip_GraphicsClear(A_ThisFunc, G2)
+       If (actionu=1)
+          gBitmap := QPV_PolarTransformBitmap(A_ThisFunc, "rect2polarIMG", zBitmap)
+       Else If (actionu=2)
+          gBitmap := QPV_PolarTransformBitmap(A_ThisFunc, "polar2rectIMG", zBitmap)
+       Else If (actionu=3)
+       {
+           gBitmap := trGdip_CloneBitmap(A_ThisFunc, zBitmap)
+           QPV_autoContrastBitmap(gBitmap, thisMod, mainBMP, entireImg)
+           allowAlphaMasking := decideAlphaMaskingFeaseable(1)
+           If (allowAlphaMasking=1 && EraseAreaUseAlpha=1 && validBMP(gBitmap))
+           {
+              alphaMaskGray := generateAlphaMaskBitmap(gBitmap, 0, 0, 0, 0, 0, 0, 0, 0)
+              QPV_MergeBitmapsWithMask(gBitmap, zBitmap, alphaMaskGray, alphaMaskColorReversed)
+              trGdip_DisposeImage(alphaMaskGray)
+           }
+           trGdip_DisposeImage(mainBMP)
+       }
+
+       trGdip_DisposeImage(zBitmap, 1)
+       r1 := trGdip_DrawImage(A_ThisFunc, G2, gBitmap, imgSelPx, imgSelPy, imgSelW, imgSelH)
+       trGdip_DisposeImage(gBitmap, 1)
+       If (r1="fail")
+          Break
+    }
     Gdip_DeletePath(pPath)
     Gdip_DeleteGraphics(G2)
-    trGdip_DisposeImage(gBitmap, 1)
     If (r1!="fail" && G2)
     {
        wrapRecordUndoLevelNow(newBitmap)
@@ -62583,12 +62590,7 @@ BTNdoAutoImgColors() {
    If (downscaleHugeImagesForEditing()<0)
       Return
 
-   If (userAutoColorAdjustMode=3)
-   {
-      PolarRectSelectedArea(A_ThisFunc, 3, 1, userAutoColorAdjustAll)
-      PolarRectSelectedArea(A_ThisFunc, 3, 2, userAutoColorAdjustAll)
-   } Else
-      PolarRectSelectedArea(A_ThisFunc, 3, userAutoColorAdjustMode, userAutoColorAdjustAll)
+   PolarRectSelectedArea(A_ThisFunc, 3, userAutoColorAdjustMode, userAutoColorAdjustAll)
    quickBarUndoReopen(panelFunc)
 }
 
