@@ -39,8 +39,7 @@ line the same (TF.53's hashes of a random pattern aside). The fixes turned up tw
 finding 26, found while checking finding 1 and fixed in `fb7425d` at Marius's request, and finding 27, found while fixing
 finding 4, open. Finding 2's fix also covers «Auto colours», which read alpha masks the same way, as Marius chose. A
 second kit (under «How this was checked») ran each fix alone, then every test on the committed text. Each fixed finding
-ends with what changed and its runs. Line numbers stay those of `509d9f8`, except in the status notes, which cite the
-commit they name.
+ends with what changed and its runs. Line numbers are those of `509d9f8` throughout, the status notes included.
 
 ## Terms
 
@@ -201,7 +200,9 @@ the chosen channel is what `QPV_MergeBitmapsWithMask()` reads. «Auto colours» 
 for a grey mask too, as Marius chose. Two side effects: an «Image bitmap» mask on «Red», «Green», «Blue» or «Alpha»
 costs one more pass when it is rebuilt («All grey», the default, paid it already), and the mask's Brightness and
 Contrast now act on an «Alpha» mask in every tool, as they did in the fill's Apply (GDI+ effects, not checked under
-Wine). The mask's blur, OpenCV's per-channel `cv::blur`, keeps an «Alpha» mask's soft edge after the conversion.
+Wine). The mask's blur, OpenCV's per-channel `cv::blur`, keeps an «Alpha» mask's soft edge after the conversion. The
+masker also serves «Adjust image colours (legacy)», the simple colour adjustments, erase / invert / greyscale and
+«Symmetry», with their previews; they get the same change and were not run.
 
 Runs at `7dbf643`, before the fix: TF.18, TF.51, TF.49 and TF.64 as written (logs `C-*`), and FX.4 (log `H-testFXd`):
 «Auto colours» over an image with a reddish block (200,60,60) and a bluish one (60,60,200), the whole image selected so
@@ -264,7 +265,9 @@ Runs at `7dbf643`, before the fix: TF.35 and TF.57 as written (logs `C-testTFl`,
 0.5, along whose row 210 the preview showed the hollow (227-253 and 309-332) and Apply cropped solid (225-334). With the
 fix (logs `F3-*`, `D6-*`): TF.35.2's four corners are red after Apply; TF.57.2 crops the turned rectangle (rows 180, 210
 and 240: 247-280, 236-323 and 285-312, as TF.57.1); FX.3's rows stay within 2 pixels of those of the polygon path for
-both ratios, and the cavity is cropped (225-252 and 307-334 along row 210).
+both ratios, and the cavity is cropped (225-252 and 307-334 along row 210). FX.6 (logs `H-testFXf`, `D6-testFXf`)
+moves the same turned selection past the image's right and bottom edges (to 400,250): Apply's rows stay within a pixel
+of those at `7dbf643` (416-456 and 427-463 along rows 262 and 290, against 415-456 and 426-464).
 
 ## 4. Insert text: lines outside the window at render time stay missing
 
@@ -310,7 +313,9 @@ the view only when lines were left out, and now stores that key after the render
 second render. While the view moves, the kept text is drawn as before, the lines left out missing at the edges: a call
 made by a view change alone reuses it and arms a 300 ms timer, which each further step re-arms, and the timer's call
 renders the text for the view the pan stopped on. Dragging the image runs no preview at all (`vpImgPanningNow`); the
-steps come from the keyboard and the wheel.
+steps come from the keyboard and the wheel. The 300 ms was not put to Marius; a key held down repeats only after
+the keyboard's repeat delay (about 500 ms by default), so a held arrow key renders once between its first and second
+step (to be checked on Windows).
 
 Runs at `7dbf643`, before the fix: TF.29 and TF.46 as written (logs `C-testTFk`, `C-testTFo`), and FX.2 (log
 `H-testFXb`): after one render, no render in 30 pan steps, and at the end only window rows 0-186 drawn, where the fix
@@ -321,7 +326,10 @@ lines of 120 «M» on the 4800×3200 image at zoom 1 (0.9 to 1.2 s a render, 41 
 per stop: 6 for six steps 1.3 s apart, 1 for twelve steps 20 ms apart, 1 for twelve steps 60 ms apart, none at an
 unchanged view. Measured before the choice: rendering at each step (twelve renders for the 60 ms steps, 13 s in the
 long case, log `F4-testFXb`) and never leaving lines out (3.3 s a render in the long case, against 0.9 s, log
-`NC-testFXb`); after it, a 100 ms wait still rendered at every other 60 ms step (log `C6-testFXb`).
+`NC-testFXb`); after it, a 100 ms wait still rendered at every other 60 ms step (log `C6-testFXb`). Turned text now
+renders every line: in FX.7 (logs `H-testFXg`, `D6-testFXg`), the long case with «Rotate text by 90°» took 1.0 to 1.1 s
+a render, against 0.28 to 0.30 s at `7dbf643`, which left out lines in view; pans render nothing, no line being left
+out. Leaving out turned lines by the window's horizontal range would bring the cost back down.
 
 ## 5. Insert text: turned text is larger in the preview when zoomed out
 
@@ -772,17 +780,18 @@ as before, and FX.1.1 to FX.1.3 are unchanged.
 
 **Checked:** run FX.5 (the second kit), after the audit, while fixing finding 4.
 
-The script never sets `StringCaseSense`, so `=` compares strings without regard to case. The text preview keeps its
-render while `thisState=prevState` (:18169), and the renderer keeps a line's bitmap while
-`cachedRawTXTbmps[A_Index, 3]=thisTXTid` (:13428); both keys hold the text. Typing «L» over «l» changes neither, so the
-preview keeps the old letters, also when another option renders it again, until the line changes otherwise. Apply
-renders anew and writes the new text.
+The script never sets `StringCaseSense`, so `=` and `!=` compare strings without regard to case. The text preview
+keeps its render while `thisState=prevState` (:18169, and `thisState!=prevState` at :18172; since `41369d1` also
+`baseState=prevBase`), and the renderer keeps a line's bitmap while `cachedRawTXTbmps[A_Index, 3]=thisTXTid` or
+`cachedRawTXTbmps[A_Index, 4]=thisPartialTXTid` (:13428); all of these keys hold the text. Typing «L» over «l» changes
+none of them, so the preview keeps the old letters, also when another option renders it again, until the line changes
+otherwise. Apply renders anew and writes the new text.
 
 **Run FX.5:** at `7dbf643`, «llllllllll» at font size 40 measured 103×51 in the preview; with the box changed to
 «LLLLLLLLLL» the preview still measured 103×51, and again after the text's opacity was set to 254, which renders again;
 Apply wrote 259×52.
 
-**Fix direction:** compare the two keys with `==`, which respects case.
+**Fix direction:** compare those keys with `==`, which respects case.
 
 ## Small things
 
@@ -965,7 +974,7 @@ renderer gives a line's bitmap, the glass blur the transform tool uses, and each
 | `H-testTFx` | TF.64 (finding 2), TF.65 |
 
 **The second kit, for the fixes** (2026-12-15, evening): `.claude/scratch/text-paste-fill-fixes-1-5-2026-12-15/`,
-a copy of this kit's scripts plus `tests-fx.ahk` (FX.1 to FX.5), `fx-patch.py` (logs each text-preview render with its
+a copy of this kit's scripts plus `tests-fx.ahk` (FX.1 to FX.7), `fx-patch.py` (logs each text-preview render with its
 duration and the count of lines left out), `mkfix.py` (builds a text with any of the fixes from `7dbf643`'s, each
 replacement asserted), `run-list.sh` (one run per line: tag, test, text) and two more test images (a block of
 transparent white; mid-tones for «Auto colours»). This kit gave the runs before the fixes, as `results/C-*`. With
@@ -975,11 +984,11 @@ Contrast on an «Alpha» mask, finding 2; finding 26 with «Invert mask» untick
 
 | Log (second kit) | Text | Runs |
 |-----|------|------|
-| `H2-testFXa`, `H-testFXb` [case B with 40 «M» a line], `H-testFXc`, `H-testFXd`, `H-testFXe` | `7dbf643` | FX.1 to FX.5 before the fixes |
+| `H2-testFXa`, `H-testFXb` [case B with 40 «M» a line], `H-testFXc`, `H-testFXd`, `H-testFXe`, `H-testFXf`, `H-testFXg` | `7dbf643` | FX.1 to FX.7 before the fixes |
 | `F1-*`, `F2a-*`, `F2ax-testFXd`, `F3-*`, `F5-testTFa` | each fix alone | the finding's TF runs, FX.1, FX.3, FX.4 |
 | `F4-testFXb`, `NC-testFXb` | fix 4 rendering at each step; `7dbf643` leaving no line out | decision 2's alternatives |
 | `C6-*` | the fixes with a 100 ms pan wait | superseded by `D6-*` |
-| `D6-*` | the committed text (sha256 `fbe1005da5bde264`) | the eleven TF logs above, FX.1 to FX.5 |
+| `D6-*` | the committed text (sha256 `fbe1005da5bde264`) | the eleven TF logs above, FX.1 to FX.7 |
 
 **What Wine cannot show.** Each text line is drawn as a solid block, so the text runs measure where lines are and how
 large, not glyphs or soft edges. Timing was not measured. GDI+ effects change no pixel under Wine. That takes out the
