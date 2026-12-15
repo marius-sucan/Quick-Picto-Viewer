@@ -24796,6 +24796,7 @@ coreAddNoiseSelectedArea(whichBitmap, previewMode, Gu:=0) {
 
     If (allowAlphaMasking=1 && previewMode!=1 && alphaMaskingMode>1)
     {
+       convertBmpToCoreFormat(A_ThisFunc, noiseBMP)
        trGdip_GetImageDimensions(noiseBMP, zzw, zzh)
        alphaMaskGray := generateAlphaMaskBitmap(0, 0, zzw, zzh, 0, 0, 0, 1, 0)
        QPV_SetBitmapAsAlphaChannel(noiseBMP, alphaMaskGray, alphaMaskColorReversed)
