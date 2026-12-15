@@ -22,9 +22,9 @@ Line numbers are `quick-picto-viewer.ahk` on `development` at `2717350`. The aud
 
 Eighteen findings, a list of small things, twenty-one things seen in passing and seven decisions. Each one says how it was
 checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means
-it follows from the code and was not run. Findings 1 to 13 were run; 14 to 18 and most small things are read. Nothing
-was run on Windows. Each run carries a tag such as IC.2: the two letters name its batch (listed under «How this was
-checked»), the number its step in the batch's log.
+it follows from the code and was not run. Findings 1 to 13 were run, and 15 to 17 when they were fixed; 14, 18 and most
+small things are read. Nothing was run on Windows. Each run carries a tag such as IC.2: the two letters name its batch
+(listed under «How this was checked»), the number its step in the batch's log.
 
 ## Terms
 
@@ -66,11 +66,11 @@ checked»), the number its step in the batch's log.
 | 10 | «Automatic contrast / levels» set to «Both» records two undo levels; one Undo takes back only the second pass | 80 | medium | run | **fixed**, `5f80f45` |
 | 11 | Huge image smaller than the preview box, or with the 2x preview smaller than twice the box: the previews of «Blur filters», «Radial blur» and «Pixelate» stay blank | 26, 69, 78 | medium | run | **fixed**, `7389e8f` |
 | 12 | With files marked, opening «Auto-crop» turns the converter's PDF choice into PNG and saves it | 17 | low | run | open |
-| 13 | A new image over GDI+'s limits replaces an image with unsaved edits without asking, and its undo history is purged | 27 | high | run | open |
+| 13 | A new image over GDI+'s limits replaces an image with unsaved edits without asking, and its undo history is purged | 27 | high | run | **fixed** by Marius, `3e4bd4d` |
 | 14 | Huge image: «Pixelate» gives a box filter for «Nearest neighbour», and nearest neighbour for «Bicubic» with «Invert selection area» | 78 | medium | read | open |
-| 15 | Saved freeform shapes reload with their cavity cut to 0.49 | 72, 34 | medium | read | open |
-| 16 | «Coordinates mode» in «Selection properties» moves the selection to the top-left quarter | 34 | medium | read | open |
-| 17 | «Blur filters»: the greyed-out Blur Y still decides «Proceed» and the vertical radius of «Dissolve» | 26 | low | read | open |
+| 15 | Saved freeform shapes reload with their cavity cut to 0.49 | 72, 34 | medium | run | **fixed**, `2bb5f59` |
+| 16 | «Coordinates mode» in «Selection properties» moves the selection to the top-left quarter | 34 | medium | run | **fixed**, `fd1e612`, `8332bb7` |
+| 17 | «Blur filters»: the greyed-out Blur Y still decides «Proceed», the vertical radius of «Dissolve» and the soft edges' width | 26 | low | run | **fixed**, `c23c275` |
 | 18 | A change made less than 0.3 s before switching between «Blur filters» and «Radial blur» is lost | 26, 69 | low | read | open |
 
 ## 1. «Create new image» over an edited image leaks the edited image
@@ -441,6 +441,20 @@ GDI+'s limits (over 536 MP, or over 199000 px on a side: `isImgSizeTooLarge()` :
 limit): the only box was the «32-bits / 24-bits» one, answered «32-bits RGBA»; after the conversion the image was
 200100x10 in huge-image mode with `undoLevelsRecorded=0`, and Undo answered «No undo action recorded».
 
+**Status: fixed by Marius in `3e4bd4d`**, as a run at `cd39664` showed (batch KV, log HD-Kv); no code changed here, and
+the lines in this paragraph are at `cd39664`. Since that commit `BtnCreateNewImage()` calls `askAboutFileSave()` for
+every image before it makes the new one (:56698), not only for huge ones, and then ends the edit
+(`terminateIMGediting("forced")` :56705, from finding 1's fix), so a size over GDI+'s limits goes the way of any other.
+Photo-a inverted twice, then «New image» 200100x10: the size box, then the save question; «Cancel» kept the edit (three
+undo levels, the inverted pixels), «Discard» made the 200100x10 image, «Save» opened the save panel over the edited
+photo (KV.2 to KV.4); the same at 300x200 (KV.6); a new image made with no list open and edited twice was asked about
+under its name, New-4.img (KV.8). What is left is `askAboutFileSave()`'s own rule, there since 2020: it asks only with
+more than two undo levels (:67206, :67210), and one edit records two, the image before it and after it. IK.1's single
+invert is therefore still dropped without a question (KV.1: the 200100x10 image, no undo level, Undo «No undo action
+recorded»), at 300x200 too (KV.5), and on every other route that calls that function; with «Minimize memory usage» one
+edit is asked about (KV.7). Left as it is, on Marius's pick. Small thing d is unchanged: KV.1's size box still says
+«exceed 536 MPx».
+
 ## 14. Huge image: «Pixelate» picks other filters than its list says
 
 **Checked:** read.
@@ -453,30 +467,89 @@ is nearest and 1 linear: «Bicubic» becomes nearest neighbour. The other entrie
 
 ## 15. Saved freeform shapes reload with their cavity cut to 0.49
 
-**Checked:** read.
+**Checked:** read; run when it was fixed (batch KW).
 
 The cavity runs 0 to 0.99 everywhere it is set (`updateFillInnerCavity()` :53128, the paste of coordinates :56185, the
 drag :10511), and `saveCurrentVectorShape()` writes it as it is (:53095). The loaders cut it to 0.49:
 `BTNloadCustomShape()` (:52808-:52809), `loadSimplifiedPreviousVectorShape()` (:51045-:51046) and the gallery
 thumbnails (:52890). A shape saved with cavity 0.8 reloads as a much thicker ring.
 
+**Status: fixed in `2bb5f59`**, on Marius's pick, after a run at `cd39664` (batch KW, log HD-Kw; the app had its own
+copy of `resources`, so the shapes saved by the test stayed out of the repo); the lines in this paragraph are at
+`8332bb7`. A pentagon saved with a cavity of 0.6, 0.8 or 0.95, written as such, came back at 0.49 through «Load»
+(`BTNloadCustomShape()`), which then rewrote the temporary copy at 0.49; 0.3 and 0.49 came back whole (KW.1). The
+temporary copy, written at 0.8, came back at 0.49 through the restore of the last shape
+(`loadSimplifiedPreviousVectorShape()`) and the gallery's «Last temporarily saved» (KW.2), and the gallery drew the
+thumbnails of 0.6, 0.8 and 0.95 as that of 0.49, 1429 dark pixels of 4096 (KW.3). «Invert colours» in the pentagon
+changed 23950 pixels with a cavity of 0.8, and 50396 with the same shape loaded from its file (KW.4). The 0.49 dates
+from 2022 (`dfe4c8b`), when the cavity was an inset of at most 0.48; since `d57c211` (2024) it is the scale of the hole,
+set from 0 to 0.99. The three readers now take 0 to 0.99 (:51104-:51105, :52866-:52867, :52948-:52949). On the fix
+(FX2-Kw) every cavity came back as saved through all three, and the temporary copy kept it (KW.1, KW.2); the
+thumbnails' dark pixels fell as the cavity grew, 1634, 1429, 1260, 852 and 441 (KW.3); the loaded pentagon changed
+23950 pixels, as the one set to 0.8 (KW.4). Shapes saved before `d57c211` hold the inset's value, which has read as
+another hole since then; nothing in the file tells the two apart, and those values, at most 0.48, read the same before
+and after the fix (read).
+
 ## 16. «Coordinates mode» in «Selection properties» moves the selection to the top-left quarter
 
-**Checked:** read.
+**Checked:** read; run when it was fixed (batch KX).
 
 `updateUIchangeSelectionType()` writes 0, 0 and half the image (or 0, 0, 50, 50 %) into the four boxes (:56362-:56371)
 and applies them (:56373). The list is enabled only with «Define image selection coordinates in:» ticked, when the
 boxes drive the selection. `updateUIselEditsPropPanel()` (:56227) converts the current coordinates and is not used
 here. See decision 4.
 
-## 17. «Blur filters»: the greyed-out Blur Y still decides «Proceed» and «Dissolve»
+**Status: fixed in `fd1e612` and `8332bb7`**, on Marius's answer to decision 4 (convert) and his pick for the
+follow-up, after a run at `cd39664` (batches KX, KXB and KXC, logs HD-Kx, HD2-Kx, HD3-Kxb and HD4-Kxc); the lines in
+this paragraph are at `8332bb7`. The list stays greyed until «Define image selection coordinates in:» is ticked; then
+«Percentages» put 0, 0, 50, 50 in the boxes and the selection at 0,0-240,160 on photo-a, and «Pixels» 0, 0, 240, 160
+(KX.1); a selection of 33,47-401,289, one of 12345,10-13999,70 on wide-a, 15000x80, and, with «Limit selection to image
+boundaries» off, two reaching past the image's top-left edge went to the top-left quarter at every change (KX.4, KX.5,
+KX.6). `updateUIchangeSelectionType()` now has `updateUIselEditsPropPanel()` write the current selection in the new
+unit (:56418), pixels rounded to whole ones (:56288-:56291), percentages to two decimals as before. Writing a box runs
+its g-label, so the boxes still drive the selection, and in percentages it moves by their rounding, at most 0.005 % of
+a side. On the text of `c23c275` (FX2-Kx): photo-a's 40,40-440,280 read 8.33, 12.50, 91.67, 87.50 in percentages, the
+selection then 39.984,40-440.016,280, and 40, 40, 440, 280 again in pixels (KX.1); 33,47-401,289 went to
+33.024,47.008-400.992,288.992 and back at each of four changes (KX.4); on wide-a, 13999 became 13999.5 in percentages
+and 14000 in pixels, and kept those values at the next changes (KX.5); a value typed afterwards moved the selection
+(KX.4: X1 50; KX.5: Y2 50 %, 40 px). A run after that commit found the percentages applied through `Abs()`
+(FX3-Kxb): -50,-30-200,150 came back as 50,30-200,150, and -300,-30-100,150 as 100,30-300,150 (KX.6); a typed -10 %
+gave +48 px there and at `cd39664` alike (KX.8). Since `8332bb7` percentages keep their sign (:56516-:56519), as pixels
+do: on its text (FX4-…) both selections kept their place through the changes, to the rounding (KX.6), a typed -10 %
+gave -48 px with the limit off and 0 with it on, as a typed -48 px does (KX.8), and KX.1 to KX.5 gave what FX2-Kx gave.
+The switch shows whole pixels; the panel's builder writes the coordinates as they are, so opened again after
+«Percentages» it shows 33.024000 and the like (KX.7), as it showed 0.000000 at `cd39664`.
 
-**Checked:** read.
+## 17. «Blur filters»: the greyed-out Blur Y still decides «Proceed», «Dissolve» and the soft edges
+
+**Checked:** read; run when it was fixed (batches KY and KZ).
 
 For «Blur (GDI+)» and «Dissolve» the panel greys out Blur Y and «Equal X/Y» (:57000-:57004). «Proceed» is enabled by
 `max(X, Y)` (:56975) while the Apply tests X alone for «Blur (GDI+)» (:24142): with X at 0 and a Y of 40 left from
 another mode, «Proceed» is enabled and answers «You have set the blur amount to zero». «Dissolve» takes its vertical
 radius from the greyed-out Blur Y (:24277); the preview does the same.
+
+**Status: fixed in `c23c275`**, on Marius's pick, after a run at `cd39664` (batches KY and KZ, logs HD-Ky, HD2-Ky and
+HD-Kz; KZ ran on a copy of the source that logs the soft edges' width); the lines in this paragraph are at `8332bb7`.
+With «Equal X/Y» unticked, as another mode can leave it, «Blur (GDI+)» at X 0 and Y 40 had «Proceed» enabled, which
+answered «You have set the blur amount to zero» (KY.1). «Dissolve» spread photo-a's red block across its right edge and
+down its bottom one by 2 and 31 px at X 0 and Y 20, by 32 and 2 at X 20 and Y 0, by 16 and 31 at X 10 and Y 20, and by
+31 and 17 at X 20 and Y 10 (KY.4, KY.5, KY.9, KY.10 in HD2-Ky); the saved previews gave 2 and 30, 31 and 2, 17 and 30,
+31 and 17; with «Equal X/Y» ticked, 32 and 32 (KY.6). A third effect turned up: the soft edges' width is the average of
+X and Y (`BlurSelectedArea()` :24346), so the greyed Y set it as well: 55 px for X 10 and Y 100, against 10 for Y 10, in
+«Blur (GDI+)» and «Dissolve» alike (KZ.1 to KZ.3). The GDI+ blur changes no pixel under Wine (KY.3), so its cases check
+the button, the box and the width only. Where Blur Y is greyed («Blur (GDI+)», «Dissolve», or «Equal X/Y» ticked), X
+now stands for it in «Proceed»'s gate (`updateUIblurPanel()` :57021), in `BlurSelectedArea()` (:24168: the radii and
+the soft edges) and in the preview (`livePreviewBlurPanel()` :57258). «Add noise», which reads the same two settings,
+is unchanged. On the fix (FX2-Ky, FX2-Kz): «Proceed» was greyed for X 0 with Y 40 or 20 (KY.1, KY.4); «Dissolve»
+spread the block by 32 and 29 px at X 20 and Y 0, by 17 and 17 at X 10 and Y 20, and by 31 and 31 at X 20 and Y 10, the
+previews by 30 and 32, 16 and 17, 30 and 31 (the dissolve is random: the spreads vary by a pixel or two between runs);
+the soft edges were 10 px wide for X 10 and Y 100 (KZ.1, KZ.3). Where Y is active nothing changed: «Gaussian / stack
+blur» at X 0 and Y 20 changed the same 4485 pixels (KY.8), and at X 10 and Y 100 kept its soft edges at 55 px, with
+the same 2623 pixels changed (KZ.5). The previews of panels 26, 69 and 78 in batch KR matched FX-Kr pixel for pixel
+(FX2-Kr). The gate also enables the mode list: with X at 0 and Y at 20 in «Gaussian / stack blur», choosing «Dissolve»
+or «Blur (GDI+)» now greys the list with «Proceed» until Blur X is raised (KY.11, FX3-Kyb), where both stayed enabled
+at `cd39664` (HD3-Kyb); the list already greys so with «Equal X/Y» ticked and X under 2, and Marius kept it.
 
 ## 18. A change made just before switching between «Blur filters» and «Radial blur» is lost
 
@@ -838,7 +911,10 @@ These come from the readers' notes and are read, unless marked run.
    passing P, `4d2506b`).
 3. **Finding 13.** Ask «save changes?» before a new image over GDI+'s limits, as the huge-image branch does, or refuse
    it while the image has unsaved edits? Small thing d is the same box.
+   **Settled, 2026-12-15:** Marius's `3e4bd4d` asks it for every new image; one edit is still dropped without a
+   question, by `askAboutFileSave()`'s rule for all its callers, left as it is (his pick).
 4. **Finding 16.** Convert the coordinates when the mode changes (`updateUIselEditsPropPanel()`), or is the reset meant?
+   **Settled, 2026-12-15:** convert, in `fd1e612`.
 5. **«In Blur» / «Emboss» of «Detect edges»** (read): with a blend mode the slider also sets how many times the filter
    and blend repeat, 1 to 10 (:24540; the preview at :24845). Keep the double meaning, or give it its own control?
 6. **Shared variables** (read): Pixelate's «Blur radius» is the X of «Blur filters» (`blurAreaAmount`); «Add noise»
@@ -978,7 +1054,25 @@ are at `926a8d1`; **V1-…** on the first text of the three fixes, which differs
 lines; **V2-Kt** on the other fix of finding 10 (both passes on the crop); **FX-…** on the text of `7389e8f`. The texts
 of `973d892`, `5f80f45` and `7389e8f` loaded cleanly on the stock interpreter, with `/iLib` and in full.
 
-Not run: findings 14 to 18 and the small things marked «read»; anything on Windows. Under Wine, colour effects applied
+Findings 13, 15, 16 and 17 were run again on 2026-12-15 with the batches of `tests-kv.ahk` and the images of `mkkv.py`
+(wide-a, 15000x80): KV (photo-a inverted once or twice, then «Create new image» at 200100x10 and at 300x200, the save
+question answered «Cancel», «Discard» or «Save»; with «Minimize memory usage»; a new image made with no list open), KW
+(a freeform pentagon saved with cavities from 0.3 to 0.95 and read back by «Load», the restore of the last shape and
+«Last temporarily saved»; the gallery thumbnails' dark pixels; «Invert colours» in the pentagon; run with
+`QPV_RESCOPY=1`, which gives the app its own copy of `resources`), KX («Coordinates mode» changed while the boxes drive
+the selection, on photo-a and wide-a, then a value typed; the boxes written by `updateUIselEditsPropPanel()`, as a
+conversion would write them), KY («Blur filters» with «Equal X/Y» unticked: «Proceed»'s state, and the red block's
+spread in the image and in the saved previews, measured by `kyprev.py`) and KZ (the soft edges' width, on a copy of the
+source that logs it, made by `mkprobe-kz.py`). Logs **HD-…** and **HD2-…** are at `cd39664` (HD2-Kx and HD2-Ky with the
+cases KX.4, KX.5, KY.9 and KY.10 added); **FX2-…** are on the text of `c23c275`, and FX2-Kr is batch KR on it,
+compared with FX-Kr by `pagecmp.py`. After a review of those commits: KXB (two selections past the top-left edge with
+«Limit selection to image boundaries» off; the panel opened again after «Percentages»), KXC (a negative X1 typed in
+each unit, the limit on and off) and KYB (the blur mode list after «Dissolve» and «Blur (GDI+)» are chosen with X at
+0); logs **HD3-…** and **HD4-…** are at `cd39664`, **FX3-…** on the text of `c23c275`, **FX4-…** on that of `8332bb7`,
+where FX4-Kx is batch KX again. The texts of `2bb5f59`, `fd1e612`, `c23c275` and `8332bb7` loaded cleanly on the stock
+interpreter, with `/iLib` and in full.
+
+Not run: findings 14 and 18, the small things marked «read»; anything on Windows. Under Wine, colour effects applied
 through GDI+ change no pixel, so the colour adjustments of the blur panels on normal images could not be measured
 (finding 7 compares with them by reading). Panel 72 keeps its shapes in the repo's tracked `resources/vector-shapes/`
 (the kit links `resources` to the repo), so no run used its Save, Rename or Delete. IC.1.2, IC.2 and IC.3 ran on the
