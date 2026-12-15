@@ -20,7 +20,7 @@ lossless operations» (12) and «Adjust HDR tone-mapping» (42).
 
 Line numbers are `quick-picto-viewer.ahk` on `development` at `2717350`. The audit changed no code.
 
-Eighteen findings, a list of small things, sixteen things seen in passing and seven decisions. Each one says how it was
+Eighteen findings, a list of small things, twenty things seen in passing and seven decisions. Each one says how it was
 checked: **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means
 it follows from the code and was not run. Findings 1 to 13 were run; 14 to 18 and most small things are read. Nothing
 was run on Windows. Each run carries a tag such as IC.2: the two letters name its batch (listed under «How this was
@@ -58,10 +58,10 @@ checked»), the number its step in the batch's log.
 | 2 | Opening «Resize image» overwrites the saved batch and save settings with their start-up values | 73 | high | run | open |
 | 3 | «Adjust canvas size» with margins draws the image 1 px right and down; with no edges margin and no right (bottom) margin it cuts off the image's last column (row) | 28 | high | run | **fixed**, `4c23646` |
 | 4 | «Adjust canvas size» in W x H mode turns the canvas by the rotation of the advanced «Resize/rotate/crop» (90° swaps width and height) | 28 | high | run | **fixed**, `0e6a97c` |
-| 5 | «Add noise» fills the whole box of a rotated rectangle and the hole of a selection with a cavity | 44 | high | run | open |
+| 5 | «Add noise» fills the whole box of a rotated rectangle and the hole of a selection with a cavity | 44 | high | run | **fixed**, `504d9d6` |
 | 6 | With files marked, «Adjust canvas size» ignores the typed size, and «Use % percentages» loads the screen size, to which «Resize image» then resizes the image | 28, 73 | high | run | **fixed**, `b8cbffe` |
-| 7 | Huge image: «Pixelate» with colour adjustments applies the opacity twice and sets «Avoid clamping» from the paste-in-place sliders | 78 | medium | run | open |
-| 8 | Huge image with files marked: «Auto-crop» blanks three shared settings and saves the blanks | 17 | medium | run | open |
+| 7 | Huge image: «Pixelate» with colour adjustments applies the opacity twice and sets «Avoid clamping» from the paste-in-place sliders | 78 | medium | run | **fixed**, `bed42f0` |
+| 8 | Huge image with files marked: «Auto-crop» blanks three shared settings and saves the blanks | 17 | medium | run | **fixed**, `d1857ba` |
 | 9 | «Detect edges» and «Add noise» applied within a second of a box run with their panel left open | 43, 44 | medium | run (43) | open |
 | 10 | «Automatic contrast / levels» set to «Both» records two undo levels; one Undo takes back only the second pass | 80 | medium | run | open |
 | 11 | Huge image smaller than the preview box: the previews of «Blur filters», «Radial blur» and «Pixelate» stay blank | 26, 69, 78 | medium | run | open |
@@ -196,6 +196,31 @@ to the path whatever the shape (:24618), and the huge-image noise passes the rot
 cavity 0.5: noise changed the centre, inside the hole, in 32 and 27 of 36 pixels sampled; «Invert colours» on the same
 selection left it untouched (0 of 36) and changed the area around it.
 
+**Status: fixed in `504d9d6`**, on Marius's second pick, after a re-run at `3cff556` (batches KE, KK, KL and KM, logs
+AH-Ke, AH-Kk, AH-Kl and AH-Km); the lines in this paragraph are at `979ca54`. In the white rectangle of photo-a rotated
+by 30°, Gaussian noise changed 99% of the shape's box and all four of its corners, where «Invert colours» changed 51%
+and none (KE.1, KE.2); with a cavity of 0.5 it changed 31 of 36 pixels at the centre of the hole, the invert none (KE.3,
+KE.4); ellipses kept to their shape (KE.7, KE.9). KK counts the pixels the noise changes outside the set «Invert
+colours» changes in the same selection: 6587 for the rotated rectangle, 4344 for the cavity, 8277 for both, and 0 for an
+ellipse, an ellipse with a cavity and the plain rectangle (KK.1 to KK.6). The way of ellipses and freeform shapes, a
+carve that set the noise's alpha from the path, had two gaps of its own. Plasma noise with «Allow transparency» off is a
+24-bit bitmap (`createPlasmaNoiseBitmap()`), which drops that alpha, so the plasma covered the whole box: 4300 pixels
+outside an ellipse (KL.5), 5975 outside a freeform pentagon (KM.5), 6702 outside the rotated rectangle and 4950 in the
+cavity (KK.8, KK.9). And the box of a path with fractional bounds, a rotated one or a curve, starts at fractional
+coordinates (`GetPathRelativeBounds()` keeps the path's world bounds): drawn back there inside the box clip, it changed
+159 pixels around a rotated ellipse, 110 of them with their alpha lowered, some to 0 (KL.2), and 289 around the freeform
+pentagon, all of them with their alpha lowered (KM.3). A wider carve, Marius's first pick, left both gaps (logs AF-Kk
+and AF-Kl: 6702 pixels outside with opaque plasma; 275 around the rotated rectangle, 233 of them with their alpha
+lowered); the same text with the path clip added left none (AC-Kk, AC-Kl), and Marius then picked the path clip without
+the carve. The Apply now clips its clear and its draw to the selection's path (`coreAddNoiseSelectedArea()`
+:24805-:24808), as «Detect edges», blur and pixelate do; the preview keeps the box. On the fix (AG-Ke, AG-Kk, AG-Kl,
+AG-Km): the rotated rectangle's noise had the invert's box, 40,148-149,272, and touched none of its corners (KE.1), the
+cavity's centre stayed untouched (KE.3, KE.5), and KK, KL and KM found no pixel changed outside the shape in any of
+their twenty-two cases, freeform shapes and opaque plasma included, and no alpha lowered there; the plain rectangle and
+the ellipses gave what they gave at `3cff556`. Inside the shape, three pixels at the rotated rectangle's tips still lost
+alpha (KM.1; one at `3cff556`): seen in passing T. Seen in passing S is the alpha mask, which the 24-bit plasma drops
+the same way.
+
 ## 6. With files marked, «Adjust canvas size» ignores the typed size and «Use % percentages» loads the screen size
 
 **Checked:** runs IC.3 and IG.4.
@@ -243,6 +268,18 @@ became 178 at opacity 255 and 120 at opacity 128, a shift of 26% of the full one
 Contrast -10, `userImgAdjustNoClamp` went from 0 to 1. The normal path's colour adjustments go through GDI+ effects,
 which change no pixel under Wine, so the two paths could not be compared there.
 
+**Status: fixed in `bed42f0`**, on Marius's pick, after a re-run at `3cff556` (batch KF, logs AH-Kf and AH-Kfb); the
+lines in this paragraph are at `979ca54`. On the teleported greys, «Pixelate» 2 with «Lighten» and Brightness +100 turned
+the grey of 100 into 178 at opacity 255 and into 120 at 128 (KF.1, KF.2), as at `2717350`; `userImgAdjustNoClamp` went
+from 0 to 1 with the paste-in-place Brightness at 50 and Contrast at -10, and from 1 to 0 with both at 0 (KF.3). With the
+panel's «Contrast» at -50 as well, the grey of 200 came out 203 or 200 depending only on the paste-in-place sliders (KF.4,
+KF.5): the clamping reached the pixels. The colour pass now runs at full strength (:22558) and `PixelateHugeBitmap` fades
+it once, as the blend does on normal images. Its clamping is a local with the same rule on the panel's own Brightness and
+Contrast (:22555, Marius's pick; the «Contrast» slider is `BlurAreaGamma`, passed in the contrast place), so panel 89's
+«Avoid clamping» is left alone. On the fix (AF-Kf, AF-Kfb): at opacity 128 the greys became 139 and 228, one fade (KF.2,
+KF.3); at 255, 178 and 255 as before; `userImgAdjustNoClamp` kept its 0 or 1; KF.4 and KF.5 both gave 203, the clamping
+now following the panel's own sliders. Seen in passing Q is the same write in three more places.
+
 ## 8. Huge image with files marked: «Auto-crop» blanks three shared settings and saves the blanks
 
 **Checked:** run IF.2.
@@ -256,6 +293,29 @@ variable, and the panel's writer (:103576) then saves `userDesireWriteFMT`, `use
 
 **Run IF.2:** the three seeded as 5, 2 and 1; photo-a teleported, two files marked, panel 17 opened: the three
 variables were blank at once, and so were the registry values 800 ms later.
+
+**Status: fixed in `d1857ba`**, on Marius's pick, after a re-run at `3cff556` (batches KG and KH, logs AH-Kg and
+AH-Kh); the lines in this paragraph are at `979ca54` unless marked. Panel 17 has two layouts: with two or more files
+marked on a normal image it shows the batch controls (destination folder, conflict action, «Preserve file date/time»,
+«Convert on save to:» with its format list, quality) and «Process files», the **batch layout**; otherwise «Apply»,
+«Preview» and «Save image», the **single-file layout** (`allowMulti` :103540). KG.1 repeated IF.2: the format, the
+conflict action and «Preserve file date/time» went blank in memory and in the registry, and so did «Convert on save to:»
+(`convertOnAutoCrop`) in memory, where it is not saved; a normal image with the files marked (KG.2) and a teleported one
+without (KG.3) kept the seeded 5, 2 and 1. The harm reached the next batch opening (KH): with nothing seeded again, the
+format list stood at PNG instead of JP2, the conflict list showed no entry, «Preserve file date/time» was unticked and
+«Convert on save to:» ticked (a blank `Checked%convertOnAutoCrop%`, :103563 at `3cff556`, ticks the box), and the writer
+saved 8, a blank and 0; a batch from there converts every file to PNG (read). Recomputing `allowMulti` in the updater, as
+this report first suggested, would not hold: «<<» and «>>» change the image under the open panel (`BtnNextImg()`
+:95218). KG.4 opened the panel on the teleported photo-a with files marked and pressed «Next image»: the single-file
+layout stayed over photo-b, a normal image, and the next update blanked the three again. The updater now reads the four
+only when the panel built them, that is when its format list exists (`GuiControlGet, hasBatchCtrls, Hwnd,
+userDesireWriteFMT` :103646), as the print panel does for its page range; seen in passing R uses the same test. Blanks
+saved before the fix read back as the start-up values in a new session (`INIaction()`), and the next save replaces them
+(read). On the fix (AF-Kg, AF-Kh): KG.1 and KG.4 kept 5, 2 and 1 in memory and in the registry, with «Convert on save
+to:» unticked; KH's next opening showed JP2, «Auto-rename», «Preserve file date/time» ticked and «Convert on save to:»
+unticked; KG.2 and KG.3 kept 5, 2 and 1, as at `3cff556`, where KG.2 had read «Convert on save to:» as ticked, KG.1's
+blank. KN changed the four controls without their g-labels and ran the updater: the new values reached memory and the
+registry, at `3cff556` and on the fix (AH-Kn, AG-Kn). Finding 12 (the converter's PDF shown as PNG) is untouched.
 
 ## 9. «Detect edges» and «Add noise» applied within a second of a box run with their panel left open
 
@@ -639,6 +699,38 @@ P turned up on 2026-12-14, while findings 3, 4 and 6 were fixed; its lines are a
   the quick-action bar's «Reopen panel», Undo and Redo, the shortcut contexts (read). Z-Kd kept both marks through the
   resize, Undo, Redo, panel 73 opened again (its sizes taken from the 600x400 image) and «Adjust canvas» to 300x200.
 
+Q to T turned up on 2026-12-15, while findings 5, 7 and 8 were fixed; their lines are at `3cff556`.
+
+- ✅ **Q. The fill tool and paste-in-place on huge images set the «Avoid clamping» of «Adjust image colours»** (read):
+  `HugeImagesApplyCLRfxPasteInPlace()` (:22325), the fill branch of `HugeImagesApplyGenericFilters()` (:22487) and
+  `livePreviewHugeImageFillSelArea()` (:19095) set the super-global `userImgAdjustNoClamp` from the paste-in-place
+  Brightness and Contrast, as the huge pixelate did (finding 7, run KF.3). Panel 89's Apply
+  (`AdjustColorsSimpleSelectedArea()` :17933, its huge-image branch :22653), its preview (:58084) and its batch
+  (`coreFreeImageSimpleColorsAdjust()` :104698) then used that value until panel 89 was opened again; the fill preview's
+  own call passes 0 and never used it. **Fixed in `bfb357e`**, on Marius's pick: the two colour passes keep their rule
+  in a local (:22324, :22486 at `979ca54`), and the preview's line is gone. Not run: the fill tool and paste-in-place on
+  huge images.
+- ✅ **R. «Save image» of «Auto-crop» ran the batch over the marked files** (run KI): `BTNsaveAutoCroppedFile()` chose
+  the batch when files were marked and the image shown was not a huge one (:103999), whatever layout the panel had been
+  built with (finding 8 names the two). After «Next image» (`BtnNextImg()` :95223) had put photo-b, a normal image, under
+  the single-file layout built on the teleported photo-a, «Save image» auto-cropped photos b and c on disk («Performing
+  image auto-crop on 2 files»; both skipped, having no border) instead of cropping the shown image and opening the save
+  panel. With «Save file[s] in the specified destination folder» unticked, the batch writes over the originals
+  (`batchAutoCropFiles()`, read). **Fixed in `979ca54`**, on Marius's pick: the batch also needs the batch controls
+  (:103994-:103996 at `979ca54`), the test of finding 8. On the fix KI computed the crop of photo-b and opened the save
+  panel, the files untouched; the batch layout's «Process files» still runs the batch (KJ, as at `3cff556`).
+- **S. «Add noise» ignores the alpha mask for plasma noise without transparency** (read; the mechanism run in KL.5):
+  with «Allow transparency» off, `createPlasmaNoiseBitmap()` makes a 24-bit bitmap (:15570), and
+  `QPV_SetBitmapAsAlphaChannel()` locks it as 32-bit ARGB, so the alpha that the mask sets (:24809) is lost when the
+  lock is released. Finding 5's shape went the same way until its fix (KL.5: 4300 pixels outside an ellipse). Open.
+- **T. On a rotated or curved selection, the filters draw their box back at fractional coordinates** (run KM.1; read for
+  the other filters): `GetPathRelativeBounds()` (:25232) passes the path's world bounds on unrounded, and «Add noise»
+  (:24814, :24821), blur and pixelate (`BlurSelectedArea()` :24211, :24228, :24381) and «Detect edges» (:24632, :24658)
+  clone the box there and draw it back there, so GDI+ resamples it by the fraction. Where the shape touches the box's
+  edge, its faded border shows inside the shape: three pixels at the rotated rectangle's tips lost alpha after the noise
+  (KM.1 on `979ca54`; one at `3cff556`). Since finding 5's fix the noise no longer lets that border through outside the
+  shape (KL). The sub-pixel shift of the rest of the box cannot be seen on photo-a's white. Open.
+
 ## Checked and found correct
 
 These come from the readers' notes and are read, unless marked run.
@@ -774,6 +866,22 @@ and of 30° read by panel 18, then panel 28 in W x H mode; panel 4 as the contro
 files marked, Undo, Redo, 73 and 28 opened again; seen in passing P). Logs **Y-K?** are at `ed28778`, **Z-K?** on the
 text of `4d2506b`; the start-up «Error loading INI settings» journal lines vary from run to run and were left out of
 the comparisons. That text loaded cleanly on the stock interpreter, with `/iLib` and in full.
+
+Findings 5, 7 and 8 were run again on 2026-12-15 with the batches of `tests-ke.ahk`, each case on a freshly loaded
+image: KE (Gaussian noise and «Invert colours» in the white rectangle of photo-a rotated by 30°, with a cavity of 0.5,
+with both; an ellipse with and without a cavity; the plain rectangle; «weird noise» in the rotated rectangle), KK (the
+pixels the noise changes inside and outside the set «Invert colours» changes in the same selection, nine cases, modes 2
+and 3 without transparency among them), KL (the pixels outside that set again, with their largest channel change and
+their alpha: rotated rectangles and ellipses, plasma with and without transparency), KF (IJ, and a ticked «Avoid
+clamping» with the paste-in-place sliders at 0), KFB (KF with «Contrast» -50, under both settings of the paste-in-place
+sliders), KG (IF.2; a normal image with files marked and a teleported one without; «Next image» under the open panel),
+KH (the next batch opening after the blanks), KI («Save image» of the single-file layout over a normal image with files
+marked), KJ («Process files» of the batch layout), KM (alpha inside and outside the invert's set: the rotated rectangle
+and ellipse, and a freeform pentagon plain, rotated, with a cavity and with opaque plasma) and KN (the batch layout's
+four controls changed without their g-labels, then the updater run). Logs **AH-…** are at `3cff556`; **AF-…** on the
+first text of the fixes, the same as `979ca54` for 7, Q, 8 and R, with finding 5 then fixed by a wider carve; **AC-Kk**
+and **AC-Kl** on that text with the path clip added; **AG-Ke**, **AG-Kk**, **AG-Kl**, **AG-Km** and **AG-Kn** on
+`979ca54`. Both fix texts loaded cleanly on the stock interpreter, with `/iLib` and in full.
 
 Not run: findings 14 to 18 and the small things marked «read»; anything on Windows. Under Wine, colour effects applied
 through GDI+ change no pixel, so the colour adjustments of the blur panels on normal images could not be measured
