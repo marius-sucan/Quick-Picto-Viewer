@@ -103643,7 +103643,8 @@ UpdateUIautoCropParams() {
     actu := (AutoCropAdaptiveMode=1) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
     GuiControl, % actu, AutoCropStrongAdaptiveMode
 
-    If markedSelectFile
+    GuiControlGet, hasBatchCtrls, Hwnd, userDesireWriteFMT
+    If hasBatchCtrls
     {
        GuiControlGet, userActionConflictingFile
        GuiControlGet, ResizeUseDestDir
