@@ -19193,6 +19193,10 @@ livePreviewHugeImageFillSelArea() {
          trGdip_DisposeImage(gradientsBMP)
       }
 
+      ; without an alpha channel Apply writes the replaced colour opaque
+      If (thisBlendMode=24 && bpp!=32)
+         QPV_AlterAlphaChannel(zBitmap, 255, 1)
+
       If ((currIMGdetails.HasAlpha=1 || bpp=32) && !thisBrush)
          Gdip_FillRectangle(2NDglPG, GDIPbrushHatch, imgSelPx, imgSelPy, imgW, imgH)
 
@@ -53404,6 +53408,8 @@ PanelFillSelectedArea(dummy:=0, which:=0) {
        FillAreaGlassy := alphaMaskingMode := 1
        If (currIMGdetails.HasAlpha!=1)
           FillAreaDoBehind := 0
+       If (FreeImage_GetBPP(viewportQPVimage.imgHandle)!=32)
+          FillAreaRemBGR := 0
        If !isInRange(FillAreaColorMode, 1, 4)
           FillAreaColorMode := 1
     } Else FillAreaDoBehind := 0
@@ -58503,7 +58509,7 @@ updateUIfillPanel(actionu:=0) {
        actu := (viewportQPVimage.imgHandle && currIMGdetails.HasAlpha=1) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
        GuiControl, % actu, FillAreaDoBehind
 
-       actu := (FillAreaDoBehind=1) ? "SettingsGUIA: Disable" : "SettingsGUIA: Enable"
+       actu := (FillAreaDoBehind=1 || viewportQPVimage.imgHandle && bpp!=32) ? "SettingsGUIA: Disable" : "SettingsGUIA: Enable"
        GuiControl, % actu, FillAreaRemBGR
 
        actu := (viewportQPVimage.imgHandle || FillAreaRemBGR=1 || FillAreaBlendMode>24) ? "SettingsGUIA: Disable" : "SettingsGUIA: Enable"
