@@ -15793,11 +15793,13 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
              Return
           }
 
-          thisChannel := (alphaMaskRefBMP=1) ? 1 : alphaMaskBMPchannel
-          If (AnyWindowOpen=70 && previewMode=1 || doGrayScale=1)
-             QPV_ConvertToGrayscale(alphaMaskGray, thisChannel, 100, 0)
-          Else If (thisChannel=5 || doGrayScale=1)
-             QPV_ConvertToGrayscale(alphaMaskGray, thisChannel, 100, 0)
+          If (alphaMaskRefBMP!=1)
+          {
+             If (AnyWindowOpen=70 && previewMode=1 || doGrayScale=1)
+                QPV_ConvertToGrayscale(alphaMaskGray, alphaMaskBMPchannel, 100, 0)
+             Else If (alphaMaskBMPchannel=5 || doGrayScale=1)
+                QPV_ConvertToGrayscale(alphaMaskGray, alphaMaskBMPchannel, 100, 0)
+          }
 
           ; trGdip_GetImageDimensions(alphaMaskGray, zImgW, zImgH)
           ; ToolTip, % testImgW "=" testImgH "`n" rImgW "=" rimgH "`n" zImgW "=" zimgH "`n" thisAlphaFile "--" userAlpha , , , 2
