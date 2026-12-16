@@ -15793,7 +15793,7 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
              Return
           }
 
-          thisChannel := (alphaMaskRefBMP=1) ? 5 : alphaMaskBMPchannel
+          thisChannel := (alphaMaskRefBMP=1) ? 1 : alphaMaskBMPchannel
           If (AnyWindowOpen=70 && previewMode=1 || doGrayScale=1)
              QPV_ConvertToGrayscale(alphaMaskGray, thisChannel, 100, 0)
           Else If (thisChannel=5 || doGrayScale=1)
