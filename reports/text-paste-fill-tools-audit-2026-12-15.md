@@ -25,7 +25,7 @@ small things and «seen in passing» entries are not repeated here, and the ones
 13, 14, 16 and 17) are left alone. This audit read every line of the three chains and compared, control by control,
 what the panel shows, what the preview draws, what Apply writes on a normal image and what it writes on a huge image.
 
-Twenty-five findings (26 and 27 were added with the fixes), a list of small things, and three lists at the end: preview differences that look deliberate,
+Twenty-five findings (26 to 28 were added with the fixes), a list of small things, and three lists at the end: preview differences that look deliberate,
 things checked and found correct, and decisions to make before fixing. Each finding says how it was checked: **run**
 means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02, and the log is in the kit
 (under «How this was checked»); **read** means it follows from the code and was not run. Every finding has a run; the
@@ -60,6 +60,20 @@ finding 10 a skew never expanded the canvas, live preview or not. Each commit's 
 committed text ran all of them and twelve more batches of the audit and the second kit around the changed code. Two
 runs made after the commits take finding 7's fix through the DLL's stretching path (FY.8) and finding 10's through a
 turned elliptical selection (FY.9). Each fixed finding ends with what changed and its runs.
+
+**Status, 2026-12-16, findings 11 to 15.** The five are fixed, on Marius's answers to four questions, decisions 4 and 5
+among them (each is settled under its finding): finding 11 in `61711b6`, 12 in `881c904`, 13 in `5918974`, 14 in `95fb3c2`
+and 15 in `47b75bb`. Before any change the five were run again at `dfc1215`, whose `quick-picto-viewer.ahk` is that of
+`ee1d6c8`: TF.5 and TF.8 came out line for line as in the audit, and the fourth kit's logs of that same text hold TF.20,
+TF.24, TF.30, TF.40 and TF.53 as written. More runs at `dfc1215` (FZ.1 to FZ.5, a fifth kit, under «How this was
+checked») widened three findings: in finding 11 a turned elliptical object is drawn too large as well, and the «Centre
+point» anchor places a skewed object from the wrong size; in finding 12 the key also lacked the ellipse's section,
+«Vector path type», «Keep aspect ratio on rotation» and the sign of «Object blur», while the points of a custom shape
+cannot change with the panel open; in finding 15 the box also does nothing where it is enabled, in «Paste in place» and
+with «Reveal initial rect». They also found finding 28, an elliptical object cut short with the «90°» or «270°»
+orientation, fixed in `1227065` at Marius's request. Each commit's text ran its finding's runs, and the committed text ran
+all of them and twenty-two batches of the earlier kits around the changed code: the same lines, but where the fixes act.
+Each fixed finding ends with what changed and its runs.
 
 ## Terms
 
@@ -102,11 +116,11 @@ turned elliptical selection (FY.9). Each fixed finding ends with what changed an
 | 8 | With an alpha mask and no blend mode, «Flip horizontally / vertically» do not reach the preview | paste / transform | medium | run | **fixed**, `9d40e78` |
 | 9 | Image with alpha, a blend mode on: the preview applies the opacity twice | paste / transform | medium | run | **fixed**, `8e17c11` |
 | 10 | «Auto-expand canvas» ignores a turned object when the live preview is off | paste / transform | medium | run | **fixed**, `ee1d6c8` |
-| 11 | «Original image size»: a skewed object is squeezed in the preview | paste / transform | low-medium | run | open |
-| 12 | With an alpha mask, the preview ignores «Roundness», «New random seed» and other shape options | fill | low-medium | run (those two), read (the others) | open |
-| 13 | The greyed «Border blur» slider sets the padding of every text line | text | low-medium | run | open |
-| 14 | «Draw only the border»: the border is blurred by «Text blur» on normal images and by «Border blur» on huge ones | text | low-medium | run (which blur is used), read (the pixels) | open |
-| 15 | The greyed «Soft edges» box still softens the edge | transform | low | run | open |
+| 11 | «Original image size»: a skewed object is squeezed in the preview | paste / transform | low-medium | run | **fixed**, `61711b6` |
+| 12 | With an alpha mask, the preview ignores «Roundness», «New random seed» and other shape options | fill | low-medium | run (those two), read (the others) | **fixed**, `881c904` |
+| 13 | The greyed «Border blur» slider sets the padding of every text line | text | low-medium | run | **fixed**, `5918974` |
+| 14 | «Draw only the border»: the border is blurred by «Text blur» on normal images and by «Border blur» on huge ones | text | low-medium | run (which blur is used), read (the pixels) | **fixed**, `95fb3c2` |
+| 15 | The greyed «Soft edges» box still softens the edge | transform | low | run | **fixed**, `47b75bb` |
 | 16 | The greyed «Glass effect» list still applies; under «Replace» it is offered and ignored | paste / transform | low | run (greyed), read («Replace») | open |
 | 17 | A mask taken from the «Transformed object» does not follow the object's flips and turns | paste / transform | low | run (flip, «90°»), read (free turns) | open |
 | 18 | «Apply colour adjustments» is offered for a solid colour with a blend mode, and does nothing on a normal image | fill | low | run | open |
@@ -119,6 +133,7 @@ turned elliptical selection (FY.9). Each fixed finding ends with what changed an
 | 25 | «Protect alpha channel» with no blend mode protects nothing, unlike in the other tools | fill | low | run | open |
 | 26 | With an «Image bitmap» alpha mask taken from an image with transparent parts, the fill's Apply masks those parts less than the preview shows, or not at all | fill | medium | run | **fixed**, `fb7425d` |
 | 27 | A change of letter case alone in the text box does not reach the preview | text | low | run | open |
+| 28 | With the «90°» or «270°» orientation, a turned or skewed elliptical object loses its two ends, in the preview and after Apply | transform | medium | run | **fixed**, `1227065` |
 
 ## 1. Fill: with the colour-channel list on «Alpha», Apply fills nothing
 
@@ -685,6 +700,29 @@ fewer red samples); Apply wrote it 212×106.
 
 **Fix direction:** in the preview take the skewed and turned bitmap's own size times its scale, as Apply does.
 
+**Status: fixed in `61711b6`**, on Marius's answer: the size Apply's rotator gives the object. With «Original image size»
+the preview now sizes a turned or skewed object with `determineSizeRotateSkew()` (:14297), the function
+`RotateAndSkewBitmap()` sizes the turned bitmap with, given what the rotator gives it (:14425): the turn, the skew, the
+ellipse of a transformed elliptical selection and «Reveal initial rect», as finding 10's fix does for «Auto-expand
+canvas». The runs below found more than the skew: the turn was counted alone, and its ellipse branch tested
+`EllipseSelectMode`, which the transform panel zeroes when it opens (:50300), so a turned elliptical object was sized as
+a turned rectangle and drawn too large; with the «Centre point» anchor a skewed object was placed from the squeezed
+size. A block at the top of `PasteInPlaceCalcObjSize()` that worked the same turned size out into variables nothing read
+(:16396-16406) is gone.
+
+Runs at `dfc1215`, before the fix: TF.30 as written (the fourth kit's log `N-testTFk` of that text), and FZ.1 (log
+`H-testFZa`): the transform tool on the photo's 200×130 upper-left part, moved over white to 170,40, «Original image
+size», the red counted right of column 160, where the image's own red block does not reach. The preview's red box
+against Apply's: unchanged, 157×107 and 159×106; turned by 30°, 190×169 and 190×170; skewed by 0.5 along X, 160×107 and
+212×106, by 0.4 along Y, 157×105 and 159×170; «90°» and skewed by 0.5, 103×158 and 185×159; with the «Centre point»
+anchor and that skew, 157×105 from column 232 and 212×106 from column 198; the elliptical selection 10,10-150,100 turned
+by 30°, 145×131 and 129×104, skewed by 0.5, 123×88 and 147×88. With the fix (logs `C1-testFZa`, `N-*`): 212×107,
+157×168, 185×158, 208×105 from column 200, 128×104 and 145×88, each edge within 2 px of Apply's; TF.30's preview reads
+212×106, as Apply. The blend modes resize the object to the same box (:16215, and :16288 on an image with alpha), so
+they had the squeeze too: skewed by 0.5 with «Multiply» (FZ.1p, log `H-testFZi`), 160×107 against 212×106, and on the
+image with alpha (FZ.1q) 158×105; with the fix 212×107 and 208×105. The «90°» ellipse turned by 30° (FZ.1j) agrees
+since finding 28's fix.
+
 ## 12. Fill: with an alpha mask, the preview ignores «Roundness»
 
 **Checked:** run TF.40 («Roundness»), TF.53 («New random seed»); read for the other options.
@@ -703,6 +741,28 @@ without a mask «New random seed» changed the preview (a hash of its colours ov
 1147683466); with the mask on the hash was 1922700245 before and after.
 
 **Fix direction:** add those variables to the key (and a counter the seed button bumps).
+
+**Status: fixed in `881c904`**, on Marius's answer. The key (:19505) now also holds `FillAreaRectRoundness`,
+`FillAreaEllipseSection`, `FillAreaCurveTension`, `rotateSelBoundsKeepRatio`, `FillAreaWelcomePattern`,
+`clrGradientCoffX`, `clrGradientCoffY` and `FillAreaBlurAmount`, whose sign the key's absolute amount lost: an «Object
+blur» of 8 and one of −8 gave the same key. «New random seed» changes a seed kept inside `coredrawWelcomeImg()`, which no
+key sees, so it now drops the masker's kept result as it drops the gradient's (:47580-47581); no counter was added. The
+finding was wrong about the points of a custom shape: they cannot change while the panel is open, since «Edit vector
+shape» closes the panel first and `CloseWindow()` drops the masker's kept result (:103119), and the shape's flips act
+only with `EllipseSelectMode` 2, which the panel zeroes; `closedLineCustomShape` and the Bézier flag follow
+`FillAreaClosedPath` and `FillAreaCurveTension` in the panel's handler.
+
+Runs at `dfc1215`, before the fix: TF.40 and TF.53 as written (the fourth kit's logs `N-testTFn`, `N-testTFs` of that
+text), and FZ.2 (log `H-testFZb`): a white image, selection 100,60-300,200, solid `00FF00`, «Linear gradient» mask
+(A 200, B 255); for each option a signature of the preview's colours over the selection before the change, after it,
+and after the masker's kept result was dropped by hand. With the mask on, «Roundness» 4 to 98, the ellipse's section
+1440 to 700, «Vector path type» from «Polygonal» to «Curve» on a five-point custom shape, «Keep aspect ratio on rotation»
+on a selection turned by 30°, «Object blur» 8 to −8, the pattern list and «New random seed» left the signature as it was
+and the reset changed it; the opacity, which the key held, changed it at once. Without the mask every change showed.
+With the fix (logs `C3-testFZb`, `N-*`) each change shows at once and the reset changes nothing; TF.40's corner point is
+empty at «Roundness» 98, as after Apply, and TF.53's «New random seed» changes the masked preview. Wine draws the radial
+gradient flat (FZ.2j: the gradient's bitmap the same with its centre moved), so the centre, which the gradient's own key
+already held, is read, not run.
 
 ## 13. Insert text: the greyed «Border blur» slider sets every line's padding
 
@@ -726,6 +786,19 @@ slider at 1 the text's box was 157×109 after Apply (158×110 in the preview); w
 
 **Fix direction:** use `TextInAreaBlurBorderAmount` only when `TextInAreaBorderOut>1`.
 
+**Status: fixed in `5918974`**, after finding 14's fix, on Marius's answer to decision 5 for this slider: the code stops
+reading it. In both renderers (:13324, :13695) the padding now takes «Text blur» without a border, «Border blur» for a
+border drawn alone (which since finding 14's fix «Border blur» alone blurs), and the larger of the two otherwise: each
+slider counts where it acts, which is where it is enabled. «Text margins» replace the padding as before (small thing c).
+
+Runs at `dfc1215`, before the fix: TF.5 and TF.8 as written (logs `H-testTFc`, `H-testTFe`), and FZ.3 (log
+`H-testFZc`): two lines of «MMMM» at font size 40, text, background and border all `00FF00`, «Apply blur effect» on.
+With «No border», «Text blur» 2 and «Border blur» 1 or 200, the padding was 1 or 100 and the text's box 157×109 or
+355×279 after Apply. With a «Centred» border of 4 px it was 3 or 102 and 161×117 or 359×279: there «Border blur» acts.
+With «Draw only the border», «Text blur» 60 and «Border blur» 5, it was 32 and 219×233. With the fix (logs `C5-*`,
+`N-*`): 1 and 157×109 at «Border blur» 200 as well, so TF.5's two boxes are the same; 3 and 102 with the «Centred»
+border, as before; 4 and 163×121 for the border drawn alone, and 32 with «Border blur» 60.
+
 ## 14. Insert text, «Draw only the border»: another slider blurs the border on huge images
 
 **Checked:** run TF.20 (which amount each renderer uses, logged by lines the kit adds); the pixels are read: under
@@ -743,6 +816,18 @@ bitmap was blurred by 40 at Apply (by 26, the reduced value, in the preview). Hu
 at Apply.
 
 **Fix direction:** decision 4: which slider governs a border drawn alone.
+
+**Status: fixed in `95fb3c2`**, on Marius's answer to decision 4: «Border blur», as on huge images. With «Draw only the
+border» the normal renderer, which draws every preview, now blurs the line's bitmap, the border, with «Border blur»
+(:13382), and so the finished block with «Unified block» (:13642-13643); the huge renderer did already (:13769-13770).
+«Text blur» is greyed in that mode (:60118), as the text colour already is: it acts on nothing there.
+
+Runs at `dfc1215`, before the fix: TF.20 as written (the fourth kit's log `N-testTFi` of that text), and FZ.4 (log
+`H-testFZd`): a «Centred» border of 6 px, «Draw only the border», «Draw background» and «Unified block», «Text blur» 40,
+«Border blur» 5. On the normal image the finished block was blurred by 40 at Apply (31 in the preview); on the huge image
+the border by 5 at Apply; both sliders were enabled. With the fix (logs `C4-*`, `N-*`): TF.20's border and FZ.4's block
+are blurred by 5 at Apply (3 and 4 in the preview, the reduced value), as on the huge image, and «Text blur» is greyed.
+Under Wine a blurred text bitmap draws without its soft edge, so the amounts come from the kit's log lines.
 
 ## 15. Transform: the greyed «Soft edges» box still softens the edge
 
@@ -765,6 +850,19 @@ and pure red at 200). Saved ticked: the edge ran white, `255,245,245`, `255,143,
 
 **Fix direction:** soften only when `PasteInPlaceBlurAmount>1`, or leave the box enabled for the transform tool.
 Decision 5.
+
+**Status: fixed in `47b75bb`**, on Marius's answer to decision 5 for this box: the code follows the box. The cut softens
+only while «Image blur» is above 1 (:14530-14531), its amount and its inward shift alike. The runs below found the box
+enabled where nothing reads it: in «Paste in place», where only the transform tool's cut reads it, it is greyed now
+(:49571); with «Reveal initial rect», which skips the cut, it stays enabled and does nothing, as before.
+
+Runs at `dfc1215`, before the fix: TF.24 as written (the fourth kit's log `N-testTFj` of that text), and FZ.5 (log
+`H-testFZe`): at «Image blur» 1, the box greyed and ticked, the ellipse's edge was softened by 4 after Apply, as in TF.24;
+a rectangle at «Image blur» 10, the box enabled, by 6 when ticked; with «Reveal initial rect», and in «Paste in place» of
+photo-b.png at «Image blur» 10, the box enabled, ticked and unticked gave the same preview and the same image; on a huge
+image the box is greyed and no cut is made. With the fix (logs `N-*`, the sixth commit's text): TF.24's and FZ.5's greyed
+boxes leave the edge hard, the pure red 139×87 in the preview as with the box unticked; the enabled box at «Image blur»
+10 softens as before; in «Paste in place» the box is greyed.
 
 ## 16. Paste / transform: the greyed «Glass effect» list still applies
 
@@ -972,6 +1070,27 @@ Apply wrote 259×52.
 
 **Fix direction:** compare those keys with `==`, which respects case.
 
+## 28. Transform: with the «90°» or «270°» orientation, a turned elliptical object loses its ends
+
+**Checked:** run FZ.1j, FZ.1n, FZ.1o (the fifth kit, while confirming finding 11).
+
+For a transformed elliptical selection the rotator crops the turned or skewed bitmap to the bounds
+`determineSizeRotateSkew()` gives the object (`realtimePasteInPlaceRotator()` :14434-14452). It measured the object
+(:14411) before turning it to its orientation (:14412-14413), so with «90°» or «270°» the crop took the bounds of the
+unoriented ellipse, wider and lower than the turned bitmap, and cut the ellipse's two ends off, in the preview and after
+Apply alike.
+
+**Run FZ.1n:** the elliptical selection 10,10-150,100 transformed, «90°», turned by 30°, «Original image size»: the
+rotator turned the 90×140 object into a 116×146 bitmap and cropped it to 146×117 at -15,14; after Apply the ellipse's
+red ran along column 272 from row 60 to row 176, the crop's whole height, and measured 105×116 (FZ.1j), where the turned
+ellipse measures 105×129. Skewed by 0.5 instead (FZ.1o, log `H-testFZi`), it measured 112×89, where the skewed ellipse
+measures 114×139. «90°» without a turn or skew (FZ.1k) and a turned rectangle (FZ.1l) were whole.
+
+**Status: fixed in `1227065`**, at Marius's request: the rotator measures the object after its orientation and flips
+(:14411 moved below :14420), so the crop takes the bounds of the bitmap it turned, as it does without an orientation.
+With the fix (logs `C2-*`, `N-*`): the crop is 117×146 at 0,0, and the ellipse measures 105×129 after Apply (red along
+column 272 from row 69 to row 182) and 103×129 in the preview; skewed, 114×139 after Apply and 112×137 in the preview.
+
 ## Small things
 
 ✅ marks a fixed one.
@@ -1028,6 +1147,10 @@ l. **After an Apply on a huge image with the fill panel left open, the next prev
    TF.25, TF.26): the journal gets «livePreviewHugeImageFillSelArea(): Failed to capture viewport bitmap required for
    the live preview». In those runs the preview worked again after the panel was closed and opened; whether a redraw
    alone brings it back was not checked.
+
+m. **The rotator's ellipse crop is idle since finding 28's fix** (read; run FZ.1n): `RotateAndSkewBitmap()` already
+   makes the turned bitmap the size of the ellipse's bounds, so the crop (:14434-14452) takes the whole bitmap at 0,0,
+   one column wider for the bounds' rounding (117×146 from 116×146). It could be removed; it was left as it is.
 
 ## Preview differences that look deliberate
 
@@ -1095,10 +1218,13 @@ them for new defects.
    preview's flip), or leave both as they are? **Settled, 2026-12-16:** the normal image's; the huge Apply hands the
    gradient's rows over bottom row first, and the preview no longer flips its gradient (finding 7, `b326099`).
 4. **Finding 14.** With «Draw only the border», which slider blurs the border: «Border blur» (as on huge images) or
-   «Text blur» (as on normal ones)?
+   «Text blur» (as on normal ones)? **Settled, 2026-12-16:** «Border blur»; «Text blur» is greyed in that mode (finding
+   14, `95fb3c2`).
 5. **Findings 13, 15 and 16.** For a greyed control, should the code stop reading it, or should the control be
    enabled where the code reads it («Soft edges» for an elliptical transform, «Glass effect» under «Protect alpha
-   channel»)?
+   channel»)? **Settled for findings 13 and 15, 2026-12-16:** the code stops reading the greyed control: the padding
+   counts each blur slider only where it acts (finding 13, `5918974`), and the cut softens only above «Image blur» 1, the
+   box also greyed in «Paste in place» (finding 15, `47b75bb`). Finding 16 is open.
 6. **Finding 17.** Should a mask taken from the «Transformed object» be flipped and turned with it?
 7. **Finding 18.** Should colour adjustments act on a solid colour with a blend mode on normal images, as on huge
    ones, or should the box be greyed there?
@@ -1206,6 +1332,20 @@ bottom-up gradient against a GDI+ flip, and either on a gradient of GDI+'s full 
 | `J7b-testFYd`, `J7a-testFYd` | the committed text, and the same with option 7a in place of 7b, each with the huge Apply's gradient at half size | FY.8, after the commits |
 | `H-testFYe`, `N-testFYe` | `c67b8b1`, the committed text | FY.9, after the commits |
 | `H-*` and `N-*` of `testTFh`, `testTFi`, `testTFl`, `testTFo`, `testTFp`, `testTFq`, `testTFs`, `testTFt`, `testTFw`, `testTFx`, `testFXc`, `testFXf` | `c67b8b1`, the committed text | TF.14 to TF.20, TF.35 to TF.37, TF.44 to TF.49, TF.51 to TF.53, TF.56, TF.57, TF.61 to TF.65, FX.3 and FX.6, around the changed code: the same lines, but TF.36 (under finding 8) and TF.53's hashes of a random pattern |
+
+**The fifth kit, for findings 11 to 15** (2026-12-16): `.claude/scratch/text-paste-fill-fixes-11-15-2026-12-16/`, a copy
+of the fourth kit's scripts plus `tests-fz.ahk` (FZ.1 to FZ.5), `fz-patch.py` (log lines: the padding each text renderer
+works out, the blur on the unified block, the transform tool's cut and the rotator's crop), `mkfix.py` (builds any of
+the fixes from `dfc1215`'s text, each replacement asserted, the options not chosen included) and `compare.sh` (a log
+against its baseline, the fifth kit's own log lines left out). The six commits' texts are the tested ones. A second
+runner, in a copy of the Wine prefix, took half the batches. Not checked: Windows; blurs and soft edges as pixels; the
+radial gradient's centre.
+
+| Log (fifth kit) | Text | Runs |
+|-----|------|------|
+| `H-testFZa` to `H-testFZi`, `H-testTFc`, `H-testTFe` | `dfc1215` (sha256 `35329c8495e7c4eb`, that of `ee1d6c8`) | FZ.1 to FZ.5, the probes FZ.1j to FZ.1q and FZ.2j, TF.5 to TF.8, before the fixes |
+| `C1-*` to `C5-*` | the first five commits' texts | each finding's runs: 11 (`C1`), 28 (`C2`), 12 (`C3`), 14 (`C4`), 13 (`C5`) |
+| `N-*` | the committed text, the sixth commit's (sha256 `1fce069288b2dc79`) | FZ.1 to FZ.5, and `testTFc`, `testTFd`, `testTFe`, `testTFg`, `testTFh`, `testTFi`, `testTFj`, `testTFk`, `testTFl`, `testTFn`, `testTFo`, `testTFp`, `testTFq`, `testTFs`, `testTFt`, `testTFw`, `testTFx`, `testFYa`, `testFYb`, `testFYe`, `testFXc`, `testFXf` against the logs of `dfc1215`'s text (here, or the fourth kit's `N-*`): the same lines, but where the fixes act |
 
 **What Wine cannot show.** Each text line is drawn as a solid block, so the text runs measure where lines are and how
 large, not glyphs or soft edges. Timing was not measured. GDI+ effects change no pixel under Wine. That takes out the
