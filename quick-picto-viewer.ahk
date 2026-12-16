@@ -210,7 +210,7 @@ Global previnnerSelectionCavityX := 0, previnnerSelectionCavityY := 0, prevNameS
    , postVectorWinOpen := 0, isWelcomeScreenu := 0, prevVectorShapeSymmetryMode := []
    , iduStaticFoldersListCache := 0, lastFilterEditSearch := "", additionalLVrows := 1, uLVr := 12, hSliderWidget
    , omniBoxMode := 0, hLVquickSearchMenus := "", hotkate, vk_hwnd, lastInfoBoxBMP := [], lastSymmetryCoords := []
-   , userFriendlyPrevImgSelAction, keywrdLVfilter, prevPasteInPlaceVPcoords := [], PDFpwdsCache := []
+   , userFriendlyPrevImgSelAction, keywrdLVfilter, PDFpwdsCache := []
    , lastLclickX, lastLclickY, lastTlbrClicked := 0, uiLVoffset := 0, repositionedWindow := 0, hCollapseWidget := 0
    , selDotMaX, selDotMaY, selDotMbX, selDotMbY, selDotMcX, selDotMcY, selDotMdX, selDotMdY, OnExtractConflictOverwrite := 4
    , lastInfoBoxZeitToggle := 1, prevHistoBoxString := "", menuHotkeys, lastMenuZeit := 1, viewportPDFbookMarks := []
@@ -14272,15 +14272,16 @@ testAllowOutsidePasteInPlace(imgW, imgH, oImgW, oImgH) {
     If ((PasteInPlaceOrientation=2 || PasteInPlaceOrientation=4) && (PasteInPlaceAdaptMode=1 || PasteInPlaceAdaptMode=3) )
        flipVars(oImgW, oImgH)
 
-    If (VPselRotation>0 && prevPasteInPlaceVPcoords[5]=1 && !viewportQPVimage.imgHandle)
+    If ((VPselRotation>0 || shearImgX!=0 || shearImgY!=0) && !viewportQPVimage.imgHandle)
     {
-       If (EllipseSelectMode=1 && PasteInPlaceToolMode=1)
-          Gdip_GetRotatedEllipseDimensions(oImgW, oImgH, VPselRotation, oImgW, oImgH)
-       Else
-          Gdip_GetRotatedDimensions(oImgW, oImgH, VPselRotation, oImgW, oImgH)
+       ellipseModus := (prevEllipseSelectMode=1 && PasteInPlaceToolMode=1) ? 1 : 0
+       pb := determineSizeRotateSkew([oImgW, oImgH], VPselRotation, shearImgX, shearImgY, ellipseModus, PasteInPlaceRevealOriginal)
+       Gdip_DeleteMatrix(pb.obj)
+       oImgW := pb.w
+       oImgH := pb.h
     }
 
-    PasteInPlaceCalcObjSize(0, prevPasteInPlaceVPcoords[5], oImgW, oImgH, imgSelW, imgSelH, VPselRotation, capped, ResizedW, ResizedH)
+    PasteInPlaceCalcObjSize(0, 0, oImgW, oImgH, imgSelW, imgSelH, VPselRotation, capped, ResizedW, ResizedH)
     PasteInPlaceCalcObjCoords(imgSelW, imgSelH, ResizedW, ResizedH, imgSelPx, imgSelPy)
     xa := imgSelPx, ya := imgSelPy
     xb := imgSelPx + ResizedW, yb := imgSelPy + ResizedH
@@ -14288,7 +14289,6 @@ testAllowOutsidePasteInPlace(imgW, imgH, oImgW, oImgH) {
        allowOutside := 1
 
     ; ToolTip, % oImgW "|" oImgH "`n" ResizedW "|" ResizedH , , , 2
-    ; TulTip(A_ThisFunc, "|", xa, ya, xb, yb, prevPasteInPlaceVPcoords[1], prevPasteInPlaceVPcoords[2], prevPasteInPlaceVPcoords[3], prevPasteInPlaceVPcoords[4])
     Return [allowOutside, xa, ya, xb, yb]
 }
 
@@ -16267,7 +16267,6 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     }
 
     recordPrevAlphaMaskCoords(imgSelPx, imgSelPy, ResizedW, ResizedH)
-    prevPasteInPlaceVPcoords := [imgSelPx, imgSelPy, ResizedW, ResizedH, hasRotated]
     If (brushingMode=1 && previewMode=1 && (allowPreviewThis!=1 || forceLiveAlphaPreviewMode=1))
     {
        prevImgCall := thisImgCall
