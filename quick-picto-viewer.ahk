@@ -58441,7 +58441,11 @@ updateUIfillPanel(actionu:=0) {
        bpp := FreeImage_GetBPP(viewportQPVimage.imgHandle)
 
     thisBehind := (FillAreaDoBehind=1 && bpp=32) ? 1 : 0
-    actuFX := (FillAreaGlassy>1 || FillAreaColorMode>1 || isInRange(FillAreaBlendMode, 2, 24) && thisBehind!=1) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
+    If (viewportQPVimage.imgHandle)
+       fxActs := (isInRange(FillAreaBlendMode, 2, 23) && FillAreaRemBGR!=1 && thisBehind!=1) ? 1 : 0
+    Else
+       fxActs := (FillAreaColorMode>1 || FillAreaGlassy>1 && FillAreaRemBGR!=1 && FillAreaBlendMode<25) ? 1 : 0
+    actuFX := (fxActs=1) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
     If (CurrentPanelTab=1)
     {
        GuiControl, % actufx, FillAreaApplyColorFX
