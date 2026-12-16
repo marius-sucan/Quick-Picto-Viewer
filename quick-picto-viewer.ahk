@@ -19200,7 +19200,7 @@ livePreviewHugeImageFillSelArea() {
       If ((currIMGdetails.HasAlpha=1 || bpp=32) && !thisBrush)
          Gdip_FillRectangle(2NDglPG, GDIPbrushHatch, imgSelPx, imgSelPy, imgW, imgH)
 
-      thisOpacity := (FillAreaColorMode=1) ? FillAreaOpacity : 255
+      thisOpacity := (FillAreaColorMode=1) ? FillAreaOpacity : max(FillAreaOpacity, FillArea2ndOpacity)
       If (FillAreaApplyColorFX=1 && isinRange(thisBlendMode, 1, 22))
          QPV_AdjustImageColors(zBitmap, thisOpacity, userImgAdjustInvertColors, userImgAdjustAltSat, Round(PasteInPlaceSaturation*655.35), userImgAdjustAltBright, Round(PasteInPlaceLight*257), 0, Round(PasteInPlaceGamma*655.30), 0, 0, 0, PasteInPlaceHue, 0, 0, 0, 300, 0, 0, 0, 0, -1, -1, -1, -1, 0, FillAreaInverted, 0, 65535, 0, 0, -1)
 
