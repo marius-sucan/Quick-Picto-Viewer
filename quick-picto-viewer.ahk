@@ -13817,8 +13817,8 @@ coreInsertTextHugeImages(theString, maxW, maxH) {
     doEffect := (thisBlur>0 && TextInAreaDoBlurs=1 && !isWinXP) ? 1 : 0
     ; ToolTip, % thisBlur "`n" scaleuBlrPreview "`n" scaleuPreview , , , 2
     thisBorderBlur := Round(TextInAreaBlurBorderAmount * scaleuBlrPreview)
-    prevY := thisY := (TextInAreaValign=3) ? maxH : 0
-    rendered := thisX := maxedW := maxedH := maxLineW := 0
+    thisY := (TextInAreaValign=3) ? maxH : 0
+    prevY := rendered := thisX := maxedW := maxedH := maxLineW := 0
     minedX := maxW, minedY := maxH
     doConturDraw := (TextInAreaBorderSize>0 && TextInAreaBorderOut>1) ? 1 : 0
     rescaleWidthCharSpacing := (TextInAreaCharSpacing<0) ? (100 - Abs(TextInAreaCharSpacing))/90 : 1
@@ -13923,7 +13923,7 @@ coreInsertTextHugeImages(theString, maxW, maxH) {
        ; fnOutputDebug("line #/Y:" A_Index "|" thisY "|" maxH "|" thisuString)
        ; fnOutputDebug("thisY=" thisY "|| " (cropH + cropY)*scaleuPreview "||" maxH)
        prevY := thisY
-       If (thisY>maxH && TextInAreaValign!=3 || thisY<0 && TextInAreaValign=3)
+       If (thisY>maxH && TextInAreaValign!=3 || (thisY + imgH)<0 && TextInAreaValign=3)
        {
           fnOutputDebug("text outside selection boundaries: " thisY "||" maxH)
           Break
@@ -13934,14 +13934,10 @@ coreInsertTextHugeImages(theString, maxW, maxH) {
     minedY := clampInRange(minedY, 0, maxH)
     maxedW := clampInRange(maxedW, 1, maxW)
     maxedH := clampInRange(maxedH, 1, maxH)
-    hha := maxedH
     nmaxH := testHa + borderSize*2
     If (TextInAreaValign=3)
     {
        maxedH := clampInRange(maxedH - minedY, 1, maxH)
-       maxedH -= Round(lnSpace)
-       hha := maxedH
-       maxedH := clampInRange(maxedH, 1, maxH)
     } Else If (oneLiner=1 && omH<nmaxH)
     {
        oneLiner := 2
@@ -13975,7 +13971,7 @@ coreInsertTextHugeImages(theString, maxW, maxH) {
        imgW := mw := cachedRawTXTbmps[A_Index, 5]
        imgH := mh := cachedRawTXTbmps[A_Index, 6]
        thisX := cachedRawTXTbmps[A_Index, 3] - minedX
-       thisY := cachedRawTXTbmps[A_Index, 4] - minedY - abs(maxedH - hha)
+       thisY := cachedRawTXTbmps[A_Index, 4] - minedY
        cachedRawTXTbmps[A_Index, 3] := thisX
        cachedRawTXTbmps[A_Index, 4] := thisY
        ; fnOutputDebug(A_ThisFunc " loop rendered " A_Index "|" mw "|" mh "|" thisX "|" thisY)
