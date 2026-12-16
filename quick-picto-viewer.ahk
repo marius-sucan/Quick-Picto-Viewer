@@ -15380,9 +15380,11 @@ QPV_FillBitmapHoles(pBitmap, newColor) {
   return r
 }
 
-protectAlphaBlendMode(blendMode) {
+protectAlphaBlendMode(blendMode, keepAlpha:="") {
   ; with «Protect alpha channel» on an image with alpha, no blend mode [1] blends as Clip to alpha [24]
-  Return (blendMode=1 && BlendModesPreserveAlpha=1 && currIMGdetails.HasAlpha=1) ? 24 : blendMode
+  If (keepAlpha="")
+     keepAlpha := BlendModesPreserveAlpha
+  Return (blendMode=1 && keepAlpha=1 && currIMGdetails.HasAlpha=1) ? 24 : blendMode
 }
 
 QPV_BlendBitmaps(pBitmap, pBitmap2Blend, blendMode, protectAlpha:=0, flipLayers:=0, linearGamma:=0, specialReplace:=0, opacity:=0, advancedReplaceMode:=1, alphaMaskGray:=0, invertAlphaMask:=0) {
@@ -18459,6 +18461,8 @@ FillSelectedArea() {
     }
 
     startZeit := A_TickCount
+    ; before auto-expanding, which flags an opaque image as having alpha
+    thisBlendMode := protectAlphaBlendMode(FillAreaBlendMode, FillAreaCutGlass)
     If (allowOutside=1)
     {
        xa := imgSelX1, ya := imgSelY1
@@ -18490,7 +18494,7 @@ FillSelectedArea() {
     If validBMP(newBitmap)
     {
        hasAlpha := currIMGdetails.hasAlpha
-       r := coreFillSelectedArea("no", newBitmap, 0, hasAlpha)
+       r := coreFillSelectedArea("no", newBitmap, 0, hasAlpha, thisBlendMode)
     } Else
        r := "no bitmap"
 
@@ -19174,7 +19178,7 @@ livePreviewHugeImageFillSelArea() {
       ; eraser := (FillAreaRemBGR=1 && FillAreaDoBehind=0) ? -1 : 0
       bpp := FreeImage_GetBPP(viewportQPVimage.imgHandle)
       whichPath := (FillAreaInverted=1) ? invertPath : pPath
-      thisBlendMode := FillAreaBlendMode - 1
+      thisBlendMode := protectAlphaBlendMode(FillAreaBlendMode, FillAreaCutGlass) - 1
       thisModesFlipped := BlendModesFlipped
       thisCutGlass := FillAreaCutGlass
       If (FillAreaDoBehind=1 && bpp=32) {
@@ -19380,7 +19384,7 @@ livePreviewHugeImageDrawLineShapes() {
    ; fnOutputDebug("step END: " A_ThisFunc ": " A_TickCount - ozeit)
 }
 
-coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlpha:=0) {
+coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlpha:=0, blendMode:=0) {
    Critical, on
    Static blr := {0:0, 1:0, 2:15, 3:50, 4:120, 5:180, 6:254}
    If (previewMode="kill")
@@ -19400,7 +19404,7 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
    previewMode := (previewMode="no") ? 0 : 1
    If (previewMode=0)
    {
-      r := coreImageFillSelectedArea(whichBitmap, hasAlpha)
+      r := coreImageFillSelectedArea(whichBitmap, hasAlpha, blendMode)
       Return r
    } Else
    {
@@ -19434,7 +19438,7 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
    ; ToolTip, % imgSelW "=" imgSelH "`n" zImgSelW "=" zImgSelH "`n" qImgSelW "=" qImgSelH  , , , 2
    offX := offY := 0
    offW := imgSelW,   offH := imgSelH
-   thisBlendMode := (FillAreaRemBGR=1) ? 25 : FillAreaBlendMode
+   thisBlendMode := (FillAreaRemBGR=1) ? 25 : protectAlphaBlendMode(FillAreaBlendMode, FillAreaCutGlass)
    thisObjBlurAmount := (previewMode=1) ? (Round(abs(FillAreaBlurAmount) * zoomLevel)) : abs(FillAreaBlurAmount)
    If (thisBlendMode=25 || zoomLevel>2 && previewMode=1 && !isSelEntireVisible(mainWidth, mainHeight) || imgSelLargerViewPort=1 && previewMode=1)
       thisObjBlurAmount := 0
@@ -19643,7 +19647,7 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
    Return rz
 }
 
-coreImageFillSelectedArea(whichBitmap:=0, ByRef hasAlpha:=0) {
+coreImageFillSelectedArea(whichBitmap:=0, ByRef hasAlpha:=0, blendMode:=0) {
    Critical, on
    Static blr := {0:0, 1:0, 2:15, 3:50, 4:120, 5:180, 6:254}
 
@@ -19673,7 +19677,9 @@ coreImageFillSelectedArea(whichBitmap:=0, ByRef hasAlpha:=0) {
    ; ToolTip, % imgSelW "=" imgSelH "`n" zImgSelW "=" zImgSelH "`n" qImgSelW "=" qImgSelH  , , , 2
    offX := offY := 0
    offW := imgSelW,   offH := imgSelH
-   thisBlendMode := (FillAreaRemBGR=1) ? 25 : FillAreaBlendMode
+   If !blendMode
+      blendMode := protectAlphaBlendMode(FillAreaBlendMode, FillAreaCutGlass)
+   thisBlendMode := (FillAreaRemBGR=1) ? 25 : blendMode
    thisObjBlurAmount := (thisBlendMode=25) ? 0 : abs(FillAreaBlurAmount)
    gradientsBMP := drawFillSelGradient(imgSelW, imgSelH, 0, offX, offY, offW, offH, userimgGammaCorrect)
    trGdip_GetImageDimensions(gradientsBMP, imgSelW, imgSelH)
@@ -22601,7 +22607,7 @@ HugeImagesApplyGenericFilters(modus, allowRecord:=1, hFIFimgExtern:=0, warnMem:=
 
          opacityExtra := (transformTool=1 && PasteInPlaceOpacity>255) ? clampInRange(PasteInPlaceOpacity - 255, 0, 255) : 0
          eraser := (!InStr(modus, "behind") && FillAreaRemBGR=1 && fillTool=1 || PasteInPlaceBlendMode=25 && transformTool=1) ? -1 : 0
-         thisBlendMode := (fillTool=1) ? FillAreaBlendMode - 1 : protectAlphaBlendMode(PasteInPlaceBlendMode) - 1
+         thisBlendMode := (fillTool=1) ? protectAlphaBlendMode(FillAreaBlendMode, FillAreaCutGlass) - 1 : protectAlphaBlendMode(PasteInPlaceBlendMode) - 1
          doBehind := (fillTool=1) ? FillAreaDoBehind : 0
          thisInvert := (fillTool=1) ? FillAreaInverted : 0
          shapeu := (fillTool=1) ? 3 : EllipseSelectMode
