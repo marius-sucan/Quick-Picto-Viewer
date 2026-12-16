@@ -16478,18 +16478,6 @@ PasteInPlaceCalcObjCoords(imgSelW, imgSelH, ResizedW, ResizedH, ByRef imgSelPx, 
 
 PasteInPlaceCalcObjSize(previewMode, hasRotated, oImgW, oImgH, imgSelW, imgSelH, anglu, capped, ByRef ResizedW, ByRef ResizedH) {
     calcIMGdimensions(oImgW, oImgH, imgSelW, imgSelH, ResizedW, ResizedH)
-    If (previewMode=1)
-    {
-       trGdip_GetImageDimensions(userClipBMPpaste, qImgW, qImgH)
-       If (anglu>0 && hasRotated=1 && !viewportQPVimage.imgHandle)
-       {
-          If (EllipseSelectMode=1 && PasteInPlaceToolMode=1)
-             Gdip_GetRotatedEllipseDimensions(qImgW, qImgH, anglu, qImgW, qImgH)
-          Else
-             Gdip_GetRotatedDimensions(qImgW, qImgH, anglu, qImgW, qImgH)
-       }
-    }
-
     If (PasteInPlaceAdaptMode=3)
     {
        ResizedW := oImgW
@@ -16509,12 +16497,13 @@ PasteInPlaceCalcObjSize(previewMode, hasRotated, oImgW, oImgH, imgSelW, imgSelH,
              If (PasteInPlaceOrientation=2 || PasteInPlaceOrientation=4)
                 flipVars(ResizedW, ResizedH)
 
-             If (anglu>0 && hasRotated=1)
+             If (hasRotated=1)
              {
-                If (EllipseSelectMode=1 && PasteInPlaceToolMode=1)
-                   Gdip_GetRotatedEllipseDimensions(ResizedW, ResizedH, anglu, ResizedW, ResizedH)
-                Else
-                   Gdip_GetRotatedDimensions(ResizedW, ResizedH, anglu, ResizedW, ResizedH)
+                ellipseModus := (prevEllipseSelectMode=1 && PasteInPlaceToolMode=1) ? 1 : 0
+                pb := determineSizeRotateSkew([ResizedW, ResizedH], anglu, shearImgX, shearImgY, ellipseModus, PasteInPlaceRevealOriginal)
+                Gdip_DeleteMatrix(pb.obj)
+                ResizedW := pb.w
+                ResizedH := pb.h
              }
           }
           ResizedW := ResizedW * zoomLevel
