@@ -13259,7 +13259,8 @@ Gdi_DrawTextInBox(theString, hFont, txtColor, bgrColor, marginSize:=0, scaleuPre
 }
 
 applyTextTransform(theString, caseTransform) {
-    Static leetSpeakDict := {"A":"4", "B":"8", "C":"¢", "D":"Ð", "E":"3", "F":"F", "G":"6", "H":"#", "I":"1", "J":"J", "K":"K", "L":"£", "M":"M", "N":"Π", "O":"0", "P":"P", "Q":"Q", "R":"Я", "S":"5", "T":"7", "U":"µ", "V":"W", "W":"V", "X":"χ", "Y":"¥", "Z":"2", "1":"I", "2":"Z", "3":"E", "4":"A", "5":"S", "6":"G", "7":"T", "8":"B", "9":"9", "0":"O", "?":"¿", "!":"¡"}
+    ; digit keys unquoted: a digit read from the text is an integer key
+    Static leetSpeakDict := {"A":"4", "B":"8", "C":"¢", "D":"Ð", "E":"3", "F":"F", "G":"6", "H":"#", "I":"1", "J":"J", "K":"K", "L":"£", "M":"M", "N":"Π", "O":"0", "P":"P", "Q":"Q", "R":"Я", "S":"5", "T":"7", "U":"µ", "V":"W", "W":"V", "X":"χ", "Y":"¥", "Z":"2", 1:"I", 2:"Z", 3:"E", 4:"A", 5:"S", 6:"G", 7:"T", 8:"B", 9:"9", 0:"O", "?":"¿", "!":"¡"}
     If (caseTransform=2)
        StringUpper, theString, % theString
     Else If (caseTransform=3)
@@ -13268,8 +13269,10 @@ applyTextTransform(theString, caseTransform) {
        StringUpper, theString, % theString, T
     Else If (caseTransform=5)
     {
-       For Key, Value in leetSpeakDict
-          theString := StrReplace(theString, key, value)
+       newString := ""
+       Loop, Parse, theString
+          newString .= leetSpeakDict.HasKey(A_LoopField) ? leetSpeakDict[A_LoopField] : A_LoopField
+       theString := newString
     }
     Return theString
 }
