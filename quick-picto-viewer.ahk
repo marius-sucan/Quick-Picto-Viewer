@@ -19126,7 +19126,6 @@ livePreviewHugeImageFillSelArea() {
          gradientsBMP := drawFillSelGradient(zW, zH, 1, 0, 0, zW, zH, userimgGammaCorrect)
          If (validBMP(gradientsBMP) && (imgSelOutViewPort!=1 || FillAreaInverted=1))
          {
-            Gdip_ImageRotateFlip(gradientsBMP, 6)
             wBitmap := getRectFromBitmap(gradientsBMP, objSel, 1)
             If validBMP(wBitmap)
             {
@@ -22519,7 +22518,12 @@ HugeImagesApplyGenericFilters(modus, allowRecord:=1, hFIFimgExtern:=0, warnMem:=
                   addJournalEntry(A_ThisFunc "(): Failed to lock the bits of the gradient bitmap.")
                   gradientsBMP := ""
                } Else
+               {
                   mustUnlock := 1
+                  ; handed over bottom row first, the row order of FreeImage bitmaps
+                  gScan += (nBmpH - 1) * gStride
+                  gStride := -gStride
+               }
             } Else
                addJournalEntry(A_ThisFunc "(): Failed to generate the gradient bitmap.")
          } Else If (transformTool=1)
