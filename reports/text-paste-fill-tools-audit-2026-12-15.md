@@ -42,9 +42,13 @@ second kit (under «How this was checked») ran each fix alone, then every test 
 ends with what changed and its runs. Line numbers are those of `509d9f8` throughout, the status notes included.
 
 **Status, 2026-12-15, night.** The commits above were pushed on Marius's «push» (`7dbf643..de8b2d6`). At his request the
-text preview also leaves out the turned and the centred lines the window does not show (`248d318`, not pushed; under
-finding 4). That change also ends a drift of the lines left out, which the audit had listed as a deliberate preview
-difference (corrected there).
+text preview also leaves out the turned and the centred lines the window does not show (`248d318`, under finding 4;
+pushed with its report, `4230b2c`). That change also ends a drift of the lines left out, which the audit had listed as
+a deliberate preview difference (corrected there).
+
+**Status, 2026-12-16.** At Marius's rule the colour-channel list no longer acts on the «User painted bitmap» source: the
+list is greyed there, and an image captured as the mask is stored as grey (`711ba0f`, a follow-up under finding 2).
+That narrows decision 1.
 
 ## Terms
 
@@ -58,7 +62,8 @@ difference (corrected there).
 - **The alpha-mask tabs**: the «Alpha mask» and «Paint mask» tabs the three panels add on normal images. A mask has a
   **type** («No alpha mask», «Linear gradient», «Radial gradient», «Box gradient», «Image bitmap», «Custom shape»).
   Only «Image bitmap» shows two more lists: the bitmap's source and its **colour channel** («Red», «Green», «Blue»,
-  «Alpha», «All grey»; the variable `alphaMaskBMPchannel`).
+  «Alpha», «All grey»; the variable `alphaMaskBMPchannel`). Since `711ba0f` the channel list is greyed, and ignored, when
+  the source is «User painted bitmap».
 - **Saved**: written to the registry under `PanelOptions` by the panel's settings writer and read back when a panel
   opens. A variable that is not saved lasts until QPV exits.
 - **The masker**: `realtimePasteInPlaceAlphaMasker()`, the function that applies the alpha mask to what a tool is about
@@ -77,7 +82,7 @@ difference (corrected there).
 | # | Finding | Tool | Harm | Checked | Status |
 |---|---------|------|------|---------|--------|
 | 1 | With the alpha mask's colour-channel list left on «Alpha», Apply fills nothing, or, inverted, the whole image; the preview shows a normal fill | fill | high | run | **fixed**, `4e0dca3` |
-| 2 | That hidden list switches gradient and shape masks off (with «Invert mask» it hides everything); with a blend mode on it is ignored and blue is read | text, paste, fill | medium-high | run | **fixed**, `7548fb2` |
+| 2 | That hidden list switches gradient and shape masks off (with «Invert mask» it hides everything); with a blend mode on it is ignored and blue is read | text, paste, fill | medium-high | run | **fixed**, `7548fb2`; follow-up `711ba0f` |
 | 3 | Huge image: «Crop manipulated image» with «Rectangle» crops with the fill panel's last shape | paste / transform | medium-high | run | **fixed**, `f83ef64` |
 | 4 | The text lines outside the window when the preview was rendered stay missing after a pan; with «Rotate text by 90°» lines in view are missing | text | medium | run | **fixed**, `41369d1`; follow-up `248d318` |
 | 5 | Zoomed out, turned text is larger in the preview than Apply draws it | text | medium | run | **fixed**, `4615841` |
@@ -217,6 +222,39 @@ the list on «Alpha», TF.18's text keeps its gradient (233, 179, 125, 71 in the
 with «All grey») and with «Invert mask» the inverted one; TF.51's fill preview keeps its gradient; under «Multiply» TF.49
 hides the blue block and TF.64 draws the red one, in the preview and after Apply, as with no blend mode; FX.4's «Red»
 gives the reddish block `211,47,47` and the bluish `14,14,242`, the mirror of «Blue», which is unchanged.
+
+**Follow-up, `711ba0f`** (2026-12-16), on Marius's rule that the list be ignored when the source is «User painted
+bitmap», and his answers to three questions: store an image captured or imported as the mask as grey; grey the list,
+rather than hide it, for that source; drop the three places that set the list when they make a painted mask (starting
+to paint set «Red», capturing «All grey», «Rasterize alpha mask» «Red»).
+
+Until then the list picked the painted bitmap's channel as it does a source image's, in `generateAlphaMaskBitmap()`;
+and while painting, the text and fill previews passed it to `SetBitmapAsAlphaChannel` with the raw bitmap, where «All
+grey» (5) has no case and reads red. Painted strokes are grey, so the list mattered for «Alpha» (255 everywhere) and for
+an image captured as the mask, which was stored in colour and read by luma until painting began, then by red.
+
+Now `SetImageAsAlphaMask()` converts the captured image by luma before the merge offer (`QPV_ConvertToGrayscale()` with
+5, the grey «All grey» gives), for the selection, the whole image, a file and the clipboard; `generateAlphaMaskBitmap()`
+converts this source as «All grey» whatever the list holds; the two previews pass no channel; and «Copy to clipboard»
+and «Rasterize alpha mask» skip their GDI+ desaturate for it. `updateUIalphaMaskStuff()` greys the list while the
+source is «User painted bitmap». The routes that read the bitmap raw (the two previews, from red; colour adjustments
+while painting, through `QPV_MergeBitmapsWithMask()`, from blue; the painting overlay) agree with Apply because the
+bitmap is always grey: every way of choosing a brush colour turns it grey while painting, and the DLL's luma maps a
+grey to itself. A new writer of `userAlphaMaskBmpPainted` has to store grey too.
+
+Runs CH.1 to CH.8 (the third kit, under «How this was checked»; `H2-*` on `4230b2c`'s text, `N-*` on `711ba0f`'s), on
+an image of grey 100 with a reddish block (200,60,60) and a bluish one (60,60,200), the whole image selected, a
+`0000FF` fill with «Invert mask» ticked; values at the reddish, bluish and grey points. Before: a captured image was
+stored in colour, and «Red», «Blue», «Alpha» and «All grey» gave four masks (200/60/100, 60/200/100, 255, 102/76/100)
+and four Apply results; while painting, «All grey» read red in the fill preview (`0,0,55` at the reddish point,
+against `0,0,153` with painting off) and in the text preview; capturing set the list to «All grey», painting and
+«Rasterize alpha mask» to «Red». After: the captured image is stored as 102/76/100; every list value gives that mask,
+the preview and the Apply of «All grey» before (Apply `80,24,177`, `18,18,239`, `39,39,194`), and so do the fill and
+text previews while painting; «Main image» still follows the list (60/200/100 on «Blue», 200/60/100 on «Red»); the
+list keeps «Blue» through capturing, painting and «Rasterize alpha mask», and is greyed only for «User painted
+bitmap». CH.9: capturing with the selection hidden, which takes the whole image, and through a file, the clipboard's
+route, stores grey as well, on that image and on one with transparency (red 76, blue 29, a half-transparent green 150
+at alpha 128).
 
 ## 3. Huge image: the transform tool's rectangular crop uses the fill panel's shape
 
@@ -932,7 +970,10 @@ them for new defects.
    grey), and should it also act when a blend mode is on? Should the list's value be saved, or reset to «All grey»
    when the mask type changes? **Settled, 2026-12-15:** the list acts only on «Image bitmap» masks, with or without a
    blend mode, through a grey mask built by `generateAlphaMaskBitmap()`, «Auto colours» included; its value stays in
-   memory as before, like the mask's type and source (finding 2, `7548fb2`).
+   memory as before, like the mask's type and source (finding 2, `7548fb2`). **Narrowed, 2026-12-16:** the list is
+   greyed, and ignored, when the source is «User painted bitmap», which is always grey: an image captured as the mask
+   is stored as grey, and starting to paint, capturing and «Rasterize alpha mask» no longer set the list (finding 2,
+   `711ba0f`).
 2. **Finding 4.** A zoomed-in text preview that leaves lines out has to render again when the view moves. At each pan
    step (exact, slower while panning), or once when the pan ends, or should lines stop being left out below some
    number of lines? **Settled, 2026-12-15:** once the pan stops, 300 ms after the last step (finding 4, `41369d1`).
@@ -1018,6 +1059,20 @@ Contrast on an «Alpha» mask, finding 2; finding 26 with «Invert mask» untick
 | `D6-*` | the committed text (sha256 `fbe1005da5bde264`) | the eleven TF logs above, FX.1 to FX.7 |
 | `B6-*`, `B6b-testTMb`, `NC6-testFXj` | `de8b2d6` (`NC6`: no line left out) | the follow-up's baselines |
 | `T1-*`, `T1b-testTMb` | `248d318` (sha256 `07d0d6cf1516404f`) | the follow-up: FX.7 to FX.10 and the text runs |
+
+**The third kit, for the painted bitmap** (2026-12-16): `.claude/scratch/painted-mask-channel-2026-12-16/`, a copy of
+the second kit's scripts plus `tests-ch.ahk` (CH.1 to CH.9) and `mkchange.py` (builds `711ba0f`'s text from
+`4230b2c`'s, each replacement asserted); the committed text is the tested one. It turns painting mode on but paints no
+stroke. Not checked: Windows; the GDI+ desaturate the copy and the rasterizing now skip for the painted source; the
+transform and paste panels, panels 70, 74 and 89, the «Transformed object» source and colour adjustments while
+painting (read only). Under Wine the capture's flattening of transparency (`Gdip_BitmapConvertFormat()` to 24 bpp and
+back) leaves the alpha as it was, on both texts.
+
+| Log (third kit) | Text | Runs |
+|-----|------|------|
+| `H-testCHa`, `H-testCHb` | `4230b2c` | first tries: the paint tab hid the list's state, and the text missed the points |
+| `H2-testCHa`, `H2-testCHb`, `H2-testCHc` | `4230b2c` (sha256 `07d0d6cf1516404f`) | CH.1 to CH.9 before the change |
+| `N-testCHa`, `N-testCHb`, `N-testCHc` | `711ba0f` (sha256 `1c273646f5c6a15e`) | CH.1 to CH.9 after |
 
 **What Wine cannot show.** Each text line is drawn as a solid block, so the text runs measure where lines are and how
 large, not glyphs or soft edges. Timing was not measured. GDI+ effects change no pixel under Wine. That takes out the
