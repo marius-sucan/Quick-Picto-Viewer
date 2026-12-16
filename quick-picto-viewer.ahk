@@ -13385,7 +13385,8 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
        Return "fail"
     }
 
-    thisBlur := Round(TextInAreaBlurAmount * scaleuBlrPreview)
+    thisBlur := (TextInAreaOnlyBorder=1 && TextInAreaBorderOut>1) ? TextInAreaBlurBorderAmount : TextInAreaBlurAmount
+    thisBlur := Round(thisBlur * scaleuBlrPreview)
     doEffect := (thisBlur>0 && TextInAreaDoBlurs=1 && !isWinXP) ? 1 : 0
     ; ToolTip, % thisBlur "`n" scaleuBlrPreview "`n" scaleuPreview , , , 2
     thisBorderBlur := Round(TextInAreaBlurBorderAmount * scaleuBlrPreview)
@@ -60208,7 +60209,7 @@ updateUIInsertTextPanel(actionu:=0, b:=0) {
        GuiControl, % actu, TextInAreaBgrColor
 
        uiSlidersArray["TextInAreaBlurBorderAmount", 10] := (TextInAreaDoBlurs=1 && TextInAreaBorderOut>1) ? 1 : 0
-       uiSlidersArray["TextInAreaBlurAmount", 10] := (TextInAreaDoBlurs=1) ? 1 : 0
+       uiSlidersArray["TextInAreaBlurAmount", 10] := (TextInAreaDoBlurs=1 && !(TextInAreaOnlyBorder=1 && TextInAreaBorderOut>1)) ? 1 : 0
     } Else If (CurrentPanelTab=4)
     {
        updateUIalphaMaskStuff(1)
