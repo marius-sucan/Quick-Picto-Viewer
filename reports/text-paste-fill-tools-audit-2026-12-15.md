@@ -57,8 +57,9 @@ Before any change the five were run again at `c67b8b1`: the audit's five batches
 `509d9f8`, apart from TF.29's pans, which finding 4's fix changed. Seven more runs at `c67b8b1` (FY.1 to FY.7, a fourth
 kit, under «How this was checked») widened two findings: the key of finding 8 also lacked «Reveal initial rect», and in
 finding 10 a skew never expanded the canvas, live preview or not. Each commit's text ran its finding's runs, and the
-committed text ran all of them and twelve more batches of the audit and the second kit around the changed code. Each
-fixed finding ends with what changed and its runs.
+committed text ran all of them and twelve more batches of the audit and the second kit around the changed code. Two
+runs made after the commits take finding 7's fix through the DLL's stretching path (FY.8) and finding 10's through a
+turned elliptical selection (FY.9). Each fixed finding ends with what changed and its runs.
 
 ## Terms
 
@@ -520,7 +521,8 @@ zoomed in with the selection past the window's bottom, the huge preview still ma
 **Status: fixed in `b326099`**, on Marius's answer to decision 3: the normal image's direction, the gradient's rows handed
 over bottom row first. Once the gradient's bits are locked, the huge Apply passes `FillSelectArea` the last row's
 address and the stride negated (:22418-22426). The DLL reaches the gradient's rows through signed offsets on both its
-paths (`cpp:`1042, and the stretching tables of `cpp:`1035, which the samplers add at `cpp:`835), so it reads the bottom
+paths (`cpp:`1042, and the stretching tables of `cpp:`1035, which the samplers add to the row's address at `cpp:`835
+and 898), so it reads the bottom
 row first, the order FreeImage stores rows in. No pass over the gradient and no copy of it are added, which a GDI+ flip,
 the other option, would cost on a gradient of up to 536 megapixels (GDI+'s cap). The huge preview's flip at :19034 is
 gone. A normal image, a huge one, their previews and the panel's thumbnail now run the same way.
@@ -533,6 +535,13 @@ and after Apply; the radial gradient's white top row came out at the bottom. Wit
 huge preview and Apply read 13 to 243 from the top, as on the normal image; TF.25, zoomed in with the selection past the
 window's bottom, reads 6 to 159 in the preview and after Apply; at FY.6's nine points the huge image reads the normal
 image's values for both gradients. TF.14, TF.15 and TF.26, at angle 0, are unchanged.
+
+Those runs reached only the DLL's direct path, each gradient being the size of its box. FY.8 took the stretching path,
+which a gradient capped below its box's size takes, through two kit builds that make the huge Apply's gradient at half
+size: the committed text with that change (log `J7b-testFYd`), and the same with a GDI+ flip and a positive stride in
+place of the stride (log `J7a-testFYd`). The two logs are the same line for line. For a linear gradient at 90 and at
+30, the radial one and an inverted fill, which stretches the gradient over the whole image, the huge Apply ran the
+normal image's way, within 2 levels at every point.
 
 ## 8. Paste / transform: with an alpha mask, flips do not reach the preview
 
@@ -645,14 +654,21 @@ object is turned or skewed on a normal image, `testAllowOutsidePasteInPlace()` n
 `determineSizeRotateSkew()` (:14297), the function `RotateAndSkewBitmap()` sizes the turned bitmap with (:14335), given
 what the rotator gives it (:14425): the turn, the skew, the ellipse of a transformed elliptical selection and «Reveal
 initial rect». `prevPasteInPlaceVPcoords`, which the preview wrote for this test alone (:16184), is gone with its
-declaration (:213) and a commented tooltip (:14203).
+declaration (:213) and a commented tooltip (:14203). For a turned elliptical selection the canvas now takes the
+ellipse's own bounds, as the object has them; the old code took a turned rectangle's even with the live preview on,
+since the transform panel zeroes `EllipseSelectMode` when it opens (:50300) and the ellipse branch at :14189 never ran
+there.
 
 Runs at `c67b8b1`, before the fix: TF.39 as written (log `H-testTFn`), and FY.4 (log `H-testFYb`), TF.39's case with a
 skew. Skewed by 1.0, the image stayed 480×320 with the live preview on and off, and the object was cut at the image's
 right edge; turned by 30° and skewed by 0.5, it grew to 489×367 with the live preview on and stayed 480×320 with it
 off. With the fix (logs `N-*`, the fifth commit's text): TF.39 grows to 484×384 with the live preview off, as with it
 on; FY.4 grows to 560×320 for the skew and to 485×367 for the turn and the skew, with the live preview on and off; 485 is
-the width the rotator gives that object, where the turn alone gave 489.
+the width the rotator gives that object, where the turn alone gave 489. FY.9 (logs `H-testFYe`, `N-testFYe`), TF.39's
+area as an ellipse turned by 45°: at `c67b8b1` the canvas grew to 484×384 with the live preview on, where the object
+reached row 343 (351 with «Reveal initial rect»), and stayed 480×320 with it off, the object cut at row 319; with the
+fix it grows to 480×352 in all four cases, the size of the object's bitmap, which holds the object whole (rows 343 and
+351).
 
 ## 11. Paste / transform, «Original image size»: a skewed object is squeezed in the preview
 
@@ -1175,9 +1191,9 @@ back) leaves the alpha as it was, on both texts.
 | `P-testCHa`, `P-testCHb` | `161cdae` (sha256 `f1c42a4ad4d52085`) | CH.1 to CH.8 with the painted bitmap's pass dropped: the same lines as `N-*` |
 
 **The fourth kit, for findings 6 to 10** (2026-12-16): `.claude/scratch/text-paste-fill-fixes-6-10-2026-12-16/`, a
-copy of the third kit's scripts plus `tests-fy.ahk` (FY.1 to FY.7) and `mkfix.py` (builds any of the fixes from
-`c67b8b1`'s text, each replacement asserted, the options not chosen included); the five commits' texts are the tested
-ones. A second runner, in a copy of the Wine prefix, took half the batches. Not checked: Windows; the speed of the
+copy of the third kit's scripts plus `tests-fy.ahk` (FY.1 to FY.9) and `mkfix.py` (builds any of the fixes from
+`c67b8b1`'s text, each replacement asserted, the options not chosen included, and a kit-only change that makes the huge
+Apply's gradient at half size, for FY.8); the five commits' texts are the tested ones. A second runner, in a copy of the Wine prefix, took half the batches. Not checked: Windows; the speed of the
 bottom-up gradient against a GDI+ flip, and either on a gradient of GDI+'s full size; huge images opened from disk.
 
 | Log (fourth kit) | Text | Runs |
@@ -1187,6 +1203,8 @@ bottom-up gradient against a GDI+ flip, and either on a gradient of GDI+'s full 
 | `C1-*` to `C4-*` | the first four commits' texts | each finding's runs: 6 (`C1`), 7 (`C2`), 8 (`C3`), 9 (`C4`) |
 | `N-*` | the committed text, the fifth commit's (sha256 `35329c8495e7c4eb`) | all of the above |
 | `F6p-testFYc` | fix 6 without its new stop | FY.7 |
+| `J7b-testFYd`, `J7a-testFYd` | the committed text, and the same with option 7a in place of 7b, each with the huge Apply's gradient at half size | FY.8, after the commits |
+| `H-testFYe`, `N-testFYe` | `c67b8b1`, the committed text | FY.9, after the commits |
 | `H-*` and `N-*` of `testTFh`, `testTFi`, `testTFl`, `testTFo`, `testTFp`, `testTFq`, `testTFs`, `testTFt`, `testTFw`, `testTFx`, `testFXc`, `testFXf` | `c67b8b1`, the committed text | TF.14 to TF.20, TF.35 to TF.37, TF.44 to TF.49, TF.51 to TF.53, TF.56, TF.57, TF.61 to TF.65, FX.3 and FX.6, around the changed code: the same lines, but TF.36 (under finding 8) and TF.53's hashes of a random pattern |
 
 **What Wine cannot show.** Each text line is drawn as a solid block, so the text runs measure where lines are and how
