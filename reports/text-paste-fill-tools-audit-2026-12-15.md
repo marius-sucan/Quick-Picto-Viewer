@@ -51,6 +51,15 @@ list is greyed there, and an image captured as the mask is stored as grey (`711b
 `f61c474`; a follow-up under finding 2).
 That narrows decision 1.
 
+**Status, 2026-12-16, findings 6 to 10.** The five are fixed, on Marius's answers to four questions, decision 3 among
+them (each is settled under its finding): finding 6 in `979f884`, 7 in `b326099`, 8 in `9d40e78`, 9 in `8e17c11` and 10 in `ee1d6c8`.
+Before any change the five were run again at `c67b8b1`: the audit's five batches came out line for line as at
+`509d9f8`, apart from TF.29's pans, which finding 4's fix changed. Seven more runs at `c67b8b1` (FY.1 to FY.7, a fourth
+kit, under «How this was checked») widened two findings: the key of finding 8 also lacked «Reveal initial rect», and in
+finding 10 a skew never expanded the canvas, live preview or not. Each commit's text ran its finding's runs, and the
+committed text ran all of them and twelve more batches of the audit and the second kit around the changed code. Each
+fixed finding ends with what changed and its runs.
+
 ## Terms
 
 - **A live tool**: a panel that draws its effect over the image in the viewport (the **preview**) and changes the image
@@ -87,11 +96,11 @@ That narrows decision 1.
 | 3 | Huge image: «Crop manipulated image» with «Rectangle» crops with the fill panel's last shape | paste / transform | medium-high | run | **fixed**, `f83ef64` |
 | 4 | The text lines outside the window when the preview was rendered stay missing after a pan; with «Rotate text by 90°» lines in view are missing | text | medium | run | **fixed**, `41369d1`; follow-up `248d318` |
 | 5 | Zoomed out, turned text is larger in the preview than Apply draws it | text | medium | run | **fixed**, `4615841` |
-| 6 | Huge image: bottom-aligned text with a positive line spacing is cut and misplaced | text | medium | run | open |
-| 7 | Huge image: gradients run upside down compared with normal images | fill | medium | run | open |
-| 8 | With an alpha mask and no blend mode, «Flip horizontally / vertically» do not reach the preview | paste / transform | medium | run | open |
-| 9 | Image with alpha, a blend mode on: the preview applies the opacity twice | paste / transform | medium | run | open |
-| 10 | «Auto-expand canvas» ignores a turned object when the live preview is off | paste / transform | medium | run | open |
+| 6 | Huge image: bottom-aligned text with a positive line spacing is cut and misplaced | text | medium | run | **fixed**, `979f884` |
+| 7 | Huge image: gradients run upside down compared with normal images | fill | medium | run | **fixed**, `b326099` |
+| 8 | With an alpha mask and no blend mode, «Flip horizontally / vertically» do not reach the preview | paste / transform | medium | run | **fixed**, `9d40e78` |
+| 9 | Image with alpha, a blend mode on: the preview applies the opacity twice | paste / transform | medium | run | **fixed**, `8e17c11` |
+| 10 | «Auto-expand canvas» ignores a turned object when the live preview is off | paste / transform | medium | run | **fixed**, `ee1d6c8` |
 | 11 | «Original image size»: a skewed object is squeezed in the preview | paste / transform | low-medium | run | open |
 | 12 | With an alpha mask, the preview ignores «Roundness», «New random seed» and other shape options | fill | low-medium | run (those two), read (the others) | open |
 | 13 | The greyed «Border blur» slider sets the padding of every text line | text | low-medium | run | open |
@@ -470,6 +479,23 @@ whole (read; the huge preview was not measured in this run).
 **Fix direction:** start `prevY` at 0 in the huge renderer and drop the correction at :13850, or apply it only when
 the line spacing is negative.
 
+**Status: fixed in `979f884`**, on Marius's choice of the first direction. `coreInsertTextHugeImages()` now starts as
+`coreInsertTextInAreaBox()` does: `prevY` at 0 (:13728), so the guard puts the first line flush with the bottom; the
+correction at :13850 is gone, with the offset `hha` that only served it (:13845, :13851, :13886). Bottom-aligned text
+also stops where the normal renderer stops, after a line wholly above the box (`(thisY + imgH)<0` at :13834, as at
+:13579), where it stopped after a line that starts above it. With the lines placed lower, the old stop would drop the
+partly visible top lines of text that passes the box's top with a negative spacing (FY.7, below, with the fix minus
+that change).
+
+Runs at `c67b8b1`, before the fix: TF.6 as written (log `H-testTFd`), and FY.7 (the fourth kit, log `H-testFYc`):
+bottom-aligned lines in a box 100 rows high, 40,40-440,140, the top line the widest, so that image column 240 meets it
+alone. With a spacing of 40 and three lines, the normal image showed the second line's last 7 rows and the first line,
+rows 40-46 and 87-139 along column 60, and the huge image only rows 127-139; with -40 and seven lines the two agreed
+(rows 40-139 along column 60, the top line at rows 40-61 along column 240). With the fix (logs `C1-*`, `N-*`): TF.6's
+huge rows are the normal ones with a spacing of 40, 134-186 and 227-279, and unchanged with 0 and -20; FY.7's huge rows
+are the normal ones in both cases. With the fix minus the new stop (log `F6p-testFYc`) the huge image lost the top line
+at -40 (column 240 empty).
+
 ## 7. Huge image: gradients run upside down
 
 **Checked:** run TF.22; control TF.25.
@@ -490,6 +516,23 @@ The same image in huge-image mode: 240, 203, 164, 126, 87, 50, 11 in the preview
 zoomed in with the selection past the window's bottom, the huge preview still matched its Apply.
 
 **Fix direction:** flip the gradient before the huge Apply and drop the preview's flip. Decision 3.
+
+**Status: fixed in `b326099`**, on Marius's answer to decision 3: the normal image's direction, the gradient's rows handed
+over bottom row first. Once the gradient's bits are locked, the huge Apply passes `FillSelectArea` the last row's
+address and the stride negated (:22418-22426). The DLL reaches the gradient's rows through signed offsets on both its
+paths (`cpp:`1042, and the stretching tables of `cpp:`1035, which the samplers add at `cpp:`835), so it reads the bottom
+row first, the order FreeImage stores rows in. No pass over the gradient and no copy of it are added, which a GDI+ flip,
+the other option, would cost on a gradient of up to 536 megapixels (GDI+'s cap). The huge preview's flip at :19034 is
+gone. A normal image, a huge one, their previews and the panel's thumbnail now run the same way.
+
+Runs at `c67b8b1`, before the fix: TF.22 and TF.25 as written (log `H-testTFj`), and FY.6 (log `H-testFYc`): a linear
+gradient at angle 30 and a radial one whose centre is moved down by 0.3 of the selection's height (`clrGradientOffY`),
+brightness at nine points of the selection 100,60-300,260. On the normal image the three rows of points read 6, 83, 161
+/ 51, 127, 205 / 96, 172, 250 from the top; on the huge image 94, 171, 249 / 50, 127, 205 / 5, 82, 160, in the preview
+and after Apply; the radial gradient's white top row came out at the bottom. With the fix (logs `C2-*`, `N-*`): TF.22's
+huge preview and Apply read 13 to 243 from the top, as on the normal image; TF.25, zoomed in with the selection past the
+window's bottom, reads 6 to 159 in the preview and after Apply; at FY.6's nine points the huge image reads the normal
+image's values for both gradients. TF.14, TF.15 and TF.26, at angle 0, are unchanged.
 
 ## 8. Paste / transform: with an alpha mask, flips do not reach the preview
 
@@ -513,6 +556,27 @@ the mask on: the red stayed at columns 0-159 in the preview after the flip; Appl
 
 **Fix direction:** add `PasteInPlaceOrientFlipX`, `PasteInPlaceOrientFlipY`, `shearImgX`, `shearImgY` and
 `PasteInPlaceBlurEdgesSoft` to the key.
+
+**Status: fixed in `9d40e78`**, on Marius's answer: the report's five inputs and a sixth. The runs below found that the key
+also lacked «Reveal initial rect» (`PasteInPlaceRevealOriginal`, toggled from the menus by
+`toggleRevealRectPasteInPlace()` :50004), which decides whether the transformed object is carved to the selection's
+shape (:14507) and how it is turned (:14425). A flip, «Soft edges», «Reveal initial rect» and a skew of the other sign
+keep the object's size, the one thing the masker adds to the key. The key at :16124 now holds
+`PasteInPlaceOrientFlipX`, `PasteInPlaceOrientFlipY`, `shearImgX`, `shearImgY`, `PasteInPlaceBlurEdgesSoft` and
+`PasteInPlaceRevealOriginal`, the inputs of the blurrator and the rotator it lacked. The colour sliders act after the
+mask and stay out of it, so moving them masks nothing again.
+
+Runs at `c67b8b1`, before the fix: TF.11 and TF.33 as written (logs `H-testTFg`, `H-testTFk`), and three more with the
+linear gradient mask and no blend mode (log `H-testFYa`), each against the same case with no mask, where the preview
+followed the change. FY.1, an elliptical selection transformed and «Reveal initial rect» ticked: the box's corners
+stayed empty in the preview and were filled after Apply. FY.2, the skew turned from +0.5 to -0.5: the preview kept the
++0.5 shape at four corner points. FY.3, «Flip vertically»: the red block stayed at image rows 0-104 in the preview and
+Apply wrote it at 54-158; and «Soft edges» ticked with «Image blur» at 5 (the box is enabled from 2): the edge stayed
+hard in the preview. With the fix (logs `C3-*`, `N-*`): the preview flips the red block to image columns 81-239 in
+TF.11 and 321-479 in TF.33, where Apply writes it (80-238, 320-478), and in FY.1 to FY.3 the preview shows what Apply
+writes at every point: the corners at the mask's alpha over the image beneath, the -0.5 shape, rows 54-158 and the soft
+edge. TF.36 (finding 17), which flips a transformed object masked by its own unflipped copy, now shows the flipped blue
+block in the preview where Apply writes it; finding 17 itself, the mask not following the flip, is unchanged.
 
 ## 9. Paste / transform on an image with alpha: the opacity counts twice in the preview
 
@@ -538,6 +602,19 @@ a black area of the pasted photo was `191,191,191` in the preview and `127,127,1
 
 **Fix direction:** draw `thisBMP` at full opacity in that branch when a blend mode is on.
 
+**Status: fixed in `8e17c11`.** In that branch the blended copy is drawn at full opacity when a blend mode is on (:16298),
+as the other branch draws it (:16307-16309).
+
+Runs at `c67b8b1`, before the fix: TF.12, TF.21 and TF.34 as written (logs `H-testTFg`, `H-testTFj`, `H-testTFk`), and
+FY.5 (log `H-testFYb`): the alpha image's red block transformed over the image's half-transparent green block (alpha
+128) and over white, «Multiply», opacity 128, with the backdrop of transparency set to plain white
+(`UserVPalphaBgrStyle` 3), so that the preview can be compared with an image pixel drawn over white. Over the
+half-transparent block the preview showed `111,191,79`, and Apply wrote `73,108,0` at alpha 223, `96,126,32` over white,
+which the viewport showed; over white `255,191,191` and `255,127,127`. With the fix (logs `C4-*`, `N-*`): TF.12's
+preview reads `255,191,191` for Apply's `255,190,190` on the image with alpha, TF.21's and TF.34's previews equal their
+Apply (`255,127,127`, `127,127,127`), and FY.5's preview reads `95,127,31` over the half-transparent block and
+`255,127,127` over white. With «No blend mode» (TF.21.2, FY.5.2) nothing changed.
+
 ## 10. Paste / transform: «Auto-expand canvas» ignores a turned object when the live preview is off
 
 **Checked:** run TF.39.
@@ -560,6 +637,22 @@ corners are cut at the image's edge.
 484×384. With the live preview switched off before the turn, the image stayed 480×320.
 
 **Fix direction:** decide from `VPselRotation` and the skew, which are known without a preview.
+
+**Status: fixed in `ee1d6c8`**, on Marius's answer: the size the Apply's rotator gives the object, and
+`prevPasteInPlaceVPcoords` removed. The runs below found the canvas too small with the live preview on as well: the
+turn was sized by `Gdip_GetRotatedDimensions()` alone (:14187-14193), so a skew never expanded the canvas. Whenever the
+object is turned or skewed on a normal image, `testAllowOutsidePasteInPlace()` now sizes it with
+`determineSizeRotateSkew()` (:14297), the function `RotateAndSkewBitmap()` sizes the turned bitmap with (:14335), given
+what the rotator gives it (:14425): the turn, the skew, the ellipse of a transformed elliptical selection and «Reveal
+initial rect». `prevPasteInPlaceVPcoords`, which the preview wrote for this test alone (:16184), is gone with its
+declaration (:213) and a commented tooltip (:14203).
+
+Runs at `c67b8b1`, before the fix: TF.39 as written (log `H-testTFn`), and FY.4 (log `H-testFYb`), TF.39's case with a
+skew. Skewed by 1.0, the image stayed 480×320 with the live preview on and off, and the object was cut at the image's
+right edge; turned by 30° and skewed by 0.5, it grew to 489×367 with the live preview on and stayed 480×320 with it
+off. With the fix (logs `N-*`, the fifth commit's text): TF.39 grows to 484×384 with the live preview off, as with it
+on; FY.4 grows to 560×320 for the skew and to 485×367 for the turn and the skew, with the live preview on and off; 485 is
+the width the rotator gives that object, where the turn alone gave 489.
 
 ## 11. Paste / transform, «Original image size»: a skewed object is squeezed in the preview
 
@@ -983,7 +1076,8 @@ them for new defects.
    step (exact, slower while panning), or once when the pan ends, or should lines stop being left out below some
    number of lines? **Settled, 2026-12-15:** once the pan stops, 300 ms after the last step (finding 4, `41369d1`).
 3. **Finding 7.** Which direction is right on a huge image: the normal image's (flip the gradient at Apply, drop the
-   preview's flip), or leave both as they are?
+   preview's flip), or leave both as they are? **Settled, 2026-12-16:** the normal image's; the huge Apply hands the
+   gradient's rows over bottom row first, and the preview no longer flips its gradient (finding 7, `b326099`).
 4. **Finding 14.** With «Draw only the border», which slider blurs the border: «Border blur» (as on huge images) or
    «Text blur» (as on normal ones)?
 5. **Findings 13, 15 and 16.** For a greyed control, should the code stop reading it, or should the control be
@@ -1079,6 +1173,21 @@ back) leaves the alpha as it was, on both texts.
 | `H2-testCHa`, `H2-testCHb`, `H2-testCHc` | `4230b2c` (sha256 `07d0d6cf1516404f`) | CH.1 to CH.9 before the change |
 | `N-testCHa`, `N-testCHb`, `N-testCHc` | `711ba0f` (sha256 `1c273646f5c6a15e`) | CH.1 to CH.9 after |
 | `P-testCHa`, `P-testCHb` | `161cdae` (sha256 `f1c42a4ad4d52085`) | CH.1 to CH.8 with the painted bitmap's pass dropped: the same lines as `N-*` |
+
+**The fourth kit, for findings 6 to 10** (2026-12-16): `.claude/scratch/text-paste-fill-fixes-6-10-2026-12-16/`, a
+copy of the third kit's scripts plus `tests-fy.ahk` (FY.1 to FY.7) and `mkfix.py` (builds any of the fixes from
+`c67b8b1`'s text, each replacement asserted, the options not chosen included); the five commits' texts are the tested
+ones. A second runner, in a copy of the Wine prefix, took half the batches. Not checked: Windows; the speed of the
+bottom-up gradient against a GDI+ flip, and either on a gradient of GDI+'s full size; huge images opened from disk.
+
+| Log (fourth kit) | Text | Runs |
+|-----|------|------|
+| `H-testTFd`, `H-testTFg`, `H-testTFj`, `H-testTFk`, `H-testTFn` | `c67b8b1` (sha256 `cd10f5f9abe1c58a`) | the five findings' runs before the fixes: the audit's lines, but for TF.29 |
+| `H-testFYa`, `H-testFYb`, `H-testFYc` | `c67b8b1` | FY.1 to FY.7 before the fixes |
+| `C1-*` to `C4-*` | the first four commits' texts | each finding's runs: 6 (`C1`), 7 (`C2`), 8 (`C3`), 9 (`C4`) |
+| `N-*` | the committed text, the fifth commit's (sha256 `35329c8495e7c4eb`) | all of the above |
+| `F6p-testFYc` | fix 6 without its new stop | FY.7 |
+| `H-*` and `N-*` of `testTFh`, `testTFi`, `testTFl`, `testTFo`, `testTFp`, `testTFq`, `testTFs`, `testTFt`, `testTFw`, `testTFx`, `testFXc`, `testFXf` | `c67b8b1`, the committed text | TF.14 to TF.20, TF.35 to TF.37, TF.44 to TF.49, TF.51 to TF.53, TF.56, TF.57, TF.61 to TF.65, FX.3 and FX.6, around the changed code: the same lines, but TF.36 (under finding 8) and TF.53's hashes of a random pattern |
 
 **What Wine cannot show.** Each text line is drawn as a solid block, so the text runs measure where lines are and how
 large, not glyphs or soft edges. Timing was not measured. GDI+ effects change no pixel under Wine. That takes out the
