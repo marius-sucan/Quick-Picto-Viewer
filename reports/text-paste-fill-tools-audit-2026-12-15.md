@@ -25,7 +25,7 @@ small things and «seen in passing» entries are not repeated here, and the ones
 13, 14, 16 and 17) are left alone. This audit read every line of the three chains and compared, control by control,
 what the panel shows, what the preview draws, what Apply writes on a normal image and what it writes on a huge image.
 
-Twenty-five findings (26 to 28 were added with the fixes), a list of small things, and three lists at the end: preview differences that look deliberate,
+Twenty-five findings (26 to 29 were added with the fixes), a list of small things, and three lists at the end: preview differences that look deliberate,
 things checked and found correct, and decisions to make before fixing. Each finding says how it was checked: **run**
 means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02, and the log is in the kit
 (under «How this was checked»); **read** means it follows from the code and was not run. Every finding has a run; the
@@ -75,6 +75,19 @@ orientation, fixed in `1227065` at Marius's request. Each commit's text ran its 
 all of them and twenty-two batches of the earlier kits around the changed code: the same lines, but where the fixes act.
 Each fixed finding ends with what changed and its runs.
 
+**Status, 2026-12-16, findings 16 to 20.** The five are fixed, on Marius's answers to decisions 5 to 8 (each is settled
+under its finding): finding 16 in `8967997`, 17 in `cb13241`, 18 in `baee69c`, 19 in `952d08c` and 20 in `216f5c9`.
+Before any change the five were run again at `20e46ee`, whose `quick-picto-viewer.ahk` is that of `47b75bb`: the audit's
+four batches came out line for line as the fifth kit's logs of that text, TF.53's hashes of a random pattern aside. More
+runs at `20e46ee` (FW.1 to FW.5, a sixth kit, under «How this was checked») widened four findings: in finding 17 a free
+turn, a skew, «Flip vertically», «180°», a blend mode, «Paste in place» and, after Apply, a view mirrored by the
+viewport's own flip; in finding 18 four more places where the box is offered and nothing is adjusted, two of them on
+huge images; in finding 19 the alpha mask's linear gradient, huge images and the texture mode; in finding 20 the
+«Replace» blend mode. They also found finding 29, the converse of finding 20 on a huge image without alpha, fixed in
+`045c789` at Marius's request. Each commit's text ran its finding's runs, and the committed text ran all of them and
+thirty-six batches of the earlier kits, the audit's twenty-four among them: the same lines, but where the fixes act.
+Each fixed finding ends with what changed and its runs.
+
 ## Terms
 
 - **A live tool**: a panel that draws its effect over the image in the viewport (the **preview**) and changes the image
@@ -121,11 +134,11 @@ Each fixed finding ends with what changed and its runs.
 | 13 | The greyed «Border blur» slider sets the padding of every text line | text | low-medium | run | **fixed**, `5918974` |
 | 14 | «Draw only the border»: the border is blurred by «Text blur» on normal images and by «Border blur» on huge ones | text | low-medium | run (which blur is used), read (the pixels) | **fixed**, `95fb3c2` |
 | 15 | The greyed «Soft edges» box still softens the edge | transform | low | run | **fixed**, `47b75bb` |
-| 16 | The greyed «Glass effect» list still applies; under «Replace» it is offered and ignored | paste / transform | low | run (greyed), read («Replace») | open |
-| 17 | A mask taken from the «Transformed object» does not follow the object's flips and turns | paste / transform | low | run (flip, «90°»), read (free turns) | open |
-| 18 | «Apply colour adjustments» is offered for a solid colour with a blend mode, and does nothing on a normal image | fill | low | run | open |
-| 19 | «No gradient tiling» does nothing for a linear gradient | fill | low | run | open |
-| 20 | «Erase background behind the object»: on an image without alpha the preview shows no erasing | fill | low | run | open |
+| 16 | The greyed «Glass effect» list still applies; under «Replace» it is offered and ignored | paste / transform | low | run (greyed), read («Replace») | **fixed**, `8967997` |
+| 17 | A mask taken from the «Transformed object» does not follow the object's flips and turns | paste / transform | low | run (flip, «90°»), read (free turns) | **fixed**, `cb13241` |
+| 18 | «Apply colour adjustments» is offered for a solid colour with a blend mode, and does nothing on a normal image | fill | low | run | **fixed**, `baee69c` |
+| 19 | «No gradient tiling» does nothing for a linear gradient | fill | low | run | **fixed**, `952d08c` |
+| 20 | «Erase background behind the object»: on an image without alpha the preview shows no erasing | fill | low | run | **fixed**, `216f5c9` |
 | 21 | Huge image: colour adjustments are previewed at full strength and applied at the colours' opacity | fill | low | run | open |
 | 22 | «Object blur» at 1: the preview shows no fill | fill | low | run | open |
 | 23 | An inverted fill switches «Auto-expand canvas» off for the three tools, and saves it | fill | low | run | open |
@@ -134,6 +147,7 @@ Each fixed finding ends with what changed and its runs.
 | 26 | With an «Image bitmap» alpha mask taken from an image with transparent parts, the fill's Apply masks those parts less than the preview shows, or not at all | fill | medium | run | **fixed**, `fb7425d` |
 | 27 | A change of letter case alone in the text box does not reach the preview | text | low | run | open |
 | 28 | With the «90°» or «270°» orientation, a turned or skewed elliptical object loses its two ends, in the preview and after Apply | transform | medium | run | **fixed**, `1227065` |
+| 29 | Huge image without alpha: «Erase background behind the object» and «Replace» preview a half-transparent colour that Apply writes opaque | fill | low | run | **fixed**, `045c789` |
 
 ## 1. Fill: with the colour-channel list on «Alpha», Apply fills nothing
 
@@ -879,6 +893,17 @@ the other direction, «Replace» leaves the list enabled and the code excludes i
 
 **Fix direction:** enable the list by the same test the code uses. Decision 5.
 
+**Status: fixed in `8967997`**, on Marius's answer to decision 5 for this list: the list follows the code, enabled where
+the glass acts and greyed where it does not. The test is the blend mode the code uses (`protectAlphaBlendMode()`,
+:15275): above «No blend mode», not «Replace», on a normal image (:49606). «No blend mode» with «Protect alpha channel»
+on an image with alpha enables the list, and «Replace» greys it. The code that blurs is unchanged.
+
+Runs at `20e46ee`, before the fix: TF.28 as written (log `H-testTFj`), and FW.1 (logs `H-testFWa`, `H-testFWg`): under
+«Replace» on the photo the list was enabled and the glass never ran, in the preview or at Apply; with «Protect alpha
+channel» ticked on the photo, which has no alpha, the list was greyed and no glass ran; «Clip to alpha» chosen on the
+image with alpha enabled the list and blurred by 171 and 180. With the fix (logs `C1-*`, `N-*`): the list is greyed
+under «Replace» and enabled in TF.28 once the box is ticked; the glass blurs as before in every case.
+
 ## 17. Paste / transform: a mask taken from the «Transformed object» does not follow it
 
 **Checked:** run TF.41 (flip), TF.52 (the «90°» orientation); read for a free turn.
@@ -898,6 +923,28 @@ was drawn at image columns 2-78 in the preview and 0-80 after Apply.
 
 **Fix direction:** give the mask the object's flips and orientation when its source is the object. Decision 6.
 
+**Status: fixed in `cb13241`**, on Marius's answer to decision 6: the mask follows all of the object's geometry. The
+steps that orient, flip, turn and skew the object moved out of `realtimePasteInPlaceRotator()` (:14403-14452) into a new
+function, `orientRotateSkewPasteObject()`, which the rotator calls on the object and `generateAlphaMaskBitmap()` on the
+mask's source when that is the «Transformed object» (:15685). At the Apply of «Paste in place» that function first flips
+the source as the viewport is flipped, as Apply does to the object (:16050-16051); the preview's copy of the object is
+flipped so when the panel opens (:50273). The mask's own «Angle» still turns it on top. Both of the mask's caches now
+hold the orientation, the flips, the skew, the ellipse mode, the tool mode and «Reveal initial rect» in their keys
+(:15664, :14553); the turn was there already. The mask view, «Rasterize alpha mask» and the start of mask painting build
+the mask the same way and follow too. When one of those settings changes, the preview turns the mask's source once more.
+The rotator's unused scale factor (:14407-14409) was left out of the move.
+
+Runs at `20e46ee`, before the fix: TF.41 and TF.52 as written (logs `H-testTFn`, `H-testTFs`), and FW.2 (logs
+`H-testFWb`, `H-testFWg`, `H-testFWh`). The photo's lower-right quarter, masked by its own red channel, which hides its
+blue block, and moved to 0,120-240,280, showed blue in the preview when turned by 30° (13×32) or by 90° (34×103),
+flipped vertically (158×53), at «180°» (158×105) and flipped under «Multiply» (78×103), and after Apply within 2 px of
+those; «Paste in place» of photo-b.png, flipped, showed 78×51. A skew of 0.5 showed no blue, but the mask hid white that
+the object shows: 2259 white samples in the preview against 2620 with no mask (turned by 30°, 1215 against 1777;
+flipped, 2714 against 4739; unchanged, 4739 both). In a view mirrored by the viewport's own flip, «Paste in place»
+showed no blue in the preview and 79×52 after Apply. With the fix (logs `C2-*`, `N-*`): no blue in any of these cases,
+in the preview or after Apply, TF.41 and TF.52 included, and the masked object shows as much white as the unmasked one
+(skewed, 2620 both; flipped, 4739 both; turned by 30°, 1775 against 1777, at the turned edges).
+
 ## 18. Fill: «Apply colour adjustments» is offered where it does nothing
 
 **Checked:** run TF.27.
@@ -914,6 +961,23 @@ and the label read «Blending mode + FX», and `applyPersonalizedColorsBMP()` wa
 preview nor for Apply. With a linear gradient it was called for both.
 
 **Fix direction:** decision 7: adjust the blended result on normal images too, or enable the box only where it acts.
+
+**Status: fixed in `baee69c`**, on Marius's answer to decision 7: the box is greyed where nothing is adjusted, and the
+blend list's label drops «+ FX» with it (:58330, :58347); the sliders of «Adjust colours» follow the box, as before. On
+a normal image it is enabled for a gradient, a pattern or a texture, which are adjusted before the blend, and for a
+glass effect whose list is enabled; on a huge image for the blend modes «Darken» to «Inverted difference», whose result
+is adjusted (:19096, :22494), unless «Erase background behind the object» or «Fill behind» is ticked. A glass effect
+under an opaque colour and «No blend mode» still enables it, though the glass itself shows nothing there.
+
+Runs at `20e46ee`, before the fix: TF.27 as written (log `H-testTFj`), and FW.3 (log `H-testFWc`). The box was enabled
+and nothing was adjusted (on a normal image no call of `applyPersonalizedColorsBMP()`; on a huge image the same pixels
+with the box ticked and unticked) in four more places: on a normal image with a saved glass greyed by «Erase background»
+or by «Replace», and with «Clip to alpha» on the image with alpha; on a huge image with a linear gradient and no blend
+mode (64, 128, 192 in the preview and 64, 128, 191 after Apply, either way) and with «Clip to alpha» (128 either way).
+«Multiply» on a huge image, the control, turned 128 into 228. The panel sets the glass to «No glass effect» on huge
+images, so a saved glass does not reach them. With the fix (logs `C3-testFWc`, `N-*`): the box is greyed and the label
+reads «Blending mode» in those four cases and for TF.27's solid colour; it stays enabled for TF.27's gradient and for
+«Multiply» on the huge image; no pixel changed.
 
 ## 19. Fill: «No gradient tiling» does nothing for a linear gradient
 
@@ -932,6 +996,26 @@ gradient»: the same thirteen values. Apply gave 234, 43, 106, 170, … for both
 **Fix direction:** decision 8: hide the entry for linear gradients, or fill the area beyond the gradient with its
 end colours.
 
+**Status: fixed in `952d08c`**, on Marius's answer to decision 8: «No gradient tiling» works. GDI+ has no untiled mode
+for linear brushes, so the gradient is drawn as before and a new function, `fillLinearGradientEnds()`, paints its end
+colours past both of its ends, in the brush's own turned frame, much as the radial and box gradients show their outer
+colour. It does so in the fill on normal and huge images (:19805), in the alpha mask's linear gradient (:15823), which
+every tool with alpha masks uses, and in the panels' small gradient previews (:49835). Both tiling lists start on «No
+gradient tiling», so a linear gradient that is scaled down, moved or turned now shows its end colours where it showed
+repeats. In the texture mode the entry now gives GDI+'s clamp mode (:19786): the texture is drawn once, and the rest of
+the shape is left unfilled.
+
+Runs at `20e46ee`, before the fix: TF.23 as written (log `H-testTFj`), and FW.4 (logs `H-testFWd`, `H-testFWf`,
+`H-testFWh`): «No gradient tiling» and «Tiled gradient» gave the same colours along a row in the alpha mask's linear
+gradient at scale 30, in a fill turned by 30° and on a huge image, in the preview and after Apply; in the texture mode,
+with a texture taken across the red block's corner, «No gradient tiling» and «Tiled - flip X/Y» gave the same preview
+and the same image. With the fix (logs `C4-*`, `N-*`): along TF.23's row the preview reads 0 five times, then 45, 107,
+174, 237, then 255 four times, and Apply 0, then 43, 106, 170, 234, then 255: one ramp with its end colours past it,
+where both read the ramp three times. The turned fill, the huge image and the mask's gradient show the same, the band of
+the turned one shifting from row 80 to row 160 (the mask's Apply shows its complement under Wine: «What Wine cannot
+show»). «Tiled gradient» gives what it gave. In the texture mode «No gradient tiling» draws the texture once, at the
+selection's corner, and leaves the rest of the shape unfilled, in the preview and after Apply.
+
 ## 20. Fill: «Erase background behind the object» does not show in the preview of an image without alpha
 
 **Checked:** run TF.32.
@@ -947,6 +1031,19 @@ flat `0,100,0` at six points; on the image with alpha it alternated between `144
 After Apply both images had `0,255,0` at alpha 100 there.
 
 **Fix direction:** draw the hatch whenever «Erase background behind the object» is ticked.
+
+**Status: fixed in `216f5c9`**: the preview draws its hatch under the result whenever the fill replaces the image's
+pixels (:19446), which «Erase background behind the object» and the «Replace» blend mode do alike at Apply (:19598,
+:19643-19650), as it did on an image with alpha. No question was needed. The finding's last sentence went too far: the
+huge-image preview draws the hatch for «Erase background» and on 32-bit images, not for «Replace» on a 24-bit one; and
+there the hatch promises an erase that Apply cannot do (finding 29).
+
+Runs at `20e46ee`, before the fix: TF.32 as written (log `H-testTFk`), and FW.5 (log `H-testFWe`): on the opaque photo,
+«Replace» chosen in the blend list, «Erase background» with a half-transparent gradient and an inverted fill with «Erase
+background» all previewed with no hatch, while Apply left alpha 100 and flagged the image as having alpha; an opaque
+colour, the control, previewed and applied opaque. With the fix (logs `C5-*`, `N-*`): the hatch shows through in the
+three cases and in TF.32 on the opaque photo, alternating as on the image with alpha; the opaque colour and Apply are
+unchanged.
 
 ## 21. Huge image: the fill's colour adjustments are previewed at full strength
 
@@ -1091,6 +1188,31 @@ measures 114×139. «90°» without a turn or skew (FZ.1k) and a turned rectangl
 With the fix (logs `C2-*`, `N-*`): the crop is 117×146 at 0,0, and the ellipse measures 105×129 after Apply (red along
 column 272 from row 69 to row 182) and 103×129 in the preview; skewed, 114×139 after Apply and 112×137 in the preview.
 
+## 29. Huge image without alpha: «Erase background» and «Replace» preview an erase that Apply cannot do
+
+**Checked:** run FW.5e, FW.5f (found while confirming finding 20).
+
+On a huge image the preview fills a 32-bit copy of the view, which keeps the colour's alpha, and for «Erase background
+behind the object» it also draws the hatch under the shape (:19077). A 24-bit image has no alpha channel. Apply turns
+«Erase background» into «Replace» (:22461); the DLL's «Replace» writes the colour with its alpha, and a 24-bit image
+keeps only the colour, opaque. So the preview of a half-transparent colour shows an erase that Apply does not do: the
+converse of finding 20.
+
+**Run FW.5e:** the photo teleported to a 24-bit huge image, `00FF00` at opacity 100, «Erase background» ticked, TF.32's
+selection: the preview layer alternated between `145,245,145` and `10,110,10`, the hatch under a half-transparent green;
+after Apply the pixels were `0,255,0`, opaque, and the image had no alpha. **Run FW.5f:** «Replace» chosen in the blend
+list instead: a flat `0,100,0` on the preview layer, which shows the image through it, and `0,255,0` after Apply. A
+32-bit huge image erased as its preview showed (FW.5g: the hatch, then alpha 100).
+
+**Status: fixed in `045c789`**, on Marius's answer: on a huge image that is not 32-bit, «Erase background behind the
+object» is greyed (:58360) and the panel unticks it when it opens (:53262-53264), as it does «Fill behind» on huge
+images without alpha; «Replace» stays in the list, and its preview makes the replaced colour opaque, as Apply writes it
+(:19085-19092). Nothing changes on 32-bit huge images. With the fix (log `N-testFWe`): on the 24-bit image the box is
+greyed and unticked, so FW.5e's fill is a plain one, half-transparent in the preview and after Apply alike (`0,100,0`:
+the six points lie on the arrow's black, not on white, here as in TF.32); FW.5f's «Replace» previews `0,255,0`, as Apply
+writes it; the 32-bit image erases as before (`N-testFWh`). The panel writes its settings when it opens, so the untick
+is kept, as «Fill behind»'s is, and a later normal image opens with the box unticked.
+
 ## Small things
 
 ✅ marks a fixed one.
@@ -1150,7 +1272,17 @@ l. **After an Apply on a huge image with the fill panel left open, the next prev
 
 m. **The rotator's ellipse crop is idle since finding 28's fix** (read; run FZ.1n): `RotateAndSkewBitmap()` already
    makes the turned bitmap the size of the ellipse's bounds, so the crop (:14434-14452) takes the whole bitmap at 0,0,
-   one column wider for the bounds' rounding (117×146 from 116×146). It could be removed; it was left as it is.
+   one column wider for the bounds' rounding (117×146 from 116×146). It could be removed; it was left as it is. Since
+   `cb13241` it sits in `orientRotateSkewPasteObject()`.
+
+n. **Two getters of the GDI+ library hand GDI+ an empty pointer** (read): `Gdip_GetLinearGrBrushTransform()` and
+   `Gdip_GetWorldTransform()` (`lib/Gdip_All.ahk` :4307, :6277) pass the address of a variable holding 0 where GDI+
+   expects a matrix it fills; Wine's GDI+ then writes 24 bytes into that 8-byte variable. Nothing calls them;
+   `fillLinearGradientEnds()` (finding 19) creates its matrix itself.
+
+o. **The mask builder measures a flag** (read): `generateAlphaMaskBitmap()` reads the size of `externBMP`, which holds 1
+   or 0, not a bitmap (:15660), so that part of its key stays empty. The source's handle is in the key, so nothing goes
+   stale.
 
 ## Preview differences that look deliberate
 
@@ -1224,11 +1356,17 @@ them for new defects.
    enabled where the code reads it («Soft edges» for an elliptical transform, «Glass effect» under «Protect alpha
    channel»)? **Settled for findings 13 and 15, 2026-12-16:** the code stops reading the greyed control: the padding
    counts each blur slider only where it acts (finding 13, `5918974`), and the cut softens only above «Image blur» 1, the
-   box also greyed in «Paste in place» (finding 15, `47b75bb`). Finding 16 is open.
-6. **Finding 17.** Should a mask taken from the «Transformed object» be flipped and turned with it?
+   box also greyed in «Paste in place» (finding 15, `47b75bb`). **Settled for finding 16, 2026-12-16:** the other
+   way: the list is enabled where the code applies the glass, «No blend mode» with «Protect alpha channel» on an image
+   with alpha included, and greyed where it does not, «Replace» included (finding 16, `8967997`).
+6. **Finding 17.** Should a mask taken from the «Transformed object» be flipped and turned with it? **Settled,
+   2026-12-16:** yes, with all of the object's geometry: orientation, flips, turn and skew, and at a paste's Apply the
+   viewport's flip (finding 17, `cb13241`).
 7. **Finding 18.** Should colour adjustments act on a solid colour with a blend mode on normal images, as on huge
-   ones, or should the box be greyed there?
-8. **Finding 19.** Hide «No gradient tiling» for linear gradients, or make it work?
+   ones, or should the box be greyed there? **Settled, 2026-12-16:** greyed wherever nothing is adjusted, by each kind
+   of image's rule (finding 18, `baee69c`).
+8. **Finding 19.** Hide «No gradient tiling» for linear gradients, or make it work? **Settled, 2026-12-16:** make it
+   work: the end colours past a linear gradient's ends, and a texture drawn once (finding 19, `952d08c`).
 9. **Finding 25.** Should the fill's «Protect alpha channel» with «No blend mode» clip to alpha, as in the other
    tools?
 10. **Small thing a.** Should Cancel put back the selection's type and angle in «Insert text», «Paste in place» and
@@ -1346,6 +1484,24 @@ radial gradient's centre.
 | `H-testFZa` to `H-testFZi`, `H-testTFc`, `H-testTFe` | `dfc1215` (sha256 `35329c8495e7c4eb`, that of `ee1d6c8`) | FZ.1 to FZ.5, the probes FZ.1j to FZ.1q and FZ.2j, TF.5 to TF.8, before the fixes |
 | `C1-*` to `C5-*` | the first five commits' texts | each finding's runs: 11 (`C1`), 28 (`C2`), 12 (`C3`), 14 (`C4`), 13 (`C5`) |
 | `N-*` | the committed text, the sixth commit's (sha256 `1fce069288b2dc79`) | FZ.1 to FZ.5, and `testTFc`, `testTFd`, `testTFe`, `testTFg`, `testTFh`, `testTFi`, `testTFj`, `testTFk`, `testTFl`, `testTFn`, `testTFo`, `testTFp`, `testTFq`, `testTFs`, `testTFt`, `testTFw`, `testTFx`, `testFYa`, `testFYb`, `testFYe`, `testFXc`, `testFXf` against the logs of `dfc1215`'s text (here, or the fourth kit's `N-*`): the same lines, but where the fixes act |
+
+**The sixth kit, for findings 16 to 20** (2026-12-16): `.claude/scratch/text-paste-fill-fixes-16-20-2026-12-16/`, a copy
+of the fifth kit's scripts plus `tests-fw.ahk` (FW.1 to FW.5) and `mkfix.py` (builds any of the six fixes from
+`20e46ee`'s text, each replacement asserted; fix 17 moves the rotator's geometry by slicing it out of the source). Its
+`fz-patch.py` puts the fifth kit's note on the rotator's crop in whichever function holds the crop, and `compare.sh`
+compares a log with this kit's `H-*`, else with the fifth kit's `N-*` of the same text. The six commits' texts are the
+tested ones. A second runner, in a copy of the Wine prefix, took half the batches. Not checked: Windows; there, the end
+colours of finding 19 rely on what Wine does and the gradient's angle already relied on: a linear brush made in
+GDI+'s vertical mode keeps that turn in its transform, which `GdipSetLineTransform` replaces, so the gradient runs
+along the brush rectangle's width; the texture's clamp mode; colour adjustments and the glass blur as pixels.
+
+| Log (sixth kit) | Text | Runs |
+|-----|------|------|
+| `H-testTFj`, `H-testTFk`, `H-testTFn`, `H-testTFs` | `20e46ee` (sha256 `1fce069288b2dc79`, that of `47b75bb`) | the five findings' runs before the fixes: the fifth kit's `N-*` lines, TF.53's hashes aside |
+| `H-testFWa` to `H-testFWh` | `20e46ee` | FW.1 to FW.5 before the fixes (`H-testFWd`'s FW.4a read the preview before drawing it, and its FW.4b texture was all red: `H-testFWf` redoes both) |
+| `H-testTFa`, `H-testTFb`, `H-testTFf`, `H-testTFm`, `H-testTFr`, `H-testTFu`, `H-testTFv` | `20e46ee` | baselines for the audit batches the fifth kit had not run on that text |
+| `C1-*` to `C5-*` | the first five commits' texts | each finding's runs: 16 (`C1`), 17 (`C2`), 18 (`C3`), 19 (`C4`), 20 (`C5`) |
+| `N-*` | the committed text, the sixth commit's (sha256 `e2a82d73398febac`) | FW.1 to FW.5, the audit's batches `testTFa` to `testTFx`, and `testFXc`, `testFXf`, `testFYa`, `testFYb`, `testFYe`, `testFZa`, `testFZb` and `testFZe` to `testFZi` of the earlier kits: the same lines as on `20e46ee`'s text, but where the fixes act, in the hashes of random patterns, in the order of two display lines and in the kit's own path |
 
 **What Wine cannot show.** Each text line is drawn as a solid block, so the text runs measure where lines are and how
 large, not glyphs or soft edges. Timing was not measured. GDI+ effects change no pixel under Wine. That takes out the
