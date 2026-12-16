@@ -16381,7 +16381,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
           If (thisBlendMode!=25)
              r1 := trGdip_DrawImage(A_ThisFunc, G2, o_bgrBMP, imgSelPx, imgSelPy)
 
-          thisOpacity := (PasteInPlaceOpacity>255) ? 1 : PasteInPlaceOpacity/255
+          thisOpacity := (PasteInPlaceOpacity>255 || thisBlendMode>1) ? 1 : PasteInPlaceOpacity/255
           r1 := trGdip_DrawImage(A_ThisFunc, G2, thisBMP, imgSelPx, imgSelPy,,,,,,, thisOpacity)
           trGdip_DisposeImage(thisBMP)
           hasPainted := 1
