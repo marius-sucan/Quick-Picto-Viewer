@@ -19436,7 +19436,7 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
    If (thisBlendMode=25 || zoomLevel>2 && previewMode=1 && !isSelEntireVisible(mainWidth, mainHeight) || imgSelLargerViewPort=1 && previewMode=1)
       thisObjBlurAmount := 0
 
-   ainvertus := (FillAreaBlurAmount>1) ? 1 : 0
+   ainvertus := (FillAreaBlurAmount>0) ? 1 : 0
    If (FillAreaInverted=1)
       ainvertus := !ainvertus
 
