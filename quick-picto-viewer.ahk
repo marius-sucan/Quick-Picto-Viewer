@@ -19585,6 +19585,7 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
    {
       moreStuff := (FillAreaGlassy>1 && BlurAmount>0 || thisBlendMode>1) ? "a" imgSelPx imgSelPy : ""
       thisIDu := "a" previewMode FillAreaRemBGR FillAreaInverted userimgGammaCorrect FillAreaGlassy thisBlendMode FillAreaColor FillAreaColorMode FillArea2ndColor FillAreaOpacity FillArea2ndOpacity FillAreaGradientWrapped FillAreaGradientAngle FillAreaGradientPosB FillAreaGradientPosA FillAreaColorReversed FillAreaGradientScale VPselRotation zoomLevel imgFxMode ForceNoColorMatrix FlipImgH FlipImgV getIDvpFX() tinyPrevAreaCoordX tinyPrevAreaCoordY BlendModesFlipped partu moreStuff FillAreaApplyColorFX PasteInPlaceHue PasteInPlaceSaturation PasteInPlaceLight PasteInPlaceGamma clrGradientOffX clrGradientOffY undoLevelsRecorded currentUndoLevel useGdiBitmap() getAlphaMaskIDu() prevDestPosX prevDestPosY thisObjBlurAmount userUIshapeCavity innerSelectionCavityX innerSelectionCavityY FillAreaShape thisFXstate
+      thisIDu .= "b" FillAreaRectRoundness FillAreaEllipseSection FillAreaCurveTension rotateSelBoundsKeepRatio FillAreaWelcomePattern clrGradientCoffX clrGradientCoffY FillAreaBlurAmount
       realtimePasteInPlaceAlphaMasker(previewMode, fBitmapA, thisIDu, newBitmap, objSel, 0, 0, 0)
       If validBMP(newBitmap)
       {
@@ -47667,6 +47668,7 @@ BtnSetTextureSource() {
    {
       coredrawWelcomeImg("reroll", 0, 0, 0, 0, 0, 0, 0, 0)
       drawFillSelGradient("kill", 0, 0, 0, 0, 0, 0)
+      realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
       If (AnyWindowOpen=23)
          SetTimer, updateUIfillPanel, -150
       Return
