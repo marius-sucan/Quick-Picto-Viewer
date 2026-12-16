@@ -19547,7 +19547,7 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
             G5 := Gdip_GraphicsFromImage(zBitmap)
             ; If (currIMGdetails.hasAlpha=1)
             ;    tzGdip_DrawImage(G5, o_glass, 0, 0, imgSelW, imgSelH, , , , , thisOpacity/2)
-            If (currIMGdetails.hasAlpha=1)
+            If (currIMGdetails.hasAlpha=1 || thisBlendMode=25)
                Gdip_FillRectangle(G5, GDIPbrushHatch, 0, 0, imgSelW, imgSelH)
             tzGdip_DrawImage(G5, glassBitmap, 0, 0, imgSelW, imgSelH)
             Gdip_DeleteGraphics(G5)
