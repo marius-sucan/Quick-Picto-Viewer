@@ -14624,8 +14624,9 @@ realtimePasteInPlaceBlurrator(previewMode, clipBMP, ByRef newBitmap) {
        pPath := createImgSelPath(0, 0, eImgW, eImgH, prevEllipseSelectMode, prevVPselRotation, prevrotateSelBoundsKeepRatio, 0, 1, 1, previnnerSelectionCavityX, previnnerSelectionCavityY)
        If pPath
        {
-          thisAmount := (PasteInPlaceBlurEdgesSoft=1) ? thisAmount//4 + 4 : 0
-          carvePathFromBitmap(clipBMP, pPath, -decX, -decY, 0, 2, thisAmount, 0, PasteInPlaceBlurEdgesSoft, 1)
+          softEdges := (PasteInPlaceBlurEdgesSoft=1 && PasteInPlaceBlurAmount>1) ? 1 : 0
+          thisAmount := (softEdges=1) ? thisAmount//4 + 4 : 0
+          carvePathFromBitmap(clipBMP, pPath, -decX, -decY, 0, 2, thisAmount, 0, softEdges, 1)
           Gdip_DeletePath(pPath)
        }
     }
@@ -49667,7 +49668,7 @@ updateUIpastePanel(actionu:=0, b:=0) {
     decideCustomShapeStyle()
     If (CurrentPanelTab=1)
     {
-       actu := (PasteInPlaceBlurAmount>1) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
+       actu := (PasteInPlaceBlurAmount>1 && PasteInPlaceToolMode=1) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
        GuiControl, % actu, PasteInPlaceBlurEdgesSoft
 
        actu := (PasteInPlaceToolMode=1) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
