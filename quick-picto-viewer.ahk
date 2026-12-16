@@ -14497,13 +14497,25 @@ realtimePasteInPlaceRotator(previewMode, clipBMP, ByRef newBitmap) {
        Return "fail"
     }
 
-    clipBMP := Gdip_CloneBmpCoreArea(A_ThisFunc, clipBMP)
+    clipBMP := orientRotateSkewPasteObject(clipBMP, hasRotated)
     If !validBMP(clipBMP)
        Return 0
 
-    trGdip_GetImageDimensions(userClipBMPpaste, JimgW, JimgH)
-    trGdip_GetImageDimensions(viewportStampBMP, vpImgW, vpImgH)
-    fScale := JimgW/vpImgW
+    prevBMPu := (previewMode!=1 || minimizeMemUsage=1) ? 0 : clipBMP
+    prevState := (previewMode!=1 || minimizeMemUsage=1) ? 0 : thisState
+    newBitmap := (previewMode!=1 || minimizeMemUsage=1) ? clipBMP : trGdip_CloneBitmap(A_ThisFunc, clipBMP)
+    Return hasRotated
+}
+
+orientRotateSkewPasteObject(whichBitmap, ByRef hasRotated, viewportFlip:=0) {
+    hasRotated := 0
+    clipBMP := Gdip_CloneBmpCoreArea(A_ThisFunc, whichBitmap)
+    If !validBMP(clipBMP)
+       Return
+
+    If (viewportFlip=1)
+       flipBitmapAccordingToViewPort(clipBMP, 1)
+
     ellipseModus := (prevEllipseSelectMode=1 && PasteInPlaceToolMode=1) ? 1 : 0
     If (PasteInPlaceOrientation>1)
        ER := Gdip_ImageRotateFlip(clipBMP, PasteInPlaceOrientation - 1)
@@ -14548,10 +14560,7 @@ realtimePasteInPlaceRotator(previewMode, clipBMP, ByRef newBitmap) {
        ; ToolTip, % gFx " --- " gFy "`n" zwImgW " --- " zwImgH "`n" rImgW " --- " rImgH "`n" dX " --- " dY "`n" clipBMP , , , 2
     }
 
-    prevBMPu := (previewMode!=1 || minimizeMemUsage=1) ? 0 : clipBMP
-    prevState := (previewMode!=1 || minimizeMemUsage=1) ? 0 : thisState
-    newBitmap := (previewMode!=1 || minimizeMemUsage=1) ? clipBMP : trGdip_CloneBitmap(A_ThisFunc, clipBMP)
-    Return hasRotated
+    Return clipBMP
 }
 
 realtimePasteInPlaceBlurrator(previewMode, clipBMP, ByRef newBitmap) {
@@ -14637,7 +14646,7 @@ realtimePasteInPlaceBlurrator(previewMode, clipBMP, ByRef newBitmap) {
     Return
 }
 
-realtimePasteInPlaceAlphaMaskRotator(previewMode, userAlphaBMP, rImgW, rImgH, thisImgQuality:=0) {
+realtimePasteInPlaceAlphaMaskRotator(previewMode, userAlphaBMP, rImgW, rImgH, thisImgQuality:=0, stateIDu:="") {
     Static prevBMPu, prevState
     newBitmap := ""
     If (previewMode="kill")
@@ -14648,7 +14657,7 @@ realtimePasteInPlaceAlphaMaskRotator(previewMode, userAlphaBMP, rImgW, rImgH, th
     }
 
     thisBMP := userAlphaBMP
-    thisState := "a" previewMode alphaMaskRefBMP getIDimage(currentFileIndex) currentFileIndex alphaMaskGradientAngle lastPaintEventID VPselRotation rImgW rImgH brushZeitung
+    thisState := "a" previewMode alphaMaskRefBMP getIDimage(currentFileIndex) currentFileIndex alphaMaskGradientAngle lastPaintEventID VPselRotation rImgW rImgH brushZeitung stateIDu
     If (thisState=prevState && validBMP(prevBMPu))
     {
        newBitmap := trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
@@ -15759,7 +15768,8 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
        pa := "a" oW oH
     }
 
-    thisState := "a" externBMP previewMode thisAlphaFile VPselRotation sizeIDu getAlphaMaskIDu() pa brushZeitung
+    objectGeo := (externBMP=1 && alphaMaskRefBMP=3 && transformTool=1) ? "g" PasteInPlaceOrientation PasteInPlaceOrientFlipX PasteInPlaceOrientFlipY shearImgX shearImgY prevEllipseSelectMode PasteInPlaceToolMode PasteInPlaceRevealOriginal : ""
+    thisState := "a" externBMP previewMode thisAlphaFile VPselRotation sizeIDu getAlphaMaskIDu() pa brushZeitung objectGeo
     If (thisState=prevState && validBMP(prevBMPu) && minimizeMemUsage!=1)
     {
        ; fnOutputDebug("cached alpha mask bitmap used")
@@ -15780,7 +15790,7 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
 
     If (externBMP=1)
     {
-       userAlpha := trGdip_CloneBitmap(A_ThisFunc, thisAlphaFile)
+       userAlpha := (objectGeo!="") ? orientRotateSkewPasteObject(thisAlphaFile, lol, (previewMode!=1 && PasteInPlaceToolMode!=1)) : trGdip_CloneBitmap(A_ThisFunc, thisAlphaFile)
        trGdip_GetImageDimensions(userAlpha, testImgW, testImgH)
        msize := (testImgW + testImgH)//2
        If (validBMP(userAlpha) && testImgW>1 && testImgH>1)
@@ -15791,7 +15801,7 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
           brLvl := alphaMaskBMPbright
           contrLvl := alphaMaskBMPcontrast
           thisImgQuality := (PasteInPlaceQuality=1 && previewMode!=1) ? 7 : 5
-          alphaMaskGray := realtimePasteInPlaceAlphaMaskRotator(previewMode, userAlpha, rImgW, rImgH, thisImgQuality)
+          alphaMaskGray := realtimePasteInPlaceAlphaMaskRotator(previewMode, userAlpha, rImgW, rImgH, thisImgQuality, objectGeo)
           rsize := (rImgW + rimgH)//2
           If !validBMP(alphaMaskGray)
           {
