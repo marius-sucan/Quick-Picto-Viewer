@@ -15927,6 +15927,8 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
           Gdip_SetClipRect(Ga, offX, offY, offW, offH)
           ; ToolTip, % offX "=" offY "|" offW "=" offH  "|" rImgW "=" rImgH , , , 2
           Gdip_FillRectangle(Ga, gradBrush, 0, 0, rImgW, rImgH)
+          If (alphaMaskingMode=2 && alphaMaskGradientWrapped=5)
+             fillLinearGradientEnds(Ga, gradBrush, thisColorA, thisColorB, rImgW, rImgH)
           Gdip_DeleteGraphics(Ga)
           allGood := 1
        }
@@ -19887,7 +19889,8 @@ drawFillSelGradient(imgSelW, imgSelH, previewMode, offX, offY, offW, offH, linea
        texSizeY := texSizeX + Round(texSizeX * (FillAreaGradientPosB/250))
        texSizeY := clampInRange(texSizeY, 5, maxSizeY)
        texScaleX := texScaleY := (imgSelW/kklimgW) * (FillAreaGradientScale / 100)
-       Brush := Gdip_CreateTextureBrush(useGdiBitmap(), clampInRange(FillAreaGradientWrapped - 1, 0, 3), tinyPrevAreaCoordX, tinyPrevAreaCoordY, texSizeX, texSizeY,, texScaleX, texScaleY, angelu , 0)
+       ; «No gradient tiling» passes 4, WrapModeClamp: the texture drawn once
+       Brush := Gdip_CreateTextureBrush(useGdiBitmap(), FillAreaGradientWrapped - 1, tinyPrevAreaCoordX, tinyPrevAreaCoordY, texSizeX, texSizeY,, texScaleX, texScaleY, angelu , 0)
        ; ToolTip, % "l=" Round(texScaleX, 3) , , , 2
     }
 
@@ -19907,6 +19910,8 @@ drawFillSelGradient(imgSelW, imgSelH, previewMode, offX, offY, offW, offH, linea
     }
 
     Gdip_FillRectangle(G2, Brush, 0, 0, imgSelW, imgSelH)
+    If (FillAreaColorMode=2 && FillAreaGradientWrapped=5)
+       fillLinearGradientEnds(G2, Brush, thisColorA, thisColorB, imgSelW, imgSelH)
     If validBMP(zBitmap)
     {
        If (linearu=1)
@@ -19938,6 +19943,27 @@ drawFillSelGradient(imgSelW, imgSelH, previewMode, offX, offY, offW, offH, linea
     prevState := (minimizeMemUsage=0) ? thisState : 0
     prevBMPu := (minimizeMemUsage=0) ? trGdip_CloneBitmap(A_ThisFunc, pBitmap) : 0
     Return pBitmap
+}
+
+fillLinearGradientEnds(G, pBrush, colorA, colorB, areaW, areaH) {
+    ; GDI+ tiles every linear gradient: «No gradient tiling» paints its end colours past both ends
+    r := Gdip_GetLinearGrBrushRect(pBrush)
+    pMatrix := Gdip_CreateMatrix()
+    DllCall("gdiplus\GdipGetLineTransform", "UPtr", pBrush, "UPtr", pMatrix)
+    cX := r.x + r.w/2
+    cY := r.y + r.h/2
+    far := Ceil(Sqrt(Max(Abs(cX), Abs(areaW - cX))**2 + Max(Abs(cY), Abs(areaH - cY))**2)) + 2
+    brushA := Gdip_BrushCreateSolid(colorA)
+    brushB := Gdip_BrushCreateSolid(colorB)
+    Gdip_SetWorldTransform(G, pMatrix)
+    Gdip_SetCompositingMode(G, 1)   ; CompositingModeSourceCopy
+    Gdip_FillRectangle(G, brushA, r.x - far, cY - far, far, far*2)
+    Gdip_FillRectangle(G, brushB, r.x + r.w, cY - far, far, far*2)
+    Gdip_SetCompositingMode(G, 0)   ; CompositingModeSourceOver
+    Gdip_ResetWorldTransform(G)
+    Gdip_DeleteBrush(brushA)
+    Gdip_DeleteBrush(brushB)
+    Gdip_DeleteMatrix(pMatrix)
 }
 
 carvePathFromBitmap(ByRef pBitmap, pPath, cX, cY, modus, safeWay:=0, blurLevel:=0, doBorder:=1, doDecalage:=1, invertus:=0, giveAlpha:=0) {
@@ -49947,6 +49973,8 @@ updateUIgradientPreviewAlphaMask(modus) {
       Gdip_GraphicsClear(G, thisColorB)
 
    Gdip_FillRectangle(G, gradBrush, 0, 0, rImgW, rImgH)
+   If (gradMode=2 && gradientWrapMode=4)
+      fillLinearGradientEnds(G, gradBrush, thisColorA, thisColorB, rImgW, rImgH)
    Gdip_DeleteBrush(gradBrush)
    Gdip_DeletePath(grpPath)
    Gdip_DeleteGraphics(G)
