@@ -49703,7 +49703,8 @@ updateUIpastePanel(actionu:=0, b:=0) {
        GuiControl, % actu, PasteInPlaceCropAdaptImg
     } Else If (CurrentPanelTab=3)
     {
-       actu := (PasteInPlaceBlendMode>1 && !viewportQPVimage.imgHandle) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
+       thisBlendMode := protectAlphaBlendMode(PasteInPlaceBlendMode)
+       actu := (thisBlendMode>1 && thisBlendMode!=25 && !viewportQPVimage.imgHandle) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
        GuiControl, % actu, PasteInPlaceGlassy
 
        actu := (PasteInPlaceApplyColorFX=1) ? 1 : 0
