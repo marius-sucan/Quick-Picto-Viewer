@@ -14496,7 +14496,6 @@ realtimePasteInPlaceRotator(previewMode, clipBMP, ByRef newBitmap) {
     trGdip_GetImageDimensions(viewportStampBMP, vpImgW, vpImgH)
     fScale := JimgW/vpImgW
     ellipseModus := (prevEllipseSelectMode=1 && PasteInPlaceToolMode=1) ? 1 : 0
-    trGdip_GetImageDimensions(clipBMP, eImgW, eImgH)
     If (PasteInPlaceOrientation>1)
        ER := Gdip_ImageRotateFlip(clipBMP, PasteInPlaceOrientation - 1)
 
@@ -14507,6 +14506,7 @@ realtimePasteInPlaceRotator(previewMode, clipBMP, ByRef newBitmap) {
     Else If (PasteInPlaceOrientFlipY=1)
        ER := Gdip_ImageRotateFlip(clipBMP, 6)
 
+    trGdip_GetImageDimensions(clipBMP, eImgW, eImgH)
     If ((VPselRotation>0 || shearImgX!=0 || shearImgY!=0) && !ER && !viewportQPVimage.imgHandle)
     {
        setWindowTitle("Rotating image by " Round(VPselRotation, 1) "°")
