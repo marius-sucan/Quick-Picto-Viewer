@@ -88,6 +88,18 @@ huge images; in finding 19 the alpha mask's linear gradient, huge images and the
 thirty-six batches of the earlier kits, the audit's twenty-four among them: the same lines, but where the fixes act.
 Each fixed finding ends with what changed and its runs.
 
+**Status, 2026-12-16, findings 21, 22, 24, 25 and 27.** The five are fixed, on Marius's answers to three questions,
+decision 9 among them (each is settled under its finding): finding 21 in `fac27d6`, 22 in `753fdd6`, 24 in `d05f8bc`, 25 in
+`4c13f73` and 27 in `b32340d`. Finding 23 stays open. Before any change the five were run again at `2dc3745`, whose
+`quick-picto-viewer.ahk` is that of `045c789`: the sixth kit's logs of that text hold TF.19, TF.26, TF.31 and TF.37 as
+written, and FX.5 came out line for line as in the audit. More runs at `2dc3745` (FV.1 to FV.5, a seventh kit, under
+«How this was checked») widened two findings: in finding 22 an inverted fill at «Object blur» 1 is previewed on the
+wrong side of the shape; in finding 27 the alpha masker's key holds the text as well, and a change made within 50 ms of
+a render never renders. They also gave finding 21 two unequal opacities, in both orders, which TF.26 had not. Each
+commit's text ran its finding's runs, and the committed text ran all of them and forty-four batches of the earlier
+kits: the same lines as on `2dc3745`'s text, but where the fixes act (TF.19, TF.26, TF.31, TF.37), in the hashes of
+random patterns (TF.53, FZ.2g, FZ.2h) and in the kit's own path. Each fixed finding ends with what changed and its runs.
+
 ## Terms
 
 - **A live tool**: a panel that draws its effect over the image in the viewport (the **preview**) and changes the image
@@ -139,13 +151,13 @@ Each fixed finding ends with what changed and its runs.
 | 18 | «Apply colour adjustments» is offered for a solid colour with a blend mode, and does nothing on a normal image | fill | low | run | **fixed**, `baee69c` |
 | 19 | «No gradient tiling» does nothing for a linear gradient | fill | low | run | **fixed**, `952d08c` |
 | 20 | «Erase background behind the object»: on an image without alpha the preview shows no erasing | fill | low | run | **fixed**, `216f5c9` |
-| 21 | Huge image: colour adjustments are previewed at full strength and applied at the colours' opacity | fill | low | run | open |
-| 22 | «Object blur» at 1: the preview shows no fill | fill | low | run | open |
+| 21 | Huge image: colour adjustments are previewed at full strength and applied at the colours' opacity | fill | low | run | **fixed**, `fac27d6` |
+| 22 | «Object blur» at 1: the preview shows no fill | fill | low | run | **fixed**, `753fdd6` |
 | 23 | An inverted fill switches «Auto-expand canvas» off for the three tools, and saves it | fill | low | run | open |
-| 24 | «Leet speak» leaves digits as they are and writes V for W | text | low | run | open |
-| 25 | «Protect alpha channel» with no blend mode protects nothing, unlike in the other tools | fill | low | run | open |
+| 24 | «Leet speak» leaves digits as they are and writes V for W | text | low | run | **fixed**, `d05f8bc` |
+| 25 | «Protect alpha channel» with no blend mode protects nothing, unlike in the other tools | fill | low | run | **fixed**, `4c13f73` |
 | 26 | With an «Image bitmap» alpha mask taken from an image with transparent parts, the fill's Apply masks those parts less than the preview shows, or not at all | fill | medium | run | **fixed**, `fb7425d` |
-| 27 | A change of letter case alone in the text box does not reach the preview | text | low | run | open |
+| 27 | A change of letter case alone in the text box does not reach the preview | text | low | run | **fixed**, `b32340d` |
 | 28 | With the «90°» or «270°» orientation, a turned or skewed elliptical object loses its two ends, in the preview and after Apply | transform | medium | run | **fixed**, `1227065` |
 | 29 | Huge image without alpha: «Erase background behind the object» and «Replace» preview a half-transparent colour that Apply writes opaque | fill | low | run | **fixed**, `045c789` |
 
@@ -1059,6 +1071,17 @@ in both.
 
 **Fix direction:** one rule for both; Apply's looks like the intended one.
 
+**Status: fixed in `fac27d6`**, on Marius's answer: the preview takes Apply's rule, the colour's opacity for a solid
+colour and the larger of the two colours' opacities for a gradient (:19095; Apply's :22496 is unchanged).
+
+Runs at `2dc3745`, before the fix: TF.26 as written (the sixth kit's log `N-testTFj`, the same text), and FV.1 (log
+`H-testFVa`) on a white image, where every point is usable. With opacities 100 and 200 the preview showed 255 at three
+points along the gradient where Apply wrote 235, 244 and 252; with 200 and 100 it showed 135, 255 and 255 where Apply
+wrote 122, 233 and 250. A solid colour at 100 gave 194 in both, and without the colour adjustments the preview and Apply
+agreed at every point. With the fix (logs `C21-testFVa`, `N-testFVa`): the preview shows what Apply writes at every
+point, in both orders, which also shows that Apply takes the larger opacity; the solid colour and the runs without
+adjustments are unchanged.
+
 ## 22. Fill: «Object blur» at 1 empties the preview
 
 **Checked:** run TF.31.
@@ -1073,6 +1096,15 @@ unchanged at two points inside the selection; Apply filled them. (At -1 the prev
 value means; Apply could not be judged under Wine, which leaves `Gdip_BitmapApplyInvert()` without effect.)
 
 **Fix direction:** `FillAreaBlurAmount>0` at :19331.
+
+**Status: fixed in `753fdd6`**: the cut of the colour layer tests `FillAreaBlurAmount>0` (:19331), as the cut of the
+blended result and Apply do.
+
+Runs at `2dc3745`, before the fix: TF.31 as written (the sixth kit's log `N-testTFk`), and FV.2 (log `H-testFVb`), which
+widened the finding: with «Invert selection area» ticked, «Object blur» 1 filled the inside of the shape in the
+preview, the part the inverted selection leaves out, while Apply filled the outside; with «Multiply» the preview at 1
+was empty inside, as with no blend mode. With the fix (logs `C22-testFVb`, `C2-testFVb`, `N-testFVb`): at 1 the
+preview fills the side Apply fills, in all three cases; at 2, 0 and -1 the lines are those of `2dc3745`.
 
 ## 23. Fill: an inverted fill switches «Auto-expand canvas» off for the three tools
 
@@ -1106,6 +1138,19 @@ new.
 
 **Fix direction:** transform character by character in one pass.
 
+**Status: fixed in `d05f8bc`**, on Marius's answer: the table as written, each character looked up once.
+`applyTextTransform()` reads the text one character at a time (:13267-13268) and replaces each that has an entry in the
+table, letters in either case. The table's digit keys lose their quotes (:13258): a digit read from the text is an
+integer key, and a probe under Wine found that a quoted digit key is never found that way. The «Apply case» button and
+both renderers call the function.
+
+Runs at `2dc3745`, before the fix: TF.19 (the sixth kit's log `N-testTFi`) and FV.3 (log `H-testFVc`): both alphabets
+came out with V where V and W stood, the digits unchanged, and «Apply case» wrote TF.19's result into the box. With the
+fix (logs `C24t-testFVc`, `C3-testFVc`, `N-testFVc`): TF.19's string becomes `WV WV IZEASGTB9O 483610572`, «Leet 1337
+Speak 2026» becomes «£337 IEET 5P34K ZOZG», `?` and `!` become `¿` and `¡` as before, and other characters stay as they
+are; «Apply case» writes the same into the box, and a second «Apply case» gives `VW VW 1234567890 ABEGIOSTZ` back. A text
+of 34,000 characters took 16 ms under Wine.
+
 ## 25. Fill: «Protect alpha channel» with no blend mode protects nothing
 
 **Checked:** run TF.37.
@@ -1120,6 +1165,23 @@ fill everything here.
 box unticked and with it ticked the block came out `0,0,255` at alpha 255.
 
 **Fix direction:** decision 9: is the fill meant to follow the other tools?
+
+**Status: fixed in `4c13f73`**, on Marius's answer to decision 9: the fill follows the other tools.
+`protectAlphaBlendMode()` (:15275) takes the fill's own box as an optional second argument, and the fill takes its blend
+mode from it where it decides the mode: the normal preview (:19326), the normal Apply (:19564), the huge preview
+(:19070) and the huge Apply (:22462). As in the paste and the text, `FillSelectedArea()` decides before auto-expanding
+the canvas, which flags an opaque image as having alpha, and hands the mode to the Apply. The box's part in the glass's
+test (small thing p) is unchanged.
+
+Runs at `2dc3745`, before the fix: TF.37 as written (the sixth kit's log `N-testTFl`), and FV.4 (log `H-testFVd`): with
+the box ticked the block was opaque blue in the preview as well, and on a huge image with alpha (32-bit) in the preview
+and after Apply. The reference, insert text on TF.59's setup (FV.4r, log `H-testFVf`): with «No blend mode» and the box
+ticked its preview showed 8,8,136 at the block, the blue at half alpha over the hatch, and Apply wrote `0,0,255,128`.
+With the fix (logs `C25-testFVd`, `C4-testFVd`, `N-testFVd`): the fill gives the reference's 8,8,136 and `0,0,255,128`,
+on the normal and on the huge image; with the box unticked, and on the opaque white beside the block, nothing changed.
+An opaque photo with the selection past its corner and «Auto-expand canvas» on (FV.4g, logs `H-testFVg`, `C4-testFVg`,
+`N-testFVg`) has its new margin filled with the box ticked, as before; a kit-only text that decides after the expand
+(`X25-testFVg`) left that margin transparent, `0,0,0,0`, while its preview showed it filled.
 
 ## 26. Fill: Apply weighs an «Image bitmap» mask by its source's alpha
 
@@ -1166,6 +1228,21 @@ otherwise. Apply renders anew and writes the new text.
 Apply wrote 259×52.
 
 **Fix direction:** compare those keys with `==`, which respects case.
+
+**Status: fixed in `b32340d`**: the keys are compared with `==`, the inequality written `!(a==b)` as elsewhere in the
+script: the preview's tests (:18169, :18172, and `baseState==prevBase` since `41369d1`), the renderer's line key (:13428,
+whose second test went with `248d318`) and the masker's key (:15864). The masker's key ends with the text preview's state,
+so with an alpha mask the masker gave back its old masked bitmap after the preview had rendered anew. The masker serves
+every tool with alpha masks; a key of its that differs only in letter case now renders once more.
+
+Runs at `2dc3745`, before the fix: FX.5 (log `H-testFXe`), line for line as in the audit, and FV.5 (logs `H-testFVe`,
+`H2-testFVe`), with a first line that keeps the text box the same size: the second line kept the width of «llll» in the
+preview, without an alpha mask and with a «Linear gradient» mask that hides nothing, and a change made within 50 ms of a
+render, which the preview answers with its last bitmap and a timer, never rendered: the timer is set only when the key
+differs. With the fix (logs `C27-testFVe`, `C27-testFXe`, `N-testFVe`, `N-testFXe`): FX.5's preview measures 259×51 as
+soon as the case changes (Apply 259×52), FV.5's second line is as wide as Apply writes it, with the mask too, and the
+change within 50 ms shows the old bitmap at once and the new text 800 ms later. A kit-only text with the masker left as
+it was (`C27p-testFVe`) kept the old line under the mask until the text's opacity changed.
 
 ## 28. Transform: with the «90°» or «270°» orientation, a turned elliptical object loses its ends
 
@@ -1284,6 +1361,11 @@ o. **The mask builder measures a flag** (read): `generateAlphaMaskBitmap()` read
    or 0, not a bitmap (:15660), so that part of its key stays empty. The source's handle is in the key, so nothing goes
    stale.
 
+p. **The fill's «Protect alpha channel» also switches the glass at a blurred edge** (read): the box takes part in the
+   test that lets the glass blur run under a colour of full opacity (:19394-19397 in the preview, :19585-19588 at
+   Apply). Unticked, a non-zero «Object blur» runs the glass (:19426, :19627), which shows through the object's blurred
+   edge; ticked, it does not. Its tooltip speaks only of the background's alpha. The preview and Apply test it alike.
+
 ## Preview differences that look deliberate
 
 Not findings: each trades exactness for speed, which Marius has asked previews to keep. Listed so that nobody takes
@@ -1368,7 +1450,8 @@ them for new defects.
 8. **Finding 19.** Hide «No gradient tiling» for linear gradients, or make it work? **Settled, 2026-12-16:** make it
    work: the end colours past a linear gradient's ends, and a texture drawn once (finding 19, `952d08c`).
 9. **Finding 25.** Should the fill's «Protect alpha channel» with «No blend mode» clip to alpha, as in the other
-   tools?
+   tools? **Settled, 2026-12-16:** yes: on an image with alpha the pair blends as «Clip to alpha», in the preview and at
+   Apply, on normal and huge images, decided before auto-expanding (finding 25, `4c13f73`).
 10. **Small thing a.** Should Cancel put back the selection's type and angle in «Insert text», «Paste in place» and
     the transform panel?
 11. **Small thing c.** Is «Text margins» meant to replace the padding, or to add to it?
@@ -1502,6 +1585,25 @@ along the brush rectangle's width; the texture's clamp mode; colour adjustments 
 | `H-testTFa`, `H-testTFb`, `H-testTFf`, `H-testTFm`, `H-testTFr`, `H-testTFu`, `H-testTFv` | `20e46ee` | baselines for the audit batches the fifth kit had not run on that text |
 | `C1-*` to `C5-*` | the first five commits' texts | each finding's runs: 16 (`C1`), 17 (`C2`), 18 (`C3`), 19 (`C4`), 20 (`C5`) |
 | `N-*` | the committed text, the sixth commit's (sha256 `e2a82d73398febac`) | FW.1 to FW.5, the audit's batches `testTFa` to `testTFx`, and `testFXc`, `testFXf`, `testFYa`, `testFYb`, `testFYe`, `testFZa`, `testFZb` and `testFZe` to `testFZi` of the earlier kits: the same lines as on `20e46ee`'s text, but where the fixes act, in the hashes of random patterns, in the order of two display lines and in the kit's own path |
+
+**The seventh kit, for findings 21, 22, 24, 25 and 27** (2026-12-16): `.claude/scratch/text-paste-fill-fixes-21-27-2026-12-16/`,
+a copy of the sixth kit's scripts plus `tests-fv.ahk` (FV.1 to FV.5, FV.4r and FV.4g) and `mkfix.py` (builds any of the
+fixes from `2dc3745`'s text, each replacement asserted, the options not chosen included, and two kit-only texts: fix 27
+without the masker, and fix 25 deciding after auto-expanding). Its `tm-patch.py` accepts the text preview's test in
+either form, and `compare.sh` compares a log with this kit's `H-*`, else with the sixth kit's `N-*`, of the same text.
+`probes/` holds three scripts run alone on stock AutoHotkey 1.1.37.02: `=`, `==` and `!==` on strings that differ in
+case, lookups of quoted and unquoted digit keys, and the one-pass «Leet speak» forms with their timing. The five commits'
+texts are the tested ones. A second runner, in a copy of the Wine prefix, took half the batches. Not checked: Windows;
+fix 25 with an inverted selection, an «Object blur» or the glass.
+
+| Log (seventh kit) | Text | Runs |
+|-----|------|------|
+| `H-testFVa` to `H-testFVg`, `H2-testFVe`, `H-testFXe` | `2dc3745` (sha256 `e2a82d73398febac`, that of `045c789`) | FV.1 to FV.5, FV.4r, FV.4g and FX.5 before the fixes (`H-testFVd`'s FV.4.3 and FV.4.4, insert text drawn at font 30, missed their points: FV.4r redoes them; `H-testFVe`'s FV.5.3 read the window after the timer had run: `H2-testFVe` redoes it) |
+| `C21-testFVa` (the first commit's text), `C22-testFVb`, `C24t-testFVc`, `C25-testFVd`, `C27-testFVe`, `C27-testFXe` | each fix alone on `2dc3745`'s text | each finding's runs |
+| `C2-testFVb`, `C3-testFVc`, `C4-testFVd`, `C4-testFVg` | the second to fourth commits' texts | each finding's runs |
+| `C21b-testFVa`, `C24l-testFVc`, `C25g-testFVd` | the options not chosen: Apply at 255, letters only, the box greyed under «No blend mode» | the finding's runs |
+| `C27p-testFVe`, `X25-testFVg` | kit only: fix 27 without the masker; fix 25 deciding after auto-expanding | FV.5, FV.4g |
+| `N-*` | the committed text, the fifth commit's (sha256 `563e1335b15e4f63`) | FV.1 to FV.5, FV.4r, FV.4g and FX.5, and the audit's batches `testTFa` to `testTFx`, `testFXc`, `testFXf`, `testFYa`, `testFYb`, `testFYe`, `testFZa`, `testFZb`, `testFZe` to `testFZi` and `testFWa` to `testFWh` of the earlier kits, against the sixth kit's `N-*` logs of `2dc3745`'s text: the same lines, but where the fixes act (TF.19, TF.26, TF.31, TF.37), in the hashes of random patterns (TF.53, FZ.2g, FZ.2h) and in the kit's own path |
 
 **What Wine cannot show.** Each text line is drawn as a solid block, so the text runs measure where lines are and how
 large, not glyphs or soft edges. Timing was not measured. GDI+ effects change no pixel under Wine. That takes out the
