@@ -47,7 +47,8 @@ pushed with its report, `4230b2c`). That change also ends a drift of the lines l
 a deliberate preview difference (corrected there).
 
 **Status, 2026-12-16.** At Marius's rule the colour-channel list no longer acts on the «User painted bitmap» source: the
-list is greyed there, and an image captured as the mask is stored as grey (`711ba0f`, a follow-up under finding 2).
+list is greyed there, and an image captured as the mask is stored as grey (`711ba0f`, then Marius's `161cdae` and
+`f61c474`; a follow-up under finding 2).
 That narrows decision 1.
 
 ## Terms
@@ -235,12 +236,15 @@ an image captured as the mask, which was stored in colour and read by luma until
 
 Now `SetImageAsAlphaMask()` converts the captured image by luma before the merge offer (`QPV_ConvertToGrayscale()` with
 5, the grey «All grey» gives), for the selection, the whole image, a file and the clipboard; `generateAlphaMaskBitmap()`
-converts this source as «All grey» whatever the list holds; the two previews pass no channel; and «Copy to clipboard»
-and «Rasterize alpha mask» skip their GDI+ desaturate for it. `updateUIalphaMaskStuff()` greys the list while the
-source is «User painted bitmap». The routes that read the bitmap raw (the two previews, from red; colour adjustments
-while painting, through `QPV_MergeBitmapsWithMask()`, from blue; the painting overlay) agree with Apply because the
-bitmap is always grey: every way of choosing a brush colour turns it grey while painting, and the DLL's luma maps a
-grey to itself. A new writer of `userAlphaMaskBmpPainted` has to store grey too.
+leaves this source's colours as they are (`711ba0f` converted it as «All grey», which maps a grey to itself; Marius
+dropped that pass in `161cdae` and joined the remaining calls into one condition in `f61c474`); the two previews pass
+no channel; and «Copy to clipboard» and «Rasterize alpha mask» skip their GDI+ desaturate for it.
+`updateUIalphaMaskStuff()` greys the list while the source is «User painted bitmap». No route converts the bitmap's
+colours any more (`generateAlphaMaskBitmap()`, for Apply and the masker; the two previews, from red; colour adjustments
+while painting, through `QPV_MergeBitmapsWithMask()`, from blue; the painting overlay), and they read the same values
+because the bitmap is always grey: every way of choosing a brush colour turns it grey while painting, and what
+`generateAlphaMaskBitmap()` does to it (turning, resizing, brightness, contrast, blur) acts on the three channels
+alike. A new writer of `userAlphaMaskBmpPainted` has to store grey too.
 
 Runs CH.1 to CH.8 (the third kit, under «How this was checked»; `H2-*` on `4230b2c`'s text, `N-*` on `711ba0f`'s), on
 an image of grey 100 with a reddish block (200,60,60) and a bluish one (60,60,200), the whole image selected, a
@@ -254,7 +258,8 @@ text previews while painting; «Main image» still follows the list (60/200/100 
 list keeps «Blue» through capturing, painting and «Rasterize alpha mask», and is greyed only for «User painted
 bitmap». CH.9: capturing with the selection hidden, which takes the whole image, and through a file, the clipboard's
 route, stores grey as well, on that image and on one with transparency (red 76, blue 29, a half-transparent green 150
-at alpha 128).
+at alpha 128). On `161cdae`'s text (`P-*`), CH.1 to CH.8 gave the same lines as on `711ba0f`'s; `f61c474` only joins
+`161cdae`'s two calls into one condition, and was not run.
 
 ## 3. Huge image: the transform tool's rectangular crop uses the fill panel's shape
 
@@ -1073,6 +1078,7 @@ back) leaves the alpha as it was, on both texts.
 | `H-testCHa`, `H-testCHb` | `4230b2c` | first tries: the paint tab hid the list's state, and the text missed the points |
 | `H2-testCHa`, `H2-testCHb`, `H2-testCHc` | `4230b2c` (sha256 `07d0d6cf1516404f`) | CH.1 to CH.9 before the change |
 | `N-testCHa`, `N-testCHb`, `N-testCHc` | `711ba0f` (sha256 `1c273646f5c6a15e`) | CH.1 to CH.9 after |
+| `P-testCHa`, `P-testCHb` | `161cdae` (sha256 `f1c42a4ad4d52085`) | CH.1 to CH.8 with the painted bitmap's pass dropped: the same lines as `N-*` |
 
 **What Wine cannot show.** Each text line is drawn as a solid block, so the text runs measure where lines are and how
 large, not glyphs or soft edges. Timing was not measured. GDI+ effects change no pixel under Wine. That takes out the
