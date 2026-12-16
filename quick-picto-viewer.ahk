@@ -13523,7 +13523,7 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
        If (lineVisible=0)
           skippedLines++
        thisTXTid := "a" thisuString borderSize scaleuPreview TextInAreaFlipH TextInAreaFlipV TextInAreaCharSpacing TextInAreaOnlyBorder TextInAreaBorderOut TextInAreaBorderSize "||" TextInAreaFontName TextInAreaFontSize fntWeight TextInAreaFontItalic TextInAreaFontStrike TextInAreaFontUline fntQuality thisLineAngle TextInAreaCaseTransform TextInAreaValign
-       If (cachedRawTXTbmps[A_Index, 3]=thisTXTid && lineVisible=1 && previewMode=1)
+       If (cachedRawTXTbmps[A_Index, 3]==thisTXTid && lineVisible=1 && previewMode=1)
        {
           aa := validBMP(cachedRawTXTbmps[A_Index, 1]) ? trGdip_CloneBitmap(A_ThisFunc, cachedRawTXTbmps[A_Index, 1]) : 0
           bb := validBMP(cachedRawTXTbmps[A_Index, 2]) ? trGdip_CloneBitmap(A_ThisFunc, cachedRawTXTbmps[A_Index, 2]) : 0
@@ -15974,7 +15974,7 @@ realtimePasteInPlaceAlphaMasker(previewMode, clipBMP, givenID, ByRef newBitmap, 
     }
 
     thisState := "a" givenID oImgW oImgH maskOpacity doMerger pa brushZeitung
-    If (thisState=prevState && validBMP(prevBMPu))
+    If (thisState==prevState && validBMP(prevBMPu))
     {
        newBitmap := trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
        If !validBMP(newBitmap)
@@ -18271,11 +18271,11 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
     thisState := baseState thisPos
     posMoved := (thisPos!=prevPos) ? 1 : 0
     prevPos := thisPos
-    If (((A_TickCount - lastInvoked < 50) || (thisState=prevState) || (posMoved=1 && baseState=prevBase)) && validBMP(prevBMPu))
+    If (((A_TickCount - lastInvoked < 50) || (thisState==prevState) || (posMoved=1 && baseState==prevBase)) && validBMP(prevBMPu))
     {
        textBoxu := trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
-       If (thisState!=prevState)
-          mustGoTimer := (posMoved=1 && baseState=prevBase) ? 2 : 1
+       If !(thisState==prevState)
+          mustGoTimer := (posMoved=1 && baseState==prevBase) ? 2 : 1
     } Else
     {
        ; ToolTip, % mainHeight "|" imgSelPy "|" imgSelH , , , 2
