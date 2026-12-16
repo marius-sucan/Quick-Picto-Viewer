@@ -3973,7 +3973,7 @@ CopyAlphaMask2clippy(modus:=0, allowAsk:=0) {
   {
      pEffectGray := Gdip_CreateEffect(6, 0, -100, 0)
      pEffectInvert := Gdip_CreateEffect(7, 0, 0, 100)
-     If (alphaMaskingMode=5 && alphaMaskBMPchannel!=5)
+     If (alphaMaskingMode=5 && alphaMaskRefBMP!=1 && alphaMaskBMPchannel!=5)
         Gdip_BitmapApplyEffect(alphaMaskGray, pEffectGray)
      If (alphaMaskColorReversed=1)
         Gdip_BitmapApplyEffect(alphaMaskGray, pEffectInvert)
@@ -3991,7 +3991,7 @@ CopyAlphaMask2clippy(modus:=0, allowAsk:=0) {
         If (r=1)
         {
            alphaMaskingMode := 5
-           keepUserPaintAlphaMask := alphaMaskBMPchannel := alphaMaskRefBMP := alphaMaskGradientScale := 1
+           keepUserPaintAlphaMask := alphaMaskRefBMP := alphaMaskGradientScale := 1
            alphaMaskBMPcontrast := alphaMaskBMPbright := alphaMaskGradientAngle := alphaMaskReplaceMode := alphaMaskColorReversed := 0
            If (isAlphaMaskWindow()=1 && imgEditPanelOpened=1)
            {
@@ -4002,7 +4002,6 @@ CopyAlphaMask2clippy(modus:=0, allowAsk:=0) {
               GuiControl, SettingsGUIA:, alphaMaskColorReversed, 0
               GuiControl, SettingsGUIA: Choose, alphaMaskingMode, 5
               GuiControl, SettingsGUIA: Choose, alphaMaskRefBMP, 1
-              GuiControl, SettingsGUIA: Choose, alphaMaskBMPchannel, 1
               realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
               generateAlphaMaskBitmap("kill", 0)
               UItriggerBrushUpdate(1)
@@ -4142,6 +4141,7 @@ SetImageAsAlphaMask(isGiven:=0, externBMP:=0) {
            Gdip_BitmapConvertFormat(zBitmap, "0x26200A", 2, 1, 0, 0, 0, 0, 0) ; PixelFormat32bppARGB
         }
 
+        QPV_ConvertToGrayscale(zBitmap, 5, 100, 0)
         If validBMP(userAlphaMaskBmpPainted)
            z := PanelOfferAlphaMaskMerger(userAlphaMaskBmpPainted, zBitmap)
         Else
@@ -4164,7 +4164,7 @@ SetImageAsAlphaMask(isGiven:=0, externBMP:=0) {
   } Else
   {
      alphaMaskRefBMP := alphaMaskGradientScale := 1
-     alphaMaskingMode := alphaMaskBMPchannel := 5
+     alphaMaskingMode := 5
      alphaMaskColorReversed := alphaMaskBMPbright := alphaMaskBMPcontrast := alphaMaskGradientAngle := alphaMaskReplaceMode := 0
      If (isAlphaMaskWindow()=1 && imgEditPanelOpened=1)
      {
@@ -4176,7 +4176,6 @@ SetImageAsAlphaMask(isGiven:=0, externBMP:=0) {
         GuiControl, SettingsGUIA:, alphaMaskColorReversed, 0
         GuiControl, SettingsGUIA: Choose, alphaMaskingMode, 5
         GuiControl, SettingsGUIA: Choose, alphaMaskRefBMP, 1
-        GuiControl, SettingsGUIA: Choose, alphaMaskBMPchannel, 5
         UItriggerBrushUpdate(1)
         realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
         livePreviewsImageEditing()
@@ -15794,10 +15793,11 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
              Return
           }
 
+          thisChannel := (alphaMaskRefBMP=1) ? 5 : alphaMaskBMPchannel
           If (AnyWindowOpen=70 && previewMode=1 || doGrayScale=1)
-             QPV_ConvertToGrayscale(alphaMaskGray, alphaMaskBMPchannel, 100, 0)
-          Else If (alphaMaskBMPchannel=5 || doGrayScale=1)
-             QPV_ConvertToGrayscale(alphaMaskGray, alphaMaskBMPchannel, 100, 0)
+             QPV_ConvertToGrayscale(alphaMaskGray, thisChannel, 100, 0)
+          Else If (thisChannel=5 || doGrayScale=1)
+             QPV_ConvertToGrayscale(alphaMaskGray, thisChannel, 100, 0)
 
           ; trGdip_GetImageDimensions(alphaMaskGray, zImgW, zImgH)
           ; ToolTip, % testImgW "=" testImgH "`n" rImgW "=" rimgH "`n" zImgW "=" zimgH "`n" thisAlphaFile "--" userAlpha , , , 2
@@ -18370,7 +18370,7 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
           viewportDynamicOBJcoords.zl := (objSel.sw/zImgW + objSel.sh/zImgH)/2 + 0.0001
           wBitmap := getRectFromBitmap(userAlphaMaskBmpPainted, objSel, 1)
           alphaMaskGray := validBMP(wBitmap) ? wBitmap : userAlphaMaskBmpPainted
-          QPV_SetBitmapAsAlphaChannel(newBitmap, alphaMaskGray, alphaMaskColorReversed, alphaMaskReplaceMode, alphaMaskBMPchannel)
+          QPV_SetBitmapAsAlphaChannel(newBitmap, alphaMaskGray, alphaMaskColorReversed, alphaMaskReplaceMode)
           If validBMP(wBitmap)
              trGdip_DisposeImage(wBitmap, 1)
        } Else If (alphaMaskingMode>1)
@@ -19598,7 +19598,7 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
       objSel.nw := oImgW,      objSel.nh := oImgH
       wBitmap := getRectFromBitmap(userAlphaMaskBmpPainted, objSel, 1)
       alphaMaskGray := validBMP(wBitmap) ? wBitmap : userAlphaMaskBmpPainted
-      QPV_SetBitmapAsAlphaChannel(fBitmapA, alphaMaskGray, alphaMaskColorReversed, alphaMaskReplaceMode, alphaMaskBMPchannel)
+      QPV_SetBitmapAsAlphaChannel(fBitmapA, alphaMaskGray, alphaMaskColorReversed, alphaMaskReplaceMode)
       If validBMP(wBitmap)
          trGdip_DisposeImage(wBitmap, 1)
    } Else If (alphaMaskingMode>1)
@@ -49775,6 +49775,9 @@ updateUIalphaMaskStuff(tabu) {
 
        actu := (alphaMaskingMode=5 && alphaMaskRefBMP=1) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
        GuiControl, % actu, UIremAlpha
+
+       actu := (alphaMaskRefBMP=1) ? "SettingsGUIA: Disable" : "SettingsGUIA: Enable"
+       GuiControl, % actu, alphaMaskBMPchannel
 
        actu := (alphaMaskingMode>1) ? 1 : 0
        uiSlidersArray["alphaMaskGradientAngle", 10] := actu
@@ -81964,8 +81967,6 @@ toggleAlphaPaintingMode() {
 
       BrushToolType := (BrushToolType=1) ? 1 : 2
       alphaMaskingMode := 5
-      alphaMaskBMPchannel := 1
-      GuiControl, SettingsGUIA: Choose, alphaMaskBMPchannel, % alphaMaskBMPchannel
       GuiControl, SettingsGUIA: Choose, alphaMaskingMode, 5
       GuiControl, SettingsGUIA: Choose, alphaMaskRefBMP, 1
       GuiControl, SettingsGUIA: Choose, BrushToolType, % BrushToolType
