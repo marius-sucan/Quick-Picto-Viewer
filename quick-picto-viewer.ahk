@@ -13325,7 +13325,11 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
        Return "fail"
 
     hFontPreview := (thisFactor=1) ? Gdi_CloneFont(hFont) : Gdi_CreateFontByName(TextInAreaFontName, TextInAreaFontSize//thisFactor, fntWeight, TextInAreaFontItalic, TextInAreaFontStrike, TextInAreaFontUline, fntQuality, thisLineAngle)
-    thisBlurAmount := (TextInAreaDoBlurs=1) ? max(TextInAreaBlurAmount, TextInAreaBlurBorderAmount) // 2 : 0
+    If (TextInAreaBorderOut>1)
+       blurUsed := (TextInAreaOnlyBorder=1) ? TextInAreaBlurBorderAmount : max(TextInAreaBlurAmount, TextInAreaBlurBorderAmount)
+    Else
+       blurUsed := TextInAreaBlurAmount
+    thisBlurAmount := (TextInAreaDoBlurs=1) ? blurUsed // 2 : 0
     obs := borderSize := (TextInAreaBorderOut>1) ? TextInAreaBorderSize//2 + thisBlurAmount : thisBlurAmount
     If (TextInAreaUsrMarginz>1)
        obs := borderSize := TextInAreaUsrMarginz 
@@ -13785,7 +13789,11 @@ coreInsertTextHugeImages(theString, maxW, maxH) {
     If (Gdi_GetObjectType(hFont)!="FONT")
        Return "Unable to create the font object."
 
-    thisBlurAmount := (TextInAreaDoBlurs=1) ? max(TextInAreaBlurAmount, TextInAreaBlurBorderAmount) // 2 : 0
+    If (TextInAreaBorderOut>1)
+       blurUsed := (TextInAreaOnlyBorder=1) ? TextInAreaBlurBorderAmount : max(TextInAreaBlurAmount, TextInAreaBlurBorderAmount)
+    Else
+       blurUsed := TextInAreaBlurAmount
+    thisBlurAmount := (TextInAreaDoBlurs=1) ? blurUsed // 2 : 0
     obs := borderSize := (TextInAreaBorderOut>1) ? TextInAreaBorderSize//2 + thisBlurAmount : thisBlurAmount
     If (TextInAreaUsrMarginz>1)
        obs := borderSize := TextInAreaUsrMarginz 
