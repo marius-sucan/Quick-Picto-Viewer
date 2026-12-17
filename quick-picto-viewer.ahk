@@ -16359,14 +16359,6 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     }
 
     recordPrevAlphaMaskCoords(imgSelPx, imgSelPy, ResizedW, ResizedH)
-    If (brushingMode=1 && previewMode=1 && forceLiveAlphaPreviewMode=1)
-    {
-       prevImgCall := thisImgCall
-       prevClipBMP := clipBMP
-       Gdip_DeletePath(pPath)
-       Return livePreviewAlphaMasking("live")
-    }
-
     mustEraseAreaAfter := (BlendModesPreserveAlpha=1 && thisBlendMode>1) ? 1 : 0
     If (PasteInPlaceEraseInitial=1 && previewMode=1 && mustEraseAreaAfter=0)
        PasteInPlaceEraseArea(G2, previewMode)
