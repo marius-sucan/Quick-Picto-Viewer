@@ -16439,11 +16439,8 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
        }
        ; ToolTip, % validBMP(o_bgrBMP) " | " hasPainted  " opacity=" thisOpacity , , , 2
        If (previewMode=1)
-       {
-          trGdip_GetImageDimensions(thisBMP, bW, bH)
-          If visiblePartOfScaledBitmap(imgSelPx, imgSelPy, ResizedW, ResizedH, bW, bH, mainWidth, mainHeight, sX, sY, sW, sH, dX, dY, dW, dH)
-             r1 := trGdip_DrawImage(A_ThisFunc, G2, thisBMP, dX, dY, dW, dH, sX, sY, sW, sH, thisOpacity)
-       } Else
+          r1 := drawBitmapVisiblePart(A_ThisFunc, G2, thisBMP, imgSelPx, imgSelPy, ResizedW, ResizedH, mainWidth, mainHeight, thisOpacity)
+       Else
           r1 := trGdip_DrawImage(A_ThisFunc, G2, thisBMP, imgSelPx, imgSelPy, ResizedW, ResizedH, , , , , thisOpacity)
     } Else If (allowPreviewThis!=1 && previewMode=1)
     {
@@ -16495,6 +16492,25 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
 
     Gdip_DeletePath(pPath)
 } ; // corePasteInPlaceActNow()
+
+drawBitmapVisiblePart(funcu, G, pBitmap, posX, posY, onScreenW, onScreenH, mainWidth, mainHeight, opacity:=1) {
+; pBitmap shown at posX, posY in the size onScreenW x onScreenH: only its visible part is resized,
+; by OpenCV as the picture is, and drawn 1:1. The graphics object is expected in nearest neighbour mode.
+    trGdip_GetImageDimensions(pBitmap, bW, bH)
+    If !visiblePartOfScaledBitmap(posX, posY, onScreenW, onScreenH, bW, bH, mainWidth, mainHeight, sX, sY, sW, sH, dX, dY, dW, dH)
+       Return
+
+    ; cv::resize() mode 6 = nearest neighbour on pixel centres
+    zBitmap := (sW!=dW || sH!=dH) ? OpenCV_GdipResizeBitmap(funcu, pBitmap, dW, dH, sX, sY, sW, sH, 6) : ""
+    If validBMP(zBitmap)
+    {
+       r := trGdip_DrawImage(funcu, G, zBitmap, dX, dY, dW, dH, 0, 0, dW, dH, opacity)
+       trGdip_DisposeImage(zBitmap, 1)
+    } Else
+       r := trGdip_DrawImage(funcu, G, pBitmap, dX, dY, dW, dH, sX, sY, sW, sH, opacity)
+
+    Return r
+}
 
 PasteInPlaceCalcObjCoords(imgSelW, imgSelH, ResizedW, ResizedH, ByRef imgSelPx, ByRef imgSelPy) {
     If (PasteInPlaceAlignment=2)
