@@ -529,6 +529,7 @@ Answered on 2026-12-16: 1 and 4, the gate and its checkbox removed; 2, A8; 3, al
 | ✅ | B3 | `fbb4886` | a smaller stamp serves when the object is shown small |
 | ✅ | B4 | `6b0f42d` | zoomed in with no effect on, the object itself is the source |
 | ✅ | B6 | `ba9fb03` | the object stays on screen while the picture is panned |
+| ✅ | | `89c016c` | a clean-up after A1: the frame's exit for mask painting, which nothing reaches any more, removed |
 | | B5 | not built | the question in 10.5 |
 | | A10, B7 | not built | your choices |
 
@@ -573,7 +574,7 @@ Against the preview as it was, and against Apply, whose code path is not touched
 - **Blend modes and masks** (A8): identical where nothing is scaled. A gradient mask is made at the stamp's size and enlarged: 1 or 2 levels of 255 off in places.
 - **«Glass»** (A9): within the blur's reach of the object's edges (60 px at level 4 at 100%) the blur takes in the picture beyond the object's rect. Apply blurs the rect alone, as the preview did.
 - **A turned or skewed object** (B2), without a mask: its outline is not smoothed, and its pixels can sit up to a pixel from where they were. With a mask, and at Apply, the turn is made as before.
-- **Zoomed out** (B3): the object comes from a stamp halved one to three times by area averaging. Measured against an area-averaged reduction of the object, the preview's mean error went from 3.3 to 1.5 levels at 34%. A shape cut out or turned at the smaller size can have its outline up to 3 px off.
+- **Zoomed out** (B3): the object comes from a stamp halved one to three times by area averaging. Measured against an area-averaged reduction of the object, the preview's mean error went from 3.3 to 1.5 levels at 34%. A shape cut out or turned at the smaller size can have its outline up to 3 px off. The object is then smoother than the picture around it, which an open panel shows in nearest neighbour: a selection in place at 34% differs from the picture under it in 17.9 thousand of its 62 thousand pixels, against 5 thousand before B3 (10.5, point 6).
 - **Zoomed in on an object larger than the viewport** (B4): with no effect on, the preview shows the object's own pixels where it showed the stamp enlarged; switching an effect on (blur, turn, flip, mask, colour adjustment, opacity above 100%) takes it back to the stamp, which is visible as a loss of sharpness. The object's box now comes from the object's size, as at Apply: the stamp's rounded proportions put it up to 3 px off at 800%.
 - **While panning or zooming with the mouse held, and on a keyboard turn of the selection** (B6): the object stays visible in the two panels and follows each step. A pan step renders one preview frame more than before (10.5).
 - **Dragging the selection** (A5): the same picture, from one layer.
@@ -597,6 +598,8 @@ All under headless Wine with stock AutoHotkey 1.1.37.02, the real application dr
 - GDI+'s nearest-neighbour draw through a world transform (B2), above all: Wine samples on pixel corners, which puts a 180 degree turn one pixel away from the same orientation, at `108a42d` as now;
 - the GDI+ colour effects: under Wine they change no pixel, so a visible stand-in was patched into the kit's copy to see that colour adjustments reach the kept bitmap;
 - real mouse drags and pans: the steps were made by calling what a pass of the loop calls;
+- under B6, the scrollbars, the navigation box, the drag-zoom and the toolbar's zoom buttons: they raise the same flag and call the same redraw as the pan and the keyboard turn that were run, which I know by reading;
+- Apply on huge images: it is not among the 55 scenarios (the preview scenarios on huge images are);
 - timings: see 10.2.
 
 Of more than 200 test runs, one ended with the process defunct after `ExitApp`, its work done and logged, while five runs shared the machine and little memory was free. It did not happen again; I name it because I cannot say what it was.
@@ -605,13 +608,40 @@ Of more than 200 test runs, one ended with the process defunct after `ExitApp`, 
 
 1. **B5, the object kept at its on-screen size.** It would save a move step the resize of the visible part, which measured 1.2 to 1.9 ms for a full viewport (native code, so of that order on Windows too). The 1:1 draw and the push stay. I did not build another kept bitmap for that; say if you want it.
 
-2. **B6 costs a preview frame per pan step.** Under Wine, alone on the machine, a pan step went from about 120 ms to 135-170 ms with a plain or masked object and to 220-235 ms with a blend mode, the picture's own redraw included. If panning feels heavier on Windows, `ba9fb03` is the commit to drop.
+2. **B6 costs a preview frame per pan step**, and more than a move step's frame where something is made per view: each pan step is a new view, so the «glass» blur of A9 and a viewport colour effect's copy of the frame are made again at each. Under Wine, alone on the machine, the picture's own redraw included:
+
+   | Object | Pan step before | after |
+   |---|---|---|
+   | plain, or with a mask | 115-125 ms | 130-170 ms |
+   | blend mode | 115-125 ms | 140-225 ms |
+   | blend mode with «glass» | 120-125 ms | 155-245 ms |
+   | blend mode under a viewport colour effect | 165-170 ms | 285-315 ms |
+
+   If panning feels heavier on Windows, `ba9fb03` is the commit to drop.
 
 3. **The loops' waits (E1) are now the limit** more often than the frame: a drag waits 16 to 31 ms after each render and a slider 70 to 78 ms (F13). Not touched.
 
 4. **S2, S3 and S4** are as they were. S1 went with A8.
 
-5. **Nothing is pushed.**
+5. **Nothing is pushed.** `git push origin development` sends the seventeen commits.
+
+6. **Choices I made on the way, yours to overrule:**
+
+   a. A5 applies to panels 24 and 31 only, and only with «Live preview» on; everything else keeps two pushes.
+
+   b. B2 leaves the turn in its stage with a mask, with an elliptical cut-out and on huge images; orientation and flips stay in the stage always.
+
+   c. B3 picks the half, quarter and eighth stamp when the object is shown at no more than that fraction of the stamp, and none on huge images, with «minimize memory usage», while a mask is painted, with a custom-shape mask and with a soft-edged cut-out. The smaller stamps are area-averaged, hence the smoother look in 10.3; with `6` in place of `3` in `PasteInPlaceStampAtLevel()` they are every n-th pixel, like the picture.
+
+   d. B4 was asked «only with no effect active», and so it is for the object's own pixels; the box from the object's size applies with effects on too.
+
+   e. B6 reaches everything that raises the panning flag, not the pan alone.
+
+   f. A9 gave `getImgSelectedAreaEditMode()`'s blur argument a meaning no caller relied on; A1 also dropped the preview's cap of the on-screen size to GDI+'s bitmap limits.
+
+   g. `9339a61`, `89c016c` and this section's last commit were not asked for: the report's update and one clean-up.
+
+7. **To try first on Windows:** a turned object against Apply (B2 rests on GDI+'s own sampling); colour adjustments (no-ops under Wine); a pan with a blend mode (point 2); a selection drag in both panels.
 
 ### 10.6 Found on the way
 
