@@ -50038,6 +50038,7 @@ updateUIalphaMaskStuff(tabu) {
        GuiControl, % actu, BrushToolBcolor
        GuiControl, % actu, BrushToolAcolor
        GuiControl, % actu, BrushToolDoubleSize
+       GuiControl, % actu, BrushToolOverDraw
 
        actu := (liveDrawingBrushTool=1 && BrushToolAspectRatio!=0) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
        GuiControl, % actu, BrushToolAutoAngle
@@ -50057,9 +50058,6 @@ updateUIalphaMaskStuff(tabu) {
        uiSlidersArray["BrushToolDryingRate", 10] := actu
        uiSlidersArray["BrushToolSize", 10] := actu
        uiSlidersArray["BrushToolStepping", 10] := actu
-
-       actu := (liveDrawingBrushTool=1 && BrushToolType=1) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
-       GuiControl, % actu, BrushToolOverDraw
 
        If (BrushToolType=1)
           uiSlidersArray["BrushToolSoftness", 10] := 0
@@ -81920,7 +81918,7 @@ toggleBrushDoubleSize() {
 }
 
 toggleBrushAirMode() {
-   If (BrushToolType=2 || BrushToolType=3 || BrushToolType>=6)
+   If (BrushToolType>=6)
       Return msgBeepTimer("WARNING: Airbrush mode is not available for the current brush type.")
 
    BrushToolOverDraw := !BrushToolOverDraw
