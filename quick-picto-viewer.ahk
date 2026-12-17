@@ -83639,6 +83639,8 @@ ActPaintBrushNow() {
    thisBlendMode := (BrushToolType=1 || BrushToolType=4) ? BrushToolBlendMode : protectAlphaBlendMode(BrushToolBlendMode)
    ; Clip to alpha [24] keeps the alpha by itself; Protect alpha would make the smudge mix its drag by the pixel's alpha, not the paint's
    thisKeepAlpha := (BrushToolType=4) ? BrushToolEraserRestore : (BrushToolType=6 && thisBlendMode=24) ? 0 : BlendModesPreserveAlpha
+   ; Replace [25] takes the opacity as the alpha it writes, so the airbrush flow stays out of it
+   airFlow := (BrushToolOverDraw=1 && BrushToolType<6 && thisBlendMode!=25) ? 1 : 0
 
    thisEffectHue   := (BrushToolApplyColorFX=1) ? PasteInPlaceHue : 0
    thisEffectSat   := (BrushToolApplyColorFX=1) ? PasteInPlaceSaturation : 0
@@ -83831,6 +83833,9 @@ ActPaintBrushNow() {
                cur_brushSize := clampInRange(Round(brushSize * penSizeFactor), 1, brushSize)
             }
 
+            If (airFlow=1)
+               cur_opacity := brushAirFlowOpacity(cur_opacity, cur_brushSize, (texW>0) ? 0 : thisToolAspectRatio, thisToolAngle, thisToolSoftness, tkX, (isLarge=1) ? tkY : -tkY, flowPrevX, flowPrevY, flowMoved)
+
             Gosub, DrawPaintBrushNowStep
             okaySymmetry := isPaintSymmetryModeAllowed()
             If ((BrushToolSymmetryX=1 || BrushToolSymmetryY=1) && okaySymmetry=1)
@@ -83917,6 +83922,9 @@ ActPaintBrushNow() {
    Return
 
 DrawPaintBrushNowStep:
+   If (airFlow=1 && cur_opacity<1)
+      Return
+
    ; the dllRad paddings for types 5/6/7 can never apply to the cloner [type 3],
    ; so computing them up front leaves the clone source region unchanged in both modes
    cloneBits := clonePitch := cloneBMP := 0
@@ -84130,6 +84138,36 @@ getPixelColorAvgFreeImage(hFIF, kX, kY, startToolColor) {
    Return coloruY
 }
 
+brushAirFlowOpacity(opacity, size, aspectRatio, angle, softness, x, y, ByRef prevX, ByRef prevY, ByRef moved) {
+; airbrush mode: the opacity a dab lays, by the way since the last laid dab, so that one pass adds up to the given opacity;
+; 0 when that dab lies closer than 15 % of the brush's width along the way. The brush and the position are those the DLL takes
+   If (prevX="")
+   {
+      prevX := x
+      prevY := y
+      moved := 0.15
+   }
+
+   thisAR := 1 - Abs(aspectRatio)/105
+   rx := Max(0.5, (aspectRatio>0) ? size * thisAR / 2 : size / 2)
+   ry := Max(0.5, (aspectRatio<0) ? size * thisAR / 2 : size / 2)
+   rad := -angle * 0.01745329252
+   dX := x - prevX
+   dY := y - prevY
+   prevX := x
+   prevY := y
+   moved += Sqrt(((dX * Cos(rad) - dY * Sin(rad)) / rx)**2 + ((dX * Sin(rad) + dY * Cos(rad)) / ry)**2) / 2
+   If (moved<0.15)
+      Return 0
+
+   flow := Round(255 * (1 - (1 - opacity/255)**Min(1, moved / (1 - softness/200))))
+   If (flow<1)
+      Return 0
+
+   moved := 0
+   Return flow
+}
+
 ActDrawAlphaMaskBrushNow() {
    Critical, on
    Static lastInvoked := 1, prevMX, prevMY, countClicks
@@ -84299,7 +84337,11 @@ ActDrawAlphaMaskBrushNow() {
             lockY := Max(0, Floor(tkY - dllRad))
             lockW := Min(imgW - lockX, 2 * dllRad)
             lockH := Min(imgH - lockY, 2 * dllRad)
-            If (lockW>0 && lockH>0)
+            dabOpacity := Round(thisOpacity)
+            If (BrushToolOverDraw=1)
+               dabOpacity := brushAirFlowOpacity(thisOpacity, brushSize, dllAspectRatio, dllAngle, thisSoftness, tkX, -tkY, flowPrevX, flowPrevY, flowMoved)
+
+            If (lockW>0 && lockH>0 && dabOpacity>=1)
             {
                E1 := trGdip_LockBits(whichBitmap, lockX, lockY, lockW, lockH, imgPitch, imgBits, imgData, 3, "0x26200A")
                If !E1
@@ -84318,7 +84360,7 @@ ActDrawAlphaMaskBrushNow() {
                      , "double", dllAngle
                      , "double", dllAspectRatio
                      , "int", colorARGB
-                     , "int", Round(thisOpacity)
+                     , "int", dabOpacity
                      , "int", 0                                            ; blend mode
                      , "double", 0, "double", 0, "UPtr", 0, "int", 0       ; cloner
                      , "int", 0, "int", 0, "int", 0, "int", 0              ; keep alpha, selection, gamma, flip
