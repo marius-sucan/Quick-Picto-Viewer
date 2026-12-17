@@ -14474,7 +14474,7 @@ RotateAndSkewBitmap(whichBitmap, Angle, shearX, shearY, ellipseModus, Interpolat
     Return newBitmap
 }
 
-realtimePasteInPlaceRotator(previewMode, clipBMP, ByRef newBitmap) {
+realtimePasteInPlaceRotator(previewMode, clipBMP, ByRef newBitmap, lendKept:=0) {
     Static prevBMPu, prevState, hasRotated
     newBitmap := ""
     If (previewMode="kill")
@@ -14488,7 +14488,7 @@ realtimePasteInPlaceRotator(previewMode, clipBMP, ByRef newBitmap) {
     thisState := "a" previewMode PasteInPlaceBlurAmount PasteInPlaceToolMode PasteInPlaceOrientation VPselRotation prevrotateSelBoundsKeepRatio prevEllipseSelectMode prevVPselRotation getIDimage(currentFileIndex) currentFileIndex PasteInPlaceBlurEdgesSoft previnnerSelectionCavityX previnnerSelectionCavityY shearImgX shearImgY PasteInPlaceRevealOriginal PasteInPlaceOrientFlipX PasteInPlaceOrientFlipY opacityExtra
     If (thisState=prevState && validBMP(prevBMPu))
     {
-       newBitmap := trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
+       newBitmap := (lendKept=1) ? prevBMPu : trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
        Return hasRotated
     }
 
@@ -14506,7 +14506,7 @@ realtimePasteInPlaceRotator(previewMode, clipBMP, ByRef newBitmap) {
 
     prevBMPu := (previewMode!=1 || minimizeMemUsage=1) ? 0 : clipBMP
     prevState := (previewMode!=1 || minimizeMemUsage=1) ? 0 : thisState
-    newBitmap := (previewMode!=1 || minimizeMemUsage=1) ? clipBMP : trGdip_CloneBitmap(A_ThisFunc, clipBMP)
+    newBitmap := (previewMode!=1 || minimizeMemUsage=1 || lendKept=1) ? clipBMP : trGdip_CloneBitmap(A_ThisFunc, clipBMP)
     Return hasRotated
 }
 
@@ -14566,7 +14566,7 @@ orientRotateSkewPasteObject(whichBitmap, ByRef hasRotated, viewportFlip:=0) {
     Return clipBMP
 }
 
-realtimePasteInPlaceBlurrator(previewMode, clipBMP, ByRef newBitmap) {
+realtimePasteInPlaceBlurrator(previewMode, clipBMP, ByRef newBitmap, lendKept:=0) {
     Static prevBMPu, prevState
 
     newBitmap := ""
@@ -14581,7 +14581,7 @@ realtimePasteInPlaceBlurrator(previewMode, clipBMP, ByRef newBitmap) {
     thisState := "a" userClipBMPpaste PasteInPlaceBlurEdgesSoft viewportStampBMP previewMode PasteInPlaceBlurAmount PasteInPlaceToolMode prevrotateSelBoundsKeepRatio prevEllipseSelectMode prevVPselRotation getIDimage(currentFileIndex) currentFileIndex PasteInPlaceAdaptMode previnnerSelectionCavityX previnnerSelectionCavityY PasteInPlaceRevealOriginal opacityExtra
     If (thisState=prevState && validBMP(prevBMPu))
     {
-       newBitmap := trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
+       newBitmap := (lendKept=1) ? prevBMPu : trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
        Return
     }
 
@@ -14644,7 +14644,7 @@ realtimePasteInPlaceBlurrator(previewMode, clipBMP, ByRef newBitmap) {
     }
 
     prevBMPu := (previewMode!=1 || minimizeMemUsage=1) ? 0 : clipBMP
-    newBitmap := (previewMode!=1 || minimizeMemUsage=1) ? clipBMP : trGdip_CloneBitmap(A_ThisFunc, clipBMP)
+    newBitmap := (previewMode!=1 || minimizeMemUsage=1 || lendKept=1) ? clipBMP : trGdip_CloneBitmap(A_ThisFunc, clipBMP)
     prevState := (previewMode!=1 || minimizeMemUsage=1) ? 0 : thisState
     Return
 }
@@ -15979,7 +15979,7 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
     trGdip_DisposeImage(alphaMaskGray, 1)
 } ; // generateAlphaMaskBitmap()
 
-realtimePasteInPlaceAlphaMasker(previewMode, clipBMP, givenID, ByRef newBitmap, offX:=0, offY:=0, offW:=0, offH:=0, transformTool:=0, initialBitmap:=0, maskOpacity:=0) {
+realtimePasteInPlaceAlphaMasker(previewMode, clipBMP, givenID, ByRef newBitmap, offX:=0, offY:=0, offW:=0, offH:=0, transformTool:=0, initialBitmap:=0, maskOpacity:=0, lendKept:=0) {
     Static prevBMPu, prevState
     If (previewMode="kill")
     {
@@ -16003,7 +16003,7 @@ realtimePasteInPlaceAlphaMasker(previewMode, clipBMP, givenID, ByRef newBitmap, 
     thisState := "a" givenID oImgW oImgH maskOpacity doMerger pa brushZeitung
     If (thisState==prevState && validBMP(prevBMPu))
     {
-       newBitmap := trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
+       newBitmap := (lendKept=1) ? prevBMPu : trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
        If !validBMP(newBitmap)
           addJournalEntry("An error occurred in " A_ThisFunc "(). Invalid cached bitmap cloned.")
 
@@ -16056,7 +16056,10 @@ realtimePasteInPlaceAlphaMasker(previewMode, clipBMP, givenID, ByRef newBitmap, 
        SetTimer, ResetImgLoadStatus, -100
 
     fnOutputDebug("redraw: " A_ThisFunc)
-    prevBMPu := (previewMode!=1 || minimizeMemUsage=1) ? 0 : trGdip_CloneBitmap(A_ThisFunc, newBitmap)
+    If (previewMode!=1 || minimizeMemUsage=1)
+       prevBMPu := 0
+    Else
+       prevBMPu := (lendKept=1) ? newBitmap : trGdip_CloneBitmap(A_ThisFunc, newBitmap)
     prevState := (previewMode!=1 || minimizeMemUsage=1) ? 0 : thisState
     Return
 }
@@ -16194,6 +16197,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
        calcImgSelection2bmp(1, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
        thisImgQuality := (PasteInPlaceQuality=1) ? 7 : 5
        previewMode := 0
+       isOwned := 1
     } Else
     {
        ; If (A_TickCount - lastInvoked < 60)
@@ -16226,7 +16230,9 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
        } Else
        {
           prevClipBMP := trGdip_DisposeImage(prevClipBMP, 1)
-          clipBMP := trGdip_CloneBitmap(A_ThisFunc, viewportStampBMP)
+          lendKept := (minimizeMemUsage!=1) ? 1 : 0
+          clipBMP := (lendKept=1) ? viewportStampBMP : trGdip_CloneBitmap(A_ThisFunc, viewportStampBMP)
+          isOwned := !lendKept
        }
     }
  
@@ -16235,42 +16241,34 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     {
        fnOutputDebug("redraw: " A_ThisFunc)
        opacityExtra := (PasteInPlaceOpacity>255 && !viewportQPVimage.imgHandle) ? PasteInPlaceOpacity - 255 : 0
-       If !(viewportQPVimage.imgHandle)
+       If (opacityExtra!=0 && !viewportQPVimage.imgHandle)
+       {
+          takeOwnBitmapCopy(A_ThisFunc, clipBMP, isOwned)
           QPV_AlterAlphaChannel(clipBMP, opacityExtra, 0)
+       }
 
        If (PasteInPlaceBlurAmount>0) || (PasteInPlaceToolMode=1 && (prevVPselRotation>0 || prevEllipseSelectMode>0 || previnnerSelectionCavityX>0 && previnnerSelectionCavityY>0))
        {
-          realtimePasteInPlaceBlurrator(previewMode, clipBMP, newBitmap)
-          If validBMP(newBitmap)
-          {
-             trGdip_DisposeImage(clipBMP, 1)
-             clipBMP := newBitmap
-          }
+          realtimePasteInPlaceBlurrator(previewMode, clipBMP, newBitmap, lendKept)
+          takeStageBitmap(clipBMP, newBitmap, isOwned, lendKept)
        }
 
        If (PasteInPlaceOrientation>1 || VPselRotation>0 || shearImgX!=0 || shearImgY!=0 || PasteInPlaceOrientFlipX=1 || PasteInPlaceOrientFlipY=1)
        {
-          hasRotated := realtimePasteInPlaceRotator(previewMode, clipBMP, newBitmap)
-          If validBMP(newBitmap)
-          {
-             trGdip_DisposeImage(clipBMP, 1)
-             clipBMP := newBitmap
-          }
+          hasRotated := realtimePasteInPlaceRotator(previewMode, clipBMP, newBitmap, lendKept)
+          takeStageBitmap(clipBMP, newBitmap, isOwned, lendKept)
        } Else hasRotated := 0
 
        If (alphaMaskingMode>1 && brushingMode!=1 && !viewportQPVimage.imgHandle && thisBlendMode=1)
        {
           thisStartZeit := A_TickCount
           thisIDu := "a" previewMode PasteInPlaceBlurAmount PasteInPlaceToolMode PasteInPlaceOrientation VPselRotation getAlphaMaskIDu() opacityExtra PasteInPlaceOrientFlipX PasteInPlaceOrientFlipY shearImgX shearImgY PasteInPlaceBlurEdgesSoft PasteInPlaceRevealOriginal
-          realtimePasteInPlaceAlphaMasker(previewMode, clipBMP, thisIDu, newBitmap, 0, 0, 0, 0, 1)
+          realtimePasteInPlaceAlphaMasker(previewMode, clipBMP, thisIDu, newBitmap, 0, 0, 0, 0, 1, 0, 0, lendKept)
           fnOutputDebug("before=" A_TickCount - thisStartZeit)
-          If validBMP(newBitmap)
-          {
-             trGdip_DisposeImage(clipBMP, 1)
-             clipBMP := newBitmap
-          }
+          takeStageBitmap(clipBMP, newBitmap, isOwned, lendKept)
        }
 
+       takeOwnBitmapCopy(A_ThisFunc, clipBMP, isOwned)
        opacityExtra := (PasteInPlaceOpacity>255 && oldSelectionArea[10]=32) ? clampInRange(PasteInPlaceOpacity - 255, 0, 255)*256 : 0
        If (viewportQPVimage.imgHandle && (PasteInPlaceApplyColorFX=1 || opacityExtra>0) && previewMode=1)
        {
@@ -16399,7 +16397,10 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     ; trGdip_GetImageDimensions(bgrBMP, wgimgW, wgimgH)
     ; fnOutputDebug("[" clipBMP "] " gImgW "==" gImgH " | [" bgrBMP "] "  wgImgW "==" wgImgH " | [" o_bgrBMP "] " dgImgW "==" dgImgH " | [target] " ResizedW "==" ResizedH)
     hasMasked := 0
-    thisBMP := (validBMP(bgrBMP) && thisBlendMode>1) ? bgrBMP : trGdip_CloneBitmap(A_ThisFunc, clipBMP)
+    If (validBMP(bgrBMP) && thisBlendMode>1)
+       thisBMP := bgrBMP
+    Else
+       thisBMP := (previewMode=1) ? clipBMP : trGdip_CloneBitmap(A_ThisFunc, clipBMP)
     isPart := (previewMode=1 && validBMP(bgrBMP) && thisBlendMode>1) ? 1 : 0
     If (alphaMaskingMode>1 && !viewportQPVimage.imgHandle && previewMode=1 && (thisBlendMode>1 || brushingMode=1))
     {
@@ -16416,7 +16417,8 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
           newBitmap := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, thisBMP, dW, dH, sX, sY, sW, sH)
           If validBMP(newBitmap)
           {
-             trGdip_DisposeImage(thisBMP, 1)
+             If (thisBMP!=clipBMP)
+                trGdip_DisposeImage(thisBMP, 1)
              thisBMP := newBitmap
              isPart := 1
           }
@@ -16488,7 +16490,8 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
              r1 := trGdip_DrawImage(A_ThisFunc, G2, thisBMP, dX, dY,,,,,,, thisOpacity)
           Else
              r1 := drawBitmapVisiblePart(A_ThisFunc, G2, thisBMP, imgSelPx, imgSelPy, ResizedW, ResizedH, mainWidth, mainHeight, thisOpacity)
-          trGdip_DisposeImage(thisBMP)
+          If (thisBMP!=clipBMP)
+             trGdip_DisposeImage(thisBMP)
           hasPainted := 1
        } Else If (validBMP(o_bgrBMP) && thisBlendMode=1)
           trGdip_DrawImage(A_ThisFunc, G2, o_bgrBMP, dX, dY)
@@ -16527,7 +16530,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     Gdip_ResetClip(G2)
     trGdip_DisposeImage(bgrBMP, 1)
     trGdip_DisposeImage(o_bgrBMP, 1)
-    ; If hasMasked
+    If (thisBMP!=clipBMP)
        trGdip_DisposeImage(thisBMP, 1)
     If (PasteInPlaceEraseInitial=1 && previewMode=1 && mustEraseAreaAfter=1)
        PasteInPlaceEraseArea(G2, previewMode)
@@ -16572,6 +16575,25 @@ drawBitmapVisiblePart(funcu, G, pBitmap, posX, posY, onScreenW, onScreenH, mainW
        r := trGdip_DrawImage(funcu, G, pBitmap, dX, dY, dW, dH, sX, sY, sW, sH, opacity)
 
     Return r
+}
+
+takeOwnBitmapCopy(funcu, ByRef pBitmap, ByRef isOwned) {
+; a bitmap lent by a stage's cache is copied before anything changes it or keeps it
+    If (isOwned=1)
+       Return
+
+    pBitmap := trGdip_CloneBitmap(funcu, pBitmap)
+    isOwned := 1
+}
+
+takeStageBitmap(ByRef pBitmap, newBitmap, ByRef isOwned, isLent) {
+    If !validBMP(newBitmap)
+       Return
+
+    If (isOwned=1)
+       trGdip_DisposeImage(pBitmap, 1)
+    pBitmap := newBitmap
+    isOwned := !isLent
 }
 
 PasteInPlaceCalcObjCoords(imgSelW, imgSelH, ResizedW, ResizedH, ByRef imgSelPx, ByRef imgSelPy) {
