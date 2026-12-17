@@ -47544,6 +47544,9 @@ PanelBrushTool(dummy:=0, modus:=0) {
        BrushToolType := dummy
     }
 
+    If !EllipseSelectMode
+       BrushToolOutsideSelection := 1
+
     smudgeIntensitySeed(BrushToolType)
     sml := (PrefsLargeFonts=1) ? 30 : 20
     hasa := (PrefsLargeFonts=1) ? 27 : 18
