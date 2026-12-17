@@ -83639,8 +83639,8 @@ ActPaintBrushNow() {
    thisBlendMode := (BrushToolType=1 || BrushToolType=4) ? BrushToolBlendMode : protectAlphaBlendMode(BrushToolBlendMode)
    ; Clip to alpha [24] keeps the alpha by itself; Protect alpha would make the smudge mix its drag by the pixel's alpha, not the paint's
    thisKeepAlpha := (BrushToolType=4) ? BrushToolEraserRestore : (BrushToolType=6 && thisBlendMode=24) ? 0 : BlendModesPreserveAlpha
-   ; Replace [25] takes the opacity as the alpha it writes, so the airbrush flow stays out of it
-   airFlow := (BrushToolOverDraw=1 && BrushToolType<6 && thisBlendMode!=25) ? 1 : 0
+   ; Replace [25] and the eraser's restore take the opacity as the alpha they write, so the airbrush flow stays out of them
+   airFlow := (BrushToolOverDraw=1 && BrushToolType<6 && thisBlendMode!=25 && !(BrushToolType=4 && thisKeepAlpha=1)) ? 1 : 0
 
    thisEffectHue   := (BrushToolApplyColorFX=1) ? PasteInPlaceHue : 0
    thisEffectSat   := (BrushToolApplyColorFX=1) ? PasteInPlaceSaturation : 0
@@ -84139,8 +84139,7 @@ getPixelColorAvgFreeImage(hFIF, kX, kY, startToolColor) {
 }
 
 brushAirFlowOpacity(opacity, size, aspectRatio, angle, softness, x, y, ByRef prevX, ByRef prevY, ByRef moved) {
-; airbrush mode: the opacity a dab lays, by the way since the last laid dab, so that one pass adds up to the given opacity;
-; 0 when that dab lies closer than 15 % of the brush's width along the way. The brush and the position are those the DLL takes
+; airbrush mode: a dab's opacity by the way since the last laid dab, so that one pass adds up to the given opacity; 0 = too close, skip it
    If (prevX="")
    {
       prevX := x
