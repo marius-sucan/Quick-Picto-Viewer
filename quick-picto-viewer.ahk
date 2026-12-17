@@ -14475,7 +14475,7 @@ RotateAndSkewBitmap(whichBitmap, Angle, shearX, shearY, ellipseModus, Interpolat
     Return newBitmap
 }
 
-realtimePasteInPlaceRotator(previewMode, clipBMP, ByRef newBitmap, lendKept:=0, noTurn:=0) {
+realtimePasteInPlaceRotator(previewMode, clipBMP, ByRef newBitmap, lendKept:=0, noTurn:=0, stampLevel:=0) {
     Static prevBMPu, prevState, hasRotated
     newBitmap := ""
     If (previewMode="kill")
@@ -14487,7 +14487,7 @@ realtimePasteInPlaceRotator(previewMode, clipBMP, ByRef newBitmap, lendKept:=0, 
 
     opacityExtra := (PasteInPlaceOpacity>255 && !viewportQPVimage.imgHandle) ? PasteInPlaceOpacity - 255 : 0
     turnID := (noTurn=1) ? "t" : VPselRotation "|" shearImgX "|" shearImgY
-    thisState := "a" previewMode PasteInPlaceBlurAmount PasteInPlaceToolMode PasteInPlaceOrientation turnID prevrotateSelBoundsKeepRatio prevEllipseSelectMode prevVPselRotation getIDimage(currentFileIndex) currentFileIndex PasteInPlaceBlurEdgesSoft previnnerSelectionCavityX previnnerSelectionCavityY PasteInPlaceRevealOriginal PasteInPlaceOrientFlipX PasteInPlaceOrientFlipY opacityExtra
+    thisState := "a" previewMode "L" stampLevel PasteInPlaceBlurAmount PasteInPlaceToolMode PasteInPlaceOrientation turnID prevrotateSelBoundsKeepRatio prevEllipseSelectMode prevVPselRotation getIDimage(currentFileIndex) currentFileIndex PasteInPlaceBlurEdgesSoft previnnerSelectionCavityX previnnerSelectionCavityY PasteInPlaceRevealOriginal PasteInPlaceOrientFlipX PasteInPlaceOrientFlipY opacityExtra
     If (thisState=prevState && validBMP(prevBMPu))
     {
        newBitmap := (lendKept=1) ? prevBMPu : trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
@@ -14568,7 +14568,7 @@ orientRotateSkewPasteObject(whichBitmap, ByRef hasRotated, viewportFlip:=0, noTu
     Return clipBMP
 }
 
-realtimePasteInPlaceBlurrator(previewMode, clipBMP, ByRef newBitmap, lendKept:=0) {
+realtimePasteInPlaceBlurrator(previewMode, clipBMP, ByRef newBitmap, lendKept:=0, stampLevel:=0) {
     Static prevBMPu, prevState
 
     newBitmap := ""
@@ -14580,7 +14580,7 @@ realtimePasteInPlaceBlurrator(previewMode, clipBMP, ByRef newBitmap, lendKept:=0
     }
 
     opacityExtra := (PasteInPlaceOpacity>255 && !viewportQPVimage.imgHandle) ? PasteInPlaceOpacity - 255 : 0
-    thisState := "a" userClipBMPpaste PasteInPlaceBlurEdgesSoft viewportStampBMP previewMode PasteInPlaceBlurAmount PasteInPlaceToolMode prevrotateSelBoundsKeepRatio prevEllipseSelectMode prevVPselRotation getIDimage(currentFileIndex) currentFileIndex PasteInPlaceAdaptMode previnnerSelectionCavityX previnnerSelectionCavityY PasteInPlaceRevealOriginal opacityExtra
+    thisState := "a" userClipBMPpaste PasteInPlaceBlurEdgesSoft viewportStampBMP "L" stampLevel previewMode PasteInPlaceBlurAmount PasteInPlaceToolMode prevrotateSelBoundsKeepRatio prevEllipseSelectMode prevVPselRotation getIDimage(currentFileIndex) currentFileIndex PasteInPlaceAdaptMode previnnerSelectionCavityX previnnerSelectionCavityY PasteInPlaceRevealOriginal opacityExtra
     If (thisState=prevState && validBMP(prevBMPu))
     {
        newBitmap := (lendKept=1) ? prevBMPu : trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
@@ -14600,7 +14600,7 @@ realtimePasteInPlaceBlurrator(previewMode, clipBMP, ByRef newBitmap, lendKept:=0
        Return "fail"
 
     trGdip_GetImageDimensions(userClipBMPpaste, JimgW, JimgH)
-    trGdip_GetImageDimensions(viewportStampBMP, vpImgW, vpImgH)
+    trGdip_GetImageDimensions(clipBMP, vpImgW, vpImgH)
     fScale := (vpImgW + vpImgH) / (JimgW + JimgH)
     thisAmount := (previewMode=1) ? Round(PasteInPlaceBlurAmount * fScale) : PasteInPlaceBlurAmount
     If (thisAmount>1 && !viewportQPVimage.imgHandle)
@@ -15561,9 +15561,9 @@ OpenCV_GdipResizeBitmap(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, Inte
     Return r
 }
 
-OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh) {
-; The given rect of a GDI+ bitmap resized with OpenCV, by nearest neighbour on pixel centres, into a new
-; 32-ARGB bitmap: the pixels are picked whole, so their alpha stays straight for the DLL's blend and mask passes.
+OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, InterpolationMode:=6) {
+; The given rect of a GDI+ bitmap resized with OpenCV into a new 32-ARGB bitmap, each channel on its own. By
+; nearest neighbour on pixel centres [6] the pixels are picked whole: their alpha stays straight for the DLL.
     initQPVmainDLL()
     If (!qpvMainDll || !validBMP(pBitmap) || rw<1 || rh<1 || resizedW<1 || resizedH<1)
        Return
@@ -15575,7 +15575,7 @@ OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh) 
     E1 := trGdip_LockBits(pBitmap, rx, ry, rw, rh, stride, iScan, iData, 1) ; ImageLockModeRead
     E2 := trGdip_LockBits(newBitmap, 0, 0, resizedW, resizedH, mStride, mScan, mData, 2) ; ImageLockModeWrite
     If (!E1 && !E2 && stride>0 && mStride>0)
-       r := DllCall("qpvmain.dll\openCVresizeBitmapExtended", "UPtr", iScan, "UPtr", mScan, "Int", rw, "Int", rh, "Int", stride, "Int", 0, "Int", 0, "Int", rw, "Int", rh, "Int", resizedW, "Int", resizedH, "Int", mStride, "Int", 32, "Int", 6) ; cv::INTER_NEAREST_EXACT
+       r := DllCall("qpvmain.dll\openCVresizeBitmapExtended", "UPtr", iScan, "UPtr", mScan, "Int", rw, "Int", rh, "Int", stride, "Int", 0, "Int", 0, "Int", rw, "Int", rh, "Int", resizedW, "Int", resizedH, "Int", mStride, "Int", 32, "Int", InterpolationMode)
 
     If !E1
        Gdip_UnlockBits(pBitmap, iData)
@@ -16159,6 +16159,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
        realtimePasteInPlaceBlurrator("kill", 2, lol)
        realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
        getImgSelectedAreaEditMode("kill", 1, 1, 1, 1, 1, 1)
+       PasteInPlaceStampAtLevel("kill")
        prevClipBMP := trGdip_DisposeImage(prevClipBMP, 1)
        userClipBMPpaste := trGdip_DisposeImage(userClipBMPpaste, 1)
        viewportStampBMP := trGdip_DisposeImage(viewportStampBMP, 1)
@@ -16226,7 +16227,15 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
 
        drawTurn := ((VPselRotation>0 || shearImgX!=0 || shearImgY!=0) && alphaMaskingMode<=1 && !viewportQPVimage.imgHandle && !(prevEllipseSelectMode>0 && PasteInPlaceToolMode=1 && PasteInPlaceRevealOriginal=0)) ? 1 : 0
        turnID := (drawTurn=1) ? "t" : VPselRotation "|" shearImgX "|" shearImgY
-       thisImgCall := "a" getIDimage(currentFileIndex) currentFileIndex viewportStampBMP viewportIDstampBMP PasteInPlaceOrientation turnID PasteInPlaceBlurAmount PasteInPlaceLight PasteInPlaceHue PasteInPlaceSaturation PasteInPlaceGamma PasteInPlaceApplyColorFX thisBlendMode PasteInPlaceBlurEdgesSoft brushingMode getAlphaMaskIDu(0) PasteInPlaceRevealOriginal userImgAdjustInvertColors userImgAdjustAltSat userImgAdjustAltBright opacityExtra PasteInPlaceOrientFlipX PasteInPlaceOrientFlipY
+       sourceLevel := PasteInPlaceSourceLevel(imgSelW, imgSelH, brushingMode, drawTurn, levelW, levelH)
+       stampBMP := (sourceLevel>0) ? PasteInPlaceStampAtLevel(sourceLevel) : viewportStampBMP
+       If !validBMP(stampBMP)
+       {
+          sourceLevel := 0
+          stampBMP := viewportStampBMP
+       }
+
+       thisImgCall := "a" getIDimage(currentFileIndex) currentFileIndex viewportStampBMP viewportIDstampBMP "L" sourceLevel PasteInPlaceOrientation turnID PasteInPlaceBlurAmount PasteInPlaceLight PasteInPlaceHue PasteInPlaceSaturation PasteInPlaceGamma PasteInPlaceApplyColorFX thisBlendMode PasteInPlaceBlurEdgesSoft brushingMode getAlphaMaskIDu(0) PasteInPlaceRevealOriginal userImgAdjustInvertColors userImgAdjustAltSat userImgAdjustAltBright opacityExtra PasteInPlaceOrientFlipX PasteInPlaceOrientFlipY
        If (prevImgCall=thisImgCall && validBMP(prevClipBMP))
        {
           hasCached := 1
@@ -16235,7 +16244,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
        {
           prevClipBMP := trGdip_DisposeImage(prevClipBMP, 1)
           lendKept := (minimizeMemUsage!=1) ? 1 : 0
-          clipBMP := (lendKept=1) ? viewportStampBMP : trGdip_CloneBitmap(A_ThisFunc, viewportStampBMP)
+          clipBMP := (lendKept=1) ? stampBMP : trGdip_CloneBitmap(A_ThisFunc, stampBMP)
           isOwned := !lendKept
        }
     }
@@ -16253,13 +16262,13 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
 
        If (PasteInPlaceBlurAmount>0) || (PasteInPlaceToolMode=1 && (prevVPselRotation>0 || prevEllipseSelectMode>0 || previnnerSelectionCavityX>0 && previnnerSelectionCavityY>0))
        {
-          realtimePasteInPlaceBlurrator(previewMode, clipBMP, newBitmap, lendKept)
+          realtimePasteInPlaceBlurrator(previewMode, clipBMP, newBitmap, lendKept, sourceLevel)
           takeStageBitmap(clipBMP, newBitmap, isOwned, lendKept)
        }
 
        If (PasteInPlaceOrientation>1 || PasteInPlaceOrientFlipX=1 || PasteInPlaceOrientFlipY=1 || drawTurn!=1 && (VPselRotation>0 || shearImgX!=0 || shearImgY!=0))
        {
-          hasRotated := realtimePasteInPlaceRotator(previewMode, clipBMP, newBitmap, lendKept, drawTurn)
+          hasRotated := realtimePasteInPlaceRotator(previewMode, clipBMP, newBitmap, lendKept, drawTurn, sourceLevel)
           takeStageBitmap(clipBMP, newBitmap, isOwned, lendKept)
        } Else hasRotated := 0
 
@@ -16294,10 +16303,18 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     trGdip_GetImageDimensions(clipBMP, oImgW, oImgH)
     boxW := oImgW
     boxH := oImgH
+    If (sourceLevel>0 && previewMode=1)
+    {
+       boxW := levelW
+       boxH := levelH
+    }
+
     If (drawTurn=1 && previewMode=1)
     {
        ellipseModus := (prevEllipseSelectMode=1 && PasteInPlaceToolMode=1) ? 1 : 0
-       turnBox := determineSizeRotateSkew([oImgW, oImgH], VPselRotation, shearImgX, shearImgY, ellipseModus, PasteInPlaceRevealOriginal)
+       turnBox := determineSizeRotateSkew([boxW, boxH], VPselRotation, shearImgX, shearImgY, ellipseModus, PasteInPlaceRevealOriginal)
+       If (sourceLevel>0)
+          Gdip_ScaleMatrix(turnBox.obj, boxW/oImgW, boxH/oImgH)
        boxW := Floor(turnBox.w)
        boxH := Floor(turnBox.h)
        hasRotated := 1
@@ -16692,6 +16709,86 @@ turnedBitmapPart(funcu, pBitmap, hMatrix, areaX, areaY, areaW, areaH) {
     Gdip_TranslateWorldTransform(G, -areaX, -areaY)
     drawTurnedBitmapPart(funcu, G, pBitmap, hMatrix, areaX, areaY, areaW, areaH)
     Gdip_DeleteGraphics(G)
+    Return newBitmap
+}
+
+PasteInPlaceSourceLevel(imgSelW, imgSelH, brushingMode, turnAtDraw, ByRef levelW, ByRef levelH) {
+; The bitmap the preview's stages start from: 0 = the stamp, 1 to 3 = the stamp halved that many times.
+; levelW, levelH: the size the stages hand over at level 0 [before the turn, if that is made at draw time].
+    trGdip_GetImageDimensions(viewportStampBMP, levelW, levelH)
+    If (PasteInPlaceOrientation=2 || PasteInPlaceOrientation=4)
+       flipVars(levelW, levelH)
+
+    If (viewportQPVimage.imgHandle || levelW<1 || levelH<1)
+       Return 0
+
+    turnedW := levelW
+    turnedH := levelH
+    hasTurn := (VPselRotation>0 || shearImgX!=0 || shearImgY!=0) ? 1 : 0
+    If (hasTurn=1)
+    {
+       ellipseModus := (prevEllipseSelectMode=1 && PasteInPlaceToolMode=1) ? 1 : 0
+       pb := determineSizeRotateSkew([levelW, levelH], VPselRotation, shearImgX, shearImgY, ellipseModus, PasteInPlaceRevealOriginal)
+       Gdip_DeleteMatrix(pb.obj)
+       turnedW := Floor(pb.w)
+       turnedH := Floor(pb.h)
+       If (turnedW<1 || turnedH<1)
+          Return 0
+    }
+
+    PasteInPlaceCalcObjSize(1, hasTurn, turnedW, turnedH, imgSelW, imgSelH, VPselRotation, 0, onScreenW, onScreenH)
+    shortSide := min(levelW, levelH)
+    If (turnAtDraw!=1)
+    {
+       levelW := turnedW
+       levelH := turnedH
+    }
+
+    scale := max(onScreenW/turnedW, onScreenH/turnedH)
+    If (scale>0.5)
+       Return 0
+
+    ; widths given in pixels: a custom-shape mask's blur, a soft-edged carve
+    softCarve := (PasteInPlaceToolMode=1 && PasteInPlaceRevealOriginal=0 && PasteInPlaceBlurEdgesSoft=1 && PasteInPlaceBlurAmount>1) ? 1 : 0
+    If (minimizeMemUsage=1 || brushingMode=1 || alphaMaskingMode=6 || softCarve=1)
+       Return 0
+
+    level := 0
+    Loop, 3
+    {
+       If (scale*(2**A_Index)>1 || shortSide/(2**A_Index)<16)
+          Break
+
+       level := A_Index
+    }
+
+    Return level
+}
+
+PasteInPlaceStampAtLevel(level) {
+; kept until the stamp changes
+    Static kept := [], keptID := ""
+    thisID := viewportStampBMP "|" viewportIDstampBMP
+    If (level="kill" || thisID!=keptID)
+    {
+       Loop, 3
+          kept[A_Index] := trGdip_DisposeImage(kept[A_Index], 1)
+
+       keptID := thisID
+       If (level="kill")
+          Return
+    }
+
+    If validBMP(kept[level])
+       Return kept[level]
+
+    trGdip_GetImageDimensions(viewportStampBMP, imgW, imgH)
+    factor := 2**level
+    newBitmap := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, viewportStampBMP, max(Round(imgW/factor), 1), max(Round(imgH/factor), 1), 0, 0, imgW, imgH, 3) ; cv::INTER_AREA
+    If validBMP(newBitmap)
+       QPV_PrepareAlphaChannelBlur(newBitmap, 1, 1)
+
+    kept[level] := newBitmap
     Return newBitmap
 }
 
