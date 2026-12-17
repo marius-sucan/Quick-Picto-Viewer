@@ -1,6 +1,6 @@
 # Transform / paste in place: a faster live preview, also when zoomed in
 
-2026-12-16. An analysis with options; no application code was changed. Sources read at `cdbca9d` (branch development).
+2026-12-16. An analysis with options, written before any application code was changed: sources read at `cdbca9d` (branch development). Groups A and B were then applied, one commit per option; **section 10** says what was built, what it changed and how it was checked. Sections 1 to 9 describe the code as it was at `cdbca9d`.
 
 **Asked:** ideas and approaches to speed up the live preview in the viewport of «Paste in place» (panel 24) and «Transform selected area» (panel 31), also when zoomed in.
 
@@ -31,7 +31,7 @@ Line numbers are those of `quick-picto-viewer.ahk` at `cdbca9d` unless a file is
 
 ## 1. The short version
 
-1. **Zoomed in, the preview is not slow: it is switched off.** When the object's on-screen size exceeds the viewport's megapixels plus 2, the gate draws a flat grey box (:16281-16285, :16436-16447). On a 1920x1080 viewport that is 4.07 MP: a 900x600 object from 275% zoom on, and any object above about 2470x1650 already at 100%. The test counts the whole on-screen size, not the visible part, so a size drag can cross it and lose the picture mid-drag (run: «plain», zoom 2.2, step «size»).
+1. **Zoomed in, the preview is refused, because a frame costs too much there.** When the object's on-screen size exceeds the viewport's megapixels plus 2, the gate draws a flat grey box (:16281-16285, :16436-16447); «Force larger-than-viewport preview» lifts the gate and brings the slow frames of points 2 and 3. On a 1920x1080 viewport that is 4.07 MP: a 900x600 object from 275% zoom on, and any object above about 2470x1650 already at 100%. The test counts the whole on-screen size, not the visible part, so a size drag can cross it and lose the picture mid-drag (run: «plain», zoom 2.2, step «size»).
 2. **In the plain path the gate protects nothing.** With «Force larger-than-viewport preview» ticked, a step at zoom 4 or 8 costs the same as one at zoom 2.2 (run, Wine: 84 and 90 against 93 ms; work per visible megapixel 2 in all three): GDI+ fills only the pixels inside the viewport. The gate can go for this path. Wine's GDI+ showed this; whether Windows' behaves the same is one line of the timing script, and option A2 makes it certain either way.
 3. **In the blend path the cost follows the on-screen size, several times over.** A move step at zoom 4 copies 26.6 MP, resamples 8.6 MP and blends 8.6 MP to show 0.69 MP (run: 65 megapixels of work for each one shown; 359 ms under Wine against 109 ms at 100%). A size step adds a 9.3 MP resize (798 ms). At zoom 8 a move step copies 104 MP for the same 0.69 MP (1.1 s; a size step 2.8 s). Nothing here needs more than the visible part; the functions to do it on the visible part alone already exist.
 4. **What every step pays, at any zoom:** two full-viewport pushes and two full-viewport clears per drag step (one for the selection frame, one for the object), a full copy of the stamp made only to draw it, and, with a blend mode, a copy of the whole viewport frame per step.
@@ -346,13 +346,15 @@ For each option: what would change, where, what the gain rests on, whether the p
 
 ### Group A: small changes in the AHK code, each on its own
 
-**A1. No gate in the plain path.** At :16283, let the plain path through whatever its megapixels: no blend mode after `protectAlphaBlendMode()`, and «Gamma correction» unticked, since with it the plain path fetches a backdrop at the on-screen size (:16312-16319; run «gamma»). The gamma-corrected plain path is covered by A8 or C1 instead. Basis: section 3.2, the draw is clipped. A mask without a blend mode is applied to the stamp (stage 5), so it rides along. Preview against Apply: unchanged. Risk: Windows' GDI+ might not clip as cheaply as Wine's; part B of the timing script («whole» at zoom 16 against zoom 1.03) answers that, and A2 removes the question.
+✅ marks what was applied (section 10).
 
-**A2. Ask for the visible part only.** Instead of drawing the whole bitmap into an on-screen rectangle of any size, compute the visible part and its source rectangle in the bitmap, and draw only that (`Gdip_DrawImage()` already takes a source rectangle). The picture's own draw does exactly this at :87036-87049, with the edges snapped to whole pixels (`snapImgEdgeToVPpixel()`). The destination then never exceeds the viewport, whatever the zoom, on any GDI+. It also is the first half of B1 and A8. Preview against Apply: unchanged.
+✅ **A1. No gate in the plain path.** At :16283, let the plain path through whatever its megapixels: no blend mode after `protectAlphaBlendMode()`, and «Gamma correction» unticked, since with it the plain path fetches a backdrop at the on-screen size (:16312-16319; run «gamma»). The gamma-corrected plain path is covered by A8 or C1 instead. Basis: section 3.2, the draw is clipped. A mask without a blend mode is applied to the stamp (stage 5), so it rides along. Preview against Apply: unchanged. Risk: Windows' GDI+ might not clip as cheaply as Wine's; part B of the timing script («whole» at zoom 16 against zoom 1.03) answers that, and A2 removes the question.
 
-**A3. No copy to draw; fewer copies between stages.** The plain path can draw the kept bitmap itself; :16365 and :16457 need a flag saying whether `thisBMP` is its own bitmap. The stages could hand out the kept bitmap instead of a copy when the caller only reads it. Basis: F4. Gain: one stamp-sized copy per step; three to six per turn step. Risk: a stage disposing a bitmap someone still reads; `validBMP()` already makes a second dispose harmless.
+✅ **A2. Ask for the visible part only.** Instead of drawing the whole bitmap into an on-screen rectangle of any size, compute the visible part and its source rectangle in the bitmap, and draw only that (`Gdip_DrawImage()` already takes a source rectangle). The picture's own draw does exactly this at :87036-87049, with the edges snapped to whole pixels (`snapImgEdgeToVPpixel()`). The destination then never exceeds the viewport, whatever the zoom, on any GDI+. It also is the first half of B1 and A8. Preview against Apply: unchanged.
 
-**A4. Opacity out of the kept bitmap's key.** Three key lines change together: `PasteInPlaceOpacity` leaves the key of the kept bitmap (:16194) and the plain path's masker key (:16237), and it **enters** the blend path's masker key (:16372), which so far received it only through the first key and whose input, the blended bitmap, does depend on the opacity. `opacityExtra` stays where it is. Run `testSPt`, an opacity change from 100% to 50% and back with nothing else changed, on three texts of the script:
+✅ **A3. No copy to draw; fewer copies between stages.** The plain path can draw the kept bitmap itself; :16365 and :16457 need a flag saying whether `thisBMP` is its own bitmap. The stages could hand out the kept bitmap instead of a copy when the caller only reads it. Basis: F4. Gain: one stamp-sized copy per step; three to six per turn step. Risk: a stage disposing a bitmap someone still reads; `validBMP()` already makes a second dispose harmless.
+
+✅ **A4. Opacity out of the kept bitmap's key.** Three key lines change together: `PasteInPlaceOpacity` leaves the key of the kept bitmap (:16194) and the plain path's masker key (:16237), and it **enters** the blend path's masker key (:16372), which so far received it only through the first key and whose input, the blended bitmap, does depend on the opacity. `opacityExtra` stays where it is. Run `testSPt`, an opacity change from 100% to 50% and back with nothing else changed, on three texts of the script:
 
 | Text | plain | mask | blend | blend + mask |
 |---|---|---|---|---|
@@ -362,31 +364,31 @@ For each option: what would change, where, what the gain rests on, whether the p
 
 With a blend mode and a mask the mask is still merged again at each opacity step, as it must be. Basis: F5. An opacity step then costs what a move step costs. Preview against Apply: unchanged.
 
-**A5. One push per drag step.** In the «live» branch with a panel open (:86850-86853), draw the object first, then the selection frame on the same canvas, and push once, to one layer. `hGDIinfosWin` is cleared when the drag begins (:86536-86538) and everything is redrawn when it ends (:10799-10800). Saves one full-viewport push and one full-viewport clear per step. Variant A5b: keep both pushes but hand `UpdateLayeredWindowIndirect()` a dirty rectangle for the object's layer (the union of the object's previous and present rectangles); it helps only while the object is small on screen, where a step is already cheap, and the selection frame's guide lines span the viewport (:86705-86708). Part F of the timing script measures a push and a quarter-viewport dirty push.
+✅ **A5. One push per drag step.** In the «live» branch with a panel open (:86850-86853), draw the object first, then the selection frame on the same canvas, and push once, to one layer. `hGDIinfosWin` is cleared when the drag begins (:86536-86538) and everything is redrawn when it ends (:10799-10800). Saves one full-viewport push and one full-viewport clear per step. Variant A5b: keep both pushes but hand `UpdateLayeredWindowIndirect()` a dirty rectangle for the object's layer (the union of the object's previous and present rectangles); it helps only while the object is small on screen, where a step is already cheap, and the selection frame's guide lines span the viewport (:86705-86708). Part F of the timing script measures a push and a quarter-viewport dirty push.
 
-**A6. Nearest neighbour for the object.** Set the second canvas to mode 5 for the object's draw. While a panel is open the picture is nearest neighbour already, so the object would match what it sits on. A variant keeps mode 6 for the frame drawn when the mouse is released (the drag's end redraws anyway, :10800). Basis: F9; part B of the timing script. Preview against Apply: the preview's smoothing changes; Apply's does not.
+✅ **A6. Nearest neighbour for the object.** Set the second canvas to mode 5 for the object's draw. While a panel is open the picture is nearest neighbour already, so the object would match what it sits on. A variant keeps mode 6 for the frame drawn when the mouse is released (the drag's end redraws anyway, :10800). Basis: F9; part B of the timing script. Preview against Apply: the preview's smoothing changes; Apply's does not.
 
-**A7. The backdrop without the whole-viewport copy.** Three separate lines of work: (a) when no viewport effect and no glass blur is active, crop `ViewPortBMPcache` directly instead of copying it first (:16687); (b) keep `prevBlurredBMP` while the view and the frame are unchanged, as :16682 intends. Removing the dispose at :16734-16735 is not enough: the key that would then guard it, `prevFXid` (:16667-16668), holds the view but not the frame's content (no undo level, no `UserMemBMP`; those sit only in `thisState`, :16671), so the backdrop would go stale after an Apply with the panel kept open or an undo. The key needs the frame's identity: the identity string that `QPV_ShowImgonGui()` builds for the frame (:86991; it is static to that function, so it would have to be handed out) or a count of renders, not the handle of `ViewPortBMPcache`, which is disposed and created again at each render (:87076-87077) and whose address can come back; (c) drop the copy at :16757, whose cache only an identical frame can use. Basis: F3. Saves two viewport-sized copies per blend step. And (d), F12: with a blend mode on images without transparency, skip the draw at :16415; the gamma-corrected plain path needs that draw.
+✅ **A7. The backdrop without the whole-viewport copy.** Three separate lines of work: (a) when no viewport effect and no glass blur is active, crop `ViewPortBMPcache` directly instead of copying it first (:16687); (b) keep `prevBlurredBMP` while the view and the frame are unchanged, as :16682 intends. Removing the dispose at :16734-16735 is not enough: the key that would then guard it, `prevFXid` (:16667-16668), holds the view but not the frame's content (no undo level, no `UserMemBMP`; those sit only in `thisState`, :16671), so the backdrop would go stale after an Apply with the panel kept open or an undo. The key needs the frame's identity: the identity string that `QPV_ShowImgonGui()` builds for the frame (:86991; it is static to that function, so it would have to be handed out) or a count of renders, not the handle of `ViewPortBMPcache`, which is disposed and created again at each render (:87076-87077) and whose address can come back; (c) drop the copy at :16757, whose cache only an identical frame can use. Basis: F3. Saves two viewport-sized copies per blend step. And (d), F12: with a blend mode on images without transparency, skip the draw at :16415; the gamma-corrected plain path needs that draw.
 
-**A8. The blend path on the visible part only.** Compute the visible part as in A2. Bring only that part of the kept object to its on-screen size (one GDI+ draw with a source rectangle into a new bitmap of the visible part's size); crop the backdrop to the same rectangle, which lies inside the viewport frame by construction; blend the two (the present `QPV_BlendBitmaps()`); draw at 1:1. Every bitmap is at most viewport-sized, at any zoom; the gate and the 530 MP limit lose their purpose for this path. The kept bitmap stays the stamp-sized one, which also ends S1. With a mask and a blend mode (stage 9), the simplest route is to apply the mask to the stamp as the plain path does and to let the blend weigh it through the object's alpha; the preview could then differ slightly from Apply at the mask's soft edges. Basis: F2. Preview against Apply: the same picture, except the mask note.
+✅ **A8. The blend path on the visible part only.** Compute the visible part as in A2. Bring only that part of the kept object to its on-screen size (one GDI+ draw with a source rectangle into a new bitmap of the visible part's size); crop the backdrop to the same rectangle, which lies inside the viewport frame by construction; blend the two (the present `QPV_BlendBitmaps()`); draw at 1:1. Every bitmap is at most viewport-sized, at any zoom; the gate and the 530 MP limit lose their purpose for this path. The kept bitmap stays the stamp-sized one, which also ends S1. With a mask and a blend mode (stage 9), the simplest route is to apply the mask to the stamp as the plain path does and to let the blend weigh it through the object's alpha; the preview could then differ slightly from Apply at the mask's soft edges. Basis: F2. Preview against Apply: the same picture, except the mask note.
 
-**A9. The glass blur once per view.** With A7(b) in place, key included, blur the kept viewport copy once (the function has the parameter for it, :16713-16717, unused since the call at :16344 was replaced) and crop from it at each step. The blur then costs one viewport-sized pass when the view changes and nothing per move. Preview against Apply: near the object's edges the blur takes in real neighbours instead of the crop's own border; Apply blurs the crop.
+✅ **A9. The glass blur once per view.** With A7(b) in place, key included, blur the kept viewport copy once (the function has the parameter for it, :16713-16717, unused since the call at :16344 was replaced) and crop from it at each step. The blur then costs one viewport-sized pass when the view changes and nothing per move. Preview against Apply: near the object's edges the blur takes in real neighbours instead of the crop's own border; Apply blurs the crop.
 
 **A10. The opacity through the push.** `doLayeredWinUpdate()` takes an opacity for the whole layer (:5794, :5834), applied by the compositor at no cost per pixel; in the plain path the object could be drawn at full opacity and the layer pushed at the slider's value, with no colour matrix. The drawback is that the layer does not hold the object alone: the erased area's hatch, the crop outline and the viewport grid (section 2.1) would fade with it, so they would have to move to another layer first. Opacities above 100% stay as they are.
 
 ### Group B: restructuring, still without a DLL build
 
-**B1. The picture's own recipe for the object.** The picture is drawn each frame as: OpenCV resize of the visible source rectangle to its on-screen size in the DLL (`OpenCV_GdipResizeBitmap()`, :15537; `lib/open-cv-func.h`:397), giving a premultiplied bitmap «meant to be drawn», then a 1:1 nearest-neighbour draw (:87061-87067). The object can take the same route: source = the kept bitmap, rectangle = the visible part mapped back. OpenCV's resize is multi-threaded and vectorized; GDI+'s scaled draw is neither. The 1:1 draw of a premultiplied bitmap is GDI+'s cheapest. Mode 6 (nearest on pixel centres) while dragging, linear or cubic for the frame after the mouse is released, if wanted. An opacity below 100% still needs a colour matrix on the 1:1 draw, or C2. Basis: it is the path the picture already takes at every frame at the same viewport size, so the object would cost about what the picture costs; part D of the timing script against part B. Preview against Apply: the resampling filter differs (OpenCV's against GDI+'s).
+✅ **B1. The picture's own recipe for the object.** The picture is drawn each frame as: OpenCV resize of the visible source rectangle to its on-screen size in the DLL (`OpenCV_GdipResizeBitmap()`, :15537; `lib/open-cv-func.h`:397), giving a premultiplied bitmap «meant to be drawn», then a 1:1 nearest-neighbour draw (:87061-87067). The object can take the same route: source = the kept bitmap, rectangle = the visible part mapped back. OpenCV's resize is multi-threaded and vectorized; GDI+'s scaled draw is neither. The 1:1 draw of a premultiplied bitmap is GDI+'s cheapest. Mode 6 (nearest on pixel centres) while dragging, linear or cubic for the frame after the mouse is released, if wanted. An opacity below 100% still needs a colour matrix on the 1:1 draw, or C2. Basis: it is the path the picture already takes at every frame at the same viewport size, so the object would cost about what the picture costs; part D of the timing script against part B. Preview against Apply: the resampling filter differs (OpenCV's against GDI+'s).
 
-**B2. Turn, skew, orientation and flips at draw time.** In the plain path, replace stage 4 by a world transform on the second canvas for the object's draw (a matrix built as in `determineSizeRotateSkew()`, :14397, followed by the scale and the position). One resample instead of two, no turned bitmap, no copies; a turn step then runs stages 7 to 11 only, like a move step, because the turn leaves the key. Keep stage 4 as it is whenever a mask is on (the mask is laid over the turned bitmap) and for Apply. In the blend path the same matrix can draw the object straight into the visible part's bitmap of A8. Basis: F6; part C of the timing script. Preview against Apply: edges of a turned object are no longer smoothed in nearest-neighbour mode; the sizes follow the same formulas.
+✅ **B2. Turn, skew, orientation and flips at draw time.** In the plain path, replace stage 4 by a world transform on the second canvas for the object's draw (a matrix built as in `determineSizeRotateSkew()`, :14397, followed by the scale and the position). One resample instead of two, no turned bitmap, no copies; a turn step then runs stages 7 to 11 only, like a move step, because the turn leaves the key. Keep stage 4 as it is whenever a mask is on (the mask is laid over the turned bitmap) and for Apply. In the blend path the same matrix can draw the object straight into the visible part's bitmap of A8. Basis: F6; part C of the timing script. Preview against Apply: edges of a turned object are no longer smoothed in nearest-neighbour mode; the sizes follow the same formulas.
 
-**B3. Smaller stamps for small on-screen sizes.** Keep the stamp at full, half, quarter and eighth size and run stages 1 to 6 on the smallest one that still covers the on-screen size. Zoomed out, a turn, blur, mask or colour step then touches 4 to 64 times fewer pixels. The level becomes part of the keys; the blur amounts are already scaled to the stamp (:14602-14603). Basis: F7. Preview against Apply: none beyond what the stamp already causes.
+✅ **B3. Smaller stamps for small on-screen sizes.** Keep the stamp at full, half, quarter and eighth size and run stages 1 to 6 on the smallest one that still covers the on-screen size. Zoomed out, a turn, blur, mask or colour step then touches 4 to 64 times fewer pixels. The level becomes part of the keys; the blur amounts are already scaled to the stamp (:14602-14603). Basis: F7. Preview against Apply: none beyond what the stamp already causes.
 
-**B4. The full object as the source when zoomed in.** When the on-screen size exceeds the stamp's and `userClipBMPpaste` is larger than the stamp, take the visible part from the object, not from the stamp. With no stage active (no blur, no colour adjustment, no turn) this is a different source bitmap for B1 or A2 and costs nothing more per frame. With stages active, they would have to run on the full object once (as Apply does) and be kept; that fits a render made after the mouse is released, with the stamp serving while it moves. Ordinary images only: on huge images the object is a viewport-sized copy too. Basis: F10. Preview against Apply: closer to Apply than today.
+✅ **B4. The full object as the source when zoomed in.** When the on-screen size exceeds the stamp's and `userClipBMPpaste` is larger than the stamp, take the visible part from the object, not from the stamp. With no stage active (no blur, no colour adjustment, no turn) this is a different source bitmap for B1 or A2 and costs nothing more per frame. With stages active, they would have to run on the full object once (as Apply does) and be kept; that fits a render made after the mouse is released, with the stamp serving while it moves. Ordinary images only: on huge images the object is a viewport-sized copy too. Basis: F10. Preview against Apply: closer to Apply than today.
 
 **B5. The object kept at its on-screen size.** After B1, keep the resized visible part (or the whole object at its on-screen size while that is at most about twice the viewport) between frames. A move step inside the viewport then needs no resampling: a 1:1 draw at the new position. Going one step further, the kept bitmap can be a premultiplied GDI bitmap blitted with `AlphaBlend()`, whose constant-alpha argument gives the opacity without a colour matrix (part G of the timing script). `AlphaBlend()` does not mirror, so a flipped viewport would need the kept bitmap flipped.
 
-**B6. Keep the object while panning.** Today the object's layer is blanked during a pan (:85737-85744), because a preview frame costs too much there. Once a step is cheap, the preview can be rendered at each pan step like the picture.
+✅ **B6. Keep the object while panning.** Today the object's layer is blanked during a pan (:85737-85744), because a preview frame costs too much there. Once a step is cheap, the preview can be rendered at each pan step like the picture.
 
 **B7. Skip a frame that would be identical.** Compare one key made of everything the frame depends on with the last pushed one, and return early. Basis: F14. The gain is small (the redundant calls are the ones after a zoom step and on panel events), and the risk is the class of defect the 12-15 audit found five times: a key that lacks an input, and so a stale preview. I would not take it.
 
@@ -445,9 +447,9 @@ Two routes through this table:
 
 ## 7. Seen in passing
 
-These are not about speed. None was changed.
+These are not about speed. None was changed for this report; S1 has since gone with A8 (section 10).
 
-**S1. In the blend path a size drag resizes its own previous result.** (run) :16327 replaces the kept bitmap by its resized version and :16472-16473 keeps that, so the next size step starts from it. A box dragged smaller and back keeps the small size's pixels until some option changes the key. Zooming in does the same, since the kept bitmap has the on-screen size of the zoom at which it was made. Run `testSPs`, «Multiply», one row of the preview compared with a fresh render of the same view: after a zoom to 50% from the view the panel opened in (the whole image fitted to the window, about 20%), 84 of the row's 450 pixels differ; after a drag to one eighth of the size and back, 109 of 450. The same with no blend mode: 0 and 0. So a blend-mode preview looked at after zooming in is built from the smaller zoom's pixels until an option changes. A8 and C1 end this, as the kept bitmap stays the stamp.
+✅ **S1. In the blend path a size drag resizes its own previous result.** (run) :16327 replaces the kept bitmap by its resized version and :16472-16473 keeps that, so the next size step starts from it. A box dragged smaller and back keeps the small size's pixels until some option changes the key. Zooming in does the same, since the kept bitmap has the on-screen size of the zoom at which it was made. Run `testSPs`, «Multiply», one row of the preview compared with a fresh render of the same view: after a zoom to 50% from the view the panel opened in (the whole image fitted to the window, about 20%), 84 of the row's 450 pixels differ; after a drag to one eighth of the size and back, 109 of 450. The same with no blend mode: 0 and 0. So a blend-mode preview looked at after zooming in is built from the smaller zoom's pixels until an option changes. A8 and C1 end this, as the kept bitmap stays the stamp.
 
 **S2. The turn ignores «High quality image resampling», at Apply too.** `orientRotateSkewPasteObject()` passes `thisImgQuality` to `RotateAndSkewBitmap()` (:14537), a variable that function never sets, so the turn is always made with GDI+'s default interpolation. Run `testSPr` (box ticked, turn 15°, Apply): `RotateAndSkewBitmap … q` with an empty quality, and its draw in mode 3 (bilinear), with and without a blend mode. The final draw without a blend mode does use mode 7.
 
@@ -495,6 +497,8 @@ The script was run under Wine only to see that every part works; part H cannot r
 
 ## 9. Decisions for you
 
+Answered on 2026-12-16: 1 and 4, the gate and its checkbox removed; 2, A8; 3, always. 5, 6 and 7 are open.
+
 1. **The gate (A1).** Remove it for the plain path at once, or first run the timing script and decide by part B?
 2. **Blend path, zoomed in.** A8 (AHK only, the present functions on the visible part) or C1 (the fill engine, one pass, but the opacity of half-transparent object pixels fades differently in the preview than at Apply on ordinary images)?
 3. **Nearest neighbour for the object (A6).** Always, as the picture is while a panel is open, or only while the mouse button is held, with a smoother frame on release?
@@ -502,3 +506,116 @@ The script was run under Wine only to see that every part works; part H cannot r
 5. **A DLL compositor (C3).** Is a new export for the preview acceptable as the end state, or should the preview stay on GDI+ and the existing exports?
 6. **The loops' waits (E1).** Are the 25 ms and 50 ms intervals and the 70 ms mouse reading meant as limits, or only as protection for slow steps?
 7. **S1 to S4.** Fix them as their own small changes, or leave them for the tool's next audit?
+
+## 10. Applied: groups A and B
+
+2026-12-16, on «apply group a and b», with these choices of yours: the plain draw through OpenCV like the picture (B1); nearest neighbour always (A6); the blend path with the present functions on the visible part (A8); the megapixel test and its checkbox removed (A1); one push per drag step (A5, so A10 is dropped); B4 only with no effect active; B7 left out. One commit per option on `development`, none pushed. Only `quick-picto-viewer.ahk` changed: no DLL build is needed. Line numbers elsewhere in this report are still those of `cdbca9d`.
+
+### 10.1 The commits
+
+| | Option | Commit | In one line |
+|---|---|---|---|
+| ✅ | A4 | `53933d3` | the opacity left the kept bitmap's key (three key lines) |
+| ✅ | A6 | `370f349` | nearest neighbour for the object's draws |
+| ✅ | A2 | `50d88a9` | only the visible part is drawn; `visiblePartOfScaledBitmap()` is shared with the picture |
+| ✅ | B1 | `26535d7` | the visible part is resized by OpenCV and drawn 1:1: `drawBitmapVisiblePart()` |
+| ✅ | A7 | `ac9fc34` | the backdrop is cut straight from the kept frame; `viewportFrameSerial()` |
+| ✅ | A8 | `2df5776` | blend modes, gamma correction and masks work on the visible part; S1 is gone with it |
+| ✅ | A9 | `50ce827` | the «glass» blur is made once per view |
+| ✅ | A1 | `af9df83` | no megapixel test, no grey box, no «Force larger-than-viewport preview» |
+| ✅ | A3 | `6659841` | kept bitmaps are lent and drawn, not copied |
+| ✅ | A5 | `4470ab4` | one push per drag step (panels 24 and 31, with «Live preview» on) |
+| ✅ | B2 | `43c7b9f` | turn and skew are applied at the draw |
+| ✅ | B3 | `fbb4886` | a smaller stamp serves when the object is shown small |
+| ✅ | B4 | `6b0f42d` | zoomed in with no effect on, the object itself is the source |
+| ✅ | B6 | `ba9fb03` | the object stays on screen while the picture is panned |
+| | B5 | not built | the question in 10.5 |
+| | A10, B7 | not built | your choices |
+
+Each commit message says what it builds on, what changes in the preview and what was run for it.
+
+### 10.2 Before and after
+
+One freshly rebuilt preview frame in the test viewport (950x723, 0.69 MP). «Before» is `108a42d` with «Force larger-than-viewport preview» ticked; without it, every row from zoom 4 on was a grey box. «Megapixels handled» adds up the size of every bitmap a recorded call made, copied, resized, blended or drew. The times are Wine's and were taken while up to four other test runs shared the machine: a single row can be off by a factor of two (the «blend» row at zoom 1 is), so read them as orders of magnitude. The megapixels are what carries over to Windows.
+
+| Scenario | Zoom | Megapixels handled, before | after | Largest bitmap, before | after | Frame under Wine, before | after |
+|---|---|---|---|---|---|---|---|
+| plain | 1 | 2.7 | 1.6 | 0.54 MP | 0.54 MP | 37 ms | 40 ms |
+| plain | 4 | 7.7 | 2.5 | 5.53 MP | 0.73 MP | 75 ms | 31 ms |
+| plain | 8 | 36.7 | 2.6 | 34.56 MP | 0.76 MP | 118 ms | 42 ms |
+| opacity | 4 | 7.7 | 2.5 | 5.53 MP | 0.73 MP | 83 ms | 63 ms |
+| mask | 4 | 8.8 | 3.1 | 5.53 MP | 0.73 MP | 82 ms | 44 ms |
+| colourfx | 4 | 8.2 | 3.1 | 5.53 MP | 0.73 MP | 143 ms | 43 ms |
+| blend | 1 | 6.6 | 4.9 | 0.69 MP | 0.54 MP | 60 ms | 92 ms |
+| blend | 4 | 57.6 | 6.9 | 5.53 MP | 0.73 MP | 514 ms | 116 ms |
+| blend | 8 | 347.9 | 7.2 | 34.56 MP | 0.76 MP | 2998 ms | 76 ms |
+| blendmask | 4 | 90.8 | 9.6 | 5.53 MP | 0.73 MP | 944 ms | 124 ms |
+| glass | 1 | 6.5 | 4.2 | 0.69 MP | 0.54 MP | 94 ms | 43 ms |
+| turn | 4 | 9.1 | 1.3 | 4.65 MP | 0.54 MP | 79 ms | 32 ms |
+| turnblend | 4 | 46.7 | 7.3 | 4.21 MP | 0.72 MP | 393 ms | 134 ms |
+| turnmask | 4 | 10.7 | 4.8 | 4.65 MP | 0.83 MP | 80 ms | 52 ms |
+| alphablend | 4 | 23.5 | 7.7 | 2.46 MP | 0.73 MP | 265 ms | 120 ms |
+| hugeblend | 4 | 57.1 | 7.7 | 5.53 MP | 0.73 MP | 488 ms | 111 ms |
+| big | 1 | 11.0 | 0.7 | 8.64 MP | 0.69 MP | 88 ms | 22 ms |
+| big | 8 | 356.5 | 1.5 | 354.08 MP | 0.76 MP | 75 ms | 36 ms |
+| bigblend | 4 | 1384.2 | 5.8 | 138.17 MP | 0.72 MP | 10218 ms | 67 ms |
+| paste | 4 | 6.1 | 1.8 | 5.53 MP | 0.73 MP | 72 ms | 45 ms |
+| brushblend | 4 | 96.9 | 9.6 | 5.53 MP | 0.73 MP | 836 ms | 121 ms |
+
+A frame drawn from the kept bitmap (a move step) now handles the visible part alone: one OpenCV resize (1.2 to 1.9 ms for a full viewport there) and one 1:1 draw, plus the backdrop's cut and the blend when a blend mode is on.
+
+### 10.3 What looks different
+
+Against the preview as it was, and against Apply, whose code path is not touched (its image checksum was compared with `108a42d`'s in 55 scenarios after A8, A3, B2, B3 and B4, and at the end).
+
+- **A scaled object is not smoothed** (A6, B1). It is sampled in nearest neighbour on pixel centres, the way the picture under an open panel is. A selection transformed in place equals the picture pixel for pixel at 100%, 200%, 400% and 800%. Apply's resampling still follows the quality options.
+- **No grey box** (A1): the preview exists at every zoom; the checkbox is gone from the panel's first tab.
+- **Blend modes and masks** (A8): identical where nothing is scaled. A gradient mask is made at the stamp's size and enlarged: 1 or 2 levels of 255 off in places.
+- **«Glass»** (A9): within the blur's reach of the object's edges (60 px at level 4 at 100%) the blur takes in the picture beyond the object's rect. Apply blurs the rect alone, as the preview did.
+- **A turned or skewed object** (B2), without a mask: its outline is not smoothed, and its pixels can sit up to a pixel from where they were. With a mask, and at Apply, the turn is made as before.
+- **Zoomed out** (B3): the object comes from a stamp halved one to three times by area averaging. Measured against an area-averaged reduction of the object, the preview's mean error went from 3.3 to 1.5 levels at 34%. A shape cut out or turned at the smaller size can have its outline up to 3 px off.
+- **Zoomed in on an object larger than the viewport** (B4): with no effect on, the preview shows the object's own pixels where it showed the stamp enlarged; switching an effect on (blur, turn, flip, mask, colour adjustment, opacity above 100%) takes it back to the stamp, which is visible as a loss of sharpness. The object's box now comes from the object's size, as at Apply: the stamp's rounded proportions put it up to 3 px off at 800%.
+- **While panning or zooming with the mouse held, and on a keyboard turn of the selection** (B6): the object stays visible in the two panels and follows each step. A pan step renders one preview frame more than before (10.5).
+- **Dragging the selection** (A5): the same picture, from one layer.
+
+### 10.4 How it was checked
+
+All under headless Wine with stock AutoHotkey 1.1.37.02, the real application driven by test functions appended to a scratch copy. The kit (`.claude/scratch/transform-preview-speed-2026-12-16/`, `README.txt` there) grew by:
+
+| File | What it does |
+|---|---|
+| `mkfix.py` | builds each commit's text from the one before, by replacements that must match exactly once; the committed file's sha256 was compared with the tested text's each time |
+| `tests-sx.ahk` | a matrix of scenarios (plain, opacity, masks, blur, colour adjustments, erase, blend modes, glass, gamma correction, crops, orientation, turn, skew, original size, stretch, images with transparency, huge images, a large object, the paste tool, mirrored viewports, an elliptical selection, viewport colour effects, mask painting) at zoom 34% to 800% and four positions: 470 views, each dumped as raw pixels after a fresh render and compared with the render from the kept bitmap; chains of option changes rendered with and without kept bitmaps; drag steps and pan steps with every layered window's content recorded; 720 direct calls of `getImgSelectedAreaEditMode()` shaped like those of the other tools that share it; Apply in 55 scenarios |
+| `compare.py`, `shift1.py`, `turncheck.py`, `levelcheck.py` | two builds' dumps against each other: identical or not, borders moved by a pixel, coverage near an outline, displacement |
+| `compare.py --align`, `blendcheck.py`, `maskcheck.py`, `pastecheck.py`, `pan.py` | a build against what must hold: the object over its own pixels equals the picture; a «Multiply» preview equals the plain preview multiplied with the picture; a masked one within 2 levels; a pasted image against its file; a pan step's layer against the frame at rest and the picture of that step |
+| `budget.py` | megapixels handled per recorded call: the largest bitmap in 510 frames is now 0.83 MP |
+| `drag.py`, `applycmp.sh` | the layers laid over one another after each drag step; Apply's checksums |
+
+**Not checked:**
+
+- anything on Windows. The pixel results that come from `qpvmain.dll` (the OpenCV resizes, the blend, the masks) are the same code there; the ones that come from GDI+ are not;
+- GDI+'s nearest-neighbour draw through a world transform (B2), above all: Wine samples on pixel corners, which puts a 180 degree turn one pixel away from the same orientation, at `108a42d` as now;
+- the GDI+ colour effects: under Wine they change no pixel, so a visible stand-in was patched into the kit's copy to see that colour adjustments reach the kept bitmap;
+- real mouse drags and pans: the steps were made by calling what a pass of the loop calls;
+- timings: see 10.2.
+
+Of more than 200 test runs, one ended with the process defunct after `ExitApp`, its work done and logged, while five runs shared the machine and little memory was free. It did not happen again; I name it because I cannot say what it was.
+
+### 10.5 Open
+
+1. **B5, the object kept at its on-screen size.** It would save a move step the resize of the visible part, which measured 1.2 to 1.9 ms for a full viewport (native code, so of that order on Windows too). The 1:1 draw and the push stay. I did not build another kept bitmap for that; say if you want it.
+
+2. **B6 costs a preview frame per pan step.** Under Wine, alone on the machine, a pan step went from about 120 ms to 135-170 ms with a plain or masked object and to 220-235 ms with a blend mode, the picture's own redraw included. If panning feels heavier on Windows, `ba9fb03` is the commit to drop.
+
+3. **The loops' waits (E1) are now the limit** more often than the frame: a drag waits 16 to 31 ms after each render and a slider 70 to 78 ms (F13). Not touched.
+
+4. **S2, S3 and S4** are as they were. S1 went with A8.
+
+5. **Nothing is pushed.**
+
+### 10.6 Found on the way
+
+- With the box ticked, the grey box still came past 530 megapixels on screen (a 3600x2400 object at 800%).
+- A5's first version drew the frame fainter with «Live preview» off: with the preview off the step draws the selection a second time through `drawImgSelectionOnWindow()`, which recolours the pens it keeps. With the preview off the step now keeps its two pushes.
+- GDI+'s high-quality reduction, as Wine implements it, gave a worse zoomed-out preview than every n-th pixel of the stamp. B3's smaller stamps are made by the DLL's area averaging, which is the same code on Windows.
+- An object larger than the viewport had its box worked out from the stamp's rounded proportions: 7200x4797 where Apply uses 7200x4800. B4's commit takes the object's size.
