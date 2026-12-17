@@ -6287,7 +6287,7 @@ corelivePreviewsImageEditing(modus:=0, noPush:=0) {
       ViewPortSelectionManageCoords(mainWidth, mainHeight, prevDestPosX, prevDestPosY, imgW, imgH, nImgSelX1, nImgSelY1, nImgSelX2, nImgSelY2, zImgSelX1, zImgSelY1, zImgSelX2, zImgSelY2, imgSelW, imgSelH, imgSelPx, imgSelPy)
    }
 
-   If (vpImgPanningNow!=1)
+   If (vpImgPanningNow!=1 || AnyWindowOpen=24 || AnyWindowOpen=31)
    {
       If (dynamicLiveObjVisible=0)
          toggleLiveEditObject()
@@ -86079,15 +86079,20 @@ additionalHUDelements(mode, mainWidth, mainHeight, newW:=0, newH:=0, DestPosX:=0
     Critical, on
     If (imgEditPanelOpened=1 && AnyWindowOpen!=10 && drawingShapeNow!=1)
     {
+       keepObject := (AnyWindowOpen=24 || AnyWindowOpen=31) ? 1 : 0
        If (vpImgPanningNow>0)
        {
           If (A_TickCount - VPchangeZoom("last")>300)
           {
              Gdip_GraphicsClear(2NDglPG, "0x00" WindowBGRcolor)
-             r2 := doLayeredWinUpdate(A_ThisFunc, hGDIwin, 2NDglHDC)
+             If (keepObject!=1)
+                r2 := doLayeredWinUpdate(A_ThisFunc, hGDIwin, 2NDglHDC)
              r2 := doLayeredWinUpdate(A_ThisFunc, hGDIinfosWin, 2NDglHDC)
           }
-       } Else livePreviewsImageEditing("coords")
+       }
+
+       If (vpImgPanningNow<1 || keepObject=1)
+          livePreviewsImageEditing("coords")
     }
     ; fnOutputDebug(A_ThisFunc "(" mode ") sel y1=" imgSelY1 "// y2=" imgSelY2 " | " prcSelY1 " // " prcSelY2)
     Gdip_GraphicsClear(2NDglPG, "0x00" WindowBGRcolor)
