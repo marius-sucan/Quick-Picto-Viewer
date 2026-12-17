@@ -50039,6 +50039,7 @@ updateUIalphaMaskStuff(tabu) {
        GuiControl, % actu, BrushToolAcolor
        GuiControl, % actu, BrushToolDoubleSize
        GuiControl, % actu, BrushToolOverDraw
+       GuiControl, % actu, UItglMaskView
 
        actu := (liveDrawingBrushTool=1 && BrushToolAspectRatio!=0) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
        GuiControl, % actu, BrushToolAutoAngle
@@ -60258,7 +60259,7 @@ BTNuiToggleLiveInsertTextPreview() {
 
 uiADDalphaMaskTabs(t1, t2, labelu) {
     Gui, SettingsGUIA: Default ; sub-builder invoked mid-panel-build; make the target explicit
-    Global uiPasteInPlaceAlphaDrawMode, UIviewAlpha, infoAlphaMaskGradientView, UIresetAlphaCenter
+    Global uiPasteInPlaceAlphaDrawMode, UIviewAlpha, infoAlphaMaskGradientView, UIresetAlphaCenter, UItglMaskView
     btnWid := 90,  txtWid := 310
     EditWid := 60, slideWid := 150
     If (PrefsLargeFonts=1)
@@ -60300,24 +60301,18 @@ uiADDalphaMaskTabs(t1, t2, labelu) {
     GuiAddButton("x+2 w" sml " hp vUIremAlpha gdiscardUserPaintedAlpha", "X", "Discard user bitmap", "Destroy the user painted bitmap")
     Gui, Add, Text, xs ys+5 w%kak% h%kak% -Border +0xE gGradientsPreviewResponder vinfoAlphaMaskGradientView +hwndhGradientAlphaMSKpreview, Alpha mask gradient preview
     ToolTip2ctrl(hGradientAlphaMSKpreview, "Click and drag to adjust the gradient offset.`nHold Alt while dragging to adjust its centre.")
-
     kak := Round(ha*1.5)
     Gui, Add, Button, x+10 h%ha% vUIresetAlphaCenter gBtnResetGradientCenter, &Reset gradient centre
     If (AnyWindowOpen!=70)
-    {
        Gui, Add, Checkbox, xs y+%kak% w%txtWid2% Checked%alphaMaskColorReversed% valphaMaskColorReversed g%labelu%, Invert mas&k
-       ; Gui, Add, Checkbox, x+0 hp Checked%alphaMaskReplaceMode% valphaMaskReplaceMode g%labelu% +hwndhTemp, &Replace alpha channel
-       ; ToolTip2ctrl(hTemp, "When this is checked, users can restore partially transparent pixels")
-    } Else
-    {
+    Else
        Gui, Add, Checkbox, xp y+5 wp Checked%alphaMaskColorReversed% valphaMaskColorReversed g%labelu%, Invert mas&k
-       ; Gui, Add, Checkbox, x+0 w1 h1 -TabStop Checked%alphaMaskReplaceMode% valphaMaskReplaceMode, &Replace alpha channel
-    }
 
     Gui, Tab, %t2% ; paint alpha
     BrushToolType := clampInRange(BrushToolType, 1, 2)
     Gui, Add, Checkbox, x+15 y+15 Section gBTNtoggleAlphaPainting Choose%uiPasteInPlaceAlphaDrawMode% vuiPasteInPlaceAlphaDrawMode, Enable alpha mask painting mode
     GuiAddDropDownList("xs y+10 Section AltSubmit w" txtWid2 " g" labelu " Choose" BrushToolType " vBrushToolType", "Simple solid colour|Soft edges brush", "Brush type")
+    GuiAddButton("x+2 w" sml " vUItglMaskView hp gViewAlphaMaskNow", "P", "Show mask bitmap", "Display the mask bitmap in the viewport")
     Gui, Add, Checkbox, x+10 hp gUIalphaToggleAirBrush Checked%BrushToolOverDraw% vBrushToolOverDraw , &Airbrush mode
     Gui, Add, Text, xs y+10 hp w%sml% +0x200 Center gBtnToggleBrushColors vUIbtnBrushColorA +TabStop +hwndhBtnTglClrA, [X]
     GuiAddPickerColor("x+5 hp w" sml, "BrushToolAcolor")
