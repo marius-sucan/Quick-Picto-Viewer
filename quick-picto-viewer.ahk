@@ -16438,7 +16438,13 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
           Gdip_FillRectangle(G2, GDIPbrushHatch, imgSelPx, imgSelPy, ResizedW, ResizedH)
        }
        ; ToolTip, % validBMP(o_bgrBMP) " | " hasPainted  " opacity=" thisOpacity , , , 2
-       r1 := trGdip_DrawImage(A_ThisFunc, G2, thisBMP, imgSelPx, imgSelPy, ResizedW, ResizedH, , , , , thisOpacity)
+       If (previewMode=1)
+       {
+          trGdip_GetImageDimensions(thisBMP, bW, bH)
+          If visiblePartOfScaledBitmap(imgSelPx, imgSelPy, ResizedW, ResizedH, bW, bH, mainWidth, mainHeight, sX, sY, sW, sH, dX, dY, dW, dH)
+             r1 := trGdip_DrawImage(A_ThisFunc, G2, thisBMP, dX, dY, dW, dH, sX, sY, sW, sH, thisOpacity)
+       } Else
+          r1 := trGdip_DrawImage(A_ThisFunc, G2, thisBMP, imgSelPx, imgSelPy, ResizedW, ResizedH, , , , , thisOpacity)
     } Else If (allowPreviewThis!=1 && previewMode=1)
     {
        If (PasteInPlaceEraseInitial=1 && mustEraseAreaAfter=1)
@@ -86903,6 +86909,27 @@ dummyRefreshImgSelectionWindow(mm:=0) {
      }
 }
 
+visiblePartOfScaledBitmap(posX, posY, onScreenW, onScreenH, bmpW, bmpH, mainWidth, mainHeight, ByRef sX, ByRef sY, ByRef sW, ByRef sH, ByRef dX, ByRef dY, ByRef dW, ByRef dH) {
+; The part of a bitmap shown at posX, posY in the size onScreenW x onScreenH that falls inside the viewport:
+; whole pixels of the bitmap [s], at least two more on each side for the interpolation's neighbours, and
+; the viewport rect those pixels land on [d]. It returns 0 when nothing of it is visible.
+    sX := sY := sW := sH := dX := dY := dW := dH := 0
+    If (bmpW<1 || bmpH<1 || onScreenW<1 || onScreenH<1 || posX>=mainWidth || posY>=mainHeight || posX + onScreenW<=0 || posY + onScreenH<=0)
+       Return 0
+
+    scaleX := onScreenW/bmpW
+    scaleY := onScreenH/bmpH
+    sX := snapImgEdgeToVPpixel(max(Floor((max(posX, 0) - posX)/scaleX) - 2, 0), scaleX, -1, bmpW)
+    sY := snapImgEdgeToVPpixel(max(Floor((max(posY, 0) - posY)/scaleY) - 2, 0), scaleY, -1, bmpH)
+    sW := snapImgEdgeToVPpixel(min(Ceil((min(posX + onScreenW, mainWidth) - posX)/scaleX) + 2, bmpW), scaleX, 1, bmpW) - sX
+    sH := snapImgEdgeToVPpixel(min(Ceil((min(posY + onScreenH, mainHeight) - posY)/scaleY) + 2, bmpH), scaleY, 1, bmpH) - sY
+    dX := posX + Round(sX*scaleX)
+    dY := posY + Round(sY*scaleY)
+    dW := posX + Round((sX + sW)*scaleX) - dX
+    dH := posY + Round((sY + sH)*scaleY) - dY
+    Return (sW>0 && sH>0 && dW>0 && dH>0) ? 1 : 0
+}
+
 snapImgEdgeToVPpixel(edge, scale, stepu, limitu) {
 ; The pixel column or row, from edge onward in the direction of stepu, that lands closest to a whole viewport
 ; pixel: a rect cut there is drawn where it belongs, so the picture does not shift by a fraction as it is panned.
@@ -87041,23 +87068,7 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
           Gdi_DeleteObject(hRgnB)
        }
 
-       If (rImgW>0 && rImgH>0 && newW>0 && newH>0 && DestPosX<mainWidth && DestPosY<mainHeight && DestPosX + newW>0 && DestPosY + newH>0)
-       {
-          ; the visible part of the picture: whole pixels of whichBitmap, at least two more on each side for
-          ; the interpolation's neighbours, and the viewport rect those pixels land on
-          scaleX := newW/rImgW
-          scaleY := newH/rImgH
-          sX := snapImgEdgeToVPpixel(max(Floor((max(DestPosX, 0) - DestPosX)/scaleX) - 2, 0), scaleX, -1, rImgW)
-          sY := snapImgEdgeToVPpixel(max(Floor((max(DestPosY, 0) - DestPosY)/scaleY) - 2, 0), scaleY, -1, rImgH)
-          sW := snapImgEdgeToVPpixel(min(Ceil((min(DestPosX + newW, mainWidth) - DestPosX)/scaleX) + 2, rImgW), scaleX, 1, rImgW) - sX
-          sH := snapImgEdgeToVPpixel(min(Ceil((min(DestPosY + newH, mainHeight) - DestPosY)/scaleY) + 2, rImgH), scaleY, 1, rImgH) - sY
-          dX := DestPosX + Round(sX*scaleX)
-          dY := DestPosY + Round(sY*scaleY)
-          dW := DestPosX + Round((sX + sW)*scaleX) - dX
-          dH := DestPosY + Round((sY + sH)*scaleY) - dY
-       }
-
-       If (sW>0 && sH>0 && dW>0 && dH>0)
+       If visiblePartOfScaledBitmap(DestPosX, DestPosY, newW, newH, rImgW, rImgH, mainWidth, mainHeight, sX, sY, sW, sH, dX, dY, dW, dH)
        {
           ; cv::resize() modes: 6 = nearest neighbour on pixel centres, 2 = cubic, 3 = area
           If (wantsLowQ=1)
