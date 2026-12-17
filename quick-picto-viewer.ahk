@@ -15561,9 +15561,9 @@ OpenCV_GdipResizeBitmap(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, Inte
     Return r
 }
 
-OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, InterpolationMode:=6) {
-; The given rect of a GDI+ bitmap resized with OpenCV into a new 32-ARGB bitmap, each channel on its own. By
-; nearest neighbour on pixel centres [6] the pixels are picked whole: their alpha stays straight for the DLL.
+OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh) {
+; The given rect of a GDI+ bitmap resized with OpenCV, by nearest neighbour on pixel centres, into a new
+; 32-ARGB bitmap: the pixels are picked whole, so their alpha stays straight for the DLL's blend and mask passes.
     initQPVmainDLL()
     If (!qpvMainDll || !validBMP(pBitmap) || rw<1 || rh<1 || resizedW<1 || resizedH<1)
        Return
@@ -15575,7 +15575,7 @@ OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, 
     E1 := trGdip_LockBits(pBitmap, rx, ry, rw, rh, stride, iScan, iData, 1) ; ImageLockModeRead
     E2 := trGdip_LockBits(newBitmap, 0, 0, resizedW, resizedH, mStride, mScan, mData, 2) ; ImageLockModeWrite
     If (!E1 && !E2 && stride>0 && mStride>0)
-       r := DllCall("qpvmain.dll\openCVresizeBitmapExtended", "UPtr", iScan, "UPtr", mScan, "Int", rw, "Int", rh, "Int", stride, "Int", 0, "Int", 0, "Int", rw, "Int", rh, "Int", resizedW, "Int", resizedH, "Int", mStride, "Int", 32, "Int", InterpolationMode)
+       r := DllCall("qpvmain.dll\openCVresizeBitmapExtended", "UPtr", iScan, "UPtr", mScan, "Int", rw, "Int", rh, "Int", stride, "Int", 0, "Int", 0, "Int", rw, "Int", rh, "Int", resizedW, "Int", resizedH, "Int", mStride, "Int", 32, "Int", 6) ; cv::INTER_NEAREST_EXACT
 
     If !E1
        Gdip_UnlockBits(pBitmap, iData)
@@ -16755,13 +16755,11 @@ PasteInPlaceSourceLevel(imgSelW, imgSelH, brushingMode, turnAtDraw, ByRef levelW
     PasteInPlaceCalcObjSize(1, hasTurn, turnedW, turnedH, imgSelW, imgSelH, VPselRotation, 0, onScreenW, onScreenH)
     shortSide := min(stampW, stampH)
     scale := max(onScreenW/turnedW, onScreenH/turnedH)
+    cutOut := (PasteInPlaceToolMode=1 && (prevVPselRotation>0 || prevEllipseSelectMode>0 || previnnerSelectionCavityX>0 && previnnerSelectionCavityY>0)) ? 1 : 0
+    noStage := (PasteInPlaceOrientation>1 || PasteInPlaceOrientFlipX=1 || PasteInPlaceOrientFlipY=1 || alphaMaskingMode>1 || PasteInPlaceOpacity>255 || PasteInPlaceBlurAmount>0 || PasteInPlaceApplyColorFX=1 || cutOut=1 || hasTurn=1 && turnAtDraw!=1) ? 0 : 1
     If (scale>1)
     {
-       If (stampReduced!=1 || hasTurn=1 || PasteInPlaceOrientation>1 || PasteInPlaceOrientFlipX=1 || PasteInPlaceOrientFlipY=1 || alphaMaskingMode>1)
-          Return 0
-       If (PasteInPlaceOpacity>255 || PasteInPlaceBlurAmount>0 || PasteInPlaceApplyColorFX=1)
-          Return 0
-       If (PasteInPlaceToolMode=1 && (prevVPselRotation>0 || prevEllipseSelectMode>0 || previnnerSelectionCavityX>0 && previnnerSelectionCavityY>0))
+       If (stampReduced!=1 || noStage!=1 || hasTurn=1)
           Return 0
        ; the paste tool's stamp is mirrored with the viewport, the object is not
        If (PasteInPlaceToolMode!=1 && (FlipImgH=1 || FlipImgV=1))
@@ -16771,7 +16769,7 @@ PasteInPlaceSourceLevel(imgSelW, imgSelH, brushingMode, turnAtDraw, ByRef levelW
        Return (Gdip_GetImagePixelFormat(userClipBMPpaste, 1)="0x26200A") ? -1 : 0 ; PixelFormat32bppARGB
     }
 
-    If (scale>0.5)
+    If (scale>0.5 || noStage=1)
        Return 0
 
     ; widths given in pixels: a custom-shape mask's blur, a soft-edged carve
@@ -16810,12 +16808,8 @@ PasteInPlaceStampAtLevel(level) {
 
     trGdip_GetImageDimensions(viewportStampBMP, imgW, imgH)
     factor := 2**level
-    newBitmap := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, viewportStampBMP, max(Round(imgW/factor), 1), max(Round(imgH/factor), 1), 0, 0, imgW, imgH, 3) ; cv::INTER_AREA
-    If validBMP(newBitmap)
-       QPV_PrepareAlphaChannelBlur(newBitmap, 1, 1)
-
-    kept[level] := newBitmap
-    Return newBitmap
+    kept[level] := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, viewportStampBMP, max(Round(imgW/factor), 1), max(Round(imgH/factor), 1), 0, 0, imgW, imgH)
+    Return kept[level]
 }
 
 PasteInPlaceCalcObjCoords(imgSelW, imgSelH, ResizedW, ResizedH, ByRef imgSelPx, ByRef imgSelPy) {
