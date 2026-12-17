@@ -217,6 +217,7 @@ uiCallWndProcWork(msg, wP, lP, hwnd:=0) {
 ; A_IsCritical is a built-in-variable read [RULE 2 above]. This function must
 ; return NOTHING - a non-empty string result would be copied back into the
 ; interrupted command's buffer by the trampoline's call line.
+   Static hScript := A_ScriptHwnd + 0
    prevCrit := A_IsCritical
    Critical
    ; trace of every entry [DebugView]: which message, from which procedure, with
@@ -253,9 +254,12 @@ uiCallWndProcWork(msg, wP, lP, hwnd:=0) {
       Return 0
    }
 
+   ; the flyout goes only under the menus QPV raises: its popups are owned by the script's
+   ; window, the bar's by PVhwnd; a control's own menu [an edit field's] is owned by the control
+   ownMenu := (hwnd=hScript || hwnd=PVhwnd) ? 1 : 0
    If (msg=0x11F)      ; WM_MENUSELECT - sent to the owner during the modal loop
    {
-      uiMenuSelectTrack(wP, lP)
+      uiMenuSelectTrack(wP, lP, ownMenu)
    } Else If (msg=0x117) ; WM_INITMENUPOPUP - the message wParam is the HMENU about to display
    {
       hMinit := wP
@@ -274,7 +278,7 @@ uiCallWndProcWork(msg, wP, lP, hwnd:=0) {
             flyoutAnchorMenu := hMinit
             menusflyOutVisible := 0
          }
-      } Else If (popupRootSeen!=1)
+      } Else If (popupRootSeen!=1 && ownMenu=1)
       {
          popupRootSeen := 1
          flyoutAnchorMenu := hMinit
@@ -282,7 +286,8 @@ uiCallWndProcWork(msg, wP, lP, hwnd:=0) {
       }
 
       uiMenuBarJITrebuild(hMinit)
-      uiStartMenuTimer()
+      If (ownMenu=1)
+         uiStartMenuTimer()
    } Else If (msg=0x211) ; WM_ENTERMENULOOP - its wParam: 0 = menu bar tracking, 1 = TrackPopupMenu popup
       uiMenuLoopEnter(wP)
    Else If (msg=0x212) ; WM_EXITMENULOOP
@@ -337,13 +342,13 @@ uiMenuBarJITrebuild(hMenu) {
    busy := 0
 }
 
-uiMenuSelectTrack(mwParam, hMenuSel) {
+uiMenuSelectTrack(mwParam, hMenuSel, ownMenu) {
    item := mwParam & 0xFFFF
    flags := (mwParam >> 16) & 0xFFFF
    If (flags=0xFFFF && !hMenuSel)  ; the menu was dismissed
       Return
 
-   If (menusflyOutVisible!=1)
+   If (menusflyOutVisible!=1 && ownMenu=1)
       uiTryPlaceFlyout()
 
    If !hMenuSel
