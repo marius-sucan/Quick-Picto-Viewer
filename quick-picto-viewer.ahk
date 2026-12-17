@@ -83611,7 +83611,7 @@ ActPaintBrushNow() {
    dryRateZeit := (BrushToolOverDraw=1) ? 50 + BrushToolDryingRate//4 : 10 + BrushToolDryingRate
    thisDryRate := clampInRange(BrushToolDryingRate/4, 0.5, 20)
    fstp := clampInRange(BrushToolStepping / 100, 0.05, 0.25)
-   stepu := (BrushToolStepping=0) ? 0 : Ceil(brushSize * (BrushToolStepping / 251 + fstp)) + Floor(BrushToolSize/10) + 1
+   stepu := (BrushToolStepping=0) ? ((brushSize>1) ? 0 : 1) : Ceil(brushSize * (BrushToolStepping / 251 + fstp)) + Floor(BrushToolSize/10) + 1
    fstp := Round(brushSize/stepu, 2)
    If (BrushToolType>=7)
       stepu := 2
