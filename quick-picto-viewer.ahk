@@ -16227,7 +16227,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
 
        drawTurn := ((VPselRotation>0 || shearImgX!=0 || shearImgY!=0) && alphaMaskingMode<=1 && !viewportQPVimage.imgHandle && !(prevEllipseSelectMode>0 && PasteInPlaceToolMode=1 && PasteInPlaceRevealOriginal=0)) ? 1 : 0
        turnID := (drawTurn=1) ? "t" : VPselRotation "|" shearImgX "|" shearImgY
-       sourceLevel := PasteInPlaceSourceLevel(imgSelW, imgSelH, brushingMode, drawTurn, levelW, levelH)
+       sourceLevel := PasteInPlaceSourceLevel(imgSelW, imgSelH, brushingMode, drawTurn, levelW, levelH, stampReduced)
        stampBMP := (sourceLevel>0) ? PasteInPlaceStampAtLevel(sourceLevel) : viewportStampBMP
        If !validBMP(stampBMP)
        {
@@ -16236,7 +16236,12 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
        }
 
        thisImgCall := "a" getIDimage(currentFileIndex) currentFileIndex viewportStampBMP viewportIDstampBMP "L" sourceLevel PasteInPlaceOrientation turnID PasteInPlaceBlurAmount PasteInPlaceLight PasteInPlaceHue PasteInPlaceSaturation PasteInPlaceGamma PasteInPlaceApplyColorFX thisBlendMode PasteInPlaceBlurEdgesSoft brushingMode getAlphaMaskIDu(0) PasteInPlaceRevealOriginal userImgAdjustInvertColors userImgAdjustAltSat userImgAdjustAltBright opacityExtra PasteInPlaceOrientFlipX PasteInPlaceOrientFlipY
-       If (prevImgCall=thisImgCall && validBMP(prevClipBMP))
+       If (sourceLevel=-1)
+       {
+          hasCached := 1
+          hasRotated := 0
+          clipBMP := userClipBMPpaste
+       } Else If (prevImgCall=thisImgCall && validBMP(prevClipBMP))
        {
           hasCached := 1
           clipBMP := prevClipBMP
@@ -16303,7 +16308,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     trGdip_GetImageDimensions(clipBMP, oImgW, oImgH)
     boxW := oImgW
     boxH := oImgH
-    If (sourceLevel>0 && previewMode=1)
+    If ((sourceLevel!=0 || stampReduced=1) && previewMode=1)
     {
        boxW := levelW
        boxH := levelH
@@ -16313,7 +16318,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     {
        ellipseModus := (prevEllipseSelectMode=1 && PasteInPlaceToolMode=1) ? 1 : 0
        turnBox := determineSizeRotateSkew([boxW, boxH], VPselRotation, shearImgX, shearImgY, ellipseModus, PasteInPlaceRevealOriginal)
-       If (sourceLevel>0)
+       If (boxW!=oImgW || boxH!=oImgH)
           Gdip_ScaleMatrix(turnBox.obj, boxW/oImgW, boxH/oImgH)
        boxW := Floor(turnBox.w)
        boxH := Floor(turnBox.h)
@@ -16594,8 +16599,11 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
        }
 
        lastInvoked := A_TickCount
-       prevImgCall := thisImgCall
-       prevClipBMP := clipBMP
+       If (sourceLevel!=-1)
+       {
+          prevImgCall := thisImgCall
+          prevClipBMP := clipBMP
+       }
        ; trGdip_DisposeImage(clipBMP, 1)
     } Else
     {
@@ -16712,39 +16720,65 @@ turnedBitmapPart(funcu, pBitmap, hMatrix, areaX, areaY, areaW, areaH) {
     Return newBitmap
 }
 
-PasteInPlaceSourceLevel(imgSelW, imgSelH, brushingMode, turnAtDraw, ByRef levelW, ByRef levelH) {
-; The bitmap the preview's stages start from: 0 = the stamp, 1 to 3 = the stamp halved that many times.
-; levelW, levelH: the size the stages hand over at level 0 [before the turn, if that is made at draw time].
-    trGdip_GetImageDimensions(viewportStampBMP, levelW, levelH)
-    If (PasteInPlaceOrientation=2 || PasteInPlaceOrientation=4)
-       flipVars(levelW, levelH)
-
-    If (viewportQPVimage.imgHandle || levelW<1 || levelH<1)
+PasteInPlaceSourceLevel(imgSelW, imgSelH, brushingMode, turnAtDraw, ByRef levelW, ByRef levelH, ByRef stampReduced) {
+; The bitmap the preview's stages start from: 0 = the stamp, 1 to 3 = the stamp halved that many times,
+; -1 = the object itself [shown larger than the stamp, no stage active].
+; levelW, levelH: the size the stages would hand over from the object itself [before the turn, if that is
+; made at draw time]. stampReduced: the stamp is smaller than the object.
+    stampReduced := 0
+    trGdip_GetImageDimensions(viewportStampBMP, stampW, stampH)
+    trGdip_GetImageDimensions(userClipBMPpaste, levelW, levelH)
+    If (viewportQPVimage.imgHandle || stampW<1 || stampH<1 || levelW<1 || levelH<1)
        Return 0
 
-    turnedW := levelW
-    turnedH := levelH
+    stampReduced := (levelW!=stampW || levelH!=stampH) ? 1 : 0
+    If (PasteInPlaceOrientation=2 || PasteInPlaceOrientation=4)
+    {
+       flipVars(stampW, stampH)
+       flipVars(levelW, levelH)
+    }
+
+    turnedW := stampW
+    turnedH := stampH
     hasTurn := (VPselRotation>0 || shearImgX!=0 || shearImgY!=0) ? 1 : 0
     If (hasTurn=1)
     {
        ellipseModus := (prevEllipseSelectMode=1 && PasteInPlaceToolMode=1) ? 1 : 0
-       pb := determineSizeRotateSkew([levelW, levelH], VPselRotation, shearImgX, shearImgY, ellipseModus, PasteInPlaceRevealOriginal)
+       pb := determineSizeRotateSkew([stampW, stampH], VPselRotation, shearImgX, shearImgY, ellipseModus, PasteInPlaceRevealOriginal)
        Gdip_DeleteMatrix(pb.obj)
        turnedW := Floor(pb.w)
        turnedH := Floor(pb.h)
        If (turnedW<1 || turnedH<1)
           Return 0
+
+       If (turnAtDraw!=1)
+       {
+          pb := determineSizeRotateSkew([levelW, levelH], VPselRotation, shearImgX, shearImgY, ellipseModus, PasteInPlaceRevealOriginal)
+          Gdip_DeleteMatrix(pb.obj)
+          levelW := Floor(pb.w)
+          levelH := Floor(pb.h)
+       }
     }
 
     PasteInPlaceCalcObjSize(1, hasTurn, turnedW, turnedH, imgSelW, imgSelH, VPselRotation, 0, onScreenW, onScreenH)
-    shortSide := min(levelW, levelH)
-    If (turnAtDraw!=1)
+    shortSide := min(stampW, stampH)
+    scale := max(onScreenW/turnedW, onScreenH/turnedH)
+    If (scale>1)
     {
-       levelW := turnedW
-       levelH := turnedH
+       If (stampReduced!=1 || hasTurn=1 || PasteInPlaceOrientation>1 || PasteInPlaceOrientFlipX=1 || PasteInPlaceOrientFlipY=1 || alphaMaskingMode>1)
+          Return 0
+       If (PasteInPlaceOpacity>255 || PasteInPlaceBlurAmount>0 || PasteInPlaceApplyColorFX=1)
+          Return 0
+       If (PasteInPlaceToolMode=1 && (prevVPselRotation>0 || prevEllipseSelectMode>0 || previnnerSelectionCavityX>0 && previnnerSelectionCavityY>0))
+          Return 0
+       ; the paste tool's stamp is mirrored with the viewport, the object is not
+       If (PasteInPlaceToolMode!=1 && (FlipImgH=1 || FlipImgV=1))
+          Return 0
+
+       ; any other format is converted at each lock
+       Return (Gdip_GetImagePixelFormat(userClipBMPpaste, 1)="0x26200A") ? -1 : 0 ; PixelFormat32bppARGB
     }
 
-    scale := max(onScreenW/turnedW, onScreenH/turnedH)
     If (scale>0.5)
        Return 0
 
