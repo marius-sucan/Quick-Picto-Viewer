@@ -382,7 +382,7 @@ Global PasteInPlaceGamma := 0, PasteInPlaceSaturation := 0, PasteInPlaceHue := 0
    , PasteInPlaceCropAdaptImg := 1, PasteInPlaceOrientFlipX := 0, PasteInPlaceOrientFlipY := 0
    , freeHandSelectionMode := 0, DrawLineAreaBorderConnector := 1, DrawLineAreaSnapLine := 0
    , DrawLineAreaBlendMode := 1, BlendModesPreserveAlpha := 0, FillAreaCutGlass := 0
-   , userImgChannelAlphaAdd := 0, forceSlowLivePreviewMode := 0, showContextualStatusBar := 1
+   , userImgChannelAlphaAdd := 0, showContextualStatusBar := 1
    , vectorToolModus := 1, TextInAreaVerticalia := 0, DrawLineAreaThickScale := 100, cmrRAWtoneMapAltExpo := 0
    , DrawLineAreaJoinsStyle := 0, DrawLineAreaMitersBorder := 100, DrawLineAreaPolarSection := 1440
    , DrawLineAreaPolarMode := 1, IDedgesModus := 1, IDedgesPreEmphasis := 0, IDedgesPreContrast := 0
@@ -16288,7 +16288,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
           applyPersonalizedColorsBMP(clipBMP, 0, 0, PasteInPlaceApplyColorFX)
     }
 
-    capped := (viewportQPVimage.imgHandle) ? 0 : 1
+    capped := (viewportQPVimage.imgHandle || previewMode=1) ? 0 : 1
     trGdip_GetImageDimensions(clipBMP, oImgW, oImgH)
     PasteInPlaceCalcObjSize(previewMode, hasRotated, oImgW, oImgH, imgSelW, imgSelH, VPselRotation, capped, ResizedW, ResizedH)
     Gdip_ResetClip(G2)
@@ -16305,12 +16305,6 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     }
 
     PasteInPlaceCalcObjCoords(imgSelW, imgSelH, ResizedW, ResizedH, imgSelPx, imgSelPy)
-    VPmpx := Round((ResizedW * ResizedH)/1000000, 3)
-    MAINmpx := Round((mainWidth * mainHeight)/1000000, 3) + 2
-    allowPreviewThis := (previewMode!=1 || VPmpx<MAINmpx || forceSlowLivePreviewMode=1) ? 1 : 0
-    If (VPmpx>530 && previewMode=1)
-       allowPreviewThis := 0
-
     If (previewMode=1)
        hasVisible := visiblePartOfScaledBitmap(imgSelPx, imgSelPy, ResizedW, ResizedH, oImgW, oImgH, mainWidth, mainHeight, sX, sY, sW, sH, dX, dY, dW, dH)
 
@@ -16324,7 +16318,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     }
 
     recordPrevAlphaMaskCoords(imgSelPx, imgSelPy, ResizedW, ResizedH)
-    If (brushingMode=1 && previewMode=1 && (allowPreviewThis!=1 || forceLiveAlphaPreviewMode=1))
+    If (brushingMode=1 && previewMode=1 && forceLiveAlphaPreviewMode=1)
     {
        prevImgCall := thisImgCall
        prevClipBMP := clipBMP
@@ -16336,10 +16330,10 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     If (PasteInPlaceEraseInitial=1 && previewMode=1 && mustEraseAreaAfter=0)
        PasteInPlaceEraseArea(G2, previewMode)
 
-    If (allowPreviewThis=1 && mustClip=1)
+    If (mustClip=1)
        Gdip_SetClipPath(G2, pPath, 1)
 
-    If ((thisBlendMode>1 && allowPreviewThis=1) || (userimgGammaCorrect=1 && previewMode=1 && PasteInPlaceEraseInitial=0 && allowPreviewThis=1))
+    If (thisBlendMode>1 || userimgGammaCorrect=1 && previewMode=1 && PasteInPlaceEraseInitial=0)
     {
        If (thisBlendMode=25 || previewMode=1 && hasVisible!=1)
           o_bgrBMP := ""
@@ -16352,7 +16346,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     }
 
     thisImgQuality := (userimgQuality=1 && previewMode!=1) ? 3 : 5
-    If (thisBlendMode>1 && allowPreviewThis=1 && thisBlendMode!=25)
+    If (thisBlendMode>1 && thisBlendMode!=25)
     {
        If (previewMode=1)
        {
@@ -16463,8 +16457,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     {
        allowCavity := (viewportQPVimage.imgHandle && !(PasteInPlaceCropSel=1 || PasteInPlaceCropSel=3)) ? 0 : 1
        pPath := coreCreateFillAreaShape(imgSelPx, imgSelPy, ResizedW, ResizedH, PasteInPlaceCropSel, VPselRotation + praz, rotateSelBoundsKeepRatio, 2, allowCavity)
-       If (allowPreviewThis=1)
-          Gdip_SetClipPath(G2, pPath, 1)
+       Gdip_SetClipPath(G2, pPath, 1)
     }
 
     If (userimgGammaCorrect=1)
@@ -16477,7 +16470,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
        Gdip_SetInterpolationMode(G2, 5) ; InterpolationModeNearestNeighbor
     }
 
-    If (allowPreviewThis=1 && previewMode=1)
+    If (previewMode=1)
     {
        If (validBMP(o_bgrBMP) && currIMGdetails.HasAlpha=1)
        {
@@ -16506,7 +16499,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     If (viewportQPVimage.imgHandle && previewMode=1 && PasteInPlaceOpacity>255 || !viewportQPVimage.imgHandle && PasteInPlaceOpacity>255 || thisBlendMode>1 && thisBlendMode!=25)
        thisOpacity := 1
 
-    If (validBMP(thisBMP) && G2 && allowPreviewThis=1 && hasPainted=0)
+    If (validBMP(thisBMP) && G2 && hasPainted=0)
     {
        If (thisBlendMode=25 && previewMode!=1)
        {
@@ -16524,18 +16517,6 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
           r1 := drawBitmapVisiblePart(A_ThisFunc, G2, thisBMP, imgSelPx, imgSelPy, ResizedW, ResizedH, mainWidth, mainHeight, thisOpacity)
        Else
           r1 := trGdip_DrawImage(A_ThisFunc, G2, thisBMP, imgSelPx, imgSelPy, ResizedW, ResizedH, , , , , thisOpacity)
-    } Else If (allowPreviewThis!=1 && previewMode=1)
-    {
-       If (PasteInPlaceEraseInitial=1 && mustEraseAreaAfter=1)
-          PasteInPlaceEraseArea(G2, previewMode)
-       black := makeRGBAcolor("998877", 128)
-       blackBrush := Gdip_BrushCreateSolid(black)
-       If (pPath && PasteInPlaceCropDo=1)
-          Gdip_FillPath(G2, blackBrush, pPath)
-       Else
-          Gdip_FillRectangle(G2, blackBrush, imgSelPx, imgSelPy, ResizedW, ResizedH)
-
-       Gdip_DeleteBrush(blackBrush)
     }
 
     If (previewMode=1)
@@ -16548,7 +16529,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     trGdip_DisposeImage(o_bgrBMP, 1)
     ; If hasMasked
        trGdip_DisposeImage(thisBMP, 1)
-    If (PasteInPlaceEraseInitial=1 && allowPreviewThis=1 && previewMode=1 && mustEraseAreaAfter=1)
+    If (PasteInPlaceEraseInitial=1 && previewMode=1 && mustEraseAreaAfter=1)
        PasteInPlaceEraseArea(G2, previewMode)
 
     setWindowTitle(pVwinTitle, 1)
@@ -16557,8 +16538,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
        If (PasteInPlaceCropDo=1 && pPath)
        {
           Gdip_SetPenWidth(pPen1d, imgHUDbaseUnit//11)
-          whichPen := (allowPreviewThis=1) ? pPen1d : pPen4
-          Gdip_DrawPath(G2, whichPen, pPath)
+          Gdip_DrawPath(G2, pPen1d, pPath)
        }
 
        lastInvoked := A_TickCount
@@ -50645,8 +50625,6 @@ MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
     Gui, Add, Checkbox, xs y+7 hp gupdateUIpastePanel Checked%PasteInPlaceAutoExpandIMG% vPasteInPlaceAutoExpandIMG, &Auto-expand canvas to fit image object
     GuiAddSlider("PasteInPlaceBlurAmount", 0,255, 0, "Image blur", "updateUIpastePanel", 1, "xs y+10 w" txtWid2 " hp")
     Gui, Add, Checkbox, x+5 hp gupdateUIpastePanel Checked%PasteInPlaceBlurEdgesSoft% vPasteInPlaceBlurEdgesSoft, &Soft edges
-    Gui, Add, Checkbox, xs y+7 hp gupdateUIpastePanel Checked%forceSlowLivePreviewMode% vforceSlowLivePreviewMode +hwndhTemp, &Force larger-than-viewport preview
-    ToolTip2ctrl(hTemp, "QPV can become utterly slow if this option is activated...")
 
     slimeWid := (PrefsLargeFonts=1) ? 215 : 155
     Gui, Tab, 2 ; crop
