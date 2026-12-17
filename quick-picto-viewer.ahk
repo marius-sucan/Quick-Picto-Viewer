@@ -6266,7 +6266,7 @@ livePreviewsImageEditing(modus:=0, doTimer:=0, hwnd:=0, eventu:=0) {
    }
 }
 
-corelivePreviewsImageEditing(modus:=0) {
+corelivePreviewsImageEditing(modus:=0, noPush:=0) {
    Critical, on
    If (imgEditPanelOpened!=1 || thumbsDisplaying=1)
       Return
@@ -6342,7 +6342,8 @@ corelivePreviewsImageEditing(modus:=0) {
       Gdip_GraphicsClear(2NDglPG)
    }
 
-   r := doLayeredWinUpdate(A_ThisFunc, hGDIwin, 2NDglHDC)
+   If (noPush!=1)
+      r := doLayeredWinUpdate(A_ThisFunc, hGDIwin, 2NDglHDC)
    If (scrollBarHy>0 || scrollBarVx>0)
       Gdip_ResetClip(2NDglPG)
    Return r
@@ -86787,7 +86788,9 @@ drawImgSelectionOnWindow(operation, theMsg:="", colorBox:="", dotActive:="", mai
         Sleep, 0
         startZeit := A_TickCount
         Gdip_SetPenWidth(pPen1d, imgHUDbaseUnit/9)
-        Gdip_GraphicsClear(2NDglPG, "0x00" WindowBGRcolor)
+        oneLayer := (imgEditPanelOpened=1 && (AnyWindowOpen=24 || AnyWindowOpen=31) && freeHandSelectionMode!=1 && doImgEditLivePreview=1) ? 1 : 0
+        If (oneLayer!=1)
+           Gdip_GraphicsClear(2NDglPG, "0x00" WindowBGRcolor)
         objSel.selSmall := ViewPortSelectionManageCoords(mainWidth, mainHeight, prevuDPx, prevuDPy, maxSelX, maxSelY, nImgSelX1, nImgSelY1, nImgSelX2, nImgSelY2, zImgSelX1, zImgSelY1, zImgSelX2, zImgSelY2, imgSelW, imgSelH, imgSelPx, imgSelPy)
         imgSelX1 := nImgSelX1, imgSelY1 := nImgSelY1 
         imgSelX2 := nimgSelX2, imgSelY2 := nimgSelY2 
@@ -86797,6 +86800,12 @@ drawImgSelectionOnWindow(operation, theMsg:="", colorBox:="", dotActive:="", mai
         {
            livePreviewsImageEditing("live-selection")
            Return
+        }
+
+        If (oneLayer=1)
+        {
+           corelivePreviewsImageEditing("live-selection", 1)
+           Gdip_SetPenWidth(pPen1d, imgHUDbaseUnit/9)
         }
         ImgSelPath := VPcreateSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, angleu, isAngleu, mainWidth, mainHeight, 1)
         tooBig := (imgSelW>mainWidth*1.5 && imgSelH>mainHeight*1.5 || imgSelW>mainWidth*2.5 || imgSelH>mainHeight*2.5) ? 1 : 0
@@ -86962,7 +86971,10 @@ drawImgSelectionOnWindow(operation, theMsg:="", colorBox:="", dotActive:="", mai
 
         Gdip_SetClipRect(2NDglPG, 0, 0, mainWidth, mainHeight)
         ; ToolTip, % "br=" A_TickCount - startZeit , , , 2
-        If (imgEditPanelOpened=1 && AnyWindowOpen!=10)
+        If (oneLayer=1)
+        {
+           r2 := doLayeredWinUpdate(A_ThisFunc, hGDIwin, 2NDglHDC)
+        } Else If (imgEditPanelOpened=1 && AnyWindowOpen!=10)
         {
            r2 := doLayeredWinUpdate(A_ThisFunc, hGDIinfosWin, 2NDglHDC)
            livePreviewsImageEditing("live-selection")
