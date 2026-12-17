@@ -495,8 +495,6 @@ The script was run under Wine only to see that every part works; part H cannot r
 
 ## 9. Decisions for you
 
-Answered on 2026-12-16: 1 and 4, the gate and its checkbox removed; 2, A8; 3, always. 5, 6 and 7 are open.
-
 1. **The gate (A1).** Remove it for the plain path at once, or first run the timing script and decide by part B?
 2. **Blend path, zoomed in.** A8 (AHK only, the present functions on the visible part) or C1 (the fill engine, one pass, but the opacity of half-transparent object pixels fades differently in the preview than at Apply on ordinary images)?
 3. **Nearest neighbour for the object (A6).** Always, as the picture is while a panel is open, or only while the mouse button is held, with a smoother frame on release?
