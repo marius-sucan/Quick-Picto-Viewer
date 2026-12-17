@@ -16392,6 +16392,12 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
        Gdip_SetCompositingQuality(G2, 2)
 
     hasPainted := 0
+    If (previewMode=1)
+    {
+       canvasMode := Gdip_GetInterpolationMode(G2)
+       Gdip_SetInterpolationMode(G2, 5) ; InterpolationModeNearestNeighbor
+    }
+
     If (allowPreviewThis=1 && previewMode=1)
     {
        If (validBMP(o_bgrBMP) && currIMGdetails.HasAlpha=1)
@@ -16447,6 +16453,8 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
        Gdip_DeleteBrush(blackBrush)
     }
 
+    If (previewMode=1)
+       Gdip_SetInterpolationMode(G2, canvasMode)
     If (userimgGammaCorrect=1)
        Gdip_SetCompositingQuality(G2, 1)
 
