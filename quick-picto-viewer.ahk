@@ -16417,7 +16417,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
           r1 := trGdip_DrawImage(A_ThisFunc, G2, thisBMP, imgSelPx, imgSelPy,,,,,,, thisOpacity)
           trGdip_DisposeImage(thisBMP)
           hasPainted := 1
-       } Else If validBMP(o_bgrBMP)
+       } Else If (validBMP(o_bgrBMP) && thisBlendMode=1)
           trGdip_DrawImage(A_ThisFunc, G2, o_bgrBMP, imgSelPx, imgSelPy, ResizedW, ResizedH)
     }
 
@@ -16642,12 +16642,19 @@ capIMGdimensionsFormatlimits(typu, keepRatio, ByRef ResizedW, ByRef ResizedH) {
     Return Sqrt(sw * sh)
 }
 
+viewportFrameSerial(newFrame:=0) {
+; counts the frames kept in ViewPortBMPcache, so that what was made from an earlier one is known to be old
+    Static serial := 0
+    If (newFrame=1)
+       serial++
+    Return serial
+}
+
 getImgSelectedAreaEditMode(previewMode, imgSelPx, imgSelPy, oImgW, oImgH, imgSelW, imgSelH, BlurAmount:=0, fimgW:=0, fimgH:=0, allowFX:=1) {
-    Static prevBMPu, prevBlurredBMP, prevState, prevFXid
+    Static prevBlurredBMP, prevFXid
     If (previewMode="kill")
     {
-       prevState := prevFXid := 0
-       prevBMPu := trGdip_DisposeImage(prevBMPu, 1)
+       prevFXid := 0
        prevBlurredBMP := trGdip_DisposeImage(prevBlurredBMP, 1)
        Return
     }
@@ -16663,7 +16670,10 @@ getImgSelectedAreaEditMode(previewMode, imgSelPx, imgSelPy, oImgW, oImgH, imgSel
              Return
 
           trGdip_GetImageDimensions(pBitmap, imgW, imgH)
-          pBitmap := resizeBitmapToGivenRef(pBitmap, 0, obj[4], obj[5], thisImgQuality)
+          If ((imgW!=obj[4] || imgH!=obj[5]) && imgW && imgH && obj[4] && obj[5])
+             xBitmap := trGdip_ResizeBitmap(A_ThisFunc, pBitmap, obj[4], obj[5], 0, thisImgQuality, 0, 0)
+          If validBMP(xBitmap)
+             pBitmap := xBitmap
           ; fnOutputDebug(A_ThisFunc ": "  obj[4] "|" obj[5] "`n" imgW "|" imgH)
           thisu := max(fImgW, fImgH)
           calcIMGdimensions(imgW, imgH, thisu, thisu, ResizedW, ResizedH)
@@ -16682,62 +16692,50 @@ getImgSelectedAreaEditMode(previewMode, imgSelPx, imgSelPy, oImgW, oImgH, imgSel
              zBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, pBitmap, thisX, thisY, imgSelW, imgSelH, 0, 0, 1)
           }
              ; zBitmap := trGdip_ResizeBitmap(A_ThisFunc, pBitmap, fImgW, fImgH, 0, 5)
-          trGdip_DisposeImage(pBitmap, 1)
+          trGdip_DisposeImage(xBitmap, 1)
           If (allowFX=1)
              zBitmap := applyVPeffectsOnBMP(zBitmap)
           Return zBitmap
        }
 
-       trGdip_GetImageDimensions(useGdiBitmap(), aimgW, aimgH)
        If (allowFX=1)
           thisFXid := decideGDIPimageFX(matrix, imageAttribs, pEffect)
        Else
           thisFXid := "a"
-       ; ToolTip, % thisFXid "`n" matrix , , , 2
-       thisFXid .= (BlurAmount>1) ? "." BlurAmount zoomLevel : "."
-       thisFXid .= "Z" FlipImgH FlipImgV IMGresizingMode imageAlignVPtopLeft zoomLevel prevDestPosX prevDestPosY mainWidth mainHeight useGdiBitmap() prevResizedVPimgW prevResizedVPimgH PasteInPlaceAdaptMode fImgW fImgH aimgW aimgH
-       ; zPx := (selDotX<0 && selDotAx>mainWidth) ? 0 : imgSelPx
-       ; zPy := (selDotY<0 && selDotAy>mainHeight) ? 0 : imgSelPy
-       thisState := "a" imgSelPx imgSelPy imgSelW imgSelH fImgW fImgH currentFileIndex getIDimage(currentFileIndex) oImgW oImgH currentUndoLevel currentSelUndoLevel FlipImgH FlipImgV IMGresizingMode imageAlignVPtopLeft zoomLevel prevDestPosX prevDestPosY mainWidth mainHeight useGdiBitmap() prevResizedVPimgW prevResizedVPimgH PasteInPlaceAdaptMode undoLevelsRecorded UserMemBMP ViewPortBMPcache aimgW aimgH
-       ; ToolTip, % thisState , , , 2
-       If (thisFXid=prevFXid && thisState=prevState && validBMP(prevBMPu))
+
+       If !validBMP(ViewPortBMPcache)
        {
           Gdip_DisposeEffect(pEffect)
           Gdip_DisposeImageAttributes(imageAttribs)
-          newBitmap := trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
-          Return newBitmap
+          prevFXid := ""
+          Return
        }
 
-       prevBMPu := trGdip_DisposeImage(prevBMPu, 1)
-       If (thisFXid!=prevFXid || !validBMP(prevBlurredBMP))
+       thisBMP := ViewPortBMPcache
+       If (pEffect || imageAttribs || BlurAmount>1)
        {
-          prevBlurredBMP := trGdip_DisposeImage(prevBlurredBMP, 1)
-          If validBMP(ViewPortBMPcache)
+          thisFXid .= "." BlurAmount "Z" viewportFrameSerial()
+          If (thisFXid!=prevFXid || !validBMP(prevBlurredBMP))
           {
+             prevBlurredBMP := trGdip_DisposeImage(prevBlurredBMP, 1)
              prevBlurredBMP := trGdip_CloneBitmap(A_ThisFunc, ViewPortBMPcache)
-          } Else
-          {
-             Gdip_DisposeEffect(pEffect)
-             Gdip_DisposeImageAttributes(imageAttribs)
-             prevFXid := prevState := ""
-             Return
-          }
-
-          If validBMP(prevBlurredBMP)
-          {
-             If (pEffect && allowFX=1)
+             If !validBMP(prevBlurredBMP)
              {
-                Gdip_BitmapApplyEffect(prevBlurredBMP, pEffect)
                 Gdip_DisposeEffect(pEffect)
+                Gdip_DisposeImageAttributes(imageAttribs)
+                prevFXid := ""
+                Return
              }
 
-             If (imageAttribs && allowFX=1)
+             If pEffect
+                Gdip_BitmapApplyEffect(prevBlurredBMP, pEffect)
+
+             If imageAttribs
              {
                 G2 := trGdip_GraphicsFromImage(A_ThisFunc, prevBlurredBMP, 3)
                 If G2
                    r1 := trGdip_DrawImage(A_ThisFunc, G2, prevBlurredBMP,,,,,,,,,,, imageAttribs)
                 Gdip_DeleteGraphics(G2)
-                Gdip_DisposeImageAttributes(imageAttribs)
              }
 
              If (BlurAmount>1)
@@ -16746,23 +16744,18 @@ getImgSelectedAreaEditMode(previewMode, imgSelPx, imgSelPy, oImgW, oImgH, imgSel
                 QPV_BlurBitmapFilters(prevBlurredBMP, BlurAmount, BlurAmount, 0)
              }
              prevFXid := thisFXid
-          } Else
-          {
-             Gdip_DisposeImageAttributes(imageAttribs)
-             Gdip_DisposeEffect(pEffect)
-             prevFXid := prevState := ""
-             Return
           }
-       } Else
-       {
-          Gdip_DisposeImageAttributes(imageAttribs)
-          Gdip_DisposeEffect(pEffect)
+          thisBMP := prevBlurredBMP
        }
 
-       thisBMP := prevBlurredBMP
+       Gdip_DisposeEffect(pEffect)
+       Gdip_DisposeImageAttributes(imageAttribs)
        zBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, thisBMP, imgSelPx, imgSelPy, imgSelW, imgSelH, 0, 0, 1)
-       If validBMP(prevBlurredBMP)
+       If (minimizeMemUsage=1)
+       {
           prevBlurredBMP := trGdip_DisposeImage(prevBlurredBMP, 1)
+          prevFXid := ""
+       }
 
        ; ToolTip, % zBitmap "==" imgSelPx "==" imgSelPy "`n" imgSelW "--" imgSelH , , , 2
        ; ToolTip, % w "=" h "`n" fImgW "=" fImgH "`n" imgSelW "=" imgSelH , , , 2
@@ -16783,8 +16776,6 @@ getImgSelectedAreaEditMode(previewMode, imgSelPx, imgSelPy, oImgW, oImgH, imgSel
 
        fnOutputDebug("redraw: " A_ThisFunc)
        ; SoundBeep 400,90
-       prevState := (minimizeMemUsage=1) ? 0 : thisState
-       prevBMPu := (minimizeMemUsage=1) ? 0 : trGdip_CloneBitmap(A_ThisFunc, zBitmap)
        Return zBitmap
     }
 
@@ -87110,6 +87101,7 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
 
        ViewPortBMPcache := trGdip_DisposeImage(ViewPortBMPcache, 1)
        ViewPortBMPcache := trGdip_CreateBitmapFromHBITMAP(A_ThisFunc, glHbitmap)
+       viewportFrameSerial(1)
        prevVPcacheID := thisVPcacheID
        prevVPcacheLowQ := wantsLowQ
        lowQframe := wantsLowQ
@@ -87294,7 +87286,7 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
    If (DestPosX="last")
    {
       If validBMP(vpCacheBmp)
-         Return [trGdip_CloneBitmap(A_ThisFunc, vpCacheBmp), tdpX, tdpY, timgW, timgH, wasEntireX, wasEntireY]
+         Return [vpCacheBmp, tdpX, tdpY, timgW, timgH, wasEntireX, wasEntireY]
       Else
          prevState := vpCacheBmp := ""
       Return vpCacheBmp
