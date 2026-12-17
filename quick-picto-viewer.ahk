@@ -16435,7 +16435,17 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     isPart := (previewMode=1 && validBMP(bgrBMP) && thisBlendMode>1) ? 1 : 0
     If (alphaMaskingMode>1 && !viewportQPVimage.imgHandle && previewMode=1 && (thisBlendMode>1 || brushingMode=1))
     {
-       If (hasVisible=1)
+       If (hasVisible=1 && brushingMode=1)
+       {
+          trGdip_GetImageDimensions(userAlphaMaskBmpPainted, zImgW, zImgH)
+          maskX := clampInRange(Round(sX*zImgW/oImgW), 0, zImgW - 1)
+          maskY := clampInRange(Round(sY*zImgH/oImgH), 0, zImgH - 1)
+          maskW := clampInRange(Round((sX + sW)*zImgW/oImgW), maskX + 1, zImgW) - maskX
+          maskH := clampInRange(Round((sY + sH)*zImgH/oImgH), maskY + 1, zImgH) - maskY
+          maskRect := trGdip_CloneBitmapArea(A_ThisFunc, userAlphaMaskBmpPainted, maskX, maskY, maskW, maskH)
+          maskPart := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, maskRect, dW, dH, 0, 0, maskW, maskH)
+          trGdip_DisposeImage(maskRect, 1)
+       } Else If (hasVisible=1)
        {
           maskBMP := generateAlphaMaskBitmap(clipBMP, previewMode, 0, 0, 0, 0, 0, 1, 1)
           maskPart := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, maskBMP, dW, dH, sX, sY, sW, sH)
