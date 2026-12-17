@@ -15559,6 +15559,33 @@ OpenCV_GdipResizeBitmap(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, Inte
     Return r
 }
 
+OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh) {
+; The given rect of a GDI+ bitmap resized with OpenCV, by nearest neighbour on pixel centres, into a new
+; 32-ARGB bitmap: the pixels are picked whole, so their alpha stays straight for the DLL's blend and mask passes.
+    initQPVmainDLL()
+    If (!qpvMainDll || !validBMP(pBitmap) || rw<1 || rh<1 || resizedW<1 || resizedH<1)
+       Return
+
+    newBitmap := trGdip_CreateBitmap(funcu, resizedW, resizedH, "0x26200A") ; PixelFormat32bppARGB
+    If !validBMP(newBitmap)
+       Return
+
+    E1 := trGdip_LockBits(pBitmap, rx, ry, rw, rh, stride, iScan, iData, 1) ; ImageLockModeRead
+    E2 := trGdip_LockBits(newBitmap, 0, 0, resizedW, resizedH, mStride, mScan, mData, 2) ; ImageLockModeWrite
+    If (!E1 && !E2 && stride>0 && mStride>0)
+       r := DllCall("qpvmain.dll\openCVresizeBitmapExtended", "UPtr", iScan, "UPtr", mScan, "Int", rw, "Int", rh, "Int", stride, "Int", 0, "Int", 0, "Int", rw, "Int", rh, "Int", resizedW, "Int", resizedH, "Int", mStride, "Int", 32, "Int", 6) ; cv::INTER_NEAREST_EXACT
+
+    If !E1
+       Gdip_UnlockBits(pBitmap, iData)
+    If !E2
+       Gdip_UnlockBits(newBitmap, mData)
+    If (r=1)
+       Return newBitmap
+
+    addJournalEntry(A_ThisFunc "() invoked by " funcu "() failed to resize the bitmap rect")
+    trGdip_DisposeImage(newBitmap, 1)
+}
+
 OpenCV_FimToneMapping(hFIFimgA, algo, paramA, paramB, paramC, paramD, altExpo) {
 ; apply tone mapping on HDR image using OpenCV instead of FreeImage. It is much faster.
 
@@ -16284,6 +16311,9 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     If (VPmpx>530 && previewMode=1)
        allowPreviewThis := 0
 
+    If (previewMode=1)
+       hasVisible := visiblePartOfScaledBitmap(imgSelPx, imgSelPy, ResizedW, ResizedH, oImgW, oImgH, mainWidth, mainHeight, sX, sY, sW, sH, dX, dY, dW, dH)
+
     If (brushingMode=1 && previewMode=1)
     {
        trGdip_GetImageDimensions(userAlphaMaskBmpPainted, zImgW, zImgH)
@@ -16311,12 +16341,12 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
 
     If ((thisBlendMode>1 && allowPreviewThis=1) || (userimgGammaCorrect=1 && previewMode=1 && PasteInPlaceEraseInitial=0 && allowPreviewThis=1))
     {
-       If (thisBlendMode=25)
+       If (thisBlendMode=25 || previewMode=1 && hasVisible!=1)
           o_bgrBMP := ""
        Else If (currIMGdetails.HasAlpha=1 && previewMode=1 && thisBlendMode>1 && !viewportQPVimage.imgHandle)
-          o_bgrBMP := getImgOriginalSelectedAreaEdit(2, imgSelPx, imgSelPy, ResizedW, ResizedH, mainWidth, mainHeight, 1)
+          o_bgrBMP := getImgOriginalSelectedAreaEdit(2, dX, dY, dW, dH, mainWidth, mainHeight, 1)
        Else If (previewMode=1)
-          o_bgrBMP := getImgSelectedAreaEditMode(previewMode, imgSelPx, imgSelPy, oImgW, oImgH, ResizedW, ResizedH, 0, ResizedW, ResizedH)
+          o_bgrBMP := getImgSelectedAreaEditMode(previewMode, dX, dY, dW, dH, dW, dH, 0, dW, dH)
        Else
           o_bgrBMP := Gdip_CloneBmpCoreArea(A_ThisFunc, whichBitmap, imgSelPx, imgSelPy, ResizedW, ResizedH, 0, 0, 1)
     }
@@ -16324,8 +16354,16 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     thisImgQuality := (userimgQuality=1 && previewMode!=1) ? 3 : 5
     If (thisBlendMode>1 && allowPreviewThis=1 && thisBlendMode!=25)
     {
-       clipBMP := resizeBitmapToGivenRef(clipBMP, 0, ResizedW, ResizedH, thisImgQuality)
-       o_bgrBMP := resizeBitmapToGivenRef(o_bgrBMP, 0, ResizedW, ResizedH, thisImgQuality)
+       If (previewMode=1)
+       {
+          topBMP := validBMP(o_bgrBMP) ? OpenCV_GdipResizeBitmapARGB(A_ThisFunc, clipBMP, dW, dH, sX, sY, sW, sH) : ""
+       } Else
+       {
+          clipBMP := resizeBitmapToGivenRef(clipBMP, 0, ResizedW, ResizedH, thisImgQuality)
+          o_bgrBMP := resizeBitmapToGivenRef(o_bgrBMP, 0, ResizedW, ResizedH, thisImgQuality)
+          topBMP := clipBMP
+       }
+
        BlurAmount := (testSelectOutsideImgEntirely(useGdiBitmap()) || viewportQPVimage.imgHandle) ? 0 : blr[PasteInPlaceGlassy]
        If (previewMode=1)
        {
@@ -16354,8 +16392,11 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
              setWindowTitle("Applying blending mode")
           thisStartZeit := A_TickCount
           zopa := (PasteInPlaceOpacity>255) ? 0 : 255 - PasteInPlaceOpacity
-          zr := QPV_BlendBitmaps(bgrBMP, clipBMP, thisBlendMode - 1, BlendModesPreserveAlpha, BlendModesFlipped, userimgGammaCorrect, 0, zopa)
+          zr := QPV_BlendBitmaps(bgrBMP, topBMP, thisBlendMode - 1, BlendModesPreserveAlpha, BlendModesFlipped, userimgGammaCorrect, 0, zopa)
        }
+
+       If (previewMode=1)
+          trGdip_DisposeImage(topBMP, 1)
     }
 
     ; trGdip_GetImageDimensions(clipBMP, gimgW, gimgH)
@@ -16363,7 +16404,43 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     ; fnOutputDebug("[" clipBMP "] " gImgW "==" gImgH " | [" bgrBMP "] "  wgImgW "==" wgImgH " | [" o_bgrBMP "] " dgImgW "==" dgImgH " | [target] " ResizedW "==" ResizedH)
     hasMasked := 0
     thisBMP := (validBMP(bgrBMP) && thisBlendMode>1) ? bgrBMP : trGdip_CloneBitmap(A_ThisFunc, clipBMP)
-    If (alphaMaskingMode>1 && !viewportQPVimage.imgHandle && (thisBlendMode>1 || brushingMode=1 && previewMode=1))
+    isPart := (previewMode=1 && validBMP(bgrBMP) && thisBlendMode>1) ? 1 : 0
+    If (alphaMaskingMode>1 && !viewportQPVimage.imgHandle && previewMode=1 && (thisBlendMode>1 || brushingMode=1))
+    {
+       If (hasVisible=1)
+       {
+          maskBMP := generateAlphaMaskBitmap(clipBMP, previewMode, 0, 0, 0, 0, 0, 1, 1)
+          maskPart := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, maskBMP, dW, dH, sX, sY, sW, sH)
+          If (minimizeMemUsage=1)
+             trGdip_DisposeImage(maskBMP, 1)
+       }
+
+       If (isPart!=1 && validBMP(maskPart))
+       {
+          newBitmap := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, thisBMP, dW, dH, sX, sY, sW, sH)
+          If validBMP(newBitmap)
+          {
+             trGdip_DisposeImage(thisBMP, 1)
+             thisBMP := newBitmap
+             isPart := 1
+          }
+       }
+
+       If (isPart=1 && validBMP(maskPart) && validBMP(o_bgrBMP))
+       {
+          newBitmap := trGdip_CloneBitmap(A_ThisFunc, o_bgrBMP)
+          If QPV_MergeBitmapsWithMask(newBitmap, thisBMP, maskPart, alphaMaskColorReversed, 0, 0, previewMode)
+          {
+             trGdip_DisposeImage(thisBMP, 1)
+             thisBMP := newBitmap
+             hasMasked := 1
+          } Else
+             trGdip_DisposeImage(newBitmap, 1)
+       } Else If (isPart=1 && validBMP(maskPart))
+          hasMasked := QPV_SetBitmapAsAlphaChannel(thisBMP, maskPart, alphaMaskColorReversed, alphaMaskReplaceMode)
+
+       trGdip_DisposeImage(maskPart, 1)
+    } Else If (alphaMaskingMode>1 && !viewportQPVimage.imgHandle && thisBlendMode>1)
     {
        thisStartZeit := A_TickCount
        If (thisBlendMode=1 || thisBlendMode=25)
@@ -16403,22 +16480,23 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
        If (validBMP(o_bgrBMP) && currIMGdetails.HasAlpha=1)
        {
           Gdip_FillRectangle(G2, GDIPbrushHatch, imgSelPx, imgSelPy, ResizedW, ResizedH)
-          thisBMP := resizeBitmapToGivenRef(thisBMP, 0, ResizedW, ResizedH, thisImgQuality)
-          o_bgrBMP := resizeBitmapToGivenRef(o_bgrBMP, 0, ResizedW, ResizedH, thisImgQuality)
           ; trGdip_GetImageDimensions(o_bgrBMP, kw, kh)
           ; trGdip_GetImageDimensions(thisBMP, mw, mh)
           ; thisOpacity := (PasteInPlaceOpacity>255) ? 0 : 255 - PasteInPlaceOpacity
           ; r1 := QPV_MergeBitmapsWithMask(thisBMP, o_bgrBMP, 0, 0, thisOpacity)
           ; ToolTip, % "hmm="  "|" kw "|" kh "`n" mw "|" mh "`n" ResizedW "|" ResizedH , , , 2
           If (thisBlendMode!=25)
-             r1 := trGdip_DrawImage(A_ThisFunc, G2, o_bgrBMP, imgSelPx, imgSelPy)
+             r1 := trGdip_DrawImage(A_ThisFunc, G2, o_bgrBMP, dX, dY)
 
           thisOpacity := (PasteInPlaceOpacity>255 || thisBlendMode>1) ? 1 : PasteInPlaceOpacity/255
-          r1 := trGdip_DrawImage(A_ThisFunc, G2, thisBMP, imgSelPx, imgSelPy,,,,,,, thisOpacity)
+          If (isPart=1)
+             r1 := trGdip_DrawImage(A_ThisFunc, G2, thisBMP, dX, dY,,,,,,, thisOpacity)
+          Else
+             r1 := drawBitmapVisiblePart(A_ThisFunc, G2, thisBMP, imgSelPx, imgSelPy, ResizedW, ResizedH, mainWidth, mainHeight, thisOpacity)
           trGdip_DisposeImage(thisBMP)
           hasPainted := 1
        } Else If (validBMP(o_bgrBMP) && thisBlendMode=1)
-          trGdip_DrawImage(A_ThisFunc, G2, o_bgrBMP, imgSelPx, imgSelPy, ResizedW, ResizedH)
+          trGdip_DrawImage(A_ThisFunc, G2, o_bgrBMP, dX, dY)
     }
 
     setWindowTitle("Scaling image to selection area")
@@ -16438,7 +16516,9 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
           Gdip_FillRectangle(G2, GDIPbrushHatch, imgSelPx, imgSelPy, ResizedW, ResizedH)
        }
        ; ToolTip, % validBMP(o_bgrBMP) " | " hasPainted  " opacity=" thisOpacity , , , 2
-       If (previewMode=1)
+       If (previewMode=1 && isPart=1)
+          r1 := trGdip_DrawImage(A_ThisFunc, G2, thisBMP, dX, dY,,,,,,, thisOpacity)
+       Else If (previewMode=1)
           r1 := drawBitmapVisiblePart(A_ThisFunc, G2, thisBMP, imgSelPx, imgSelPy, ResizedW, ResizedH, mainWidth, mainHeight, thisOpacity)
        Else
           r1 := trGdip_DrawImage(A_ThisFunc, G2, thisBMP, imgSelPx, imgSelPy, ResizedW, ResizedH, , , , , thisOpacity)
