@@ -48456,25 +48456,12 @@ UItriggerBrushUpdate(actu:="noPreview", delayu:=100) {
    }
 }
 
-createBrushShapePath(brushSize, tkX, tkY, thisAR, angleu, obju:=0) {
+createBrushShapePath(brushSize, tkX, tkY, thisAR, angleu) {
    If (brushSize=1)
       brushSize := 1.25
 
-   If (obju.arVP!=obju.arImg && IsObject(obju))
-   {
-      mustRotate := (angleu!=0 && thisAR!=0) ? 1 : 0
-      brushSizeW := Round(brushSize * (obju.imgW / obju.pVPimgW), 5)
-      brushSizeH := Round(brushSize * (obju.imgH / obju.pVPimgH), 5)
-      brushSize := 0 ; max(brushSizeW, brushSizeH)
-      ; ToolTip, % brushSize "||" brImgSelW "|" brImgSelH , , , 2
-      ; brimgSelPx := 0 - Round(brushSize/2 - brImgSelW/2)
-      ; brimgSelPy := 0 - Round(brushSize/2 - brImgSelH/2)
-      ; ToolTip, % arVP "|" arImg "`n" scfX "|" scfY "|" brushSize , , , 2
-   } Else
-   {
-      mustRotate := (angleu!=0 && brushSize>1 && thisAR!=0) ? 1 : 0
-      brushSizeW := brushSizeH := brushSize
-   }
+   mustRotate := (angleu!=0 && brushSize>1 && thisAR!=0) ? 1 : 0
+   brushSizeW := brushSizeH := brushSize
 
    thisAR := 1 - Abs(thisAR)/105
    brImgSelW := (BrushToolAspectRatio>0) ? brushSizeW * thisAR : brushSizeW
