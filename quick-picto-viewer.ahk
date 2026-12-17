@@ -84171,77 +84171,48 @@ ActDrawAlphaMaskBrushNow() {
 
    whichBitmap := userAlphaMaskBmpPainted
    trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
-   o_startToolColor := startToolColor := (BrushToolUseSecondaryColor=1) ? BrushToolBcolor : BrushToolAcolor
-   thisMainOpacity := (BrushToolUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity
-   If (BrushToolOverDraw=1)
-      thisMainOpacity := thisMainOpacity//2 + 1
-
-   thisHexOpacity := Format("{1:#x}", thisMainOpacity)
    pDPX := viewportDynamicOBJcoords.x,     pDPY := viewportDynamicOBJcoords.y
    pVPimgW := viewportDynamicOBJcoords.w,  pVPimgH := viewportDynamicOBJcoords.h
+   If (pVPimgW<1 || pVPimgH<1)
+      Return
+
+   ; 3 = ImageLockModeRead | ImageLockModeWrite ; 0x26200A = PixelFormat32bppARGB
+   E1 := trGdip_LockBits(whichBitmap, 0, 0, 1, 1, imgPitch, imgBits, imgData, 3, "0x26200A")
+   If E1
+      Return msgBeepTimer("ERROR: Unable to lock bitmap data. Failure occurred in " A_ThisFunc "()")
+
+   Gdip_UnlockBits(whichBitmap, imgData)
+   thisUseSecondaryColor := GetKeyState("Ctrl", "P") ? !BrushToolUseSecondaryColor : BrushToolUseSecondaryColor
+   startToolColor := (thisUseSecondaryColor=1) ? BrushToolBcolor : BrushToolAcolor
+   thisOpacity := (thisUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity
    MouseCoords2Image(mX, mY, 0, pDPX, pDPY, pVPimgW, pVPimgH, kX, kY, whichBitmap, 1, imgW, imgH)
    oMx := kX, oMy := kY
    brushSize := (BrushToolDoubleSize=1) ? BrushToolSize*2 : BrushToolSize
-   arVP := Round(pVPimgW / pVPimgH, 2)
-   arImg := Round(imgW / imgH, 2)
 
-   ; create base brush element / bitmap
-   If (BrushToolType>1) ; soft edges
-   {
-      brushu := createGradientBrushBitmap(startToolColor, 101 - BrushToolSoftness, brushSize, BrushToolAngle + 180, BrushToolAspectRatio)
-      If (arVP!=arImg)
-      {
-         scfX := Round(brushSize * (imgW / pVPimgW))
-         scfY := Round(brushSize * (imgH / pVPimgH))
-         brushu := resizeBitmapToGivenRef(brushu, 0, scfX, scfY, 5, 0)
-         brushSize := max(scfX, scfY)
-         abrush := trGdip_CreateBitmap(A_ThisFunc, brushSize, brushSize)
-         If validBMP(abrush)
-         {
-            pGU := Gdip_GraphicsFromImage(abrush)
-            Gdip_GraphicsClear(pGU, "0xFF" Gdip_GetPixelColor(brushu, 1, 1, 4))
-            ppx := Round(brushSize/2 - scfX/2)
-            ppy := Round(brushSize/2 - scfY/2)
-            Gdip_DrawImage(pGU, brushu, ppx, ppy, scfX, scfY)
-            Gdip_DeleteGraphics(pGU)
-            trGdip_DisposeImage(brushu)
-            brushu := abrush
-         }
-         ; ToolTip, % arVP "|" arImg "`n" scfX "|" scfY "|" brushSize , , , 2
-      }
-   } Else
-   {
-      ; simple solid
-      gdipbrushu := Gdip_BrushCreateSolid(thisHexOpacity startToolColor)
-      objuAR := []
-      objuAR.arVP := arVP
-      objuAR.arImg := arImg
-      objuAR.imgW := imgW
-      objuAR.imgH := imgH
-      objuAR.pVPimgW := pVPimgW
-      objuAR.pVPimgH := pVPimgH
-   }
-
-   If (!validBMP(brushu) && BrushToolType>1)
-   {
-      addJournalEntry("ERROR: no brush image. Failure occurred in " A_ThisFunc "()")
-      Return
-   }
-
+   ; the brush ellipse as outlined in the viewport, brought to the mask's pixels
+   sclX := imgW / pVPimgW
+   sclY := imgH / pVPimgH
+   vpRadius := brushSize * (1/sclX + 1/sclY) / 4
+   thisAR := 1 - Abs(BrushToolAspectRatio)/105
+   radiusA := (BrushToolAspectRatio>0) ? vpRadius * thisAR : vpRadius
+   radiusB := (BrushToolAspectRatio<0) ? vpRadius * thisAR : vpRadius
+   thisAngle := (BrushToolAngle + 180) * 0.01745329252
+   cosA := Cos(thisAngle)
+   sinA := Sin(thisAngle)
+   c11 := sclX**2 * ((radiusA * cosA)**2 + (radiusB * sinA)**2)
+   c22 := sclY**2 * ((radiusA * sinA)**2 + (radiusB * cosA)**2)
+   c12 := sclX * sclY * (radiusA**2 - radiusB**2) * sinA * cosA
+   axisMid := (c11 + c22)/2
+   axisDiff := Sqrt(((c11 - c22)/2)**2 + c12**2)
+   brushSize := Max(2, Round(2 * Sqrt(axisMid + axisDiff)))
+   dllAspectRatio := -105 * (1 - Min(1, 2 * Sqrt(Max(0, axisMid - axisDiff)) / brushSize))
+   ; the locked rows are top-down, the DLL's are bottom-up: it takes the mirrored angle
+   dllAngle := -MouseDeltaAngle180(0, 0, c11 - c22, 2*c12) / 2
+   thisBrushType := (BrushToolType>1) ? 2 : 1
+   thisSoftness := (BrushToolType>1) ? BrushToolSoftness : 1
+   colorARGB := "0xFF" startToolColor
+   dllRad := brushSize//2 + 3
    imgIndexEditing := currentFileIndex
-   thisQuality := (BrushToolType>5) ? 6 : 5
-   Gu := trGdip_GraphicsFromImage(A_ThisFunc, whichBitmap, thisQuality)
-   If !Gu
-   {
-      trGdip_DisposeImage(brushu, 1)
-      If gdipbrushu
-         Gdip_DeleteBrush(gdipbrushu)
-      addJournalEntry("ERROR: failed to create graphics object on " whichBitmap ". Failure occurred in " A_ThisFunc "()")
-      Return
-   }
-
-   Gdip_SetPixelOffsetMode(Gu, 2)
-   thisOpacity := (BrushToolUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity
    Gdip_GraphicsClear(2NDglPG, "0x00" WindowBgrColor)
    r2 := doLayeredWinUpdate(A_ThisFunc, hGDIinfosWin, 2NDglHDC)
    If ((A_TickCount - lastInvoked>250) && preventUndoLevels!=1)
@@ -84265,6 +84236,7 @@ ActDrawAlphaMaskBrushNow() {
       prevMX := prevMY := 0
 
    offX := offY := 0
+   DllCall("qpvmain.dll\ResetBrushOpacityMap")
    whileLoopExec := 1
    While, (determineLClickState()=1 || A_Index<2)
    {
@@ -84340,32 +84312,51 @@ ActDrawAlphaMaskBrushNow() {
             }
 
             offX := oMx - tkX, offY := oMy - tkY
-            ; draw the brushes into main image [ whichBitmap - Gu ]
-            If (BrushToolType=1)
+            lockX := Max(0, Floor(tkX - dllRad))
+            lockY := Max(0, Floor(tkY - dllRad))
+            lockW := Min(imgW - lockX, 2 * dllRad)
+            lockH := Min(imgH - lockY, 2 * dllRad)
+            If (lockW>0 && lockH>0)
             {
-               ; draw simple brush
-               tmpPath := createBrushShapePath(brushSize, tkX, tkY, BrushToolAspectRatio, BrushToolAngle + 180, objuAR)
-               Gdip_FillPath(Gu, gdipbrushu, tmpPath)
-               If (BrushToolOverDraw=0)
-                  Gdip_SetClipPath(Gu, tmpPath, 4)
-               Gdip_DeletePath(tmpPath)
-            } Else
-            {
-               ; soft brush
-               tzGdip_DrawImage(Gu, brushu, tkX - brushSize//2, tkY - brushSize//2, brushSize, brushSize, 0, 0, brushSize, brushSize, thisOpacity/255)
+               E1 := trGdip_LockBits(whichBitmap, lockX, lockY, lockW, lockH, imgPitch, imgBits, imgData, 3, "0x26200A")
+               If !E1
+               {
+                  rr := DllCall("qpvmain.dll\PaintBrushLarge"
+                     , "UPtr", Round(imgBits - lockY * imgPitch - lockX * 4)
+                     , "int", imgW
+                     , "int", imgH
+                     , "int", imgPitch
+                     , "int", 32
+                     , "int", thisBrushType
+                     , "double", tkX - 0.5
+                     , "double", imgH - 0.5 - tkY
+                     , "int", brushSize
+                     , "int", thisSoftness
+                     , "double", dllAngle
+                     , "double", dllAspectRatio
+                     , "int", colorARGB
+                     , "int", Round(thisOpacity)
+                     , "int", 0                                            ; blend mode
+                     , "double", 0, "double", 0, "UPtr", 0, "int", 0       ; cloner
+                     , "int", 0, "int", 0, "int", 0, "int", 0              ; keep alpha, selection, gamma, flip
+                     , "int", 1                                            ; bulge / pinch
+                     , "int", 0, "int", 0, "int", 0, "int", 0, "int", 0    ; effects
+                     , "UPtr", 0, "int", 0, "int", 0, "int", 0, "int", 0   ; texture
+                     , "int", BrushToolOverDraw
+                     , "int", lockX
+                     , "int", lockY
+                     , "int", lockW
+                     , "int", lockH)
+                  If !rr
+                     fnOutputDebug("An error occurred in calling PaintBrushLarge() from the QPV DLL.")
+                  Gdip_UnlockBits(whichBitmap, imgData)
+               }
             }
 
-            ; tzGdip_DrawImageFast(Gu, brushu[1], tkX - BrushToolSize//2, tkY - BrushToolSize//2)
             If (BrushToolDryingRate>0) && (A_TickCount - dryZeit>dryRateZeit)
             {
                dryZeit := A_TickCount
                thisOpacity -= thisDryRate
-               If (BrushToolType=1)
-               {
-                  Gdip_DeleteBrush(gdipbrushu)
-                  thisHexOpacity := Format("{1:#x}", thisOpacity)
-                  gdipbrushu := Gdip_BrushCreateSolid(thisHexOpacity startToolColor)
-               }
             }
             thisZeit := A_TickCount
             ; ToolTip, % A_TickCount - thisZeit , , , 2
@@ -84384,10 +84375,7 @@ ActDrawAlphaMaskBrushNow() {
    } ; while-loop end
 
    whileLoopExec := 0
-   Gdip_DeleteGraphics(Gu)
-   trGdip_DisposeImage(brushu, 1)
-   If gdipbrushu
-      Gdip_DeleteBrush(gdipbrushu)
+   DllCall("qpvmain.dll\ResetBrushOpacityMap")
 
    MouseMoveResponder()
    ; liveDrawingBrushTool := 0
