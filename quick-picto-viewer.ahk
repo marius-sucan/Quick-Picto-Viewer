@@ -18430,17 +18430,19 @@ InsertTextSelectedArea() {
 
 livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
     Critical, on
-    Static lastInvoked := 1, prevBMPu, prevState, scaleuPreview := 1, skippedLines := 0, prevBase, prevPos
+    Static lastInvoked := 1, prevBMPu, prevState, scaleuPreview := 1, skippedLines := 0, prevBase, prevPos, prevTurnBMP, prevTurnAngle
     If (actionu="kill")
     {
        coreInsertTextInAreaBox(0, "kill", 0, 1, 0, 0)
        realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
        prevBMPu := trGdip_DisposeImage(prevBMPu, 1)
+       prevTurnBMP := trGdip_DisposeImage(prevTurnBMP, 1)
        prevState := 0
        Return
     } Else If (actionu="soft-kill")
     {
        prevBMPu := trGdip_DisposeImage(prevBMPu, 1)
+       prevTurnBMP := trGdip_DisposeImage(prevTurnBMP, 1)
        prevState := 0
        Return
     } 
@@ -18468,9 +18470,14 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
     thisState := baseState thisPos
     posMoved := (thisPos!=prevPos) ? 1 : 0
     prevPos := thisPos
+    thisRotation := (TextInAreaVerticalia=1) ? VPselRotation + 90 : VPselRotation
+    If (viewportQPVimage.imgHandle)
+       thisRotation := (TextInAreaVerticalia=1) ? 90 : 0
+
     If (((A_TickCount - lastInvoked < 50) || (thisState==prevState) || (posMoved=1 && baseState==prevBase)) && validBMP(prevBMPu))
     {
-       textBoxu := trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
+       turnedHit := (thisRotation>0 && thisRotation=prevTurnAngle && validBMP(prevTurnBMP)) ? 1 : 0
+       textBoxu := trGdip_CloneBitmap(A_ThisFunc, (turnedHit=1) ? prevTurnBMP : prevBMPu)
        If !(thisState==prevState)
           mustGoTimer := (posMoved=1 && baseState==prevBase) ? 2 : 1
     } Else
@@ -18485,6 +18492,7 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
        If validBMP(obju[1])
        {
           trGdip_DisposeImage(prevBMPu, 1)
+          prevTurnBMP := trGdip_DisposeImage(prevTurnBMP, 1)
           textBoxu := Gdip_CloneBmpCoreArea(A_ThisFunc, obju[1], obju[2], obju[3], obju[4], obju[5],,, 1)
           trGdip_DisposeImage(obju[1], 1)
           scaleuPreview := obju[6]
@@ -18501,17 +18509,25 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
     trGdip_GetImageDimensions(useGdiBitmap(), thisW, thisH)
     objSel := ViewPortSelectionManageCoords(mainWidth, mainHeight, prevDestPosX, prevDestPosY, thisW, thisH, nImgSelX1, nImgSelY1, nImgSelX2, nImgSelY2, zImgSelX1, zImgSelY1, zImgSelX2, zImgSelY2, imgSelW, imgSelH, imgSelPx, imgSelPy)
     trGdip_GetImageDimensions(textBoxu, onImgW, onImgH)
-    thisRotation := (TextInAreaVerticalia=1) ? VPselRotation + 90 : VPselRotation
-    If (viewportQPVimage.imgHandle)
-       thisRotation := (TextInAreaVerticalia=1) ? 90 : 0
-
     Gdip_GetRotatedDimensions(onImgW, onImgH, thisRotation, rrImgW, rrImgH)
     mpx := Round((rrImgW * rrImgH)/1000000, 1)
     If (thisRotation>0)
     {
        zz := 1
-       xBitmap := trGdip_RotateBitmapAtCenter(A_ThisFunc, textBoxu, thisRotation, "-", 5, 0, 1)
-       pkpl := (xbitmap="ok") ? textBoxu : xBitmap
+       If (turnedHit=1)
+       {
+          pkpl := textBoxu
+       } Else
+       {
+          xBitmap := trGdip_RotateBitmapAtCenter(A_ThisFunc, textBoxu, thisRotation, "-", 5, 0, 1)
+          pkpl := (xbitmap="ok") ? textBoxu : xBitmap
+          prevTurnBMP := trGdip_DisposeImage(prevTurnBMP, 1)
+          If validBMP(pkpl)
+             prevTurnBMP := trGdip_CloneBitmap(A_ThisFunc, pkpl)
+
+          prevTurnAngle := thisRotation
+       }
+
        trGdip_GetImageDimensions(pkpl, kW, kH)
        fitTurnedTextBox(kW, kH, imgSelW, imgSelH, zoomLevel, scaleuPreview, zbw, zbh)
        If validBMP(xBitmap)
