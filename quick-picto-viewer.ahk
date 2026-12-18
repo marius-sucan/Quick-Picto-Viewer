@@ -19656,6 +19656,17 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
    If (thisBlendMode=25 || zoomLevel>2 && previewMode=1 && !isSelEntireVisible(mainWidth, mainHeight) || imgSelLargerViewPort=1 && previewMode=1)
       thisObjBlurAmount := 0
 
+   insetu := (thisObjBlurAmount=0 && thisBlendMode!=25 && FillAreaInverted=0) ? Round(abs(FillAreaBlurAmount) * zoomLevel) : 0
+   If (insetu>0)
+   {
+      pMatrix := Gdip_CreateMatrix()
+      Gdip_TranslateMatrix(pMatrix, -(imgSelPx + imgSelW/2), -(imgSelPy + imgSelH/2))
+      Gdip_ScaleMatrix(pMatrix, (imgSelW - insetu*2)/imgSelW, (imgSelH - insetu*2)/imgSelH, 1) ; MatrixOrderAppend
+      Gdip_TranslateMatrix(pMatrix, imgSelPx + imgSelW/2, imgSelPy + imgSelH/2, 1) ; MatrixOrderAppend
+      Gdip_TransformPath(pPath, pMatrix)
+      Gdip_DeleteMatrix(pMatrix)
+   }
+
    ainvertus := (FillAreaBlurAmount>0) ? 1 : 0
    If (FillAreaInverted=1)
       ainvertus := !ainvertus
@@ -19796,12 +19807,8 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
    bgrBMPu := trGdip_DisposeImage(bgrBMPu, 1)
    fBitmapA := validBMP(glassBitmap) ? glassBitmap : gradientsBMP
 
-   If (FillAreaInverted=1 && thisObjBlurAmount<0 && FillAreaRemBGR!=1)
-      liveCarvePathBitmap(pPath, fBitmapA, imgSelPx, imgSelPy, 1)
-   Else If (FillAreaInverted=0 && thisObjBlurAmount<0 && FillAreaRemBGR!=1)
-      liveCarvePathBitmap(pPath, fBitmapA, imgSelPx, imgSelPy, 0)
-   Else If (thisObjBlurAmount=0 || FillAreaRemBGR=1)
-      liveCarvePathBitmap(pPath, fBitmapA, imgSelPx, imgSelPy, FillAreaInverted)
+   If (thisObjBlurAmount=0)
+      liveCarvePathBitmap(pPath, fBitmapA, imgSelPx, imgSelPy, (FillAreaBlurAmount<0 && thisBlendMode!=25) ? !FillAreaInverted : FillAreaInverted)
 
    ; fnOutputDebug("crp=" validBMP(croppedOBJblurBMP) "=" croppedOBJblurBMP "|fba=" validBMP(fBitmapA) "=" fBitmapA "|gla=" validBMP(glassBitmap) "=" glassBitmap "|grd=" gradientsBMP "=" validBMP(gradientsBMP))
    If (alphaMaskingMode>1 && brushingMode=1)
