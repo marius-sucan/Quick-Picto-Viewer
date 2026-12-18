@@ -28832,7 +28832,7 @@ repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:=
     If (ShowAdvToolbar=1 && (A_TickCount - scriptStartTime>1000))
     {
        createGUItoolbar()
-       SetTimer, fromCurrentPanelToColorsSwatch, -25
+       SetTimer, updateTlbrColorsSwatch, -25
     }
 
     If (MonitorCount>1 && !winPos && A_OSVersion!="WIN_XP")
@@ -47677,7 +47677,11 @@ BtnToggleBrushColors(dummy:=0, kk:=0) {
    ; If (BrushToolType!=1 && BrushToolType!=2)
    ;    Return
 
-   BrushToolUseSecondaryColor := !BrushToolUseSecondaryColor
+   ownColors := isVarEqualTo(AnyWindowOpen, 23, 32) && liveDrawingBrushTool!=1 || isVarEqualTo(AnyWindowOpen, 30, 65, 66, 68)
+   If !ownColors
+      BrushToolUseSecondaryColor := !BrushToolUseSecondaryColor
+
+   backSlot := (BrushToolUseSecondaryColor=1) ? "A" : "B"
    If (AnyWindowOpen=74)
    {
       UpdateUIadjustVPcolors()
@@ -47704,20 +47708,13 @@ BtnToggleBrushColors(dummy:=0, kk:=0) {
       updateColoredRectCtrl(FillAreaColor, "FillAreaColor")
       uiSlidersArray["FillArea2ndOpacity", 14] := -1
       uiSlidersArray["FillAreaOpacity", 14] := -1
-      BrushToolAcolor := (BrushToolUseSecondaryColor=1) ? FillArea2ndColor : FillAreaColor
-      BrushToolBcolor := (BrushToolUseSecondaryColor=1) ? FillAreaColor : FillArea2ndColor
-      BrushToolAopacity := (BrushToolUseSecondaryColor=1) ? FillArea2ndOpacity : FillAreaOpacity
-      BrushToolBopacity := (BrushToolUseSecondaryColor=1) ? FillAreaOpacity : FillArea2ndOpacity
       GuiRefreshSliders()
    } Else If (AnyWindowOpen=30 || AnyWindowOpen=65)
    {
-      If (BrushToolAcolor!=DrawLineAreaColor && BrushToolBcolor!=DrawLineAreaColor)
-      {
-         BrushToolAcolor := DrawLineAreaColor
-         BrushToolAopacity := DrawLineAreaOpacity
-      }
-      thisA := (BrushToolUseSecondaryColor=1) ? BrushToolBcolor : BrushToolAcolor
-      thisAop := (BrushToolUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity
+      thisA := BrushTool%backSlot%color
+      thisAop := BrushTool%backSlot%opacity
+      BrushTool%backSlot%color := DrawLineAreaColor
+      BrushTool%backSlot%opacity := DrawLineAreaOpacity
       updateColoredRectCtrl(thisA, "DrawLineAreaColor")
       DrawLineAreaColor := thisA
       DrawLineAreaOpacity := thisAop
@@ -47725,23 +47722,17 @@ BtnToggleBrushColors(dummy:=0, kk:=0) {
       GuiRefreshSliders()
    } Else If (AnyWindowOpen=66) ; flood fill tool
    {
-      If (BrushToolAcolor!=FloodFillColor && BrushToolBcolor!=FloodFillColor)
-         BrushToolAcolor := FloodFillColor
-
-      thisA := (BrushToolUseSecondaryColor=1) ? BrushToolBcolor : BrushToolAcolor
-      thisAop := (BrushToolUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity
+      thisA := BrushTool%backSlot%color
+      BrushTool%backSlot%color := FloodFillColor
       updateColoredRectCtrl(thisA, "FloodFillColor")
       FloodFillColor := thisA
       GuiRefreshSliders()
    } Else If (AnyWindowOpen=68) ; fill behind tool
    {
-      If (BrushToolAcolor!=FillBehindColor && BrushToolBcolor!=FillBehindColor)
-      {
-         BrushToolAcolor := FillBehindColor
-         BrushToolAopacity := FillBehindClrOpacity
-      }
-      thisA := (BrushToolUseSecondaryColor=1) ? BrushToolBcolor : BrushToolAcolor
-      thisAop := (BrushToolUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity
+      thisA := BrushTool%backSlot%color
+      thisAop := BrushTool%backSlot%opacity
+      BrushTool%backSlot%color := FillBehindColor
+      BrushTool%backSlot%opacity := FillBehindClrOpacity
       updateColoredRectCtrl(thisA, "FillBehindColor")
       FillBehindColor := thisA
       FillBehindClrOpacity := thisAop
@@ -47758,19 +47749,15 @@ BtnToggleBrushColors(dummy:=0, kk:=0) {
       updateColoredRectCtrl(TextInAreaBgrColor, "TextInAreaBgrColor")
       uiSlidersArray["TextInAreaFontOpacity", 14] := -1
       uiSlidersArray["TextInAreaBgrOpacity", 14] := -1
-      BrushToolAcolor := (BrushToolUseSecondaryColor=1) ? TextInAreaBgrColor : TextInAreaFontColor
-      BrushToolBcolor := (BrushToolUseSecondaryColor=1) ? TextInAreaFontColor : TextInAreaBgrColor
-      BrushToolAopacity := (BrushToolUseSecondaryColor=1) ? TextInAreaBgrOpacity : TextInAreaFontOpacity
-      BrushToolBopacity := (BrushToolUseSecondaryColor=1) ? TextInAreaFontOpacity : TextInAreaBgrOpacity
       GuiRefreshSliders()
    }
 
    If (dummy="infoz")
    {
       labelu := (AnyWindowOpen=64 || isNowAlphaPainting()) ? "Brush" : "Primary"
-      thisOpacity := (BrushToolUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity
-      thisColorH := (BrushToolUseSecondaryColor=1) ? BrushToolBcolor : BrushToolAcolor
-      thisColor := readableColorFromHEX(thisColorH)
+      clrs := getSwatchColors()
+      thisOpacity := clrs[3]
+      thisColor := readableColorFromHEX(clrs[1])
       moreInfos .= "`nOpacity: " Round(thisOpacity/255*100) "%"
       If (kk!="no-leds")
          showLEDprimaryColor()
@@ -47799,8 +47786,9 @@ showLEDprimaryColor() {
       Return
    }
 
-   thisOpacity := (BrushToolUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity
-   thisColorH := (BrushToolUseSecondaryColor=1) ? BrushToolBcolor : BrushToolAcolor
+   clrs := getSwatchColors()
+   thisOpacity := clrs[3]
+   thisColorH := clrs[1]
    GetPhysicalCursorPos(pX, pY)
    a := 2 - Round(thisOpacity/128, 2)
    f := Round(2*a, 2) - Round(thisOpacity/256, 2)
@@ -47813,11 +47801,50 @@ showLEDprimaryColor() {
    SetTimer, StopColorPicker, % -msgDisplayTime//2 + 250
 }
 
+getSwatchColors() {
+   ; returns [front colour, back colour, front opacity, front colour variable]
+   x := (BrushToolUseSecondaryColor=1) ? "B" : "A"
+   y := (BrushToolUseSecondaryColor=1) ? "A" : "B"
+   f := "BrushTool" x "color"
+   b := "BrushTool" y "color"
+   o := "BrushTool" x "opacity"
+   p := (isNowAlphaPainting()=1) ? 0 : AnyWindowOpen
+   If (p=23)
+   {
+      f := "FillAreaColor"
+      b := "FillArea2ndColor"
+      o := "FillAreaOpacity"
+   } Else If (p=32)
+   {
+      f := "TextInAreaFontColor"
+      b := "TextInAreaBgrColor"
+      o := "TextInAreaFontOpacity"
+   } Else If (p=30 || p=65)
+   {
+      f := "DrawLineAreaColor"
+      o := "DrawLineAreaOpacity"
+   } Else If (p=66)
+   {
+      f := "FloodFillColor"
+      o := "FloodFillOpacity"
+   } Else If (p=68)
+   {
+      f := "FillBehindColor"
+      o := "FillBehindClrOpacity"
+   } Else If (p=27 || p=28)
+   {
+      f := "OutlierFillColor"
+      o := "OutlierFillOpacity"
+   }
+
+   Return [%f%, %b%, %o%, f]
+}
+
 updateTlbrColorsSwatch() {
    thisHwnd := tlbrIconzList["BTNcolorsSwatch", 1]
    w := tlbrIconzList[thisHwnd, 7]
    h := tlbrIconzList[thisHwnd, 8]
-   If thisHwnd
+   If (thisHwnd && ShowAdvToolbar=1)
       tlbrSetImageIcon("colorz-swatch", thisHwnd, W, H)
 }
 
@@ -51197,86 +51224,12 @@ StartPickingColor(a:=0, b:=0, c:=0, d:=0) {
    {
       If (AnyWindowOpen=64)
          createLivePreviewBrush()
-      SetTimer, fromCurrentPanelToColorsSwatch, -200
+      SetTimer, updateTlbrColorsSwatch, -200
       livePreviewsImageEditing()
    } Else If (AnyWindowOpen=57)
       updateUIprintPreview()
 
    Return [h, initialColor]    ; new color, old color 
-}
-
-fromCurrentPanelToColorsSwatch() {
-   If !ShowAdvToolbar
-      Return
-
-   If isNowAlphaPainting()
-   {
-      updateTlbrColorsSwatch()
-   } Else If (AnyWindowOpen=66)
-   {
-      fromPanelColorsToColorsSwatch("FloodFillColor", FloodFillColor)
-   } Else If (AnyWindowOpen=27 || AnyWindowOpen=28)
-   {
-      fromPanelColorsToColorsSwatch("OutlierFillColor", OutlierFillColor)
-   } Else If (AnyWindowOpen=68)
-   {
-      fromPanelColorsToColorsSwatch("FillBehindColor", FillBehindColor)
-   } Else If (AnyWindowOpen=23)
-   {
-      fromPanelColorsToColorsSwatch("FillAreaColor", FillAreaColor)
-      fromPanelColorsToColorsSwatch("FillArea2ndColor", FillArea2ndColor)
-   } Else If (AnyWindowOpen=32)
-   {
-      fromPanelColorsToColorsSwatch("TextInAreaBgrColor", TextInAreaBgrColor)
-      fromPanelColorsToColorsSwatch("TextInAreaFontColor", TextInAreaFontColor)
-   } Else If (AnyWindowOpen=30 || AnyWindowOpen=65)
-   {
-      fromPanelColorsToColorsSwatch("DrawLineAreaColor", DrawLineAreaColor)
-   } Else 
-      updateTlbrColorsSwatch()
-}
-
-fromPanelColorsToColorsSwatch(ctrl, newColor) {
-   If (ShowAdvToolbar=1)
-   {
-      If (ctrl="TextInAreaBgrColor")
-      {
-         BrushToolBcolor := newColor
-         BrushToolBopacity := TextInAreaBgrOpacity
-      } Else If (ctrl="TextInAreaFontColor")
-      {
-         BrushToolAcolor := newColor
-         BrushToolAopacity := TextInAreaFontOpacity
-      } Else If (ctrl="DrawLineAreaColor")
-      {
-         BrushToolAcolor := newColor
-         BrushToolAopacity := DrawLineAreaOpacity
-      } Else If (ctrl="FillBehindColor")
-      {
-         BrushToolAcolor := newColor
-         BrushToolAopacity := FillBehindClrOpacity
-      } Else If (ctrl="FloodFillColor")
-      {
-         BrushToolAcolor := newColor
-      } Else If (ctrl="OutlierFillColor")
-      {
-         BrushToolAcolor := newColor
-         BrushToolAopacity := OutlierFillOpacity
-      } Else If (ctrl="FillAreaColor")
-      {
-         x := (BrushToolUseSecondaryColor=1) ? "B" : "A"
-         BrushTool%x%color := newColor
-         BrushTool%x%opacity := FillAreaOpacity
-      } Else If (ctrl="FillArea2ndColor")
-      {
-         x := (BrushToolUseSecondaryColor=1) ? "A" : "B"
-         BrushTool%x%color := newColor
-         BrushTool%x%opacity := FillArea2ndOpacity
-      }
-
-      updateTlbrColorsSwatch()
-      delayedWriteTlbrColors(1)
-   }
 }
 
 delayedWriteTlbrColors(act) {
@@ -52802,8 +52755,6 @@ updateUIresizeImgEditPanel(dummy:=0) {
        mpx := "! " mpx
 
     GuiControl, SettingsGUIA:, infoResized, % "Image size: " groupDigits(Round(thisWidth)) " x " groupDigits(Round(thisHeight)) " px (" mpx " MPx)" friendly
-    thisOpa := (BrushToolUseSecondaryColor=1) ? "BrushToolBopacity" : "BrushToolAopacity"
-    %thisOpa% := OutlierFillOpacity
     If (dummy="gimme")
     {
        obju := []
@@ -54646,8 +54597,6 @@ updateUIfillBehindPanel(actionu:="", b:=0) {
     GuiControl, % actu, FillAreaCurveTension
     GuiControl, % actu, UIbtnEditShape
 
-    thisOpa := (BrushToolUseSecondaryColor=1) ? "BrushToolBopacity" : "BrushToolAopacity"
-    %thisOpa% := FillBehindClrOpacity
     EllipseSelectMode := (FillAreaShape=7) ? 2 : 0
     If (FillAreaShape=3)
        EllipseSelectMode := 1
@@ -56899,8 +56848,6 @@ updateUInewImagePanel() {
     uiSlidersArray["OutlierFillOpacity", 10] := NewDocUseColor
 
     GetPresetDocSizes(PredefinedDocsSizes, UserNewWidth, UserNewHeight, UserNewDPI)
-    thisOpa := (BrushToolUseSecondaryColor=1) ? "BrushToolBopacity" : "BrushToolAopacity"
-    %thisOpa% := OutlierFillOpacity
     GuiRefreshSliders()
     If (PredefinedDocsSizes<13)
     {
@@ -57273,8 +57220,6 @@ updateUIdrawParamLinesPanel(actionu:=0, b:=0) {
        livePreviewsImageEditing(0, A_ThisFunc, actionu, b)
     }
  
-    thisOpa := (BrushToolUseSecondaryColor=1) ? "BrushToolBopacity" : "BrushToolAopacity"
-    %thisOpa% := DrawLineAreaOpacity
     SetTimer, WriteSettingsDrawLinesPanel, -250
 }
 
@@ -57324,8 +57269,6 @@ updateUIdrawShapesPanel(actionu:=0, b:=0) {
 
     GuiRefreshSliders()
     closedLineCustomShape := FillAreaClosedPath
-    thisOpa := (BrushToolUseSecondaryColor=1) ? "BrushToolBopacity" : "BrushToolAopacity"
-    %thisOpa% := DrawLineAreaOpacity
     ; ToggleEditImgSelection("show-edit")
     If (actionu!="noPreview") && (A_TickCount - lastInvoked>50)
     {
@@ -58811,16 +58754,6 @@ updateUIfillPanel(actionu:=0) {
     GuiRefreshSliders()
     If (actionu!="noPreview") && (A_TickCount - lastInvoked > 55)
        livePreviewsImageEditing()
-
-    If (ShowAdvToolbar=1 && FillAreaColorMode=1 && liveDrawingBrushTool!=1)
-    {
-       thisOpa := (BrushToolUseSecondaryColor=1) ? "BrushToolBopacity" : "BrushToolAopacity"
-       %thisOpa% := FillAreaOpacity
-    } Else If (ShowAdvToolbar=1 && liveDrawingBrushTool!=1)
-    {
-       BrushToolAopacity := (BrushToolUseSecondaryColor=1) ? FillArea2ndOpacity : FillAreaOpacity
-       BrushToolBopacity := (BrushToolUseSecondaryColor=1) ? FillAreaOpacity : FillArea2ndOpacity
-    }
 
     lastInvoked := A_TickCount
     SetTimer, dummyRefreshImgSelectionWindow, -50
@@ -60483,19 +60416,6 @@ updateUIInsertTextPanel(actionu:=0, b:=0) {
     If (actionu!="noPreview")
        livePreviewsImageEditing(0, A_ThisFunc, actionu, b)
 
-    thisOpa := (BrushToolUseSecondaryColor=1) ? "BrushToolBopacity" : "BrushToolAopacity"
-    If (liveDrawingBrushTool!=1 && ShowAdvToolbar=1 && (TextInAreaPaintBgr=1 && TextInAreaCutOutMode=1 && TextInAreaBgrUnified=0))
-    {
-       %thisOpa% := TextInAreaBgrOpacity
-    } Else If (liveDrawingBrushTool!=1 && ShowAdvToolbar=1 && TextInAreaPaintBgr=0)
-    {
-       %thisOpa% := TextInAreaFontOpacity
-    } Else If (liveDrawingBrushTool!=1 && ShowAdvToolbar=1)
-    {
-       BrushToolAopacity := TextInAreaFontOpacity
-       BrushToolBopacity := TextInAreaBgrOpacity
-    }
-
     lastInvoked := A_TickCount
     SetTimer, WriteSettingsTextAreaPanel, -300
     SetTimer, WriteSettingsBrushPanel, -350
@@ -61297,7 +61217,7 @@ InvokeStandardDialogColorPicker(hC, event, c) {
   {
      createLivePreviewBrush()
      delayedWriteTlbrColors(1)
-     SetTimer, fromCurrentPanelToColorsSwatch, -100
+     SetTimer, updateTlbrColorsSwatch, -100
   } Else If (AnyWindowOpen=63)
   {
      updateUIgridPanel()
@@ -61309,7 +61229,7 @@ InvokeStandardDialogColorPicker(hC, event, c) {
      dummyTimerDelayiedImageDisplay(50)
   } Else If (imgEditPanelOpened=1)
   {
-     SetTimer, fromCurrentPanelToColorsSwatch, -200
+     SetTimer, updateTlbrColorsSwatch, -200
      livePreviewsImageEditing()
   } Else If (AnyWindowOpen=57)
      updateUIprintPreview()
@@ -76461,7 +76381,7 @@ toggleAppToolbar() {
        tlbrResetPosition()
 
     SetTimer, refreshEntireViewport, -400
-    SetTimer, fromCurrentPanelToColorsSwatch, -150
+    SetTimer, updateTlbrColorsSwatch, -150
     If (panelWinCollapsed=1 && AnyWindowOpen)
        SetTimer, collapseWidgetGUIAGuiEscape, -25
     If (showMainMenuBar!=1 && ShowAdvToolbar!=1)
@@ -82331,9 +82251,7 @@ toggleAlphaPaintingMode() {
       If isVarEqualTo(AnyWindowOpen, 24, 31, 74, 89)
          GuiControl, SettingsGUIA: Enable, btnReset
 
-      If (ShowAdvToolbar=1 && (AnyWindowOpen=23 || AnyWindowOpen=32))
-         fromCurrentPanelToColorsSwatch()
-
+      updateTlbrColorsSwatch()
       realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
    }
 
@@ -82666,17 +82584,11 @@ changeBrushColorPicker() {
        Return
 
     endCaptureCloneBrush()
-    thisColor := (BrushToolUseSecondaryColor=1) ? "PickuBrushToolBcolor" : "PickuBrushToolAcolor"
-    oldClrName := (BrushToolUseSecondaryColor=1) ? "BrushToolBcolor" : "BrushToolAcolor"
+    clrs := getSwatchColors()
     ; showTOOLtip("Pick brush color")
     ; SetTimer, RemoveTooltip, % -msgDisplayTime
-    obju := StartPickingColor("isGiven", "SettingsGUIA", thisColor, "leave-it")
-    If (ShowAdvToolbar=1)
-    {
-       newColor := obju[1] , oldColor := obju[2]
-       updateToolColorsBasedToolbar(newColor, oldColor, oldClrName)
-       updateTlbrColorsSwatch()
-    }
+    StartPickingColor("isGiven", "SettingsGUIA", clrs[4], "leave-it")
+    updateTlbrColorsSwatch()
 
     SetTimer, MouseMoveResponder, -25
     If (imgEditPanelOpened=1 && AnyWindowOpen)
@@ -96356,8 +96268,6 @@ updateUIadjustCanvasPanel() {
     GuiControl, % actu, PickuOutlierFillColor
     GuiControl, % actu, OutlierFillColor
 
-    thisOpa := (BrushToolUseSecondaryColor=1) ? "BrushToolBopacity" : "BrushToolAopacity"
-    %thisOpa% := OutlierFillOpacity
     GuiRefreshSliders()
     SetTimer, WriteSettingsAdjustCanvasPanel, -300
 }
@@ -96407,8 +96317,6 @@ BTNadjustCanvasAction() {
     }
 
     WriteSettingsAdjustCanvasPanel()
-    thisOpa := (BrushToolUseSecondaryColor=1) ? "BrushToolBopacity" : "BrushToolAopacity"
-    %thisOpa% := OutlierFillOpacity
     panelFunc := getHostPanelFunc()
     BtnCloseWindow()
     r1 := trGdip_GetImageDimensions(useGdiBitmap(), oImgW, oImgH)
@@ -103538,6 +103446,7 @@ CloseWindow(forceIT:=0, cleanCaches:=1) {
     updateUIctrl()
     TriggerMenuBarUpdate()
     createGUItoolbar()
+    updateTlbrColorsSwatch()
 }
 
 isTlbrVertical() {
@@ -108517,8 +108426,9 @@ tlbrSetImageIcon(icoFile, hwnd, W, H) {
        posYu := (TLBRverticalAlign!=1) ? 55 : 33
        If (thumbsDisplaying!=1)
        {
-          BrushA := (BrushToolUseSecondaryColor=1) ? Gdip_BrushCreateSolid("0xFF" BrushToolBcolor) : Gdip_BrushCreateSolid("0xFF" BrushToolAcolor)
-          BrushB := (BrushToolUseSecondaryColor=1) ? Gdip_BrushCreateSolid("0xFF" BrushToolAcolor) : Gdip_BrushCreateSolid("0xFF" BrushToolBcolor)
+          clrs := getSwatchColors()
+          BrushA := Gdip_BrushCreateSolid("0xFF" clrs[1])
+          BrushB := Gdip_BrushCreateSolid("0xFF" clrs[2])
           If (pPenA="")
              pPenA := Gdip_CreatePen("0xFFffFFff", 10)
           If (pPenB="")
@@ -108719,67 +108629,21 @@ tlbrActColorsSwatch() {
       Return
    }
 
-   oldColor := (BrushToolUseSecondaryColor=1) ? BrushToolBcolor : BrushToolAcolor
-   oldClrName := (BrushToolUseSecondaryColor=1) ? "BrushToolBcolor" : "BrushToolAcolor"
+   clrs := getSwatchColors()
+   oldClrName := clrs[4]
    whichWin := (AnyWindowOpen && panelWinCollapsed!=1) ? hSetWinGui : PVhwnd
-   newColor := createStandardColorzDialog(oldColor, whichWin, oldClrName)
+   newColor := createStandardColorzDialog(clrs[1], whichWin, oldClrName)
    If (newColor="-")
       Return
 
-   If (BrushToolUseSecondaryColor=1)
-      BrushToolBcolor := newColor
-   Else 
-      BrushToolAcolor := newColor
-
-   updateToolColorsBasedToolbar(newColor, oldColor, oldClrName)
+   %oldClrName% := newColor
    updateTlbrColorsSwatch()
    delayedWriteTlbrColors(1)
    If (imgEditPanelOpened=1 && AnyWindowOpen && isImgEditingNow()=1)
+   {
+      updateColoredRectCtrl(newColor, oldClrName)
       livePreviewsImageEditing()
-}
-
-updateToolColorsBasedToolbar(newColor, oldColor, ctrlName) {
-    If (imgEditPanelOpened!=1 || isImgEditingNow()!=1)
-       Return
-
-    If (isVarEqualTo(AnyWindowOpen, 64, 24, 31) || isNowAlphaPainting())
-    {
-       updateColoredRectCtrl(newColor, ctrlName)
-    } Else If (AnyWindowOpen=66)
-    {
-       FloodFillColor := newColor
-       updateColoredRectCtrl(newColor, "FloodFillColor")
-    } Else If (AnyWindowOpen=68)
-    {
-       FillBehindColor := newColor
-       updateColoredRectCtrl(newColor, "FillBehindColor")
-    } Else If (AnyWindowOpen=23)
-    {
-       If (oldColor=FillArea2ndColor)
-       {
-          FillArea2ndColor := newColor
-          updateColoredRectCtrl(newColor, "FillArea2ndColor")
-       } Else
-       {
-          FillAreaColor := newColor
-          updateColoredRectCtrl(newColor, "FillAreaColor")
-       }
-    } Else If (AnyWindowOpen=30 || AnyWindowOpen=65)
-    {
-       updateColoredRectCtrl(newColor, "DrawLineAreaColor")
-       DrawLineAreaColor := newColor
-    } Else If (AnyWindowOpen=32)
-    {
-       If (oldColor=TextInAreaBgrColor)
-       {
-          TextInAreaBgrColor := newColor
-          updateColoredRectCtrl(newColor, "TextInAreaBgrColor")
-       } Else
-       {
-          TextInAreaFontColor := newColor
-          updateColoredRectCtrl(newColor, "TextInAreaFontColor")
-       }
-    }
+   }
 }
 
 tlbrChangeBrushWet(dir) {
