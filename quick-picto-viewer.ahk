@@ -77965,11 +77965,25 @@ welcomePatternSunburst(G, p) {
    Gdip_DeletePath(paths[2])
 
    r := (p.w + p.h) * welcomeRand(0.03, 0.08)
-   pBrush := welcomePatternBrush(p, Mod(k + 1, 3) + 1, 2.5)
+   sun := Mod(k + 1, 3) + 1
+   pBrush := welcomePatternBrush(p, sun, 2.5)
    Gdip_FillEllipse(G, pBrush, ox - r, oy - r, 2*r, 2*r)
    Gdip_DeleteBrush(pBrush)
    pPen := welcomePatternPen(p, 4, p.u * 1.5, 1.5)
    Random, rings, 2, 4
+   Loop, % rings
+   {
+      ri := r * (1 + 0.35*(A_Index - 1))
+      rr := r * (1 + 0.35*A_Index)
+      pPath := Gdip_CreatePath()
+      Gdip_AddPathEllipse(pPath, ox - rr, oy - rr, 2*rr, 2*rr)
+      Gdip_AddPathEllipse(pPath, ox - ri, oy - ri, 2*ri, 2*ri)
+      pBrush := welcomePatternBrush(p, sun, 2.5 * (rings + 1 - A_Index) / (rings + 1))
+      Gdip_FillPath(G, pBrush, pPath)
+      Gdip_DeleteBrush(pBrush)
+      Gdip_DeletePath(pPath)
+   }
+
    Loop, % rings
    {
       rr := r * (1 + 0.35*A_Index)
