@@ -19686,9 +19686,7 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
       Else
          zPath := coreCreateFillAreaShape(0, 0, zw, zh, FillAreaShape, VPselRotation, rotateSelBoundsKeepRatio)
 
-      croppedOBJblurBMP := carvePathFromBitmap(gradientsBMP, zPath, 0, 0, 0, 2, thisObjBlurAmount, 0, !FillAreaInverted, ainvertus, 0)
-      If validBMP(croppedOBJblurBMP)
-         croppedOBJblurBMP := trGdip_DisposeImage(croppedOBJblurBMP)
+      objMaskBMP := carvePathFromBitmap(gradientsBMP, zPath, 0, 0, 0, 2, thisObjBlurAmount, 0, !FillAreaInverted, ainvertus, (FillAreaGlassy>1) ? 1 : 0)
       Gdip_DeletePath(zPath)
    }
 
@@ -19700,6 +19698,13 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
          gradientsBMP := trGdip_DisposeImage(gradientsBMP)
          gradientsBMP := wBitmap
       } Else addJournalEntry(A_ThisFunc "(): failed to get rect from gradients bitmap")
+
+      If validBMP(objMaskBMP)
+      {
+         wBitmap := getRectFromBitmap(objMaskBMP, objSel, 1)
+         trGdip_DisposeImage(objMaskBMP, 1)
+         objMaskBMP := wBitmap
+      }
    }
 
    trGdip_GetImageDimensions(gradientsBMP, imgSelW, imgSelH)
@@ -19710,6 +19715,7 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
          Gdip_DeletePath(pPath)
       If invertPath
          Gdip_DeletePath(invertPath)
+      trGdip_DisposeImage(objMaskBMP, 1)
 
       addJournalEntry("Failed to create gradient bitmap: drawFillSelGradient(). No live preview possible.")
       Return "fail"
@@ -19759,6 +19765,8 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
 
          If (FillAreaApplyColorFX=1 && doFX=1)
             applyPersonalizedColorsBMP(glassBitmap, 0, 0, FillAreaApplyColorFX)
+         If (doFX=1 && sizeu=1 && validBMP(objMaskBMP))
+            QPV_MergeBitmapsWithMask(glassBitmap, bgrBMPu, objMaskBMP, !ainvertus)
 
          o_glass := trGdip_CloneBitmap(A_ThisFunc, glassBitmap)
          preserveAlpha := (FillAreaRemBGR=1) ? 0 : FillAreaCutGlass
@@ -19779,16 +19787,6 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
             glassBitmap := zBitmap
          }
 
-         If (thisObjBlurAmount>0 && FillAreaRemBGR!=1 && FillAreaInverted=0)
-         {
-            tiu := (FillAreaBlurAmount>0 && (FillAreaCutGlass=1 || thisBlendMode>0 || FillAreaGlassy>1 && BlurAmount>0)) ? 1 : 0
-            ; zPath := coreCreateFillAreaShape(0, 0, zImgW, zImgH, FillAreaShape, VPselRotation, rotateSelBoundsKeepRatio)
-            croppedOBJblurBMP := carvePathFromBitmap(glassBitmap, pPath, imgSelPx, imgSelPy, 0, 2, thisObjBlurAmount, 0, !FillAreaInverted, tiu, 0)
-            If validBMP(croppedOBJblurBMP)
-               croppedOBJblurBMP := trGdip_DisposeImage(croppedOBJblurBMP)
-            ; Gdip_DeletePath(zPath)
-         }
-
          If validBMP(o_glass)
             o_glass := trGdip_DisposeImage(o_glass, 1)
          gradientsBMP := trGdip_DisposeImage(gradientsBMP, 1)
@@ -19797,14 +19795,6 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
 
    bgrBMPu := trGdip_DisposeImage(bgrBMPu, 1)
    fBitmapA := validBMP(glassBitmap) ? glassBitmap : gradientsBMP
-   If (thisObjBlurAmount>0 && FillAreaRemBGR!=1 && FillAreaInverted=1 && (FillAreaGlassy>1 && BlurAmount>0 || thisBlendMode>1))
-   {
-      tiu := (FillAreaBlurAmount<0) ? 1 : 0
-      trGdip_GetImageDimensions(fBitmapA, zImgW, zImgH)
-      croppedOBJblurBMP := carvePathFromBitmap(fBitmapA, pPath, imgSelPx, imgSelPy, 0, 2, thisObjBlurAmount, 0, !FillAreaInverted, tiu, 0)
-      If validBMP(croppedOBJblurBMP)
-         croppedOBJblurBMP := trGdip_DisposeImage(croppedOBJblurBMP)
-   } 
 
    If (FillAreaInverted=1 && thisObjBlurAmount<0 && FillAreaRemBGR!=1)
       liveCarvePathBitmap(pPath, fBitmapA, imgSelPx, imgSelPy, 1)
@@ -19852,6 +19842,7 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
 
    Gdip_ResetClip(G2)
    trGdip_DisposeImage(fBitmapA, 1)
+   trGdip_DisposeImage(objMaskBMP, 1)
    Gdip_DeletePath(pPath)
    Gdip_DeletePath(invertPath)
    If validBMP(glassBitmap)
