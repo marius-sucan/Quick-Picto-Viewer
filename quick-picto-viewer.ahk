@@ -53792,7 +53792,7 @@ PanelFillSelectedArea(dummy:=0, which:=0) {
     GuiAddColor("x+5 hp w" sml, "FillArea2ndColor")
     GuiAddSlider("FillArea2ndOpacity", 1,255, 255, "Opacity", "updateUIfillPanel", 1, "x+5 w" wml " hp")
     GuiAddSlider("FillAreaGradientAngle", -180,180, "0f", "Angle: $€°", "updateUIfillPanel", 2, "xs y+15 w" slideWid " h" ha)
-    GuiAddDropDownList("xp yp wp AltSubmit gupdateUIfillPanel Choose" FillAreaWelcomePattern " vFillAreaWelcomePattern", "Horizontal lines|Random squares|Random circles|Corner anchored circles|Vertical lines|Randomly anchored circles|Maurer rose|Truchet arcs|Isometric cubes|Op-art checkerboard|Halftone dots|Phyllotaxis|Spirograph|Harmonograph|Moiré rings|Lava-lamp blobs|Fractal tree|Kaleidoscope|Constellations|Sunburst rays|Memphis confetti|Circuit traces|Stacked ridgelines", "Pattern generator type")
+    GuiAddDropDownList("xp yp wp AltSubmit gupdateUIfillPanel Choose" FillAreaWelcomePattern " vFillAreaWelcomePattern", "Horizontal lines|Random squares|Random circles|Corner anchored circles|Vertical lines|Randomly anchored circles|Maurer rose|Truchet arcs|Isometric cubes|Op-art checkerboard|Halftone dots|Phyllotaxis|Spirograph|Harmonograph|Moiré rings|Mondrian grid|Fractal tree|Kaleidoscope|Constellations|Sunburst rays|Memphis confetti|Circuit traces|Stacked ridgelines", "Pattern generator type")
     GuiAddSlider("FillAreaGradientScale", 1,300, 100, "Scale: $€%", "updateUIfillPanel", 1, "x+5 wp h" ha)
     GuiAddSlider("FillAreaGradientPosA", 0,200, 0, "Position A", "updateUIfillPanel", 3, "xs y+15 wp hp")
     GuiAddSlider("FillAreaGradientPosB", 0,200, 200, "Position B", "updateUIfillPanel", 3, "x+5 wp hp")
@@ -76927,7 +76927,7 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
     Else If (modelu=16)
        welcomePatternMoire(G, p)
     Else If (modelu=17)
-       welcomePatternBlobs(G, p)
+       welcomePatternMondrian(G, p)
     Else If (modelu=18)
        welcomePatternTree(G, p)
     Else If (modelu=19)
@@ -77651,38 +77651,73 @@ welcomePatternMoire(G, p) {
    }
 }
 
-welcomePatternBlobs(G, p) {
-   n := welcomeKnob(p, 1, 7, 14, 2, 30)
-   lobes := welcomeKnob(p, 2, 6, 10, 3, 12)
-   size := welcomeKnob(p, 3, 0.035, 0.11, 0.015, 0.2)
-   pPen := welcomePatternPen(p, 4, p.u * 1.2, 1.2)
-   Loop, % n
+welcomePatternMondrian(G, p) {
+   n := welcomeKnob(p, 1, 9, 16, 2, 45)
+   share := welcomeKnob(p, 2, 0.2, 0.4, 0.1, 0.9)
+   bw := p.u * welcomeKnob(p, 3, 4.0, 8.0, 1.0, 16.0)
+   step := (p.w + p.h) / 48
+   minS := Max(bw * 3, step * 2)
+   cells := [[p.x0, p.y0, p.x1 - p.x0, p.y1 - p.y0]]
+   Loop, % n * 4
    {
-      R := (p.w + p.h) * size * welcomeRand(0.6, 1.4)
-      ox := welcomeRand(0, p.w)
-      oy := welcomeRand(0, p.h)
-      pts := []
-      Loop, % lobes
+      If (cells.Length()>n)
+         Break
+
+      total := 0
+      For i, c in cells
+         total += Sqrt(c[3] * c[4])
+      r := welcomeRand(0, total)
+      pick := cells.Length()
+      Loop, % cells.Length()
       {
-         t := (A_Index - 1 + welcomeRand(-0.3, 0.3)) * 6.2831853 / lobes
-         rr := R * welcomeRand(0.6, 1.35)
-         pts.Push(ox + rr*Cos(t), oy + rr*Sin(t))
+         r -= Sqrt(cells[A_Index, 3] * cells[A_Index, 4])
+         If (r<=0)
+         {
+            pick := A_Index
+            Break
+         }
       }
-      Random, k, 1, 3
-      pPath := Gdip_CreatePath()
-      Gdip_AddPathClosedCurve(pPath, pts, welcomeRand(0.7, 1))
-      pBrush := Gdip_PathGradientCreateFromPath(pPath)
-      Gdip_PathGradientSetCenterPoint(pBrush, ox - R*0.25, oy - R*0.3)
-      Gdip_PathGradientSetCenterColor(pBrush, welcomePatternARGB(p, k, 2.6))
-      Gdip_PathGradientSetSurroundColors(pBrush, welcomePatternARGB(p, k, 0.5))
-      Gdip_FillPath(G, pBrush, pPath)
-      Random, rim, 1, 3
-      If (rim=1)
-         Gdip_DrawPath(G, pPen, pPath)
-      Gdip_DeleteBrush(pBrush)
-      Gdip_DeletePath(pPath)
+
+      c := cells[pick]
+      Random, z, 1, 4
+      vert := (c[3]>c[4]) ? (z>1) : (z=1)
+      o := vert ? 1 : 2
+      base := vert ? p.x0 : p.y0
+      ; cuts snap to one grid, so lines in neighbouring cells line up
+      cut := base + Round((c[o] + c[o + 2] * welcomeRand(0.25, 0.75) - base) / step) * step - c[o]
+      If (cut<minS || c[o + 2] - cut<minS)
+         Continue
+
+      nc := c.Clone()
+      nc[o] += cut
+      nc[o + 2] -= cut
+      c[o + 2] := cut
+      cells.Push(nc)
    }
-   Gdip_DeletePen(pPen)
+
+   m := cells.Length()
+   order := []
+   Loop, % m
+      order.Push(A_Index)
+   Loop, % m - 1
+   {
+      Random, j, % A_Index, % m
+      t := order[A_Index]
+      order[A_Index] := order[j]
+      order[j] := t
+   }
+
+   fills := Max(1, Round(m * share))
+   Random, k, 1, 3
+   brushes := [welcomePatternBrush(p, 1, 2.4), welcomePatternBrush(p, 2, 2.4), welcomePatternBrush(p, 3, 2.4)]
+   Loop, % m
+   {
+      c := cells[order[A_Index]]
+      pBrush := (A_Index<=fills) ? brushes[Mod(k + A_Index, 3) + 1] : p.br[4]
+      Gdip_FillRectangle(G, pBrush, c[1] + bw/2, c[2] + bw/2, c[3] - bw, c[4] - bw)
+   }
+   Loop, 3
+      Gdip_DeleteBrush(brushes[A_Index])
 }
 
 welcomePatternTree(G, p) {
