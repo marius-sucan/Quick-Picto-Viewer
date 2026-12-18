@@ -18,7 +18,8 @@ under «Decisions to make before fixing»; finding 3 was added to the three of m
 stood as the runs before the fixes. Four new runs at `551f089` (FC.11 to FC.14, in a second kit, under «How this was
 checked») widened two findings: an inverted fill with a blend mode or the glass is cut twice as well (finding 1), and
 the fix direction of finding 2 would have previewed nothing on a rectangle. The committed text ran the four new runs
-and eight of the audit's (all but FC.6 and FC.7); each fixed finding ends with what changed and its runs. Line numbers
+and eight of the audit's (all but FC.6 and FC.7), then FC.15, the time a preview frame takes, against `551f089`'s text,
+and FC.16, finding 1's fix on an image with alpha; each fixed finding ends with what changed and its runs. Line numbers
 in the findings stay those of `180957d`.
 
 Each finding says how it was checked: **run** means the real application did it under headless Wine, on the stock
@@ -114,11 +115,20 @@ result is the image under the selection, which on an image without alpha is the 
 drops the blur and keeps its hard cut. Per frame, the second cut's mask and blur are gone; the glass adds the mask's crop
 and one merge. The three `croppedOBJblurBMP` checks of small thing b went with it.
 
-The fix's cost, read and not run: on an image with alpha the preview takes the image under the selection from
+The fix's cost: on an image with alpha the preview takes the image under the selection from
 `getImgOriginalSelectedAreaEdit()` and draws it over the backdrop the viewport paints behind transparent pixels
 (`GDIPbrushHatch`, a checkered hatch by default), and that copy is now drawn across the whole box (the whole visible
-image when inverted), not only where the fill reaches. Zoomed in, finding 5's shift of a few pixels then shows across the
-box, and the hatch starts at the box's corner, so its squares can be out of step with the viewport's at the box's edges.
+image when inverted), not only where the fill reaches. Zoomed in, finding 5's shift then shows across the box. Run FC.16
+(log `N-testFCo`): an ellipse 230,100-330,200 with «Object blur» 20 on the image with alpha of FC.10; at image row 105,
+inside the box and outside the ellipse, the copy's black/white edge lies at window x 473 at zoom 4.5, two pixels left of
+the image's own at 475, and at 475 at zoom 1. The soft edge itself, along row 150, gives Apply's values at zoom 1
+(`254 214 166 117 69 20 0`) and is within 6 of them at zoom 4.5. The hatch starts at the box's corner, so over
+transparent parts its squares can be out of step with the viewport's at the box's edges (read).
+
+The speed (run FC.15, logs `H-testFCn` at `551f089` and `N-testFCn` on `994d355`; 20 frames each under Wine, so the
+figures are indicative, not Windows ones): on the 4800×3200 image at zoom 1, with a selection of 800×600 window pixels in
+view and «Object blur» alternating between 20 and 21, a frame took 287 ms before the fixes and 161 ms after with no
+blend mode, 279 and 161 ms with «Multiply», and 291 and 164 ms with the «Weak» glass at opacity 60.
 
 Runs at `551f089`, before the fix: FC.5 as above, and three new ones. FC.11 (log `H-testFCj`): an inverted fill on the
 white image, selection 100,60-300,200, «Object blur» 20, with «Multiply» and with the «Weak» glass: across the edge the
@@ -207,7 +217,10 @@ red channel down one column across the black/white edge, rows 112 to 208, every 
 
 **Fix direction:** scale by `zoomLevel`, or take `msize` from the window rectangle as the paste does.
 
-**Status: fixed in `994d355`**, added to the fixes on Marius's word: the glass's blur is scaled by `zoomLevel`.
+**Status: fixed in `994d355`**, added to the fixes on Marius's word: the glass's blur is scaled by `zoomLevel`. Where it
+grows, the time does not: at zoom 3 with the selection 10,10-200,150 partly out of view the glass now blurs by 45
+instead of about 31 (FC.1's note for the same view: `rsize` 343, `msize` 165), and a frame, the selection moved by a
+pixel each time so the glass is redone, took 55 ms against 60 ms before (FC.15.4, under Wine).
 
 With the fix (log `N-testFCb`): FC.2.2 and FC.2.3 blur by 15, as Apply, and give its values, `0 0 0 0 0 0 104 195 …`;
 the control FC.2.1 is unchanged, and FC.3's four glass cases (log `N-testFCc`) give the audit's values.
@@ -231,6 +244,10 @@ same values.
 
 **Fix direction:** scale the blur of that cut by the factor `capIMGdimensionsFormatlimits()` returns, which
 `getVPselSize()` now drops.
+
+Since `52f7f39` (finding 1) an inverted fill with a blend mode or the glass is no longer cut a second time; that second
+cut, made in window pixels, narrowed this wide edge, so such a fill now shows it as FC.6's plain fill does (read: FC.6
+has no blend mode, and FC.6 was not run again).
 
 ## 5. Image with alpha, zoomed in: everything under the fill is drawn a few pixels off
 
@@ -428,7 +445,7 @@ so FC.10 places the edge by the view's geometry.
 | `H-testFCi` | FC.10 (finding 5) |
 
 The fixes were checked with a second kit, `.claude/scratch/fill-preview-fixes-1-2-7-2026-12-18/`: the first kit's
-scripts with FC.11 to FC.14 added to `tests-fc.ahk` (FC.14 reads the preview layer's pixels, alpha included, from its
+scripts with FC.11 to FC.16 added to `tests-fc.ahk` (FC.14 reads the preview layer's pixels, alpha included, from its
 DIB section and composites them over the image's own pixel, so a soft edge compares with Apply), `fc-patch.py` taught
 the glass line of finding 3's fix, `run-batch.sh <prefix> <source> <tests…>`, and `src/`: `mkfix.py`, which builds the
 four commits' texts from `551f089`'s, and the texts. All four load under the stock AutoHotkey 1.1.37.02 (`/iLib`). Logs
@@ -440,4 +457,6 @@ four commits' texts from `551f089`'s, and the texts. All four load under the sto
 | `H-testFCk` | FC.12 (finding 2, a rectangle), at `551f089` |
 | `H-testFCl` | FC.13 (finding 1 with an alpha mask), at `551f089` |
 | `H-testFCm` | FC.14 (finding 1 with the glass), at `551f089` |
-| `N-testFCa` to `N-testFCm` | the same tests as their `H-` logs in either kit, on `994d355` |
+| `N-testFCa` to `N-testFCe`, `N-testFCh` to `N-testFCm` | the same tests as their `H-` logs in either kit, on `994d355`; FC.6 and FC.7 (`testFCf`, `testFCg`) were not run again |
+| `H-testFCn`, `N-testFCn` | FC.15 (the time a preview frame takes), at `551f089` and on `994d355` |
+| `N-testFCo` | FC.16 (finding 1's fix on the image with alpha), on `994d355` |
