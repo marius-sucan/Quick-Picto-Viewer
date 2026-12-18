@@ -22,6 +22,11 @@ and eight of the audit's (all but FC.6 and FC.7), then FC.15, the time a preview
 and FC.16, finding 1's fix on an image with alpha; each fixed finding ends with what changed and its runs. Line numbers
 in the findings stay those of `180957d`.
 
+**Status, the follow-ups.** On Marius's «do the two follow-ups», finding 5 is fixed in `1c5a71b`, in
+`getImgOriginalSelectedAreaEdit()` on his answer to decision 5, and in `4cd0792` the fill preview's checkerboard is kept in
+step with the viewport's, flipped views included on his word. Runs FC.17 to FC.21 (second kit) ran on the text before
+and after; finding 1 and finding 5 end with them.
+
 Each finding says how it was checked: **run** means the real application did it under headless Wine, on the stock
 AutoHotkey 1.1.37.02, and the log is in the kit (under «How this was checked»); **read** means it follows from the code
 and was not run. Every finding has a run; the parts that are only read say so. Nothing was run on Windows. Each run
@@ -60,7 +65,7 @@ the glass's test), and its open finding 23. Findings 2, 8 and 9 below touch thos
 | 2 | Negative «Object blur»: wherever the preview drops the blur, it fills the shape instead of the box around it | medium | run | **fixed**, `f46903d` |
 | 3 | The glass is previewed with a wrong blur: ten times too strong around a small inverted selection | low-medium | run | **fixed**, `994d355` |
 | 4 | Inverted fill on an image larger than the window: the soft edge of «Object blur» is three to four times too wide | low | run | open |
-| 5 | Image with alpha, zoomed in: everything under the fill is drawn a few pixels off | low | run | open, decision 5 |
+| 5 | Image with alpha, zoomed in: everything under the fill is drawn a few pixels off | low | run | **fixed**, `1c5a71b` |
 | 6 | «Auto-expand canvas»: a selection out of the window leaves a sliver of fill at the window's edge | low | run | open |
 | 7 | «Auto-expand canvas»: past an opaque image's edge the preview blends with the window colour, Apply with transparency | medium | run | **fixed**, `0c7bb66` |
 | 8 | A gradient end at opacity 1 switches the glass off, whatever «Protect alpha channel» says | low | run | open, decision 3 |
@@ -115,15 +120,29 @@ result is the image under the selection, which on an image without alpha is the 
 drops the blur and keeps its hard cut. Per frame, the second cut's mask and blur are gone; the glass adds the mask's crop
 and one merge. The three `croppedOBJblurBMP` checks of small thing b went with it.
 
-The fix's cost: on an image with alpha the preview takes the image under the selection from
+The fix's cost on an image with alpha: the preview takes the image under the selection from
 `getImgOriginalSelectedAreaEdit()` and draws it over the backdrop the viewport paints behind transparent pixels
 (`GDIPbrushHatch`, a checkered hatch by default), and that copy is now drawn across the whole box (the whole visible
-image when inverted), not only where the fill reaches. Zoomed in, finding 5's shift then shows across the box. Run FC.16
-(log `N-testFCo`): an ellipse 230,100-330,200 with «Object blur» 20 on the image with alpha of FC.10; at image row 105,
-inside the box and outside the ellipse, the copy's black/white edge lies at window x 473 at zoom 4.5, two pixels left of
-the image's own at 475, and at 475 at zoom 1. The soft edge itself, along row 150, gives Apply's values at zoom 1
-(`254 214 166 117 69 20 0`) and is within 6 of them at zoom 4.5. The hatch starts at the box's corner, so over
-transparent parts its squares can be out of step with the viewport's at the box's edges (read).
+image when inverted), not only where the fill reaches. Run FC.16 (log `N-testFCo`): an ellipse 230,100-330,200 with
+«Object blur» 20 on the image with alpha of FC.10; at image row 105, inside the box and outside the ellipse, the copy's
+black/white edge lay at window x 473 at zoom 4.5, two pixels left of the image's own at 475 (finding 5's shift), and at
+475 at zoom 1. The soft edge itself, along row 150, gives Apply's values at zoom 1 (`254 214 166 117 69 20 0`) and is
+within 6 of them at zoom 4.5. The checkerboard began at the box's corner, so its squares could be out of step with the
+viewport's at the box's edges.
+
+Both went in the follow-ups. Finding 5's shift in `1c5a71b` (see finding 5). The checkerboard in `4cd0792`: the viewport
+paints its backdrop with a GDI pattern brush of the same 8-pixel checkerboard, aligned to the window's corner, and the
+preview's bitmap now takes its rendering origin from the box's place in the window; in a mirrored view, where the
+preview layer flips the bitmap but the GDI backdrop stays put, the origin follows the mirrored place and the phase of
+the 4-pixel squares. Run FC.17 (logs `N-testFCq` before, `G-testFCq` after): on the image with alpha, ellipse
+400,240-480,320 with «Object blur» 5, window row 512 over the transparent block, outside the ellipse; when the
+selection moved 4 pixels left the row went from `238 238 238 238 17 17 17 17` to `17 17 17 17 238 238 238 238` before,
+and stays `17 238 238 238 238 17 17 17` after, the window's own pattern there. Mirrored horizontally (FC.17) and
+vertically (FC.19.c, log `G-testFCs`) the squares also stay put when the selection moves, one pixel out of phase under
+Wine. Wine's mirrored drawing is itself a pixel off: FC.19.a drew a 4-pixel bitmap mirrored and Wine dropped its first
+column, with the half-pixel offset mode and without. The offset in the code follows GDI+'s documented half-pixel
+centres, the mode of the preview layer (read; not run on Windows). FC.4.3's backdrop pixel past the image's edge now
+reads the window's phase (`238,238,238` where it read `17,17,17`); the rest of FC.4 is unchanged (log `G-testFCd`).
 
 The speed (run FC.15, logs `H-testFCn` at `551f089` and `N-testFCn` on `994d355`; 20 frames each under Wine, so the
 figures are indicative, not Windows ones): on the 4800×3200 image at zoom 1, with a selection of 800×600 window pixels in
@@ -273,6 +292,25 @@ x 471, at zoom 4.5 at x 473; the rounding predicts about 5 and 2.5 pixels.
 **Fix direction:** in that function, crop from the window position where the copy's first column really lies (the view's
 offset plus `xa` × the zoom; the same for `ya`), or copy from an unrounded origin; decision 5.
 
+**Status: fixed in `1c5a71b`**, on Marius's answer to decision 5: in `getImgOriginalSelectedAreaEdit()`, so the seven
+previews that use it line up. When the copy is rebuilt, its source now starts at the image pixel under the window's corner,
+rounded down, and ends rounded up, so no window column lacks its pixels; the scaled copy is then cut once to begin
+exactly where the visible image begins in the window (`getClampedVPimgBounds()`). The crop of each frame, which assumed
+that, is unchanged, and the whole copy the inverted previews take is aligned as well. Nothing changes while the whole
+image is in view, and nothing is added per frame.
+
+Runs (second kit; logs `N-*` on the text of `994d355`, before; `G-*` on that of `4cd0792`, after). FC.18 (`testFCr`), the
+image with alpha at zoom 4.5: the fill, «Fill behind» and «Fill behind» inverted (which takes the whole copy) put the
+image's black/white edge at window x 473 before and 476 after, the image's own being at 475; a second frame, drawn from
+the cached copy, gives the same; a fill cut by the window's left edge has no transparent strip there. FC.10: 471 and
+473 before at zoom 10 and 4.5, 476 and 476 after; FC.16: 473 before, 476 after. FC.20 (`testFCt`) finds the same columns
+in the function's own output, whole and cropped. The pixel left over is Wine's: FC.21 (`testFCu`) takes the copy's steps
+one by one, and the clone and the effects keep the edge in place, while the upscale (`trGdip_ResizeBitmap()`,
+nearest-neighbour sampling, half-pixel centres) puts it one column late under Wine, 481 for 480 from 96 to 960 pixels
+(a 2-pixel probe scaled by 10 came out exact, FC.19.b). The same pixel sat in the old shift (471 where the rounding alone
+gives 470). In that mode Windows GDI+ repeats each pixel exactly, so there the copy should lie on the image (read; not
+run on Windows).
+
 ## 6. «Auto-expand canvas»: a selection out of the window leaves a sliver of fill
 
 **Checked:** run FC.4.5, FC.8; FC.4.6 is the control.
@@ -405,6 +443,7 @@ b. **Dead variables and checks** (read). `offX`, `offY`, `offW`, `offH` (:19652-
    direction (Apply working on a copy of the option) touches the same lines.
 5. **Finding 5.** Fix it in `getImgOriginalSelectedAreaEdit()`, where the six other previews change with it, or for the
    fill alone?
+   **Settled:** in `getImgOriginalSelectedAreaEdit()`, for all seven previews; see finding 5.
 
 ## How this was checked
 
@@ -445,10 +484,11 @@ so FC.10 places the edge by the view's geometry.
 | `H-testFCi` | FC.10 (finding 5) |
 
 The fixes were checked with a second kit, `.claude/scratch/fill-preview-fixes-1-2-7-2026-12-18/`: the first kit's
-scripts with FC.11 to FC.16 added to `tests-fc.ahk` (FC.14 reads the preview layer's pixels, alpha included, from its
+scripts with FC.11 to FC.21 added to `tests-fc.ahk` (FC.14 reads the preview layer's pixels, alpha included, from its
 DIB section and composites them over the image's own pixel, so a soft edge compares with Apply), `fc-patch.py` taught
 the glass line of finding 3's fix, `run-batch.sh <prefix> <source> <tests…>`, and `src/`: `mkfix.py`, which builds the
-four commits' texts from `551f089`'s, and the texts. All four load under the stock AutoHotkey 1.1.37.02 (`/iLib`). Logs
+four commits' texts from `551f089`'s, `mkfix2.py`, which builds the follow-ups' two (`g5.ahk`,
+`g5h.ahk`), and the texts. All six load under the stock AutoHotkey 1.1.37.02 (`/iLib`). Logs
 `H-*` ran at `551f089` (source `3e1af2906035cc57`), `N-*` on the text of `994d355` (source `5da5383564de6c13`).
 
 | Log (second kit) | Runs |
@@ -460,3 +500,9 @@ four commits' texts from `551f089`'s, and the texts. All four load under the sto
 | `N-testFCa` to `N-testFCe`, `N-testFCh` to `N-testFCm` | the same tests as their `H-` logs in either kit, on `994d355`; FC.6 and FC.7 (`testFCf`, `testFCg`) were not run again |
 | `H-testFCn`, `N-testFCn` | FC.15 (the time a preview frame takes), at `551f089` and on `994d355` |
 | `N-testFCo` | FC.16 (finding 1's fix on the image with alpha), on `994d355` |
+| `N-testFCq`, `G-testFCq` | FC.17 (the checkerboard, plain and mirrored), on `994d355` and on `4cd0792` |
+| `N-testFCr`, `G-testFCr` | FC.18 (finding 5: fill, «Fill behind» plain and inverted, a cut edge, a cached frame), the same |
+| `N-testFCt`, `G-testFCt` | FC.20 (finding 5 in the function's own output), the same |
+| `G-testFCs` | FC.19 (Wine's mirrored drawing and upscale; the vertical mirror), on `4cd0792` |
+| `G-testFCu` | FC.21 (the copy's steps one by one), on `4cd0792` |
+| `G-testFCi`, `G-testFCo`, `G-testFCd` | FC.10, FC.16 and FC.4, on `4cd0792` |
