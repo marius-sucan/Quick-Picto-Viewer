@@ -83652,6 +83652,7 @@ ActPaintBrushNow() {
 
    penInContact := 0
    whileLoopExec := 1
+   dabsDelay := (BrushToolStepping=0) ? 5 : 15
    While, (determineLClickState()=1 || A_Index<2)
    {
       If (thisOpacity<0.005 || brushSize<1)
@@ -83733,7 +83734,7 @@ ActPaintBrushNow() {
       }
 
       thisState := "a" mX mY kX kY
-      If (prevState!=thisState && (A_TickCount - thisZeit>15))
+      If (prevState!=thisState && (A_TickCount - thisZeit>dabsDelay))
       {
          If !prevMX
             prevMX := kX 
