@@ -13262,7 +13262,7 @@ Gdi_MeasureTextInBox(theString, hFont, marginSize, scaleuPreview, chrSpace, lnAn
     boxH := rHeight + marginSize*2
 }
 
-Gdi_DrawTextInBox(theString, hFont, txtColor, bgrColor, marginSize:=0, scaleuPreview:=1, doFlipH:=0, doFlipV:=0, chrSpace:=0, lnAngle:=0, onlyBorder:=0, borderOut:=0, outlineSize:=0) {
+Gdi_DrawTextInBox(theString, hFont, txtColor, bgrColor, marginSize:=0, scaleuPreview:=1, doFlipH:=0, doFlipV:=0, chrSpace:=0, lnAngle:=0, onlyBorder:=0, borderOut:=0, outlineSize:=0, partX:=0, partW:=0) {
     startZeit := A_TickCount
     thisCharSpacing := Round(chrSpace / scaleuPreview)
     Gdi_MeasureTextInBox(theString, hFont, marginSize, scaleuPreview, chrSpace, lnAngle, r_Width, r_Height, rWidth, rHeight, oH)
@@ -13276,14 +13276,15 @@ Gdi_DrawTextInBox(theString, hFont, txtColor, bgrColor, marginSize:=0, scaleuPre
     If (offsetX<marginSize)
        offsetX := marginSize
 
+    dibW := (partW>0) ? partW : r_Width
     If (onlyBorder!=1 || borderOut=1)
     {
-       hbm := Gdi_CreateDIBSection(r_Width, r_Height)
+       hbm := Gdi_CreateDIBSection(dibW, r_Height)
        hDC := Gdi_CreateCompatibleDC()
        obm := Gdi_SelectObject(hDc, hbm)
        Gdi_SetMapMode(hDC, 1)
        Gdi_SetTextCharSpacing(hDC, thisCharSpacing)
-       Gdi_DrawTextHelper(hDC, hFont, theString, offsetX, offsetY, "0x" rgb2bgr(txtColor), "0x" rgb2bgr(bgrColor))
+       Gdi_DrawTextHelper(hDC, hFont, theString, offsetX - partX, offsetY, "0x" rgb2bgr(txtColor), "0x" rgb2bgr(bgrColor))
        pBitmap := trGdip_CreateBitmapFromHBITMAP(A_ThisFunc, hbm)
        Gdi_SelectObject(hDc, obm)
        Gdi_DeleteObject(hbm)
@@ -13292,14 +13293,14 @@ Gdi_DrawTextInBox(theString, hFont, txtColor, bgrColor, marginSize:=0, scaleuPre
 
     If (outlineSize>0 && borderOut>1)
     {
-       hbm := Gdi_CreateDIBSection(r_Width, r_Height)
+       hbm := Gdi_CreateDIBSection(dibW, r_Height)
        hDC := Gdi_CreateCompatibleDC()
        obm := Gdi_SelectObject(hDC, hbm)
        Gdi_SetMapMode(hDC, 1)
        Gdi_SetTextCharSpacing(hDC, thisCharSpacing)
-       Gdi_DrawTextOutline(hDC, hFont, theString, offsetX, offsetY, "0x" rgb2bgr(txtColor), Round(outlineSize / scaleuPreview))
+       Gdi_DrawTextOutline(hDC, hFont, theString, offsetX - partX, offsetY, "0x" rgb2bgr(txtColor), Round(outlineSize / scaleuPreview))
        If (borderOut=3)
-          Gdi_DrawTextHelper(hDC, hFont, theString, offsetX, offsetY, "0x000000")
+          Gdi_DrawTextHelper(hDC, hFont, theString, offsetX - partX, offsetY, "0x000000")
        pBitmap2 := trGdip_CreateBitmapFromHBITMAP(A_ThisFunc, hbm)
        Gdi_SelectObject(hDC, obm)
        Gdi_DeleteObject(hbm)
@@ -13587,6 +13588,21 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
        Return "fail"
     }
 
+    cutParts := 0
+    If (allowOpti=1 && allowCrop=1 && TextInAreaVerticalia!=1)
+    {
+       ; zoomed in, only the part of each line in the window is drawn, with a margin for the blurs
+       cutA := min(cropXa, cropXb) - testHb - thisBlur - thisBorderBlur
+       cutB := max(cropXa, cropXb) + testHb + thisBlur + thisBorderBlur
+       cutParts := (cutA>0 || cutB<maxW) ? 1 : 0
+    }
+
+    If (cutParts=1 && !IsObject(lnW))
+    {
+       lnW := []
+       lnH := []
+    }
+
     zBrush := Gdip_BrushCreateSolid(bgrColor)
     G := trGdip_GraphicsFromImage(A_ThisFunc, mainBMP, thisQuality)
     If (userimgGammaCorrect=1)
@@ -13613,7 +13629,38 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
        lineVisible := (IsObject(lnVis) && lnVis.HasKey(A_Index) && A_Index>1) ? lnVis[A_Index] : 1
        If (lineVisible=0)
           skippedLines++
-       thisTXTid := "a" thisuString borderSize scaleuPreview TextInAreaFlipH TextInAreaFlipV TextInAreaCharSpacing TextInAreaOnlyBorder TextInAreaBorderOut TextInAreaBorderSize "||" TextInAreaFontName TextInAreaFontSize fntWeight TextInAreaFontItalic TextInAreaFontStrike TextInAreaFontUline fntQuality thisLineAngle TextInAreaCaseTransform TextInAreaValign
+       partX := partW := partOX := 0
+       If (cutParts=1 && lineVisible=1)
+       {
+          Gdi_MeasureTextInBox(thisuString, thisHFont, borderSize, scaleuPreview, TextInAreaCharSpacing, thisLineAngle, fullW, fullH)
+          lineW := fullW
+          lineH := fullH
+          If (lineW>maxW)
+             calcIMGdimensions(lineW, lineH, maxW, lineH, lineW, lineH)
+          fW := (lineW>=maxW) ? maxW : lineW
+          If (rescaleWidthCharSpacing<1)
+             fW -= (fW - Round(fW*rescaleWidthCharSpacing))//2.5
+          fX := (TextInAreaAlign=2) ? Round(maxW/2 - fW/2) : (TextInAreaAlign=3) ? maxW - fW : 0
+          visA := max(cutA, fX)
+          visB := min(cutB, fX + fW)
+          If (visB<=visA && A_Index>1)
+          {
+             lineVisible := 0
+             lnW[A_Index] := lineW
+             lnH[A_Index] := lineH
+             skippedLines++
+          } Else If (visB>visA && (visA>fX || visB<fX + fW))
+          {
+             partA := Floor((visA - fX)*fullW/fW)
+             partB := Ceil((visB - fX)*fullW/fW)
+             partW := partB - partA
+             partX := (TextInAreaFlipH=1) ? fullW - partB : partA
+             partOX := partA*fW/fullW
+             partOW := partW*fW/fullW
+             skippedLines++
+          }
+       }
+       thisTXTid := "a" thisuString borderSize scaleuPreview TextInAreaFlipH TextInAreaFlipV TextInAreaCharSpacing TextInAreaOnlyBorder TextInAreaBorderOut TextInAreaBorderSize "||" TextInAreaFontName TextInAreaFontSize fntWeight TextInAreaFontItalic TextInAreaFontStrike TextInAreaFontUline fntQuality thisLineAngle TextInAreaCaseTransform TextInAreaValign "|" partX "|" partW
        If (cachedRawTXTbmps[A_Index, 3]==thisTXTid && lineVisible=1 && previewMode=1)
        {
           aa := validBMP(cachedRawTXTbmps[A_Index, 1]) ? trGdip_CloneBitmap(A_ThisFunc, cachedRawTXTbmps[A_Index, 1]) : 0
@@ -13630,7 +13677,7 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
           cachedRawTXTbmps[A_Index, 1] := trGdip_DisposeImage(cachedRawTXTbmps[A_Index, 1])
           cachedRawTXTbmps[A_Index, 2] := trGdip_DisposeImage(cachedRawTXTbmps[A_Index, 2])
           fnOutputDebug("render txt line=" A_Index " / " totalLinez)
-          objBMPs := Gdi_DrawTextInBox(thisuString, thisHFont, "FFffFF", "000000", borderSize, scaleuPreview, TextInAreaFlipH, TextInAreaFlipV, TextInAreaCharSpacing, 0, TextInAreaOnlyBorder, TextInAreaBorderOut, TextInAreaBorderSize)
+          objBMPs := Gdi_DrawTextInBox(thisuString, thisHFont, "FFffFF", "000000", borderSize, scaleuPreview, TextInAreaFlipH, TextInAreaFlipV, TextInAreaCharSpacing, 0, TextInAreaOnlyBorder, TextInAreaBorderOut, TextInAreaBorderSize, partX, partW)
           If (previewMode=1)
           {
              aa := validBMP(objBMPs[1]) ? trGdip_CloneBitmap(A_ThisFunc, objBMPs[1]) : 0
@@ -13651,7 +13698,13 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
 
        thisBMP := pBitmap
        pBitmapContours := objBMPs[2]
-       If (imgW>maxW && validBMP(thisBMP))
+       If (partW>0 && fullW>maxW && validBMP(thisBMP))
+       {
+          thisBMP := resizeBitmapToGivenRef(thisBMP, 0, Round(partW*lineW/fullW), lineH, 3, 0)
+          trGdip_GetImageDimensions(thisBMP, imgW, imgH)
+          If validBMP(pBitmapContours)
+             pBitmapContours := resizeBitmapToGivenRef(pBitmapContours, 0, imgW, imgH, 3, 0)
+       } Else If (imgW>maxW && validBMP(thisBMP))
        {
           thisBMP := resizeBitmapToGivenRef(thisBMP, 0, maxW, imgH, 3, 1)
           trGdip_GetImageDimensions(thisBMP, imgW, imgH)
@@ -13712,6 +13765,12 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
              thisY := maxH - imgH
        }
 
+       If (partW>0)
+       {
+          forceW := fW
+          thisX := fX
+       }
+
        isOkay := (thisuString=" `n" && TextInAreaPaintBgr=1 && TextInAreaBgrEntire=0 && TextInAreaBgrUnified=0) ? 0 : 1
        If (TextInAreaBgrUnified!=1 && TextInAreaPaintBgr=1 && lineVisible=1 && validBMP(thisBMP))
        {
@@ -13732,7 +13791,7 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
        minedX := min(thisX, minedX)
        minedY := min(thisY, minedY)
        If (isOkay && lineVisible=1 && validBMP(thisBMP))
-          drawFail := trGdip_DrawImage(A_ThisFunc, G, thisBMP, thisX - canvasX, thisY - canvasY, forceW, imgH)
+          drawFail := trGdip_DrawImage(A_ThisFunc, G, thisBMP, thisX + partOX - canvasX, thisY - canvasY, (partW>0) ? partOW : forceW, imgH)
 
        If (doConturDraw=1 && TextInAreaOnlyBorder!=1 && validBMP(pBitmapContours) && lineVisible=1)
        {
@@ -13742,7 +13801,7 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
 
           QPV_SetColorAlphaChannel(pBitmapContours, borderColor, 0)
           Guu := (TextInAreaPaintBgr=1 && TextInAreaBgrUnified=1) ? Gz : G
-          trGdip_DrawImage(A_ThisFunc, Guu, pBitmapContours, thisX - canvasX, thisY - canvasY, forceW, imgH)
+          trGdip_DrawImage(A_ThisFunc, Guu, pBitmapContours, thisX + partOX - canvasX, thisY - canvasY, (partW>0) ? partOW : forceW, imgH)
           pBitmapContours := trGdip_DisposeImage(pBitmapContours, 1)
        }
 
@@ -18557,7 +18616,7 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
     vpWinClientSize(mainWidth, mainHeight)
     trGdip_GetImageDimensions(useGdiBitmap(), thisW, thisH)
     calcImgSelection2bmp(1, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
-    viewPart := "a" TextInAreaVerticalia ((TextInAreaVerticalia=1) ? prevDestPosX : prevDestPosY) zoomLevel
+    viewPart := "a" TextInAreaVerticalia ((TextInAreaVerticalia=1) ? prevDestPosX : prevDestPosX "|" prevDestPosY) zoomLevel "|" imgSelX1 "|" imgSelY1
     zoomPart := (zoomLevel<1 && TextInAreaFontSize>=14) ? "z" zoomLevel : 0
     thisPos := (skippedLines>0) ? viewPart : zoomPart
     baseState := "a" UserTextArea TextInAreaAlign TextInAreaValign TextInAreaDoBlurs TextInAreaBlurAmount TextInAreaBlurBorderAmount TextInAreaUsrMarginz TextInAreaBgrColor TextInAreaBgrEntire TextInAreaBgrUnified TextInAreaCutOutMode TextInAreaBgrOpacity TextInAreaBorderSize TextInAreaBorderOut TextInAreaBorderColor TextInAreaBorderOpacity TextInAreaFontBold TextInAreaFontColor TextInAreaFontItalic TextInAreaFontName TextInAreaFontLineSpacing TextInAreaFontOpacity TextInAreaFontSize TextInAreaFontStrike TextInAreaFontUline TextInAreaOnlyBorder TextInAreaPaintBgr TextInAreaRoundBoxBgr imgSelW imgSelH mainWidth mainHeight TextInAreaCharSpacing TextInAreaAutoWrap TextInAreaCaseTransform TextInAreaFlipH TextInAreaFlipV userimgGammaCorrect thisW thisH

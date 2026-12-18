@@ -55,7 +55,7 @@
 | ✅ R1. Zoomed out, render at the on-screen scale (P1) | renders below zoom 1 | renders at fit 1.9 to 2.5x (1.4x when every line is drawn anew) | pixels in every per-line pass: carries |
 | ✅ R2. «Unified block»: the canvas at the text block's size | renders with «Unified block» in a selection larger than the text | renders 2.0 to 3.6x (at most) | DLL and fill passes over the whole selection: carries |
 | ✅ R3. Word wrap: one measurement per paragraph | renders of long word-wrapped text | the wrap itself 5x or more (estimate); with R1, long text at fit 135 → about 40 ms (by subtraction) | AutoHotkey's loop and one GDI call per character: carries |
-| R4. Zoomed in, render only the visible part of each line | renders of long lines zoomed in | about 4 times less line work at zoom 1 (by count, not run) | pixels: carries |
+| ✅ R4. Zoomed in, render only the visible part of each line | renders of long lines zoomed in | about 4 times less line work at zoom 1 (by count, not run) | pixels: carries |
 | F1. The plain path for «None» (P2) | frames with «None», no gamma correction, no mask | move steps 1.7 to 1.9x where the machine did not slow them (section 6); 2x and more only with F2 | a viewport-sized copy, a blend, a hatch fill and a draw per frame: partly GDI+ |
 | F2. Only the visible part resized, by the DLL (P5) | frames with a large text box zoomed in | 1.7 to 2.4x | a GDI+ bilinear resample replaced by OpenCV's: depends on Windows' GDI+ |
 
@@ -164,13 +164,15 @@ Its early stop (:13087) misses most of the time. `cH` grows only at typed line b
 
 Applied: all three parts, after `872ef3a` fixed the breaks that follow a word longer than the line (each such word moved every later break one character left, splitting words). Measured under Wine: the wrap 27 → 14 ms, not the 5x estimated above, as AutoHotkey's loop over the characters is most of what is left; a kept wrap 0.05 ms; in a 1600x1200 selection at fit the wrap stops after 17 lines instead of 77, and renders there take 1.8 to 2.4x less time.
 
-### R4. Zoomed in, render only the visible part of each line
+### ✅ R4. Zoomed in, render only the visible part of each line
 
 **Now.** The measuring pass leaves out lines above and below the window, never the parts of a line beside it. At zoom 1 the long text draws 13 of its 27 lines, each 3,352 px wide, of which about 730 are in the window (22%); the draws onto the canvas alone took 124 to 129 ms of renders of 178 to 226 ms.
 
 **Change (not prototyped):** each line's bitmap only over the window's columns plus a margin: GDI clips `TextOut` into a narrower DIB given a negative x offset. The kept render then depends on the view, as culled lines already make it: pans re-render once they stop.
 
 **Gain, by count:** about 4 times less line work at zoom 1 for lines four times wider than the window; the per-line overhead and the wrap stay. A larger change than R1 to R3: the line cache's key and the squeeze of lines wider than the selection (:13563-13569) are involved.
+
+Applied: to every line but those of «Rotate text by 90°» and of a turned selection, when the window and its margin do not span the selection's width. The kept render's key also holds the view's X and the selection's position: a pan or a selection move renders once it stops, where a move used to leave the lines that came into view missing. Measured under Wine on the long text at 100%: renders 154 → 64 ms for a colour step, 177 → 79 for a typing step, frames 1.3 to 1.4x faster; at fit nothing is measured or cut.
 
 ## 4. Options for the frame (`livePreviewInsertTextinArea()`)
 
