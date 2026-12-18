@@ -54971,8 +54971,12 @@ getImgOriginalSelectedAreaEdit(doInvert, imgSelPx, imgSelPy, imgSelW, imgSelH, m
          trGdip_DisposeImage(prevBMP, 1)
 
       mainBMP := useGdiBitmap()
-      MouseCoords2Image(1, 1, 1, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, xa, ya)
-      MouseCoords2Image(mainWidth, mainHeight, 1, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, xb, yb)
+      MouseCoords2Image(0, 0, 1, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, xa, ya, 0, 0)
+      MouseCoords2Image(mainWidth, mainHeight, 1, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, xb, yb, 0, 0)
+      xa := Floor(xa)
+      ya := Floor(ya)
+      xb := Ceil(xb)
+      yb := Ceil(yb)
       nnw := clampInRange(xb - xa, 3, xb)
       nnh := clampInRange(yb - ya, 3, yb)
       pBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, mainBMP, xa, ya, nnw, nnh, 0, 0, 1)
@@ -54983,6 +54987,13 @@ getImgOriginalSelectedAreaEdit(doInvert, imgSelPx, imgSelPy, imgSelW, imgSelH, m
       nnw := clampInRange(nnw, 3, 23000)
       nnh := clampInRange(nnh, 3, 23000)
       pBitmap := resizeBitmapToGivenRef(pBitmap, 0, nnw, nnh, 5, 0)
+      getClampedVPimgBounds(vX, vY, kX, kY, vW, vH)
+      zBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, pBitmap, Round(vX - prevDestPosX - xa*zoomLevel), Round(vY - prevDestPosY - ya*zoomLevel), vW, vH, 0, 0, 1)
+      If validBMP(zBitmap)
+      {
+         trGdip_DisposeImage(pBitmap, 1)
+         pBitmap := zBitmap
+      }
       prevBMP := validBMP(pBitmap) ? trGdip_CloneBitmap(A_ThisFunc, pBitmap) : ""
       prevState := validBMP(prevBMP) ? thisState : 0
       ; fnOutputDebug(A_ThisFunc "(recache): " imgSelW "=" imgSelH "`n" nnw "=" nnh)
