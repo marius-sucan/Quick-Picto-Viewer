@@ -1329,7 +1329,8 @@ g. **A comment says «multiply / screen», the code passes lighten** (read, :196
 
 h. **Dead code** (read): `skippedLines` (finding 4); `thisBlendMode` in the text preview's mask key (:18291), never
    set in that function; the two `thisObjBlurAmount<0` branches of the fill's preview (:19481-19484), a value that is
-   an absolute amount. `skippedLines` is counted since `41369d1`; the other two remain.
+   an absolute amount. `skippedLines` is counted since `41369d1`, and the two branches are gone since `f46903d`
+   (finding 2 of `fill-preview-audit-2026-12-18.md`); the mask key's `thisBlendMode` remains.
 
 i. **The character «┘» in the text becomes a line break** (read): the renderers use it to mark an empty line
    (:13336, :13422) and do not expect it in the text.

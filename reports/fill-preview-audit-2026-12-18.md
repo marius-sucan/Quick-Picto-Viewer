@@ -11,6 +11,16 @@ not in scope.
 Asked on 2026-12-18: «find bugs in coreFillSelectedArea()». Line numbers are `quick-picto-viewer.ahk` on `development`
 at `180957d`. The audit changed no code.
 
+**Status, 2026-12-18, findings 1, 2, 3 and 7.** Fixed the same day on Marius's answers (decisions 1 and 2 are settled
+under «Decisions to make before fixing»; finding 3 was added to the three of medium harm on his word): finding 1 in
+`52f7f39`, 2 in `f46903d`, 7 in `0c7bb66` and 3 in `994d355`, all in `coreFillSelectedArea()`. The
+`quick-picto-viewer.ahk` of `551f089`, this report's commit, is the audited text byte for byte, so the audit's runs
+stood as the runs before the fixes. Four new runs at `551f089` (FC.11 to FC.14, in a second kit, under «How this was
+checked») widened two findings: an inverted fill with a blend mode or the glass is cut twice as well (finding 1), and
+the fix direction of finding 2 would have previewed nothing on a rectangle. The committed text ran the four new runs
+and eight of the audit's (all but FC.6 and FC.7); each fixed finding ends with what changed and its runs. Line numbers
+in the findings stay those of `180957d`.
+
 Each finding says how it was checked: **run** means the real application did it under headless Wine, on the stock
 AutoHotkey 1.1.37.02, and the log is in the kit (under «How this was checked»); **read** means it follows from the code
 and was not run. Every finding has a run; the parts that are only read say so. Nothing was run on Windows. Each run
@@ -45,13 +55,13 @@ the glass's test), and its open finding 23. Findings 2, 8 and 9 below touch thos
 
 | # | Finding | Harm | Checked | Status |
 |---|---------|------|---------|--------|
-| 1 | «Object blur»: the preview cuts the edge twice; the soft edge looks too hard, and where the image's or the window's edge cuts the selection, the fill fades there | medium | run | open, decision 1 |
-| 2 | Negative «Object blur»: wherever the preview drops the blur, it fills the shape instead of the box around it | medium | run | open |
-| 3 | The glass is previewed with a wrong blur: ten times too strong around a small inverted selection | low-medium | run | open |
+| 1 | «Object blur»: the preview cuts the edge twice; the soft edge looks too hard, and where the image's or the window's edge cuts the selection, the fill fades there | medium | run | **fixed**, `52f7f39` |
+| 2 | Negative «Object blur»: wherever the preview drops the blur, it fills the shape instead of the box around it | medium | run | **fixed**, `f46903d` |
+| 3 | The glass is previewed with a wrong blur: ten times too strong around a small inverted selection | low-medium | run | **fixed**, `994d355` |
 | 4 | Inverted fill on an image larger than the window: the soft edge of «Object blur» is three to four times too wide | low | run | open |
 | 5 | Image with alpha, zoomed in: everything under the fill is drawn a few pixels off | low | run | open, decision 5 |
 | 6 | «Auto-expand canvas»: a selection out of the window leaves a sliver of fill at the window's edge | low | run | open |
-| 7 | «Auto-expand canvas»: past an opaque image's edge the preview blends with the window colour, Apply with transparency | medium | run | open, decision 2 |
+| 7 | «Auto-expand canvas»: past an opaque image's edge the preview blends with the window colour, Apply with transparency | medium | run | **fixed**, `0c7bb66` |
 | 8 | A gradient end at opacity 1 switches the glass off, whatever «Protect alpha channel» says | low | run | open, decision 3 |
 | 9 | Inverted, with «Auto-expand canvas» greyed but ticked: a selection outside the image is previewed, and Apply refuses it | low | run | open, decision 4 |
 
@@ -93,6 +103,36 @@ runs measure is sound.
 
 **Fix direction:** cut once; decision 1.
 
+**Status: fixed in `52f7f39`**, on Marius's answer to decision 1, «choose the fastest to render on screen option»: (b),
+drawn with no cut. The first cut keeps its mask when the glass is chosen (`carvePathFromBitmap()` with `giveAlpha` 1),
+the mask is cropped to the part the window shows as the colour layer is, the glass is merged into the image under the
+selection by that mask (`QPV_MergeBitmapsWithMask()`, as Apply does), the cut colour layer is blended over it, and the
+result is drawn with no second cut; the second cut of an inverted fill (:19800-19807) went too. Outside the fill the
+result is the image under the selection, which on an image without alpha is the viewport's own frame
+(`getImgSelectedAreaEditMode()`, from `ViewPortBMPcache`), so nothing changes there on screen: every blend mode but
+«Replace» leaves the image as it is where the colour layer is transparent (`CalculateNewBlendModes()`), and «Replace»
+drops the blur and keeps its hard cut. Per frame, the second cut's mask and blur are gone; the glass adds the mask's crop
+and one merge. The three `croppedOBJblurBMP` checks of small thing b went with it.
+
+The fix's cost, read and not run: on an image with alpha the preview takes the image under the selection from
+`getImgOriginalSelectedAreaEdit()` and draws it over the backdrop the viewport paints behind transparent pixels
+(`GDIPbrushHatch`, a checkered hatch by default), and that copy is now drawn across the whole box (the whole visible
+image when inverted), not only where the fill reaches. Zoomed in, finding 5's shift of a few pixels then shows across the
+box, and the hatch starts at the box's corner, so its squares can be out of step with the viewport's at the box's edges.
+
+Runs at `551f089`, before the fix: FC.5 as above, and three new ones. FC.11 (log `H-testFCj`): an inverted fill on the
+white image, selection 100,60-300,200, «Object blur» 20, with «Multiply» and with the «Weak» glass: across the edge the
+preview `188 113 57 21 2`, Apply `219 170 121 73 24`, the same squaring through the inverted fill's own second cut.
+FC.13 (log `H-testFCl`): FC.5.2 with an «Image bitmap» alpha mask that lets everything through (the white image's own
+grey): the preview `2 21 57 113 188`, Apply `24 73 121 170 219`. FC.14 (log `H-testFCm`): the black-and-white image of
+FC.2, selection 300,150-460,250 (its soft top edge crosses row 160), solid `00FF00` at opacity 60, «Weak» glass, «Object
+blur» 20; the red channel down column 380 from row 160, every 4, the preview composited over the image from the preview
+layer's alpha: `249 231 229 218 207 195`, Apply `237 185 195 195 195 195`.
+
+With the fix (logs `N-testFCe`, `N-testFCj`, `N-testFCh`, `N-testFCl`, `N-testFCm`): FC.5.1 and FC.5.3 `255` all along,
+as Apply; FC.5.2 `0 0 0 24 73 121 170 219 255`, as Apply; FC.11, FC.13 and FC.14 give Apply's values exactly; the
+control FC.9 is unchanged.
+
 ## 2. Negative «Object blur»: the preview fills the shape when it drops the blur
 
 **Checked:** run FC.1.
@@ -123,6 +163,29 @@ preview's change between zoom 1 and 0.25 needs no stand-in.
 `FillAreaBlurAmount<0`, except under «Replace», where Apply drops the blur as well (:19896); remove the two dead
 branches.
 
+**Status: fixed in `f46903d`**, on Marius's choice among three ways put to him after FC.12 (log `H-testFCk`, a new run at
+`551f089`): on a rectangle, a shape that fills its box, Apply's negative blur fills only a soft frame inside the outline,
+since its cut first shrinks the shape by the blur (`carvePathFromBitmap()` with `doDecalage`), so the fix direction
+above, the side alone, would preview nothing where the blur is dropped. He chose the side and Apply's inset, for both
+signs. Where the preview drops the blur, its hard cut now takes Apply's side (`!FillAreaInverted` for a negative blur,
+except with blend mode 25, «Replace», which drops the blur at Apply too, whether picked from the list or set by «Erase
+background behind the object»), and for a fill that is not inverted the shape is first scaled in its box, about the
+box's centre, by the blur at the zoom, as Apply's shrink scales it: the cut then lies where Apply's soft edge is at half
+strength. An inverted fill keeps the outline, where its soft edge, not shrunk, is at half strength. The two dead branches
+are gone (small thing h of the 12-15 report, in part).
+
+Runs at `551f089`, before the fix: FC.1 as above, and FC.12 on the white image, rectangle 10,10-200,150, points at the
+centre and 5, 15 and 25 pixels inside the right edge. With «Object blur» -20 at zoom 1 the preview filled the frame and
+left the centre, as Apply, with finding 1's squared edge (fill strength 148 and 21 at 15 and 25 pixels in, Apply 194
+and 73); at zoom 3, the selection partly out of the window, it filled the whole rectangle. With «Object blur» 20 at zoom
+2.5 it filled right up to the outline, where Apply fills nothing in the outer 5 pixels and 61 at 15 pixels in. «Replace»
+picked from the blend list, -20: the preview and Apply fill the whole rectangle.
+
+With the fix (logs `N-testFCa`, `N-testFCk`): every case of FC.1 is previewed on the side Apply fills, the zoom 0.25
+cases included. FC.12 at zoom 3 fills the frame at 5 and 15 pixels in and leaves the centre and 25 pixels in; at zoom
+2.5, +20, it leaves the outer 20 pixels and fills inside them (Apply: 61 at 15 pixels in, 182 at 25); at zoom 1 the frame
+gives Apply's values exactly; «Replace» is unchanged.
+
 ## 3. The glass is previewed with a wrong blur
 
 **Checked:** run FC.2.
@@ -143,6 +206,11 @@ red channel down one column across the black/white edge, rows 112 to 208, every 
 - FC.2.3, inverted, selection 20,20-220,120: preview `0 0 0 0 24 62 100 138 176 195 195 195 195`, a blur of 40.
 
 **Fix direction:** scale by `zoomLevel`, or take `msize` from the window rectangle as the paste does.
+
+**Status: fixed in `994d355`**, added to the fixes on Marius's word: the glass's blur is scaled by `zoomLevel`.
+
+With the fix (log `N-testFCb`): FC.2.2 and FC.2.3 blur by 15, as Apply, and give its values, `0 0 0 0 0 0 104 195 …`;
+the control FC.2.1 is unchanged, and FC.3's four glass cases (log `N-testFCc`) give the audit's values.
 
 ## 4. Inverted fill on an image larger than the window: the soft edge is too wide
 
@@ -224,6 +292,17 @@ the right edge), «Auto-expand canvas» on, solid `00FF00`; a point in the image
 
 **Fix direction:** decision 2.
 
+**Status: fixed in `0c7bb66`**, on Marius's answer to decision 2: the preview follows Apply. On an image without alpha,
+with «Auto-expand canvas» on and the selection past the image's edge, the part of the image under the selection that
+lies outside the image's place in the window is made transparent (`0x00000000`, as the new canvas is) before the glass
+and the blend, and the result is drawn over the backdrop for transparent pixels, as on an image with alpha; past the
+edge the preview then shows what the viewport shows of the expanded canvas after Apply. The glass's cache key holds the
+option. An image with alpha already took that part from `getImgOriginalSelectedAreaEdit()`, transparent past the edge.
+
+With the fix (log `N-testFCd`): past the edge «Multiply» and «Behind» preview green, as Apply writes; «Clip to alpha»
+previews the backdrop (`17,17,17`, a dark square of the default hatch) where Apply leaves the pixel transparent; «No
+blend mode» and the points in the image are unchanged.
+
 ## 8. A gradient end at opacity 1 switches the glass off
 
 **Checked:** run FC.3.
@@ -274,7 +353,8 @@ b. **Dead variables and checks** (read). `offX`, `offY`, `offW`, `offH` (:19652-
    fill (:19646-19650) is overwritten at :19665. `thisBrush` (:19675) is always 0: «Erase background behind the object»
    forces «Replace», and «Replace» drops the blur that the same test needs. The three `croppedOBJblurBMP` checks
    (:19690, :19787, :19805) test what `carvePathFromBitmap()` returns with `giveAlpha` 0, which is nothing.
-   `Gdip_ResetClip(G2)` at :19844-19845 resets a clip that nothing set.
+   `Gdip_ResetClip(G2)` at :19844-19845 resets a clip that nothing set. The three `croppedOBJblurBMP` checks went with
+   finding 1's fix (`52f7f39`).
 
 ## Checked and found correct
 
@@ -295,9 +375,11 @@ b. **Dead variables and checks** (read). `offX`, `offY`, `offW`, `offH` (:19652-
    outline. (b) Do as Apply does: merge the glass into the image under the selection by the first cut's mask, blend the
    cut colour layer over that, and draw the result without a second cut; where the mask is empty the result is the image
    itself. (b) is exact and one blur cheaper per frame; (a) is the smaller change.
+   **Settled:** (b), drawn with no cut, on Marius's «choose the fastest to render on screen option»; see finding 1.
 2. **Finding 7.** Is Apply's result past the image's edge the one wanted, so that the preview should show the fill over
    transparency there (over the hatch, as the viewport shows a transparent margin)? Or should Apply blend there with
    something else?
+   **Settled:** the preview follows Apply; see finding 7.
 3. **Finding 8.** Should «Protect alpha channel» bind both halves of the test (`FillAreaCutGlass=1 && (… || …)`, at
    :19722 and :19916), so that a gradient with an end at opacity 1 keeps its glass while the box is unticked? Or should
    a solid colour at opacity 1 lose its glass as well, box or not?
@@ -344,3 +426,18 @@ so FC.10 places the edge by the view's geometry.
 | `H-testFCg` | FC.7 (finding 9) |
 | `H-testFCh` | FC.8 (finding 6), FC.9 (the control of findings 1 and 4) |
 | `H-testFCi` | FC.10 (finding 5) |
+
+The fixes were checked with a second kit, `.claude/scratch/fill-preview-fixes-1-2-7-2026-12-18/`: the first kit's
+scripts with FC.11 to FC.14 added to `tests-fc.ahk` (FC.14 reads the preview layer's pixels, alpha included, from its
+DIB section and composites them over the image's own pixel, so a soft edge compares with Apply), `fc-patch.py` taught
+the glass line of finding 3's fix, `run-batch.sh <prefix> <source> <tests…>`, and `src/`: `mkfix.py`, which builds the
+four commits' texts from `551f089`'s, and the texts. All four load under the stock AutoHotkey 1.1.37.02 (`/iLib`). Logs
+`H-*` ran at `551f089` (source `3e1af2906035cc57`), `N-*` on the text of `994d355` (source `5da5383564de6c13`).
+
+| Log (second kit) | Runs |
+|-----|------|
+| `H-testFCj` | FC.11 (finding 1, an inverted fill with «Multiply» or the glass), at `551f089` |
+| `H-testFCk` | FC.12 (finding 2, a rectangle), at `551f089` |
+| `H-testFCl` | FC.13 (finding 1 with an alpha mask), at `551f089` |
+| `H-testFCm` | FC.14 (finding 1 with the glass), at `551f089` |
+| `N-testFCa` to `N-testFCm` | the same tests as their `H-` logs in either kit, on `994d355` |
