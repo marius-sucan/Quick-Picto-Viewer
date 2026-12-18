@@ -177,7 +177,7 @@ Global PVhwnd := 1, hGDIwin := 1, hGDIthumbsWin := 1, pPen4 := "", pPen5 := "", 
    , HUDobjNavBoxu := [], HUDobjHistoBoxu := [], globalhFIFimg := "", globalhFIFtoneMap := "", userAddedFavesCount := 0
    , maxFavesEntries := 987654, gdipLastError := 0, hasDrawnImageMap := 0, hasDrawnHistoMap := 0, lastZeitFileSelect := 1
    , isWinXP := (A_OSVersion="WIN_XP" || A_OSVersion="WIN_2003" || A_OSVersion="WIN_2000") ? 1 : 0
-   , QPVpid := GetCurrentProcessId(), preventUndoLevels := 0, maxMemUndoLevels := 979394
+   , QPVpid := GetCurrentProcessId(), preventImgEditUndoLevels := 0, maxMemUndoLevels := 979394
    , lastOSDtooltipInvoked := 1, lastTimeToggleThumbs := 1, dupesStringFilter := ""
    , dupesFilterWhat := 1, dupesFilterStringPos := 1, dupesFilterStringIsNot := 0, printerDevModeOptions := ""
    , CurrentPanelTab := 0, debugModa := !A_IsCompiled, createdGDIobjsArray := [], bckpCurrentFileIndex := 0
@@ -17333,7 +17333,7 @@ wrapRecordUndoLevelNow(newBitmap, allowRecord:=1) {
    If (newBitmap=UserMemBMP || newBitmap=gdiBitmap)
       newBitmap := trGdip_CloneBitmap(A_ThisFunc, newBitmap)
 
-   If (preventUndoLevels=1 || allowRecord=0 && undoLevelsRecorded>1)
+   If (preventImgEditUndoLevels=1 || allowRecord=0 && undoLevelsRecorded>1)
    {
       UserMemBMP := trGdip_DisposeImage(UserMemBMP, 1)
       gdiBitmap := trGdip_DisposeImage(gdiBitmap, 1)
@@ -17360,7 +17360,7 @@ wrapRecordUndoLevelNow(newBitmap, allowRecord:=1) {
 
 recordUndoLevelNow(actionu, recordedBitmap, dX:=0, dY:=0, forceAlpha:="x") {
    Static prevAct, lastInvoked := 1
-   If (preventUndoLevels=1 || viewportQPVimage.imgHandle)
+   If (preventImgEditUndoLevels=1 || viewportQPVimage.imgHandle)
       Return
 
    whichBitmap := useGdiBitmap()
@@ -17631,10 +17631,10 @@ ImgUndoAction(dummy:=0) {
 
    If !validBMP(undoLevelsArray[currentUndoLevel - 1, 1])
    {
-      friendly := (preventUndoLevels=1) ? "WARNING: Undo levels are not being recorded (user option)`n" : ""
+      friendly := (preventImgEditUndoLevels=1) ? "WARNING: Undo levels are not being recorded (user option)`n" : ""
       showTOOLtip(friendly "Undo [ " currentUndoLevel " / " undoLevelsRecorded " ]", 0, 0, currentUndoLevel/undoLevelsRecorded)
       SetTimer, RemoveTooltip, % -msgDisplayTime//2
-      If (preventUndoLevels=1)
+      If (preventImgEditUndoLevels=1)
          quickBarLater("Record undo levels,,quickBarRecordUndos")
       Return
    }
@@ -17857,7 +17857,7 @@ ImgRedoAction(dummy:=0) {
       Return
    } Else If !validBMP(undoLevelsArray[currentUndoLevel + 1, 1])
    {
-      friendly := (preventUndoLevels=1) ? "WARNING: Undo levels are not being recorded (user option)`n" : ""
+      friendly := (preventImgEditUndoLevels=1) ? "WARNING: Undo levels are not being recorded (user option)`n" : ""
       showTOOLtip(friendly "Redo [ " currentUndoLevel " / " undoLevelsRecorded " ]", 0, 0, currentUndoLevel/undoLevelsRecorded)
       SetTimer, RemoveTooltip, % -msgDisplayTime//2
       Return
@@ -21332,7 +21332,7 @@ recordUndoLevelHugeImagesNow(imgSelPx, imgSelPy, imgSelW, imgSelH, invertArea:=0
       Return
    }
 
-   If (imgSelPx="kill" || preventUndoLevels=1)
+   If (imgSelPx="kill" || preventImgEditUndoLevels=1)
    {
       FreeImage_UnLoad(hFIFimgA)
       DestroyMemoryBuffer(hFIFbufferA)
@@ -21406,10 +21406,8 @@ recordUndoLevelHugeImagesNow(imgSelPx, imgSelPy, imgSelW, imgSelH, invertArea:=0
       ; ToolTip, % imgSelPx "|" invertArea , , , 2
       loadTime := Round((A_TickCount - sTime)/60, 1)
       If (loadTime>30 && lastImg!=getIDimage(currentFileIndex))
-      {
          lastImg := getIDimage(currentFileIndex)
-         preventUndoLevels := 1
-      }
+
       Return hFIFimgA ? 1 : 0
    }
 
@@ -21440,10 +21438,7 @@ recordUndoLevelHugeImagesNow(imgSelPx, imgSelPy, imgSelW, imgSelH, invertArea:=0
       lastu := [hFIFimgA, flastu, imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, innerSelectionCavityX, innerSelectionCavityY]
       loadTime := Round((A_TickCount - sTime)/60, 1)
       If (loadTime>30 && lastImg!=getIDimage(currentFileIndex))
-      {
          lastImg := getIDimage(currentFileIndex)
-         preventUndoLevels := 1
-      }
    } Else
    {
       ; undoable actions that do not rely on a bitmap, because they are bidirectional actions, eg. flip, invert
@@ -21474,7 +21469,7 @@ refillUndoLevelHugeImages(hFIFimgA, x1, y1, x2, y2) {
 }
 
 undoRedoHugeImagesAct() {
-   If (preventUndoLevels=1)
+   If (preventImgEditUndoLevels=1)
    {
       msgBeepTimer("WARNING: Undo levels are not being recorded (user option).`nOnly one undo level is allowed for images over 536 MPx.")
       Return quickBarLater("Record undo levels,,quickBarRecordUndos")
@@ -25841,7 +25836,7 @@ RotateEditedImage(modus:=0) {
 
     setImageLoading()
     dir := (modus=90) ? 1 : 3
-    newBitmap := (preventUndoLevels=1) ? whichBitmap : trGdip_CloneBitmap(A_ThisFunc, whichBitmap)
+    newBitmap := (preventImgEditUndoLevels=1) ? whichBitmap : trGdip_CloneBitmap(A_ThisFunc, whichBitmap)
     r := Gdip_ImageRotateFlip(newBitmap, dir)
     If (validBMP(newBitmap) && !r)
     {
@@ -25852,7 +25847,7 @@ RotateEditedImage(modus:=0) {
        CreateTempGuiButton(rotateBar, 0)
     } Else
     {
-       If (preventUndoLevels!=1)
+       If (preventImgEditUndoLevels!=1)
           trGdip_DisposeImage(newBitmap, 1)
        msgBeepTimer("Failed to rotate image")
     }
@@ -28647,7 +28642,7 @@ quickBarUndoReopen(panelFunc:="") {
       quickBarReopenPanel(panelFunc)
 
    pundo := (viewportQPVimage.imgHandle && viewportQPVimage.actions>0) ? viewportQPVimage.actions : undoLevelsRecorded
-   btnUndo := (pundo && preventUndoLevels=0) ? "Undo action,,quickBarImgUndo" : ""
+   btnUndo := (pundo && preventImgEditUndoLevels=0) ? "Undo action,,quickBarImgUndo" : ""
    pk := btnUndo ? "||" : ""
    btnReopen := (panelFunc && !AnyWindowOpen) ? pk "Reopen panel,,quickBarReopenPanel" : ""
    If (btnReopen || btnUndo)
@@ -28797,7 +28792,7 @@ quickBarGoBack(givenIndex:="") {
 
 quickBarRecordUndos() {
 ; Record undo levels button: turns the recording on, never off
-   If (preventUndoLevels=1)
+   If (preventImgEditUndoLevels=1)
       TogglePreventUndos()
 }
 
@@ -40605,7 +40600,7 @@ readMainSettingsApp(act) {
     IniAction(act, "OSDtextColor", "General", 3)
     IniAction(act, "PasteFntSize", "General", 2, 10, 350)
     IniAction(act, "PrefsLargeFonts", "General", 1)
-    IniAction(act, "preventUndoLevels", "General", 1)
+    IniAction(act, "preventImgEditUndoLevels", "General", 1)
     IniAction(act, "prevFileMovePath", "General", 6)
     IniAction(act, "prevFileSavePath", "General", 6)
     IniAction(act, "prevOpenFolderPath", "General", 6)
@@ -60667,7 +60662,7 @@ PanelPreferencesWindow() {
     ToolTip2ctrl(hTemp, "Convert images from their embedded colour profile to sRGB")
     Gui, Add, Checkbox, xs y+7 gupdateUIsettings Checked%userimgGammaCorrect% vuserimgGammaCorrect +hwndhTemp, Apply gamma correction (image editing)
     Gui, Add, Checkbox, xs y+7 gupdateUIsettings Checked%ColorDepthDithering% vColorDepthDithering, Perform dithering on colour depth changes
-    Gui, Add, Checkbox, xs y+7 gupdateUIsettings Checked%preventUndoLevels% vpreventUndoLevels, Record undo levels
+    Gui, Add, Checkbox, xs y+7 gupdateUIsettings Checked%preventImgEditUndoLevels% vpreventImgEditUndoLevels, Record undo levels
     Gui, Add, Checkbox, xs y+7 gupdateUIsettings Checked%minimizeMemUsage% vminimizeMemUsage +hwndhTemp, Attempt to minimize memory usage (not recommended)
     ToolTip2ctrl(hTemp, "When this option is activated, the performance of QPV will be drastically reduced.`nSome features or functions might be disabled.")
     Gui, Add, Checkbox, xs y+7 gToggleImgQuality Checked%userimgQuality% vuserimgQuality, High quality image resampling in the viewport
@@ -61289,7 +61284,7 @@ BtnSavePreferencesClose() {
    INIaction(1, "userPerformColorManagement", "General")
    INIaction(1, "userimgGammaCorrect", "General")
    INIaction(1, "minimizeMemUsage", "General")
-   INIaction(1, "preventUndoLevels", "General")
+   INIaction(1, "preventImgEditUndoLevels", "General")
    INIaction(1, "allowMultiCoreMode", "General")
    INIaction(1, "ColorDepthDithering", "General")
    INIaction(1, "userimgQuality", "General")
@@ -67643,7 +67638,7 @@ askAboutSlidesListSave() {
 askAboutFileSave(msg:="", dontOpen:=0) {
    Static lastInvoked := 1, prevAnswer
    lvls := (minimizeMemUsage=1 || A_PtrSize=4) ? 1 : 2
-   If (preventUndoLevels=1)
+   If (preventImgEditUndoLevels=1)
       lvls := -1
 
    isOkay := (validBMP(UserMemBMP) && undoLevelsRecorded>lvls || viewportQPVimage.imgHandle && viewportQPVimage.actions>1) ? 1 : 0
@@ -70340,7 +70335,7 @@ InvokeMenuBarEdit(manuID:=0, justBuild:=0) {
       }
 
       kMenu("pvMenuBarEdit", "Add/Uncheck", "&Record undo levels", "TogglePreventUndos", "history")
-      If (preventUndoLevels!=1)
+      If (preventImgEditUndoLevels!=1)
          kMenu("pvMenuBarEdit", "Check", "&Record undo levels")
 
       kMenu("pvMenuBarEdit", "AddSeparator", 0)
@@ -71912,7 +71907,7 @@ createMenuImgSizeAdapt(dummy:=0) {
 createMenuMainPreferences() {
    kMenu("PVperfs", "Add/Uncheck", "&Limit memory usage", "ToggleLimitMemUsage")
    kMenu("PVperfs", "Add/Uncheck", "&Record undo levels", "TogglePreventUndos", "history")
-   If (preventUndoLevels!=1)
+   If (preventImgEditUndoLevels!=1)
       kMenu("PVperfs", "Check", "&Record undo levels")
 
    If (A_PtrSize=4)
@@ -76518,12 +76513,12 @@ ToggleLimitMemUsage() {
 }
 
 TogglePreventUndos() {
-    preventUndoLevels := !preventUndoLevels
-    maxMemUndoLevels := (preventUndoLevels=1) ? 100 : 979394
-    friendly := (preventUndoLevels=1) ? "DEACTIVATED" : "ACTIVATED"
+    preventImgEditUndoLevels := !preventImgEditUndoLevels
+    maxMemUndoLevels := (preventImgEditUndoLevels=1) ? 100 : 979394
+    friendly := (preventImgEditUndoLevels=1) ? "DEACTIVATED" : "ACTIVATED"
     showTOOLtip("Record image undo levels: " friendly, A_ThisFunc, 1)
     SetTimer, RemoveTooltip, % -msgDisplayTime
-    IniAction(1, "preventUndoLevels", "General")
+    IniAction(1, "preventImgEditUndoLevels", "General")
 }
 
 ToggleImgColorDepthDithering() {
@@ -80337,9 +80332,6 @@ LoadBitmapForScreen(imgPath, allowCaching, frameu, forceGDIp:=0) {
      ; r := viewportQPVimage.LoadImage(imgPath, frameu)
      w := viewportQPVimage.Width, h := viewportQPVimage.Height
      calcIMGdimensions(w, h, 300, 300, newW, newH)
-     If (viewportQPVimage.LoadTime>256)
-        preventUndoLevels := 1
-
      If (usrColorDepth>1)
      {
         usrColorDepth := 1
@@ -83415,7 +83407,7 @@ ActFloodFillNow() {
    If (FloodFillAltToler=3)
       showTOOLtip("Applying flood fill at the coordinates:`n" groupDigits(kX) ", " groupDigits(kY))
 
-   If (undoLevelsRecorded<2 && preventUndoLevels!=1)
+   If (undoLevelsRecorded<2 && preventImgEditUndoLevels!=1)
       recordUndoLevelNow("init", 0)
 
    cartoonMode := (FloodFillTolerance<3) ? 0 : FloodFillCartoonMode
@@ -83688,7 +83680,7 @@ ActPaintBrushNow() {
       }
    }
 
-   If (isLarge=0 && undoLevelsRecorded<2 && preventUndoLevels!=1)
+   If (isLarge=0 && undoLevelsRecorded<2 && preventImgEditUndoLevels!=1)
       recordUndoLevelNow("init", 0)
 
    dryZeit := A_TickCount
@@ -84320,7 +84312,7 @@ ActDrawAlphaMaskBrushNow() {
    imgIndexEditing := currentFileIndex
    Gdip_GraphicsClear(2NDglPG, "0x00" WindowBgrColor)
    r2 := doLayeredWinUpdate(A_ThisFunc, hGDIinfosWin, 2NDglHDC)
-   If ((A_TickCount - lastInvoked>250) && preventUndoLevels!=1)
+   If ((A_TickCount - lastInvoked>250) && preventImgEditUndoLevels!=1)
    {
       trGdip_DisposeImage(userPrevAlphaMaskBmpPainted, 1)
       userPrevAlphaMaskBmpPainted := trGdip_CloneBitmap(A_ThisFunc, userAlphaMaskBmpPainted)
@@ -106354,8 +106346,6 @@ LoadFimFile(imgPath, noBPPconv, noBMP:=0, frameu:=0, sizesDesired:=0, ByRef newB
   If (isImgSizeTooLarge(imgW, imgH) && screenMode=1)
   {
      viewportQPVimage.LoadImage(imgPath, frameu, 0, 1, [hFIFimgA, (tFrames>1) ? tFrames - 1 : 0, 0, sTime, displayICC], 1)
-     If (viewportQPVimage.LoadTime>256)
-        preventUndoLevels := 1
      Return "very-large"
   }
 
