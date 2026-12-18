@@ -13059,7 +13059,7 @@ TextuToGraphics(pGraphics, Text, OptionsObj, Font:="Arial", initMode:=0, Unit:=0
 HardWrapTextFontBased(TextToWrap, hFont, maxW, maxH, lineHeight, vAlign, scaleuPreview) {
    ; Critical, on
    Static RegExDelimiters := "(\||\*|\!|\]|\[|\\|\/|\.|\=|\:|\;|\?|\@|\-|\_|\)|\(|\{|\}|\s)"
-        , maxCharsInWidth := 2048
+        , maxCharsInWidth := 2048, prevKey := "", prevWrap := ""
 
    If (StrLen(TextToWrap)<=2)
       Return TextToWrap
@@ -13075,16 +13075,31 @@ HardWrapTextFontBased(TextToWrap, hFont, maxW, maxH, lineHeight, vAlign, scaleuP
       Return kk
    }
 
+   thisKey := "a" maxW "|" maxH "|" lineHeight "|" vAlign "|" scaleuPreview "|" TextInAreaCharSpacing "|"
+   VarSetCapacity(lf, 92, 0)
+   DllCall("gdi32\GetObject", "Ptr", hFont, "Int", 92, "Ptr", &lf)
+   Loop, 23
+      thisKey .= NumGet(lf, A_Index*4 - 4, "UInt") ","
+
+   thisKey .= "|" TextToWrap
+   If (thisKey==prevKey)
+      Return prevWrap
+
    cH := 0
    thisIndex := thisH := linez := hasMatchedRegEx := offsetu := 0
+   paraEnd := lineHasText := textAfterDelim := delimLineHasText := 0
    whereHasMatched := newLinez := ""
+   isDelim := []
    hDC := Gdi_GetDC()
    old_hFont := Gdi_SelectObject(hDC, hFont)
    ; maxLinez := Ceil(maxH/lineHeight) + 1
    thisCharSpacing := (TextInAreaCharSpacing>0) ? TextInAreaCharSpacing : 0
+   VarSetCapacity(spaceSize, 8, 0)
+   DllCall("gdi32\GetTextExtentPoint32", "Ptr", hDC, "Str", A_Space, "Int", 1, "Ptr", &spaceSize)
+   spaceW := NumGet(spaceSize, 0, "Int")
    Loop, Parse, TextToWrap
    {
-       If ((cH>maxH + lineHeight) && vAlign!=3)
+       If ((cH>maxH/scaleuPreview + lineHeight) && vAlign!=3)
           Break
 
        thisIndex++
@@ -13094,47 +13109,97 @@ HardWrapTextFontBased(TextToWrap, hFont, maxW, maxH, lineHeight, vAlign, scaleuP
        {
           linez++
           thisLineu := ""
-          cH += lineHeight
-          thisIndex := hasMatchedRegEx := 0
+          If (lineHasText=1)
+             cH += lineHeight
+          thisIndex := hasMatchedRegEx := lineHasText := textAfterDelim := 0
           Continue
        }
 
-       If RegExMatch(A_LoopField, RegExDelimiters)
+       If (A_Index>paraEnd)
+       {
+          ; one measure per paragraph: the width of a run of characters is the difference of two partial extents
+          paraStart := A_Index
+          nlA := InStr(TextToWrap, "`n", 0, A_Index)
+          nlB := InStr(TextToWrap, "`r", 0, A_Index)
+          paraEnd := (nlA && nlB) ? min(nlA, nlB) - 1 : max(nlA, nlB) ? max(nlA, nlB) - 1 : StrLen(TextToWrap)
+          paraLen := paraEnd - paraStart + 1
+          VarSetCapacity(paraDx, paraLen*4, 0)
+          VarSetCapacity(paraSize, 8, 0)
+          paraFit := 0
+          paraOK := DllCall("gdi32\GetTextExtentExPoint", "Ptr", hDC, "Str", SubStr(TextToWrap, paraStart, paraLen), "Int", paraLen, "Int", 2147483647, "Int*", paraFit, "Ptr", &paraDx, "Ptr", &paraSize)
+          paraOK := (paraOK && paraFit=paraLen) ? 1 : 0
+          paraH := NumGet(paraSize, 4, "Int")
+       }
+
+       charCode := Ord(A_LoopField)
+       If !isDelim.HasKey(charCode)
+          isDelim[charCode] := RegExMatch(A_LoopField, RegExDelimiters) ? 1 : 0
+
+       isText := InStr(" `t`f`v`b", A_LoopField) ? 0 : 1
+       If (isDelim[charCode]=1)
        {
           hasMatchedRegEx := 1
           whereHasMatched := A_Index
           whereHasMatchedinLine := thisIndex
-       }
+          delimLineHasText := (lineHasText=1 || isText=1) ? 1 : 0
+          textAfterDelim := 0
+       } Else If (isText=1)
+          textAfterDelim := 1
+
+       If (isText=1)
+          lineHasText := 1
 
        ; thisObj := Gdi_TruncateStringToFitWidth(hFont, A_Space thisLineu A_Space, maxW - TextInAreaCharSpacing * (StrLen(thisLineu) + 1))
-       E := Gdi_GetTextExtentExPoint(hDC, A_Space thisLineu A_Space, maxW - thisCharSpacing * (StrLen(thisLineu) + 1), fitLength, w, h)
+       maxExtent := maxW - thisCharSpacing * (StrLen(thisLineu) + 1)
+       If (paraOK=1 && maxExtent>=0)
+       {
+          lineStart := A_Index - thisIndex + 1
+          runW := NumGet(paraDx, (A_Index - paraStart)*4, "Int")
+          If (lineStart>paraStart)
+             runW -= NumGet(paraDx, (lineStart - paraStart - 1)*4, "Int")
+          tooWide := (spaceW + runW>maxExtent) ? 1 : 0
+          w := spaceW*2 + runW
+          h := paraH
+       } Else
+       {
+          E := Gdi_GetTextExtentExPoint(hDC, A_Space thisLineu A_Space, maxExtent, fitLength, w, h)
+          tooWide := (StrLen(thisLineu) + 1>fitLength) ? 1 : 0
+       }
        ; fnOutputDebug(A_ThisFunc "(): " ww " x " hh " || " w " x " h)
        ; ToolTip, % thisObj.fitLength "==" thisObj.width "==" thisObj.height "==" thisObj.stringLength "`n" thisLineu, , , 2
-       stringLength := StrLen(thisLineu) + 1
-       If (hasMatchedRegEx=1 && (stringLength>fitLength || stringLength>maxCharsInWidth) && !isImgSizeTooLarge(w, h))
+       If (StrLen(thisLineu) + 1>maxCharsInWidth)
+          tooWide := 1
+
+       If (hasMatchedRegEx=1 && tooWide=1 && !isImgSizeTooLarge(w, h))
        {
           linez++
           offsetu++
           newLinez := ST_Insert("`n", newLinez, whereHasMatched + offsetu)
+          If (delimLineHasText=1)
+             cH += lineHeight
           hasMatchedRegEx := 0
           If (thisLineu=A_Space)
              thisLineu := ""
           thisLineu := SubStr(thisLineu, whereHasMatchedinLine)
           thisIndex := StrLen(thisLineu)
-       } Else If (stringLength>fitLength || stringLength>maxCharsInWidth)
+          lineHasText := textAfterDelim
+       } Else If (tooWide=1)
        {
           linez++
           offsetu++
           thisLineu := ""
           newLinez .= "`n"
-          cH += lineHeight
-          thisIndex := hasMatchedRegEx := 0
+          If (lineHasText=1)
+             cH += lineHeight
+          thisIndex := hasMatchedRegEx := lineHasText := textAfterDelim := 0
        }
    }
    ; ToolTip, % maxW "|" newLinez , , , 2
    w := Gdi_SelectObject(hDC, old_hFont)
    g := Gdi_ReleaseDC(hDC, 0)
    ; ToolTip, % w "|" g "." foundPos "==" startPos, , , 2
+   prevKey := thisKey
+   prevWrap := newLinez
    return newLinez
 }
 

@@ -54,7 +54,7 @@
 |---|---|---|---|
 | ✅ R1. Zoomed out, render at the on-screen scale (P1) | renders below zoom 1 | renders at fit 1.9 to 2.5x (1.4x when every line is drawn anew) | pixels in every per-line pass: carries |
 | ✅ R2. «Unified block»: the canvas at the text block's size | renders with «Unified block» in a selection larger than the text | renders 2.0 to 3.6x (at most) | DLL and fill passes over the whole selection: carries |
-| R3. Word wrap: one measurement per paragraph | renders of long word-wrapped text | the wrap itself 5x or more (estimate); with R1, long text at fit 135 → about 40 ms (by subtraction) | AutoHotkey's loop and one GDI call per character: carries |
+| ✅ R3. Word wrap: one measurement per paragraph | renders of long word-wrapped text | the wrap itself 5x or more (estimate); with R1, long text at fit 135 → about 40 ms (by subtraction) | AutoHotkey's loop and one GDI call per character: carries |
 | R4. Zoomed in, render only the visible part of each line | renders of long lines zoomed in | about 4 times less line work at zoom 1 (by count, not run) | pixels: carries |
 | F1. The plain path for «None» (P2) | frames with «None», no gamma correction, no mask | move steps 1.7 to 1.9x where the machine did not slow them (section 6); 2x and more only with F2 | a viewport-sized copy, a blend, a hatch fill and a draw per frame: partly GDI+ |
 | F2. Only the visible part resized, by the DLL (P5) | frames with a large text box zoomed in | 1.7 to 2.4x | a GDI+ bilinear resample replaced by OpenCV's: depends on Windows' GDI+ |
@@ -146,7 +146,7 @@ At zoom 1 the frame keeps 80 to 100 ms of its own work besides the render; with 
 
 Either way the result is returned with offsets inside the smaller bitmap, so neither caller changes: both crop with `Gdip_CloneBmpCoreArea(obju[1], obju[2] … obju[5])` (:18324, :18496). Apply runs the same code at full size: the same waste, larger. Pixels stay the same when the cut keeps the blur's reach.
 
-### R3. Word wrap: one measurement per paragraph
+### ✅ R3. Word wrap: one measurement per paragraph
 
 **Now.** `HardWrapTextFontBased()` (:13059) walks the text one character at a time. At each character it measures the whole current line with two spaces (`GetTextExtentExPoint`, :13110), and at each soft break it rebuilds the whole text so far to insert the line break (`ST_Insert`, :13118). For 3,264 characters: 3,264 GDI calls that measure about 220,000 characters together, a regular-expression test per character, and a copy of the text per line. It runs at every render, also when only a colour changed: 21 to 57 ms, median 27 ms, over 68 renders; 15 to 45% of the long text's render.
 
@@ -161,6 +161,8 @@ Its early stop (:13087) misses most of the time. `cH` grows only at typed line b
 **Gain.** The wrap itself 5x or more by (a). The render alone 1.2 to 1.8x. With R1, the long text at fit: 64 ms with R1, minus most of its 27 ms wrap, about 40 ms against 135 at `3eeaa38` (3.4x, by subtraction).
 
 **Scope.** Apply and the huge-image renderer wrap through the same function (:13353, :13812): their breaks must stay the same, so (a) needs a before-and-after check over several texts, fonts and widths before it goes in.
+
+Applied: all three parts, after `872ef3a` fixed the breaks that follow a word longer than the line (each such word moved every later break one character left, splitting words). Measured under Wine: the wrap 27 → 14 ms, not the 5x estimated above, as AutoHotkey's loop over the characters is most of what is left; a kept wrap 0.05 ms; in a 1600x1200 selection at fit the wrap stops after 17 lines instead of 77, and renders there take 1.8 to 2.4x less time.
 
 ### R4. Zoomed in, render only the visible part of each line
 
