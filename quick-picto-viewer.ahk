@@ -13320,6 +13320,8 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
        thisFactor := (TextInAreaFontSize>30 && previewMode=1) ? 2 : 1
     Else
        thisFactor := clampInRange(thisFactor, 1.3, 13)
+    If (previewMode=1 && zoomLevel<1 && TextInAreaFontSize>=14)
+       thisFactor := max(thisFactor, min(1/zoomLevel, TextInAreaFontSize/8))
     ; ToolTip, % "z=" thisFactor "|" zoomLevel , , , 2
 
     thisLineAngle := 0
@@ -18465,7 +18467,8 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
     trGdip_GetImageDimensions(useGdiBitmap(), thisW, thisH)
     calcImgSelection2bmp(1, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
     viewPart := "a" TextInAreaVerticalia ((TextInAreaVerticalia=1) ? prevDestPosX : prevDestPosY) zoomLevel
-    thisPos := (skippedLines>0) ? viewPart : 0
+    zoomPart := (zoomLevel<1 && TextInAreaFontSize>=14) ? "z" zoomLevel : 0
+    thisPos := (skippedLines>0) ? viewPart : zoomPart
     baseState := "a" UserTextArea TextInAreaAlign TextInAreaValign TextInAreaDoBlurs TextInAreaBlurAmount TextInAreaBlurBorderAmount TextInAreaUsrMarginz TextInAreaBgrColor TextInAreaBgrEntire TextInAreaBgrUnified TextInAreaCutOutMode TextInAreaBgrOpacity TextInAreaBorderSize TextInAreaBorderOut TextInAreaBorderColor TextInAreaBorderOpacity TextInAreaFontBold TextInAreaFontColor TextInAreaFontItalic TextInAreaFontName TextInAreaFontLineSpacing TextInAreaFontOpacity TextInAreaFontSize TextInAreaFontStrike TextInAreaFontUline TextInAreaOnlyBorder TextInAreaPaintBgr TextInAreaRoundBoxBgr imgSelW imgSelH mainWidth mainHeight TextInAreaCharSpacing TextInAreaAutoWrap TextInAreaCaseTransform TextInAreaFlipH TextInAreaFlipV userimgGammaCorrect thisW thisH
     thisState := baseState thisPos
     posMoved := (thisPos!=prevPos) ? 1 : 0
@@ -18497,7 +18500,7 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
           trGdip_DisposeImage(obju[1], 1)
           scaleuPreview := obju[6]
           skippedLines := obju[7]
-          prevState := baseState ((skippedLines>0) ? viewPart : 0)
+          prevState := baseState ((skippedLines>0) ? viewPart : zoomPart)
           prevBase := baseState
           prevBMPu := textBoxu
           textBoxu := trGdip_CloneBitmap(A_ThisFunc, prevBMPu)

@@ -48,11 +48,11 @@
 | four lines, «Unified block», contour 10, blur 10, selection 4400x2800, fit | 74 ms | 54 ms | 20 ms |
 | the same at zoom 1 | 265 ms | 181 ms | 61 ms |
 
-3. **The options that reach 2x:**
+3. **The options that reach 2x** (✅ marks an applied one):
 
 | Option | Acts on | Measured | Kind of work removed |
 |---|---|---|---|
-| R1. Zoomed out, render at the on-screen scale (P1) | renders below zoom 1 | renders at fit 1.9 to 2.5x (1.4x when every line is drawn anew) | pixels in every per-line pass: carries |
+| ✅ R1. Zoomed out, render at the on-screen scale (P1) | renders below zoom 1 | renders at fit 1.9 to 2.5x (1.4x when every line is drawn anew) | pixels in every per-line pass: carries |
 | R2. «Unified block»: the canvas at the text block's size | renders with «Unified block» in a selection larger than the text | renders 2.0 to 3.6x (at most) | DLL and fill passes over the whole selection: carries |
 | R3. Word wrap: one measurement per paragraph | renders of long word-wrapped text | the wrap itself 5x or more (estimate); with R1, long text at fit 135 → about 40 ms (by subtraction) | AutoHotkey's loop and one GDI call per character: carries |
 | R4. Zoomed in, render only the visible part of each line | renders of long lines zoomed in | about 4 times less line work at zoom 1 (by count, not run) | pixels: carries |
@@ -99,7 +99,9 @@ The blend runs in every frame, «None» included. The test at :18560 reads `Text
 
 ## 3. Options for the render (`coreInsertTextInAreaBox()`)
 
-### R1. Zoomed out, render at the on-screen scale
+✅ marks an applied one.
+
+### ✅ R1. Zoomed out, render at the on-screen scale
 
 **Now.** At fit, the long text's 27 line bitmaps are 1,722x31 pixels each; they are shown at half that width and height. Every per-line pass works on four times the pixels shown: the GDI draw, the copy into GDI+, the cache copies, the ARGB conversion, the alpha pass, the draw onto the canvas, and then the frame's crop, copies and scaled draw.
 
@@ -119,7 +121,7 @@ From zoom 1 on nothing changes. Alone, the frames at fit gain 0.9 to 1.7x: the f
 
 **Cost.**
 
-- The kept render becomes zoom-dependent. Today a zoom step reuses it; with R1, a render made zoomed out looks soft after zooming in, until the next change. Three ways: the zoom joins the key (a render at every zoom step); a render 300 ms after the zoom stops, as culled lines get since 12-15 (finding 4's fix); or nothing.
+- The kept render becomes zoom-dependent. Today a zoom step reuses it; with R1, a render made zoomed out looks soft after zooming in, until the next change. Three ways: the zoom joins the key (a render at every zoom step); a render 300 ms after the zoom stops, as culled lines get since 12-15 (finding 4's fix); or nothing. Applied: the second.
 - At small preview fonts GDI rounds line heights and widths differently. At fit the long text's preview block came out 16 px taller (518 against 502, about 4%) and 8 px narrower than at `3eeaa38`: the line breaks are the same (the wrap uses the full-size font), each line is a little taller. Preview only; Apply is untouched.
 
 ### R2. «Unified block»: the canvas at the text block's size
