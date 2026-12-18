@@ -13121,12 +13121,8 @@ HardWrapTextFontBased(TextToWrap, hFont, maxW, maxH, lineHeight, vAlign, scaleuP
           nlB := InStr(TextToWrap, "`r", 0, A_Index)
           paraEnd := (nlA && nlB) ? min(nlA, nlB) - 1 : max(nlA, nlB) ? max(nlA, nlB) - 1 : StrLen(TextToWrap)
           paraLen := paraEnd - paraStart + 1
-          VarSetCapacity(paraDx, paraLen*4, 0)
-          VarSetCapacity(paraSize, 8, 0)
-          paraFit := 0
-          paraOK := DllCall("gdi32\GetTextExtentExPoint", "Ptr", hDC, "Str", SubStr(TextToWrap, paraStart, paraLen), "Int", paraLen, "Int", 2147483647, "Int*", paraFit, "Ptr", &paraDx, "Ptr", &paraSize)
+          paraOK := Gdi_GetTextExtentExPoint(hDC, SubStr(TextToWrap, paraStart, paraLen), 2147483647, paraFit, paraW, paraH, paraDx)
           paraOK := (paraOK && paraFit=paraLen) ? 1 : 0
-          paraH := NumGet(paraSize, 4, "Int")
        }
 
        charCode := Ord(A_LoopField)
