@@ -19744,12 +19744,8 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
       opacityLevels := 1
 
    BlurAmount := isInRange(thisBlendMode, 1, 24) ? blr[FillAreaGlassy] : 0
-   kimgSelW := max(ImgSelX1, ImgSelX2) - min(ImgSelX1, ImgSelX2)
-   kimgSelH := max(ImgSelY1, ImgSelY2) - min(ImgSelY1, ImgSelY2)
-   msize := (kImgSelW + kImgSelH)//2
-   rsize := (ImgSelW + ImgSelH)//2
    If (previewMode=1 && BlurAmount>0)
-      BlurAmount := Round(BlurAmount * (rsize / msize))
+      BlurAmount := Round(BlurAmount * zoomLevel)
 
    Gdip_ResetClip(G2)
    partu := getVPselIDs("saiz-vpos-xy") VPselRotation EllipseSelectMode imgSelW imgSelH
