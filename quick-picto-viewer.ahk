@@ -13124,6 +13124,7 @@ HardWrapTextFontBased(TextToWrap, hFont, maxW, maxH, lineHeight, vAlign, scaleuP
        } Else If (stringLength>fitLength || stringLength>maxCharsInWidth)
        {
           linez++
+          offsetu++
           thisLineu := ""
           newLinez .= "`n"
           cH += lineHeight
