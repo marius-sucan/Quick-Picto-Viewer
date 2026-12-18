@@ -13094,9 +13094,7 @@ HardWrapTextFontBased(TextToWrap, hFont, maxW, maxH, lineHeight, vAlign, scaleuP
    old_hFont := Gdi_SelectObject(hDC, hFont)
    ; maxLinez := Ceil(maxH/lineHeight) + 1
    thisCharSpacing := (TextInAreaCharSpacing>0) ? TextInAreaCharSpacing : 0
-   VarSetCapacity(spaceSize, 8, 0)
-   DllCall("gdi32\GetTextExtentPoint32", "Ptr", hDC, "Str", A_Space, "Int", 1, "Ptr", &spaceSize)
-   spaceW := NumGet(spaceSize, 0, "Int")
+   Gdi_GetTextExtentPoint32(hDC, A_Space, spaceW, spaceH)
    Loop, Parse, TextToWrap
    {
        If ((cH>maxH/scaleuPreview + lineHeight) && vAlign!=3)
