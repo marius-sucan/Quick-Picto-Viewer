@@ -19753,7 +19753,7 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
 
    Gdip_ResetClip(G2)
    partu := getVPselIDs("saiz-vpos-xy") VPselRotation EllipseSelectMode imgSelW imgSelH
-   thisFXstate := "a" whichBitmap partu previewMode BlurAmount currentFileIndex getIDimage(currentFileIndex) oImgW oImgH currentUndoLevel undoLevelsRecorded currentSelUndoLevel FlipImgH FlipImgV IMGresizingMode imageAlignVPtopLeft zoomLevel prevDestPosX prevDestPosY mainWidth mainHeight useGdiBitmap() prevResizedVPimgW prevResizedVPimgH PasteInPlaceAdaptMode UserMemBMP ViewPortBMPcache getIDvpFX() FillAreaCutGlass
+   thisFXstate := "a" whichBitmap partu previewMode BlurAmount currentFileIndex getIDimage(currentFileIndex) oImgW oImgH currentUndoLevel undoLevelsRecorded currentSelUndoLevel FlipImgH FlipImgV IMGresizingMode imageAlignVPtopLeft zoomLevel prevDestPosX prevDestPosY mainWidth mainHeight useGdiBitmap() prevResizedVPimgW prevResizedVPimgH PasteInPlaceAdaptMode UserMemBMP ViewPortBMPcache getIDvpFX() FillAreaCutGlass PasteInPlaceAutoExpandIMG
    If (FillAreaGlassy>1 && FillAreaRemBGR=0 && opacityLevels=1 && BlurAmount>1 || thisBlendMode>=1)
    {
       thisQuality := (previewMode=1) ? 5 : 3
@@ -19762,9 +19762,20 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
       If (canBlur=1 && !testSelectOutsideImgEntirely(whichBitmap))
       {
          If (currIMGdetails.HasAlpha=1 && previewMode=1 && thisBlendMode>0)
+         {
             bgrBMPu := getImgOriginalSelectedAreaEdit(2, imgSelPx, imgSelPy, imgSelW, imgSelH, mainWidth, mainHeight, 1)
-         Else
+         } Else
+         {
             bgrBMPu := getImgSelectedAreaEditMode(previewMode, imgSelPx, imgSelPy, imgSelW, imgSelH, imgSelW, imgSelH, 0, imgSelW, imgSelH)
+            If (PasteInPlaceAutoExpandIMG=1 && FillAreaInverted=0 && (imgSelX1<0 || imgSelY1<0 || imgSelX2>oImgW || imgSelY2>oImgH) && validBMP(bgrBMPu))
+            {
+               G5 := Gdip_GraphicsFromImage(bgrBMPu)
+               Gdip_SetClipRect(G5, prevDestPosX - imgSelPx, prevDestPosY - imgSelPy, prevResizedVPimgW, prevResizedVPimgH, 4) ; CombineModeExclude
+               Gdip_GraphicsClear(G5, "0x00000000")
+               Gdip_DeleteGraphics(G5)
+               clearMargin := 1
+            }
+         }
 
          trGdip_GetImageDimensions(bgrBMPu, zImgW, zImgH)
          sizeu := (imgSelW=zImgW && imgSelH=zImgH) ? 1 : 0
@@ -19790,7 +19801,7 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
             G5 := Gdip_GraphicsFromImage(zBitmap)
             ; If (currIMGdetails.hasAlpha=1)
             ;    tzGdip_DrawImage(G5, o_glass, 0, 0, imgSelW, imgSelH, , , , , thisOpacity/2)
-            If (currIMGdetails.hasAlpha=1 || thisBlendMode=25)
+            If (currIMGdetails.hasAlpha=1 || thisBlendMode=25 || clearMargin=1)
                Gdip_FillRectangle(G5, GDIPbrushHatch, 0, 0, imgSelW, imgSelH)
             tzGdip_DrawImage(G5, glassBitmap, 0, 0, imgSelW, imgSelH)
             Gdip_DeleteGraphics(G5)
