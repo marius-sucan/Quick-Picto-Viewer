@@ -13386,36 +13386,18 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
 
     ; ToolTip, % thisFactor "==" scaleuPreview "|" maxW "|" maxH , , , 2
     ; ToolTip, % testWa "==" testHa "`n" testWb "==" testHb "`n" testWa/testWb , , , 2
-    mainBMP := trGdip_CreateBitmap(A_ThisFunc, maxW, maxH, coreDesiredPixFmt)
-    If warnUserFatalBitmapError(mainBMP, A_ThisFunc)
-    {
-       Gdi_DeleteObject(hFont)
-       Gdi_DeleteObject(hFontPreview)
-       Return "fail"
-    }
-
     thisBlur := (TextInAreaOnlyBorder=1 && TextInAreaBorderOut>1) ? TextInAreaBlurBorderAmount : TextInAreaBlurAmount
     thisBlur := Round(thisBlur * scaleuBlrPreview)
     doEffect := (thisBlur>0 && TextInAreaDoBlurs=1 && !isWinXP) ? 1 : 0
     ; ToolTip, % thisBlur "`n" scaleuBlrPreview "`n" scaleuPreview , , , 2
     thisBorderBlur := Round(TextInAreaBlurBorderAmount * scaleuBlrPreview)
-    zBrush := Gdip_BrushCreateSolid(bgrColor)
     thisQuality := (previewMode=1) ? 5 : 7
-    G := trGdip_GraphicsFromImage(A_ThisFunc, mainBMP, thisQuality)
-    If (userimgGammaCorrect=1)
-       Gdip_SetCompositingQuality(G, 2)
-
     doConturDraw := (TextInAreaBorderSize>0 && TextInAreaBorderOut>1) ? 1 : 0
-    If (TextInAreaPaintBgr=1 && TextInAreaBgrUnified=1)
+    unifiedBlock := (TextInAreaPaintBgr=1 && TextInAreaBgrUnified=1) ? 1 : 0
+    If (unifiedBlock=1)
     {
-       If (doConturDraw=1 && TextInAreaOnlyBorder=0)
-       {
-          contoursBMP := trGdip_CreateBitmap(A_ThisFunc, maxW, maxH, coreDesiredPixFmt)
-          Gz := trGdip_GraphicsFromImage(A_ThisFunc, contoursBMP, thisQuality)
-       }
        o_txtColor := txtColor
        txtColor := "0xFFffFFff"
-       trGdip_GraphicsClear(A_ThisFunc, G, "0xFF000000")
     }
 
     thisY := (TextInAreaValign=3) ? maxH : 0
@@ -13429,10 +13411,14 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
     prevImgW := imgW := (previewMode=1) ? testWb : testWa
     pkzo := (TextInAreaBorderOut>1 && TextInAreaPaintBgr=1 && TextInAreaBgrUnified=1 && TextInAreaOnlyBorder=1) ? 1 : 0
     lnVis := ""
-    If (allowOpti=1 && allowCrop=1 && totalLinez>1)
+    cullLines := (allowOpti=1 && allowCrop=1 && totalLinez>1) ? 1 : 0
+    canvasX := 0
+    canvasY := 0
+    canvasW := maxW
+    canvasH := maxH
+    If (cullLines=1 || unifiedBlock=1)
     {
-       ; the lines placed as the loop below places them, so that those out of the window are measured, not drawn
-       lnVis := []
+       ; the lines placed as the loop below places them: to leave out those out of the window and to size a unified block's canvas
        lnW := []
        lnH := []
        lnY := []
@@ -13483,6 +13469,20 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
        mMinY := clampInRange(mMinY, 0, maxH)
        blockW := clampInRange(mMaxW, 1, maxW)
        blockH := (TextInAreaValign=3) ? clampInRange(mMaxH - mMinY, 1, maxH) : clampInRange(mMaxH, 1, maxH)
+       If (unifiedBlock=1)
+       {
+          canvasM := (doEffect=1) ? thisBlur//2 + 1 : 1
+          blockX := (TextInAreaAlign=2) ? Round(maxW/2 - blockW/2) : (TextInAreaAlign=3) ? maxW - blockW : 0
+          canvasX := (rescaleWidthCharSpacing<1) ? 0 : max(blockX - canvasM, 0)
+          canvasY := max(mMinY - canvasM, 0)
+          canvasW := min(blockX + blockW + canvasM, maxW) - canvasX
+          canvasH := min(mMaxH + canvasM, maxH) - canvasY
+       }
+    }
+
+    If (cullLines=1)
+    {
+       lnVis := []
        If (TextInAreaVerticalia=1)
        {
           ; turned clockwise and fitted in the selection, as the preview does: the lines become columns
@@ -13511,6 +13511,29 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
           }
           lnVis[lnIndex] := (posB>=winA && posA<=winB) ? 1 : 0
        }
+    }
+
+    mainBMP := trGdip_CreateBitmap(A_ThisFunc, canvasW, canvasH, coreDesiredPixFmt)
+    If warnUserFatalBitmapError(mainBMP, A_ThisFunc)
+    {
+       Gdi_DeleteObject(hFont)
+       Gdi_DeleteObject(hFontPreview)
+       Return "fail"
+    }
+
+    zBrush := Gdip_BrushCreateSolid(bgrColor)
+    G := trGdip_GraphicsFromImage(A_ThisFunc, mainBMP, thisQuality)
+    If (userimgGammaCorrect=1)
+       Gdip_SetCompositingQuality(G, 2)
+
+    If (unifiedBlock=1)
+    {
+       If (doConturDraw=1 && TextInAreaOnlyBorder=0)
+       {
+          contoursBMP := trGdip_CreateBitmap(A_ThisFunc, canvasW, canvasH, coreDesiredPixFmt)
+          Gz := trGdip_GraphicsFromImage(A_ThisFunc, contoursBMP, thisQuality)
+       }
+       trGdip_GraphicsClear(A_ThisFunc, G, "0xFF000000")
     }
 
     Loop, % totalLinez
@@ -13643,7 +13666,7 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
        minedX := min(thisX, minedX)
        minedY := min(thisY, minedY)
        If (isOkay && lineVisible=1 && validBMP(thisBMP))
-          drawFail := trGdip_DrawImage(A_ThisFunc, G, thisBMP, thisX, thisY, forceW, imgH)
+          drawFail := trGdip_DrawImage(A_ThisFunc, G, thisBMP, thisX - canvasX, thisY - canvasY, forceW, imgH)
 
        If (doConturDraw=1 && TextInAreaOnlyBorder!=1 && validBMP(pBitmapContours) && lineVisible=1)
        {
@@ -13653,7 +13676,7 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
 
           QPV_SetColorAlphaChannel(pBitmapContours, borderColor, 0)
           Guu := (TextInAreaPaintBgr=1 && TextInAreaBgrUnified=1) ? Gz : G
-          trGdip_DrawImage(A_ThisFunc, Guu, pBitmapContours, thisX, thisY, forceW, imgH)
+          trGdip_DrawImage(A_ThisFunc, Guu, pBitmapContours, thisX - canvasX, thisY - canvasY, forceW, imgH)
           pBitmapContours := trGdip_DisposeImage(pBitmapContours, 1)
        }
 
@@ -13703,6 +13726,8 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
        maxedH := clampInRange(maxedH - (maxH - omH), omH, maxedH)
     }
 
+    minedX -= canvasX
+    minedY -= canvasY
     If (Gz || contoursBMP)
        Gdip_DeleteGraphics(Gz)
 
@@ -13711,7 +13736,7 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
     ; ToolTip, % maxedW "==" maxedH " = " minedX "==" minedY , , , 2
     If (TextInAreaPaintBgr=1 && TextInAreaBgrUnified=1)
     {
-       newBMP := trGdip_CreateBitmap(A_ThisFunc, maxW, maxH, coreDesiredPixFmt)
+       newBMP := trGdip_CreateBitmap(A_ThisFunc, canvasW, canvasH, coreDesiredPixFmt)
        warnUserFatalBitmapError(newBMP, A_ThisFunc)
     }
 

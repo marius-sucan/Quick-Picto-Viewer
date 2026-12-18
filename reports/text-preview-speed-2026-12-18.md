@@ -53,7 +53,7 @@
 | Option | Acts on | Measured | Kind of work removed |
 |---|---|---|---|
 | ✅ R1. Zoomed out, render at the on-screen scale (P1) | renders below zoom 1 | renders at fit 1.9 to 2.5x (1.4x when every line is drawn anew) | pixels in every per-line pass: carries |
-| R2. «Unified block»: the canvas at the text block's size | renders with «Unified block» in a selection larger than the text | renders 2.0 to 3.6x (at most) | DLL and fill passes over the whole selection: carries |
+| ✅ R2. «Unified block»: the canvas at the text block's size | renders with «Unified block» in a selection larger than the text | renders 2.0 to 3.6x (at most) | DLL and fill passes over the whole selection: carries |
 | R3. Word wrap: one measurement per paragraph | renders of long word-wrapped text | the wrap itself 5x or more (estimate); with R1, long text at fit 135 → about 40 ms (by subtraction) | AutoHotkey's loop and one GDI call per character: carries |
 | R4. Zoomed in, render only the visible part of each line | renders of long lines zoomed in | about 4 times less line work at zoom 1 (by count, not run) | pixels: carries |
 | F1. The plain path for «None» (P2) | frames with «None», no gamma correction, no mask | move steps 1.7 to 1.9x where the machine did not slow them (section 6); 2x and more only with F2 | a viewport-sized copy, a blend, a hatch fill and a draw per frame: partly GDI+ |
@@ -124,7 +124,7 @@ From zoom 1 on nothing changes. Alone, the frames at fit gain 0.9 to 1.7x: the f
 - The kept render becomes zoom-dependent. Today a zoom step reuses it; with R1, a render made zoomed out looks soft after zooming in, until the next change. Three ways: the zoom joins the key (a render at every zoom step); a render 300 ms after the zoom stops, as culled lines get since 12-15 (finding 4's fix); or nothing. Applied: the second.
 - At small preview fonts GDI rounds line heights and widths differently. At fit the long text's preview block came out 16 px taller (518 against 502, about 4%) and 8 px narrower than at `3eeaa38`: the line breaks are the same (the wrap uses the full-size font), each line is a little taller. Preview only; Apply is untouched.
 
-### R2. «Unified block»: the canvas at the text block's size
+### ✅ R2. «Unified block»: the canvas at the text block's size
 
 **Now.** With «Unified block» the render clears the whole canvas to black (:13416), blurs it whole (:13743), colourizes it whole (:13744), and draws it into a second canvas of the same size (:13712, :13763). The canvas is the selection's size divided by the preview scale, whatever the text's size: for a 4400x2800 selection, 1495x951 at fit and 2914x1854 (5.4 MP) at zoom 1 with font 80; the four lines need 411x297 of it.
 
@@ -142,7 +142,7 @@ At zoom 1 the frame keeps 80 to 100 ms of its own work besides the render; with 
 **Two ways:**
 
 - (a) after the line loop, cut the canvas to the block plus the blur's reach, before the blur and the colourize: two small edits; the clear stays whole, so part of the gain stays out (at zoom 1 the clear alone took 56 ms of a 187 ms render under Wine; on Windows a fill of 5.4 MP should cost less, so (a) may come closer to (b) there);
-- (b) size the canvas to the block before the loop: run the measuring pass (:13430) in unified mode too, and give the two graphics a translate transform, so the loop's own coordinates stay as they are. The full gain; the measuring pass and the loop must keep matching, as they must today.
+- (b) size the canvas to the block before the loop: run the measuring pass (:13430) in unified mode too, and give the two graphics a translate transform, so the loop's own coordinates stay as they are. The full gain; the measuring pass and the loop must keep matching, as they must today. Applied: (b), in the preview and in Apply, with the canvas's origin subtracted in the two draws instead of a transform; lines squeezed by letter spacing keep the canvas's left edge at the selection's, since GDI+ rounds the first column of a scaled draw by its place.
 
 Either way the result is returned with offsets inside the smaller bitmap, so neither caller changes: both crop with `Gdip_CloneBmpCoreArea(obju[1], obju[2] … obju[5])` (:18324, :18496). Apply runs the same code at full size: the same waste, larger. Pixels stay the same when the cut keeps the blur's reach.
 
