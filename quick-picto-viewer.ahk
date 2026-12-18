@@ -13403,30 +13403,30 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
     Gdi_MeasureString(hFontPreview, testString, 1, testWb, testHb)
     ; ToolTip, % "l=" testWa "|" testWb , , , 2
     scaleuPreview := (previewMode=1 && thisFactor!=1) ? testWa/testWb : 1
-    If (TextInAreaPaintBgr=1 && TextInAreaBgrUnified!=1)
-       lnSpace := (previewMode=1) ? Round(TextInAreaFontLineSpacing / scaleuPreview) : TextInAreaFontLineSpacing
-    Else
-       lnSpace := (previewMode=1) ? Round((TextInAreaFontLineSpacing - borderSize*2) / scaleuPreview) : TextInAreaFontLineSpacing - borderSize * 2
+    lnSpace := (TextInAreaPaintBgr=1 && TextInAreaBgrUnified!=1) ? TextInAreaFontLineSpacing : TextInAreaFontLineSpacing - borderSize*2
     theString := StrReplace(theString, "`n`n", "`n┘")
-    thisLnHeight := (previewMode=1) ? testHb + lnSpace : testHa + lnSpace
+    thisLnHeight := testHa + lnSpace
     If (thisLnHeight<1)
        thisLnHeight := 1
     ; ToolTip, % lnSpace "|" thisLnHeight , , , 2
     If (TextInAreaAutoWrap=1)
-       theString := Trimmer(HardWrapTextFontBased(theString, hFont, maxW - borderSize * 2, maxH + 2, thisLnHeight, TextInAreaValign, scaleuPreview))
+       theString := Trimmer(HardWrapTextFontBased(theString, hFont, maxW - borderSize * 2, maxH + 2, thisLnHeight, TextInAreaValign, 1))
     Else
        theString := Trimmer(theString)
        ; theString := Trimmer(HardWrapTextFontBased(theString, hFont, 42600 - borderSize * 2, 42600, thisLnHeight, TextInAreaValign, scaleuPreview))
 
     textArray := StrSplit(theString, "`n")
     totalLinez := textArray.Count()
+    fullMaxW := maxW
+    fullMaxH := maxH
     maxW := Round(maxW / scaleuPreview)
     maxH := Round(maxH / scaleuPreview)
     If (totalLinez=1 && TextInAreaValign=2)
     {
        oneLiner := 1
        omH := maxH
-       maxH := (previewMode=1) ? Round((testHa + borderSize*2) / scaleuPreview) : testHa + borderSize*2
+       fullMaxH := testHa + borderSize*2
+       maxH := (previewMode=1) ? Round(fullMaxH / scaleuPreview) : fullMaxH
     }
     ; ToolTip, % maxH "|" testHa "|" borderSize , , , 2
     cropYa := Round(cropYa / scaleuPreview)
@@ -13477,15 +13477,18 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
     canvasY := 0
     canvasW := maxW
     canvasH := maxH
-    If (cullLines=1 || unifiedBlock=1)
+    If (previewMode=1 || unifiedBlock=1)
     {
-       ; the lines placed as the loop below places them: to leave out those out of the window and to size a unified block's canvas
+       ; the lines placed as Apply places them, measured with the full-size font: the preview draws its lines in these
+       ; boxes and leaves out those out of the window; a unified block's canvas is sized by them
+       lnX := []
        lnW := []
        lnH := []
        lnY := []
-       mY := (TextInAreaValign=3) ? maxH : 0
+       mY := (TextInAreaValign=3) ? fullMaxH : 0
        mPrevY := 0
-       mMaxW := 0
+       mMinX := maxW
+       mMaxR := 0
        mMaxH := 0
        mMinY := maxH
        Loop, % totalLinez
@@ -13494,27 +13497,31 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
           If !Trimmer(mString)
              Continue
 
-          Gdi_MeasureTextInBox(StrReplace(mString, "┘", " `n"), thisHFont, borderSize, scaleuPreview, TextInAreaCharSpacing, thisLineAngle, mW, mH)
-          If (mW>maxW)
-             calcIMGdimensions(mW, mH, maxW, mH, mW, mH)
+          Gdi_MeasureTextInBox(StrReplace(mString, "┘", " `n"), hFont, obs, 1, TextInAreaCharSpacing, thisLineAngle, mW, mH)
+          If (mW>fullMaxW)
+             calcIMGdimensions(mW, mH, fullMaxW, mH, mW, mH)
 
-          mForceW := (mW>=maxW) ? maxW : mW
+          mForceW := (mW>=fullMaxW) ? fullMaxW : mW
           If (rescaleWidthCharSpacing<1)
              mForceW -= (mForceW - Round(mForceW*rescaleWidthCharSpacing))//2.5
 
+          mX := (TextInAreaAlign=2) ? Round(fullMaxW/2 - mForceW/2) : (TextInAreaAlign=3) ? fullMaxW - mForceW : 0
           If (TextInAreaValign=3)
           {
              mY := mY - mH - lnSpace
              If (mY>mPrevY)
-                mY := maxH - mH
+                mY := fullMaxH - mH
           }
 
-          lnY[A_Index] := mY
-          lnW[A_Index] := mW
-          lnH[A_Index] := mH
-          mMaxW := max(mForceW, mMaxW)
-          mMaxH := max(mY + mH, mMaxH)
-          mMinY := min(mY, mMinY)
+          ; each edge rounded once, so the lines do not drift
+          lnX[A_Index] := Round(mX / scaleuPreview)
+          lnY[A_Index] := Round(mY / scaleuPreview)
+          lnW[A_Index] := Round((mX + mForceW) / scaleuPreview) - lnX[A_Index]
+          lnH[A_Index] := Round((mY + mH) / scaleuPreview) - lnY[A_Index]
+          mMinX := min(lnX[A_Index], mMinX)
+          mMaxR := max(lnX[A_Index] + lnW[A_Index], mMaxR)
+          mMaxH := max(lnY[A_Index] + lnH[A_Index], mMaxH)
+          mMinY := min(lnY[A_Index], mMinY)
           If (TextInAreaValign!=3)
           {
              mY := mY + mH + lnSpace
@@ -13523,20 +13530,21 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
           }
 
           mPrevY := mY
-          If (mY>maxH && TextInAreaValign!=3 || (mY + mH)<0 && TextInAreaValign=3)
+          layoutLast := A_Index
+          If (mY>fullMaxH && TextInAreaValign!=3 || (mY + mH)<0 && TextInAreaValign=3)
              Break
        }
 
+       mMinX := clampInRange(mMinX, 0, maxW)
        mMinY := clampInRange(mMinY, 0, maxH)
-       blockW := clampInRange(mMaxW, 1, maxW)
+       blockW := clampInRange(mMaxR - mMinX, 1, maxW)
        blockH := (TextInAreaValign=3) ? clampInRange(mMaxH - mMinY, 1, maxH) : clampInRange(mMaxH, 1, maxH)
        If (unifiedBlock=1)
        {
           canvasM := (doEffect=1) ? thisBlur//2 + 1 : 1
-          blockX := (TextInAreaAlign=2) ? Round(maxW/2 - blockW/2) : (TextInAreaAlign=3) ? maxW - blockW : 0
-          canvasX := (rescaleWidthCharSpacing<1) ? 0 : max(blockX - canvasM, 0)
+          canvasX := (rescaleWidthCharSpacing<1) ? 0 : max(mMinX - canvasM, 0)
           canvasY := max(mMinY - canvasM, 0)
-          canvasW := min(blockX + blockW + canvasM, maxW) - canvasX
+          canvasW := min(mMaxR + canvasM, maxW) - canvasX
           canvasH := min(mMaxH + canvasM, maxH) - canvasY
        }
     }
@@ -13591,12 +13599,6 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
        cutParts := (cutA>0 || cutB<maxW) ? 1 : 0
     }
 
-    If (cutParts=1 && !IsObject(lnW))
-    {
-       lnW := []
-       lnH := []
-    }
-
     zBrush := Gdip_BrushCreateSolid(bgrColor)
     G := trGdip_GraphicsFromImage(A_ThisFunc, mainBMP, thisQuality)
     If (userimgGammaCorrect=1)
@@ -13631,17 +13633,13 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
           lineH := fullH
           If (lineW>maxW)
              calcIMGdimensions(lineW, lineH, maxW, lineH, lineW, lineH)
-          fW := (lineW>=maxW) ? maxW : lineW
-          If (rescaleWidthCharSpacing<1)
-             fW -= (fW - Round(fW*rescaleWidthCharSpacing))//2.5
-          fX := (TextInAreaAlign=2) ? Round(maxW/2 - fW/2) : (TextInAreaAlign=3) ? maxW - fW : 0
+          fW := lnW[A_Index]
+          fX := lnX[A_Index]
           visA := max(cutA, fX)
           visB := min(cutB, fX + fW)
           If (visB<=visA && A_Index>1)
           {
              lineVisible := 0
-             lnW[A_Index] := lineW
-             lnH[A_Index] := lineH
              skippedLines++
           } Else If (visB>visA && (visA>fX || visB<fX + fW))
           {
@@ -13739,30 +13737,34 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
           }
        }
 
-       ; letter spacing below -10 squeezes the line; it is placed and backed at that width
-       forceW := (imgW>=maxW) ? maxW : imgW
-       If (rescaleWidthCharSpacing<1)
+       If (previewMode=1)
        {
-          phorceW := Round(forceW*rescaleWidthCharSpacing)
-          forceW -= (forceW - phorceW)//2.5
-       }
-
-       If (TextInAreaAlign=2)
-          thisX := Round(maxW/2 - forceW/2)
-       Else If (TextInAreaAlign=3)
-          thisX := maxW - forceW
-
-       If (TextInAreaValign=3)
+          ; the line drawn is stretched into the box Apply gives it
+          thisX := lnX[A_Index]
+          thisY := lnY[A_Index]
+          forceW := lnW[A_Index]
+          imgH := lnH[A_Index]
+       } Else
        {
-          thisY := thisY - imgH - lnSpace
-          If (thisY>prevY)
-             thisY := maxH - imgH
-       }
+          ; letter spacing below -10 squeezes the line; it is placed and backed at that width
+          forceW := (imgW>=maxW) ? maxW : imgW
+          If (rescaleWidthCharSpacing<1)
+          {
+             phorceW := Round(forceW*rescaleWidthCharSpacing)
+             forceW -= (forceW - phorceW)//2.5
+          }
 
-       If (partW>0)
-       {
-          forceW := fW
-          thisX := fX
+          If (TextInAreaAlign=2)
+             thisX := Round(maxW/2 - forceW/2)
+          Else If (TextInAreaAlign=3)
+             thisX := maxW - forceW
+
+          If (TextInAreaValign=3)
+          {
+             thisY := thisY - imgH - lnSpace
+             If (thisY>prevY)
+                thisY := maxH - imgH
+          }
        }
 
        isOkay := (thisuString=" `n" && TextInAreaPaintBgr=1 && TextInAreaBgrEntire=0 && TextInAreaBgrUnified=0) ? 0 : 1
@@ -13799,7 +13801,7 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
           pBitmapContours := trGdip_DisposeImage(pBitmapContours, 1)
        }
 
-       If (TextInAreaValign!=3)
+       If (TextInAreaValign!=3 && previewMode!=1)
        {
           thisY := thisY + imgH + lnSpace
           If (thisY<prevY)
@@ -13820,7 +13822,10 @@ coreInsertTextInAreaBox(theString, maxW, maxH, previewMode, cropYa:=0, cropYb:=0
 
        ; fnOutputDebug("thisY=" thisY "|| " (cropH + cropY)*scaleuPreview "||" maxH)
        prevImgW := imgW,       prevImgH := imgH
-       If (thisY>maxH && TextInAreaValign!=3 || (thisY + imgH)<0 && TextInAreaValign=3)
+       If (previewMode=1 && A_Index>=layoutLast)
+       {
+          Break
+       } Else If (previewMode!=1 && (thisY>maxH && TextInAreaValign!=3 || (thisY + imgH)<0 && TextInAreaValign=3))
        {
           fnOutputDebug("text outside selection boundaries: " thisY "||" maxH)
           Break

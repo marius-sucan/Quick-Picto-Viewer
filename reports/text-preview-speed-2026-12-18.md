@@ -122,7 +122,8 @@ From zoom 1 on nothing changes. Alone, the frames at fit gain 0.9 to 1.7x: the f
 **Cost.**
 
 - The kept render becomes zoom-dependent. Today a zoom step reuses it; with R1, a render made zoomed out looks soft after zooming in, until the next change. Three ways: the zoom joins the key (a render at every zoom step); a render 300 ms after the zoom stops, as culled lines get since 12-15 (finding 4's fix); or nothing. Applied: the second.
-- At small preview fonts GDI rounds line heights and widths differently. At fit the long text's preview block came out 16 px taller (518 against 502, about 4%) and 8 px narrower than at `3eeaa38`: the line breaks are the same (the wrap uses the full-size font), each line is a little taller. Preview only; Apply is untouched.
+- ✅ At small preview fonts GDI rounds line heights and widths differently. At fit the long text's preview block came out 16 px taller (518 against 502, about 4%) and 8 px narrower than at `3eeaa38`: the line breaks are the same (the wrap uses the full-size font), each line is a little taller. Preview only; Apply is untouched.
+  Fixed after R4: the preview places each line in the box Apply gives it, measured with the full-size font, each edge rounded once, and stretches its smaller line into that box. At zoom 0.1 and 230 pt, seven lines ended up to 134 image pixels away from Apply's (13 on screen; 42 before R1); now within 4.
 
 ### ✅ R2. «Unified block»: the canvas at the text block's size
 
