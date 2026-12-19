@@ -502,7 +502,7 @@ DLL_API int DLL_CALLCONV BlurHugeBitmapBegin(unsigned char *imageData, int w, in
 
     const INT64 boxW = x2 - x1;
     const INT64 boxH = y2 - y1;
-    j.side = (max(1024, 3 * max(j.hx, j.hy)) + 63) & ~63;
+    j.side = (max(8192, 3 * max(j.hx, j.hy)) + 63) & ~63;
     // the line carry runs along the shorter side
     j.byColumns = ((INT64)j.hx * boxH < (INT64)j.hy * boxW) ? 1 : 0;
     j.tilesX = (int)((boxW + j.side - 1) / j.side);

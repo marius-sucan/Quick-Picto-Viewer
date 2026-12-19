@@ -55356,12 +55356,13 @@ ReadSettingsZoomBlurPanel(act:=0) {
 }
 
 ReadSettingsBlurPanel(act:=0) {
+    maxu := (viewportQPVimage.imgHandle) ? 512 : 255
     RegAction(act, "BlurAreaGamma",, 2, -100, 100)
     RegAction(act, "BlurAreaHue",, 2, -180, 180)
     RegAction(act, "BlurAreaLight",, 2, -255, 255)
     RegAction(act, "BlurAreaSaturation",, 2, -100, 100)
-    RegAction(act, "blurAreaAmount",, 2, 0, 255)
-    RegAction(act, "blurAreaYamount",, 2, 0, 255)
+    RegAction(act, "blurAreaAmount",, 2, 0, maxu)
+    RegAction(act, "blurAreaYamount",, 2, 0, maxu)
     RegAction(act, "blurAreaEqualXY",, 1)
     RegAction(act, "blurAreaMode",, 2, 1, 10)
     RegAction(act, "blurAreaPixelizeAmount",, 2, 0, 6789)
@@ -55649,8 +55650,9 @@ PanelBlurSelectedArea() {
     Gui, Add, Checkbox, xs y+5 hp Checked%blurAreaTwice% vblurAreaTwice gupdateUIblurPanel, &Blur twice in one go (for large images)
     Gui, Add, Text, xs y+15 w%thisW% hp +0x200 -wrap +hwndhTemp, Blur mode:
     GuiAddDropDownList("x+5 wp AltSubmit Choose" blurAreaMode " gupdateUIblurPanel vblurAreaMode", "Blur (GDI+)" friendly "|Box blur|Gaussian / stack blur|Gaussian blur (slow)|Median blur (slow)|Dilate|Erode|Open|Close|Dissolve", [hTemp])
-    GuiAddSlider("blurAreaAmount", 0,255, 25, "Blur X: $€", "updateUIblurPanel", 1, "xs y+5 w" txtWid " hp")
-    GuiAddSlider("blurAreaYamount", 0,255, 25, "Blur Y: $€", "updateUIblurPanel", 1, "xs y+5 w" txtWid " hp")
+    maxu := (viewportQPVimage.imgHandle) ? 512 : 255
+    GuiAddSlider("blurAreaAmount", 0,maxu, 25, "Blur X: $€", "updateUIblurPanel", 1, "xs y+5 w" txtWid " hp")
+    GuiAddSlider("blurAreaYamount", 0,maxu, 25, "Blur Y: $€", "updateUIblurPanel", 1, "xs y+5 w" txtWid " hp")
     Gui, Add, Checkbox, xs y+10 w%thisW% hp Checked%blurAreaEqualXY% vblurAreaEqualXY gupdateUIblurPanel, &Equal X/Y
     Gui, Add, Checkbox, x+5 hp Checked%blurAreaCircular% vblurAreaCircular gupdateUIblurPanel, Circular (SLOW)
     Gui, Add, Checkbox, xs y+5 hp w%thisW% Checked%BlurAreaInverted% vBlurAreaInverted gupdateUIblurPanel, &Invert selection
