@@ -57844,14 +57844,22 @@ livePreviewBlurPanel() {
     thisBlurMode := blurAreaMode
     decideGDIPimageFX(matrix, imageAttribs, pEffect)
     thisOpacity := blurAreaOpacity/255
-    thisBlurAmount := (doubleBlurPreviewArea=1) ? blurAreaAmount//2 : blurAreaAmount
-    thisBlurAmountY := (doubleBlurPreviewArea=1) ? blurAreaYamount//2 : blurAreaYamount
+    thisBlurX := blurAreaAmount
+    thisBlurY := blurAreaYamount
+    If (AnyWindowOpen=26 && isInRange(blurAreaMode, 4, 5))
+    {
+       thisBlurX := min(thisBlurX, 256)
+       thisBlurY := min(thisBlurY, 256)
+    }
+
+    thisBlurAmount := (doubleBlurPreviewArea=1) ? thisBlurX//2 : thisBlurX
+    thisBlurAmountY := (doubleBlurPreviewArea=1) ? thisBlurY//2 : thisBlurY
     If (AnyWindowOpen=78)
        thisBlurAmount := thisBlurAmountY := 0
 
     If ((blurAreaEqualXY=1 || blurAreaMode=1 || blurAreaMode=10) && AnyWindowOpen=26)
     {
-       thisBlurAmountY := (doubleBlurPreviewArea=1) ? blurAreaAmount//2 : blurAreaAmount
+       thisBlurAmountY := (doubleBlurPreviewArea=1) ? thisBlurX//2 : thisBlurX
        If isInRange(blurAreaMode, 2, 4)
           thisBlurAmountY := thisBlurAmount := (blurAreaMode=2) ? Round(thisBlurAmount*1.51) : Round(thisBlurAmount*1.85)
     }
