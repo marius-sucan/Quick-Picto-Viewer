@@ -162,31 +162,26 @@ DLL_API int DLL_CALLCONV openCVedgeDetection(unsigned char *imageData, int w, in
 
 static int gdipRowsAlphaNot(const unsigned char *data, INT64 stride, int w, int h, int alpha);
 static void gdipPremultiplyRows(const unsigned char *src, INT64 srcStride, unsigned char *dst, INT64 dstStride, int w, int h);
+static int dissolveBitmapSeeded(int *imageData, int *newData, int Width, int Height, int rx, int ry, unsigned int nTime, unsigned int originX, unsigned int originY);
 
-DLL_API int DLL_CALLCONV openCVblurFilters(unsigned char *imageData, int w, int h, int intensityX, int intensityY, int modus, int circle, int Stride, int bpp, int asData) {
-    int clr = (bpp==32) ? CV_8UC4 : CV_8UC3;
-    cv::Mat image(h, w, clr, imageData, Stride);
+// the kernel sizes the blur filters take: odd ones; the median's is the mean of the two
+static void openCVblurKernel(int &intensityX, int &intensityY, int &avg) {
     bool equal = (intensityX == intensityY) ? 1 : 0;
     if (intensityX % 2 != 1)
        intensityX++;
     if (intensityY % 2 != 1)
        intensityY++;
- 
-    int avg = (intensityX + intensityY)/2;
+
+    avg = (intensityX + intensityY)/2;
     if (avg % 2 != 1)
        avg++;
- 
+
     if (equal==1)
        intensityX = intensityY = min(intensityX, intensityY);
+}
 
-    QPV_DBG("openCVblurFilters step 1; modus = " + std::to_string( modus ) + " | inX = " + std::to_string( intensityX ) + " | inY = " + std::to_string( intensityY )  + " | w = " + std::to_string( w ) + " | h = " + std::to_string( h ) );
+static void openCVblurMat(cv::Mat &image, int intensityX, int intensityY, int avg, int modus, int circle) {
     int type = (circle==1) ? cv::MORPH_ELLIPSE : cv::MORPH_RECT;
-    // straight ARGB: where the alpha varies, the filters see premultiplied colours, so a transparent pixel's colour
-    // stays hidden; asData=1 filters the channels as they are
-    const int premultiplied = (bpp==32 && asData!=1) ? gdipRowsAlphaNot(imageData, Stride, w, h, imageData[3]) : 0;
-    if (premultiplied==1)
-       gdipPremultiplyRows(imageData, Stride, imageData, Stride, w, h);
-
     // cv::blur(image, image, cv::Size(951, 951));
     if (modus==0) {
        cv::blur(image, image, cv::Size(intensityX, intensityY));
@@ -209,7 +204,21 @@ DLL_API int DLL_CALLCONV openCVblurFilters(unsigned char *imageData, int w, int 
        cv::Mat shape = cv::getStructuringElement(type, cv::Size(intensityX, intensityY));
        cv::morphologyEx(image, image, cv::MORPH_CLOSE, shape);
     }
+}
 
+DLL_API int DLL_CALLCONV openCVblurFilters(unsigned char *imageData, int w, int h, int intensityX, int intensityY, int modus, int circle, int Stride, int bpp, int asData) {
+    int clr = (bpp==32) ? CV_8UC4 : CV_8UC3;
+    cv::Mat image(h, w, clr, imageData, Stride);
+    int avg = 0;
+    openCVblurKernel(intensityX, intensityY, avg);
+    QPV_DBG("openCVblurFilters step 1; modus = " + std::to_string( modus ) + " | inX = " + std::to_string( intensityX ) + " | inY = " + std::to_string( intensityY )  + " | w = " + std::to_string( w ) + " | h = " + std::to_string( h ) );
+    // straight ARGB: where the alpha varies, the filters see premultiplied colours, so a transparent pixel's colour
+    // stays hidden; asData=1 filters the channels as they are
+    const int premultiplied = (bpp==32 && asData!=1) ? gdipRowsAlphaNot(imageData, Stride, w, h, imageData[3]) : 0;
+    if (premultiplied==1)
+       gdipPremultiplyRows(imageData, Stride, imageData, Stride, w, h);
+
+    openCVblurMat(image, intensityX, intensityY, avg, modus, circle);
     if (premultiplied==1)
     {
        #pragma omp parallel for schedule(static)
@@ -218,6 +227,353 @@ DLL_API int DLL_CALLCONV openCVblurFilters(unsigned char *imageData, int w, int 
     }
 
     QPV_DBG("openCVblurFilters done");
+    return 1;
+}
+
+// The blur filters on a huge image, in place, one tile a call: BlurHugeBitmapBegin(), BlurHugeBitmapTile()
+// for each tile in turn, BlurHugeBitmapEnd(). A tile is filtered in a window that adds the halo the filter
+// reaches, gathered as the pixels were before the blur: lineCarry keeps the originals of the previous line of
+// tiles that the halo reaches, stepCarry those of the previous tile, and pending this tile's for the next line,
+// until the next tile has read the line carry.
+struct HugeBlurRect {
+    const unsigned char *data;
+    INT64 stride;
+    int x, y, w, h;
+};
+
+static struct HugeBlurJob {
+    unsigned char *bits = NULL;
+    INT64 stride = 0;
+    int w = 0, h = 0, bpp = 0, bpc = 0, winBpc = 0;
+    int x1 = 0, y1 = 0, x2 = 0, y2 = 0;    // the box written: [x1, x2) x [y1, y2), in buffer rows
+    int hx = 0, hy = 0, side = 0, tilesX = 0, tilesY = 0, next = 0;
+    int byColumns = 0;                     // the lines of tiles run down the columns
+    int modus = 0, kx = 0, ky = 0, avg = 0, circle = 0, premultiply = 0;
+    unsigned int seed = 0;
+    int opacity = 0, blendMode = 0, flipLayers = 0, keepAlpha = 0, linearGamma = 0;
+    int fx = 0, invertColors = 0, altSat = 0, saturation = 0, altBright = 0, brightness = 0, contrast = 0, hue = 0, noClamping = 0;
+    int pendX = 0, pendY = 0, pendW = 0, pendH = 0;
+    std::vector<unsigned char> window, window2, lineCarry, stepCarry, pending;
+} hugeBlur;
+
+// bytes of window, window2, lineCarry, stepCarry and pending
+static void hugeBlurBufferSizes(const HugeBlurJob &j, INT64 *s) {
+    const INT64 boxW = j.x2 - j.x1;
+    const INT64 boxH = j.y2 - j.y1;
+    const INT64 winW = min(min((INT64)j.side, boxW) + 2 * j.hx, (INT64)j.w);
+    const INT64 winH = min(min((INT64)j.side, boxH) + 2 * j.hy, (INT64)j.h);
+    s[0] = winW * winH * j.winBpc;
+    s[1] = (j.modus==8) ? winW * winH * 4 : 0;
+    s[2] = ((j.byColumns==1) ? boxH * j.hx : boxW * j.hy) * j.bpc;
+    s[3] = (INT64)j.side * ((j.byColumns==1) ? j.hy : j.hx) * j.bpc;
+    s[4] = (INT64)j.side * ((j.byColumns==1) ? j.hx : j.hy) * j.bpc;
+}
+
+static void hugeBlurCopyRect(unsigned char *dst, const INT64 dstStride, const unsigned char *src, const INT64 srcStride, const INT64 rowBytes, const int rows) {
+    if (rowBytes<1)
+       return;
+
+    for (int y = 0; y < rows; y++)
+        memcpy(dst + (INT64)y * dstStride, src + (INT64)y * srcStride, (size_t)rowBytes);
+}
+
+// a 24-bit image fills the 32-bit window of the dissolve with opaque pixels
+static void hugeBlurCopyPixels(unsigned char *dst, const unsigned char *src, const int n, const int srcBpc, const int dstBpc) {
+    if (n<1)
+       return;
+
+    if (srcBpc==dstBpc)
+    {
+       memcpy(dst, src, (size_t)n * srcBpc);
+       return;
+    }
+
+    for (int i = 0; i < n; i++, dst += 4, src += 3)
+    {
+        dst[0] = src[0];
+        dst[1] = src[1];
+        dst[2] = src[2];
+        dst[3] = 255;
+    }
+}
+
+// a window row: from the carries where they hold the originals of a written tile, else from the image
+static void hugeBlurGatherRow(const HugeBlurJob &j, const HugeBlurRect *carry, const int n, const int y, const int wx0, const int wx1, unsigned char *dst) {
+    const unsigned char *row = j.bits + (INT64)y * j.stride;
+    int x = wx0;
+    for (int k = 0; k < n; k++)
+    {
+        const HugeBlurRect &c = carry[k];
+        const int a = max(x, c.x);
+        const int b = min(wx1, c.x + c.w);
+        if (y<c.y || y>=c.y + c.h || a>=b)
+           continue;
+
+        hugeBlurCopyPixels(dst + (INT64)(x - wx0) * j.winBpc, row + (INT64)x * j.bpc, a - x, j.bpc, j.winBpc);
+        hugeBlurCopyPixels(dst + (INT64)(a - wx0) * j.winBpc, c.data + (INT64)(y - c.y) * c.stride + (INT64)(a - c.x) * j.bpc, b - a, j.bpc, j.winBpc);
+        x = b;
+    }
+    hugeBlurCopyPixels(dst + (INT64)(x - wx0) * j.winBpc, row + (INT64)x * j.bpc, wx1 - x, j.bpc, j.winBpc);
+}
+
+static void hugeBlurCommitPending(HugeBlurJob &j, const INT64 lineStride) {
+    const INT64 o = (j.byColumns==1) ? (INT64)(j.pendY - j.y1) * lineStride : (INT64)(j.pendX - j.x1) * j.bpc;
+    hugeBlurCopyRect(j.lineCarry.data() + o, lineStride, j.pending.data(), (INT64)j.pendW * j.bpc, (INT64)j.pendW * j.bpc, j.pendH);
+}
+
+// the colour adjustments of AdjustImageColorsPrecise(), on one pixel
+static QPV_FORCEINLINE void hugeBlurAdjustColors(const AdjustColorsFXplan &p, RGBAColor &c, const int bpp) {
+    if (bpp==32)
+    {
+       if (p.skipZeroAlpha && c.a==0)
+          return;
+       c.a = p.aLUT[c.a];
+    }
+
+    if (p.lutPath)
+    {
+       const int q[3] = {c.b, c.g, c.r};
+       c.b = p.chanLUT[0][p.chanSwap ? q[p.swapIdx] : q[0]];
+       c.g = p.chanLUT[1][p.chanSwap ? q[p.swapIdx] : q[1]];
+       c.r = p.chanLUT[2][p.chanSwap ? q[p.swapIdx] : q[2]];
+    } else
+    {
+       const OutRGB o = p.pixelRGB<true>(c.r, c.g, c.b);
+       c.b = o.b;
+       c.g = o.g;
+       c.r = o.r;
+    }
+}
+
+static void hugeBlurFilter(HugeBlurJob &j, const int wx0, const int wy0, const int ww, const int wh, const int cx, const int cy, const int cw, const int ch) {
+    unsigned char *win = j.window.data();
+    const INT64 stride = (INT64)ww * j.winBpc;
+    if (j.modus==8)
+    {
+       if (dissolveBitmapSeeded((int*)win, (int*)j.window2.data(), ww, wh, j.kx, j.ky, j.seed, wx0, wy0)!=1)
+          throw std::bad_alloc();
+       return;
+    }
+
+    if (j.premultiply==1)
+       gdipPremultiplyRows(win, stride, win, stride, ww, wh);
+
+    cv::Mat image(wh, ww, (j.winBpc==4) ? CV_8UC4 : CV_8UC3, win, (size_t)stride);
+    openCVblurMat(image, j.kx, j.ky, j.avg, j.modus, j.circle);
+    if (j.premultiply==1)
+    {
+       #pragma omp parallel for schedule(static)
+       for (int y = cy; y < cy + ch; y++)
+           WICunpremultiplyBGRA(win + (INT64)y * stride + (INT64)cx * 4, cw, 1, (UINT)stride);
+    }
+}
+
+static void hugeBlurWriteBack(const HugeBlurJob &j, const int tx0, const int ty0, const int tx1, const int ty1, const int wx0, const int wy0, const INT64 winStride) {
+    const unsigned char *filtered = (j.modus==8) ? j.window2.data() : j.window.data();
+    const int fbpp = j.winBpc * 8;
+    const int maskOpacity = 255 - j.opacity;
+    AdjustColorsFXplan plan = {};
+    if (j.fx==1)
+       buildAdjustColorsFXplan(plan, 255, j.invertColors, j.altSat, j.saturation, j.altBright, j.brightness, 0, j.contrast, 0, 0, 0, j.hue, 0, 0, 0, 300, 0, 0, 0, 0, -1, -1, -1, -1, 0, j.linearGamma, j.noClamping, 65535, 0, 0);
+
+    #pragma omp parallel for schedule(dynamic)
+    for (int y = ty0; y < ty1; y++)
+    {
+        unsigned char *row = j.bits + (INT64)y * j.stride;
+        const unsigned char *frow = filtered + (INT64)(y - wy0) * winStride;
+        for (int x = tx0; x < tx1; x++)
+        {
+            if (clipMaskFilter(x, y, NULL, 0)==1)
+               continue;
+
+            RGBAColor Orgb = readBGRA(frow + (INT64)(x - wx0) * j.winBpc, fbpp);
+            if (j.fx==1)
+               hugeBlurAdjustColors(plan, Orgb, j.bpp);
+
+            unsigned char *px = row + (INT64)x * j.bpc;
+            const RGBAColor Brgb = readBGRA(px, j.bpp);
+            writeBGRA(px, CalculateNewBlendModes(Orgb, Brgb, j.blendMode, j.flipLayers, j.linearGamma, j.keepAlpha, j.bpp, maskOpacity), j.bpp);
+        }
+    }
+}
+
+static void hugeBlurTile(HugeBlurJob &j) {
+    if (j.window.empty())
+    {
+       INT64 s[5];
+       hugeBlurBufferSizes(j, s);
+       j.window.resize((size_t)s[0]);
+       j.window2.resize((size_t)s[1]);
+       j.lineCarry.resize((size_t)s[2]);
+       j.stepCarry.resize((size_t)s[3]);
+       j.pending.resize((size_t)s[4]);
+    }
+
+    const int steps = (j.byColumns==1) ? j.tilesY : j.tilesX;
+    const int lines = (j.byColumns==1) ? j.tilesX : j.tilesY;
+    const int line = j.next / steps;
+    const int step = j.next % steps;
+    const int tx0 = j.x1 + ((j.byColumns==1) ? line : step) * j.side;
+    const int ty0 = j.y1 + ((j.byColumns==1) ? step : line) * j.side;
+    const int tx1 = min(j.x2, tx0 + j.side);
+    const int ty1 = min(j.y2, ty0 + j.side);
+    const int wx0 = max(0, tx0 - j.hx);
+    const int wy0 = max(0, ty0 - j.hy);
+    const int wx1 = min(j.w, tx1 + j.hx);
+    const int wy1 = min(j.h, ty1 + j.hy);
+    const INT64 winStride = (INT64)(wx1 - wx0) * j.winBpc;
+    const INT64 lineStride = (INT64)((j.byColumns==1) ? j.hx : j.x2 - j.x1) * j.bpc;
+
+    // the side is at least the halo: a window reaches only into the previous tile and the previous line
+    HugeBlurRect carry[2];
+    int n = 0;
+    if (line>0)
+       carry[n++] = (j.byColumns==1) ? HugeBlurRect{j.lineCarry.data(), lineStride, tx0 - j.hx, j.y1, j.hx, j.y2 - j.y1}
+                                     : HugeBlurRect{j.lineCarry.data(), lineStride, j.x1, ty0 - j.hy, j.x2 - j.x1, j.hy};
+    if (step>0)
+       carry[n++] = (j.byColumns==1) ? HugeBlurRect{j.stepCarry.data(), (INT64)(tx1 - tx0) * j.bpc, tx0, ty0 - j.hy, tx1 - tx0, j.hy}
+                                     : HugeBlurRect{j.stepCarry.data(), (INT64)j.hx * j.bpc, tx0 - j.hx, ty0, j.hx, ty1 - ty0};
+
+    unsigned char *win = j.window.data();
+    #pragma omp parallel for schedule(static)
+    for (int y = wy0; y < wy1; y++)
+        hugeBlurGatherRow(j, carry, n, y, wx0, wx1, win + (INT64)(y - wy0) * winStride);
+
+    if (line<lines - 1)
+    {
+       if (step>0)
+          hugeBlurCommitPending(j, lineStride);
+
+       j.pendX = (j.byColumns==1) ? tx1 - j.hx : tx0;
+       j.pendY = (j.byColumns==1) ? ty0 : ty1 - j.hy;
+       j.pendW = (j.byColumns==1) ? j.hx : tx1 - tx0;
+       j.pendH = (j.byColumns==1) ? ty1 - ty0 : j.hy;
+       hugeBlurCopyRect(j.pending.data(), (INT64)j.pendW * j.bpc, j.bits + (INT64)j.pendY * j.stride + (INT64)j.pendX * j.bpc, j.stride, (INT64)j.pendW * j.bpc, j.pendH);
+    }
+
+    if (step<steps - 1)
+    {
+       if (j.byColumns==1)
+          hugeBlurCopyRect(j.stepCarry.data(), (INT64)(tx1 - tx0) * j.bpc, j.bits + (INT64)(ty1 - j.hy) * j.stride + (INT64)tx0 * j.bpc, j.stride, (INT64)(tx1 - tx0) * j.bpc, j.hy);
+       else
+          hugeBlurCopyRect(j.stepCarry.data(), (INT64)j.hx * j.bpc, j.bits + (INT64)ty0 * j.stride + (INT64)(tx1 - j.hx) * j.bpc, j.stride, (INT64)j.hx * j.bpc, ty1 - ty0);
+    }
+
+    hugeBlurFilter(j, wx0, wy0, wx1 - wx0, wy1 - wy0, tx0 - wx0, ty0 - wy0, tx1 - tx0, ty1 - ty0);
+    hugeBlurWriteBack(j, tx0, ty0, tx1, ty1, wx0, wy0, winStride);
+    if (step==steps - 1 && line<lines - 1)
+       hugeBlurCommitPending(j, lineStride);
+}
+
+DLL_API int DLL_CALLCONV BlurHugeBitmapEnd() {
+    hugeBlur = HugeBlurJob();
+    return 1;
+}
+
+// x1..y2: the box to blur, in buffer rows; modus: as openCVblurFilters(), 8 = dissolve, its radii as intensities;
+// returns the tile count, 0 on bad arguments; info[0..3]: bytes the tiles allocate, tile side, halo X and Y
+DLL_API int DLL_CALLCONV BlurHugeBitmapBegin(unsigned char *imageData, int w, int h, int Stride, int bpp, int x1, int y1, int x2, int y2, int modus, int intensityX, int intensityY, int circle, int opacity, int blendMode, int flipLayers, int keepAlpha, int linearGamma, int fx, int invertColors, int altSat, int saturation, int altBright, int brightness, int contrast, int hue, int noClamping, INT64 *info) {
+    BlurHugeBitmapEnd();
+    x1 = max(0, x1);
+    y1 = max(0, y1);
+    x2 = min(w, x2);
+    y2 = min(h, y2);
+    if (imageData==NULL || (bpp!=24 && bpp!=32) || x1>=x2 || y1>=y2 || modus<0 || modus>8 || intensityX<0 || intensityY<0)
+       return 0;
+
+    HugeBlurJob &j = hugeBlur;
+    j.kx = intensityX;
+    j.ky = intensityY;
+    if (modus==8)
+    {
+       // the dissolve takes pixels up to its radius away
+       j.hx = max(1, j.kx);
+       j.hy = max(1, j.ky);
+    } else
+    {
+       openCVblurKernel(j.kx, j.ky, j.avg);
+       // opening and closing filter twice
+       const int f = (modus==6 || modus==7) ? 2 : 1;
+       j.hx = (modus==3) ? j.avg/2 : (j.kx/2) * f;
+       j.hy = (modus==3) ? j.avg/2 : (j.ky/2) * f;
+    }
+
+    const INT64 boxW = x2 - x1;
+    const INT64 boxH = y2 - y1;
+    j.side = (max(1024, 3 * max(j.hx, j.hy)) + 63) & ~63;
+    // the line carry runs along the shorter side
+    j.byColumns = ((INT64)j.hx * boxH < (INT64)j.hy * boxW) ? 1 : 0;
+    j.tilesX = (int)((boxW + j.side - 1) / j.side);
+    j.tilesY = (int)((boxH + j.side - 1) / j.side);
+    j.bits = imageData;
+    j.stride = Stride;
+    j.w = w;
+    j.h = h;
+    j.bpp = bpp;
+    j.bpc = bpp/8;
+    j.winBpc = (modus==8) ? 4 : j.bpc;
+    j.x1 = x1;
+    j.y1 = y1;
+    j.x2 = x2;
+    j.y2 = y2;
+    j.modus = modus;
+    j.circle = circle;
+    j.opacity = opacity;
+    j.blendMode = blendMode;
+    j.flipLayers = flipLayers;
+    j.keepAlpha = keepAlpha;
+    j.linearGamma = linearGamma;
+    j.fx = fx;
+    j.invertColors = invertColors;
+    j.altSat = altSat;
+    j.saturation = saturation;
+    j.altBright = altBright;
+    j.brightness = brightness;
+    j.contrast = contrast;
+    j.hue = hue;
+    j.noClamping = noClamping;
+    time_t nTime;
+    time(&nTime);
+    j.seed = (unsigned int)nTime;
+    if (bpp==32 && modus<8)
+    {
+       // decided once, as openCVblurFilters() does, on every pixel the windows read
+       const int ax = max(0, x1 - j.hx);
+       const int ay = max(0, y1 - j.hy);
+       const unsigned char *first = imageData + (INT64)ay * Stride + (INT64)ax * 4;
+       j.premultiply = gdipRowsAlphaNot(first, Stride, min(w, x2 + j.hx) - ax, min(h, y2 + j.hy) - ay, first[3]);
+    }
+
+    if (info!=NULL)
+    {
+       INT64 s[5];
+       hugeBlurBufferSizes(j, s);
+       // and the dissolve's map of the pixels taken
+       info[0] = s[0] + s[1] + s[2] + s[3] + s[4] + s[1]/32;
+       info[1] = j.side;
+       info[2] = j.hx;
+       info[3] = j.hy;
+    }
+
+    QPV_DBG("BlurHugeBitmapBegin: tiles = " + std::to_string(j.tilesX) + " x " + std::to_string(j.tilesY) + " | side = " + std::to_string(j.side) + " | halo = " + std::to_string(j.hx) + " x " + std::to_string(j.hy) + " | by columns = " + std::to_string(j.byColumns) + " | premultiply = " + std::to_string(j.premultiply));
+    return j.tilesX * j.tilesY;
+}
+
+// blurs tile [index], in the order the tiles were planned: 1 done, 0 failed [out of memory], -1 out of turn
+DLL_API int DLL_CALLCONV BlurHugeBitmapTile(int index) {
+    HugeBlurJob &j = hugeBlur;
+    if (j.bits==NULL || index!=j.next || index>=j.tilesX * j.tilesY)
+       return -1;
+
+    try
+    {
+       hugeBlurTile(j);
+    } catch (...)
+    {
+       return 0;
+    }
+
+    j.next++;
     return 1;
 }
 

@@ -1616,7 +1616,8 @@ DLL_API int DLL_CALLCONV generatePlasmaNoiseBitmap(unsigned char *imageData, int
   return 1;
 }
 
-DLL_API int DLL_CALLCONV dissolveBitmap(int *imageData, int *newData, int Width, int Height, int rx, int ry) {
+// originX and originY place the bitmap in a larger image, whose windows then draw numbers of their own
+static int dissolveBitmapSeeded(int *imageData, int *newData, int Width, int Height, int rx, int ry, unsigned int nTime, unsigned int originX, unsigned int originY) {
       // fnOutputDebug("maxR===" + std::to_string(maxuRadius) + "; rS=" + std::to_string(rScale) + "; imgAR=" + std::to_string(imgAR));
       if (rx<1)
          rx = 1; // radius 0 would be a modulo-by-zero below
@@ -1630,13 +1631,11 @@ DLL_API int DLL_CALLCONV dissolveBitmap(int *imageData, int *newData, int Width,
       } catch (const std::bad_alloc&) {
           return 0;   // newData is left unwritten
       }
-      time_t nTime;
-      time(&nTime);
 
       #pragma omp parallel for schedule(dynamic) default(none) // num_threads(3)
       for (int y = 0; y < Height; y++)
       {
-         unsigned int rngState = (unsigned int)nTime ^ (2654435761u * (unsigned int)(y + 1));
+         unsigned int rngState = nTime ^ (2654435761u * (originY + (unsigned int)(y + 1))) ^ (0x9E3779B1u * originX);
          if (rngState==0)
             rngState = 0x9E3779B9u;
 
@@ -1664,7 +1663,7 @@ DLL_API int DLL_CALLCONV dissolveBitmap(int *imageData, int *newData, int Width,
           #pragma omp parallel for schedule(dynamic) default(none) // num_threads(3)
           for (int y = 0; y < Height; y++)
           {
-             unsigned int rngState = (unsigned int)nTime ^ (2654435761u * (unsigned int)(y + 1)) ^ 0x55555555u;
+             unsigned int rngState = nTime ^ (2654435761u * (originY + (unsigned int)(y + 1))) ^ (0x9E3779B1u * originX) ^ 0x55555555u;
              if (rngState==0)
                 rngState = 0x9E3779B9u;
 
@@ -1693,7 +1692,7 @@ DLL_API int DLL_CALLCONV dissolveBitmap(int *imageData, int *newData, int Width,
           #pragma omp parallel for schedule(dynamic) default(none) // num_threads(3)
           for (int y = 0; y < Height; y++)
           {
-             unsigned int rngState = (unsigned int)nTime ^ (2654435761u * (unsigned int)(y + 1)) ^ 0xAAAAAAAAu;
+             unsigned int rngState = nTime ^ (2654435761u * (originY + (unsigned int)(y + 1))) ^ (0x9E3779B1u * originX) ^ 0xAAAAAAAAu;
              if (rngState==0)
                 rngState = 0x9E3779B9u;
 
@@ -1727,6 +1726,12 @@ DLL_API int DLL_CALLCONV dissolveBitmap(int *imageData, int *newData, int Width,
         }
       }
       return 1;
+}
+
+DLL_API int DLL_CALLCONV dissolveBitmap(int *imageData, int *newData, int Width, int Height, int rx, int ry) {
+      time_t nTime;
+      time(&nTime);
+      return dissolveBitmapSeeded(imageData, newData, Width, Height, rx, ry, (unsigned int)nTime, 0, 0);
 }
 
 DLL_API int DLL_CALLCONV symmetricaBitmap(int *imageData, int Width, int Height, int rx, int ry) {

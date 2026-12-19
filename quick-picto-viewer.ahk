@@ -23206,6 +23206,111 @@ HugeImagesApplyGenericFilters(modus, allowRecord:=1, hFIFimgExtern:=0, warnMem:=
       Return r
 } ; // HugeImagesApplyGenericFilters()
 
+HugeImagesApplyBlurFilters() {
+      If warnHugeImageNotFIM()
+         Return
+
+      If (editingSelectionNow=1)
+      {
+         If throwErrorSelectionOutsideBounds()
+            Return
+      }
+
+      If (blurAreaMode=1)
+         Return msgBeepTimer("WARNING: The GDI+ blur mode is unsupported on very large images.")
+
+      If (calcBlurAreaAmounts("", blurX, blurY)<2)
+      {
+         msgResult := msgBoxWrapper(appTitle ": WARNING", "You have set the blur amount to zero. Operation abandoned.", "&OK|&Reopen panel", 1, "exclamation")
+         If InStr(msgResult, "reopen")
+            SetTimer, PanelBlurSelectedArea, -300
+         Return
+      }
+
+      hFIFimgX := viewportQPVimage.imgHandle
+      bpp := FreeImage_GetBPP(hFIFimgX)
+      If warnIncorrectColorDepthHugeImage(bpp, 1)
+         Return
+
+      modus := blurAreaMode - 2
+      If (modus=8)
+      {
+         ; the dissolve radii, as QPV_DissolveBitmap() gives them
+         blurX := Round(blurX*1.5 + 2)
+         blurY := Round(blurY*1.5 + 2)
+      }
+
+      trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
+      obju := InitHugeImgSelPath(0, imgW, imgH)
+      showTOOLtip("Applying blur, please wait...")
+      setImageLoading()
+      startOperation := A_TickCount
+      noClamp := (BlurAreaLight>1 && BlurAreaGamma<1) ? 1 : 0
+      applyFX := (BlurAreaBlendMode>1 && blurAreaApplyFX=1) ? 1 : 0
+      VarSetCapacity(info, 32, 0)
+      tiles := DllCall("qpvmain.dll\BlurHugeBitmapBegin", "UPtr", FreeImage_GetBits(hFIFimgX), "int", imgW, "int", imgH, "int", FreeImage_GetStride(hFIFimgX), "int", bpp, "int", obju.bX1, "int", obju.bY1, "int", obju.bX1 + obju.bImgSelW, "int", obju.bY1 + obju.bImgSelH, "int", modus, "int", blurX, "int", blurY, "int", blurAreaCircular, "int", blurAreaOpacity, "int", protectAlphaBlendMode(BlurAreaBlendMode) - 1, "int", BlendModesFlipped, "int", BlendModesPreserveAlpha, "int", userimgGammaCorrect, "int", applyFX, "int", userImgAdjustInvertColors, "int", userImgAdjustAltSat, "int", Round(BlurAreaSaturation*655.35), "int", userImgAdjustAltBright, "int", Round(BlurAreaLight*257), "int", Round(BlurAreaGamma*655.30), "int", BlurAreaHue, "int", noClamp, "UPtr", &info)
+      If (tiles<1 || memoryUsageWarning(1, 1, 8, 0, NumGet(info, 0, "Int64")))
+      {
+         DllCall("qpvmain.dll\BlurHugeBitmapEnd")
+         If (tiles<1)
+            msgBeepTimer("ERROR: Failed to apply the blur to the image")
+         ResetImgLoadStatus()
+         Return
+      }
+
+      fnOutputDebug(A_ThisFunc "(): " tiles " tiles of " NumGet(info, 8, "Int64") " px, halo " NumGet(info, 16, "Int64") " x " NumGet(info, 24, "Int64"))
+      recordUndoLevelHugeImagesNow(obju.bX1, obju.bY1, obju.bImgSelW, obju.bImgSelH, 0, 0)
+      QPV_PrepareHugeImgSelectionArea(obju.x1, obju.y1, obju.x2 - 1, obju.y2 - 1, obju.imgSelW, obju.imgSelH, EllipseSelectMode, VPselRotation, 0, 0, "a", "a", 1)
+      doStartLongOpDance()
+      whileLoopExec := 1
+      prevMSGdisplay := A_TickCount
+      done := 0
+      Loop, % tiles
+      {
+         If (DllCall("qpvmain.dll\BlurHugeBitmapTile", "int", A_Index - 1)!=1)
+            Break
+
+         done++
+         If (A_TickCount - prevMSGdisplay>450)
+         {
+            showTOOLtip("Applying blur, please wait...`nTiles processed:" ETAinfos(done, tiles, startOperation), 0, 0, done/tiles)
+            prevMSGdisplay := A_TickCount
+         }
+
+         If (determineTerminateOperation()=1)
+         {
+            abandonAll := 1
+            Break
+         }
+      }
+
+      whileLoopExec := 0
+      DllCall("qpvmain.dll\BlurHugeBitmapEnd")
+      DllCall("qpvmain.dll\discardFilledPolygonCache", "int", 0)
+      addJournalEntry("Elapsed time to apply the blur: " SecToHHMMSS(Round((A_TickCount - startOperation)/1000, 3)) "; tiles processed: " done " / " tiles)
+      If (done>0)
+      {
+         killQPVscreenImgSection()
+         setHugeImageActionsCount(viewportQPVimage.actions + 1)
+         dummyTimerDelayiedImageDisplay(500)
+         If (abandonAll=1)
+            msgBeepTimer("WARNING: User aborted the blur. Tiles processed: " done " / " tiles, 0)
+         Else If (done<tiles)
+            msgBeepTimer("ERROR: The blur failed after " done " / " tiles " tiles.`nThe system may be out of memory.")
+         Else
+         {
+            SoundBeep, 900, 100
+            RemoveTooltip()
+         }
+      } Else
+      {
+         recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
+         msgBeepTimer("ERROR: Failed to apply the blur to the image")
+      }
+
+      ResetImgLoadStatus()
+}
+
 HugeImagesCropResizeRotate(w, h, modus, x:=0, y:=0, zw:=0, zh:=0, givenQuality:=0, allowUndo:=1) {
    If warnHugeImageNotFIM()
       Return
@@ -24658,6 +24763,29 @@ applyBlurColorsFX(zBitmap) {
     }
 }
 
+calcBlurAreaAmounts(modus, ByRef o_blurAreaAmount, ByRef o_blurAreaYamount) {
+    ; returns the amount the zero-amount warning tests
+    o_blurAreaYamount := blurAreaYamount
+    o_blurAreaAmount := blurAreaAmount
+    If ((blurAreaEqualXY=1 || blurAreaMode=1 || blurAreaMode=10) && modus!="pixelate")
+    {
+       o_blurAreaYamount := blurAreaAmount
+       If isInRange(blurAreaMode, 2, 4)
+          o_blurAreaYamount := o_blurAreaAmount := (blurAreaMode=2) ? Round(blurAreaAmount*1.51) : Round(blurAreaAmount*1.85)
+    }
+
+    If (blurAreaTwice=1 && blurAreaMode>1 && modus!="pixelate")
+    {
+       o_blurAreaYamount *= 2
+       o_blurAreaAmount *= 2
+    }
+
+    If (modus="pixelate")
+       o_blurAreaYamount := o_blurAreaAmount := 0
+
+    Return (blurAreaMode=1 || blurAreaMode>1 && blurAreaEqualXY=1) ? o_blurAreaAmount : max(o_blurAreaAmount, o_blurAreaYamount)
+}
+
 BlurSelectedArea(modus:="") {
     If (!testAllowSelInvert() && BlurAreaInverted=1)
     {
@@ -24683,25 +24811,7 @@ BlurSelectedArea(modus:="") {
     trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
     allowAlphaMasking := decideAlphaMaskingFeaseable(BlurAreaAlphaMask)
     calcImgSelection2bmp(1, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
-    o_blurAreaYamount := blurAreaYamount
-    o_blurAreaAmount := blurAreaAmount
-    If ((blurAreaEqualXY=1 || blurAreaMode=1 || blurAreaMode=10) && modus!="pixelate")
-    {
-       o_blurAreaYamount := blurAreaAmount
-       If isInRange(blurAreaMode, 2, 4)
-          o_blurAreaYamount := o_blurAreaAmount := (blurAreaMode=2) ? Round(blurAreaAmount*1.51) : Round(blurAreaAmount*1.85)
-    }
-
-    If (blurAreaTwice=1 && blurAreaMode>1 && modus!="pixelate")
-    {
-       o_blurAreaYamount *= 2
-       o_blurAreaAmount *= 2
-    }
-
-    If (modus="pixelate")
-       o_blurAreaYamount := o_blurAreaAmount := 0
-
-    testu := (blurAreaMode=1 || blurAreaMode>1 && blurAreaEqualXY=1) ? o_blurAreaAmount : max(o_blurAreaAmount, o_blurAreaYamount)
+    testu := calcBlurAreaAmounts(modus, o_blurAreaAmount, o_blurAreaYamount)
     If (testu<2 && modus!="pixelate")
     {
        msgResult := msgBoxWrapper(appTitle ": WARNING", "You have set the blur amount to zero. Operation abandoned.", "&OK|&Reopen panel", 1, "exclamation")
@@ -55507,7 +55617,7 @@ PanelBlurSelectedArea() {
        blurAreaSoftEdges := 0
     }
     
-    friendly := (isWinXP=1) ? " (unsupported)" : ""
+    friendly := (isWinXP=1 || viewportQPVimage.imgHandle) ? " (unsupported)" : ""
     gW := (PrefsLargeFonts=1) ? 385 : 325
     gH := (PrefsLargeFonts=1) ? 520 : 395
     If (isWinXP=1 || A_OSVersion="WIN_7")
@@ -55566,10 +55676,17 @@ PanelBlurSelectedArea() {
     Gui, Add, Checkbox, xs y+10 Checked%BlurAreaApplyFX% vBlurAreaApplyFX gupdateUIblurPanel, &Apply colour adjustments
     GuiAddSlider("blurAreaOpacity", 3,255, 255, "Opacity", "updateUIblurPanel", 1, "xs y+15 w" txtWid - 27 " hp")
     GuiAddCheckbox("x+1 hp w26 gupdateUIblurPanel Checked" BlendModesPreserveAlpha " vBlendModesPreserveAlpha", "Protect alpha channel", "P",, "Preserve the alpha channel of the background`nimage unaltered by blend modes")
-    GuiAddSlider("BlurAreaHue", -180,180, 0, "Hue: $€°", "updateUIblurPanel", 2, "xs y+15 w" txtWid " hp")
-    GuiAddSlider("BlurAreaSaturation", -100,100, 0, "Saturation", "updateUIblurPanel", 2, "xs y+10 wp hp")
-    GuiAddSlider("BlurAreaLight", -255,255, 0, "Brightness", "updateUIblurPanel", 2, "xs y+10 wp hp")
-    GuiAddSlider("BlurAreaGamma", -100,100, 0, "Contrast", "updateUIblurPanel", 2, "xs y+10 wp hp")
+    sliderW := (viewportQPVimage.imgHandle) ? txtWid - 27 : txtWid
+    GuiAddSlider("BlurAreaHue", -180,180, 0, "Hue: $€°", "updateUIblurPanel", 2, "xs y+15 w" sliderW " hp")
+    If (viewportQPVimage.imgHandle)
+       GuiAddCheckbox("x+1 hp w26 Checked" userImgAdjustInvertColors " vuserImgAdjustInvertColors", "Invert colours", "I")
+    GuiAddSlider("BlurAreaSaturation", -100,100, 0, "Saturation", "updateUIblurPanel", 2, "xs y+10 w" sliderW " hp")
+    If (viewportQPVimage.imgHandle)
+       GuiAddCheckbox("x+1 hp w26 Checked" userImgAdjustAltSat " vuserImgAdjustAltSat", "Alternate saturation adjustment mode", "A")
+    GuiAddSlider("BlurAreaLight", -255,255, 0, "Brightness", "updateUIblurPanel", 2, "xs y+10 w" sliderW " hp")
+    If (viewportQPVimage.imgHandle)
+       GuiAddCheckbox("x+1 hp w26 Checked" userImgAdjustAltBright " vuserImgAdjustAltBright", "Alternate brightness adjustment mode", "A")
+    GuiAddSlider("BlurAreaGamma", -100,100, 0, "Contrast", "updateUIblurPanel", 2, "xs y+10 w" sliderW " hp")
 
     Gui, Tab
     Gui, Add, Button, xs+0 y+10 h%thisBtnHeight% Default w%btnWid% gBtnBlurSelectedArea vmainBtnACT, &Proceed
@@ -57492,11 +57609,12 @@ updateUIblurPanel(a:=0,b:=0) {
     } Else If (AnyWindowOpen=26)
     {
        pr := (blurAreaEqualXY=1 || blurAreaMode=1 || blurAreaMode=10) ? blurAreaAmount : max(blurAreaAmount, blurAreaYamount)
-       actu := (testAllowSelInvert() && BlurAreaInverted=0) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
+       actu := (testAllowSelInvert() && BlurAreaInverted=0 && !viewportQPVimage.imgHandle) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
        If (pr>1)
        {
+          actuBtn := (blurAreaMode=1 && viewportQPVimage.imgHandle) ? "SettingsGUIA: Disable" : "SettingsGUIA: Enable"
           GuiControl, SettingsGUIA: Enable, blurAreaMode
-          GuiControl, SettingsGUIA: Enable, mainBtnACT
+          GuiControl, % actuBtn, mainBtnACT
           GuiControl, % actu, blurAreaSoftEdges
           GuiControl, % actu, blurAreaSoftLevel
           ; If (blurAreaSoftEdges=1)
@@ -58719,14 +58837,14 @@ BtnAdjustColorsSimpleImgSelArea() {
 }
 
 BtnBlurSelectedArea() {
-   If (downscaleHugeImagesForEditing()<0)
-      Return
-
    updateUIblurPanel("no-preview")
    panelFunc := getHostPanelFunc()
    BtnCloseWindow()
    ToggleEditImgSelection("show-edit")
-   BlurSelectedArea()
+   If (viewportQPVimage.imgHandle)
+      HugeImagesApplyBlurFilters()
+   Else
+      BlurSelectedArea()
    quickBarUndoReopen(panelFunc)
 }
 
