@@ -116,8 +116,8 @@ brush fix, or fill every transparent pixel, whatever its colour and wherever it 
 `BlurSelectedArea()` builds the soft-edge mask with `carvePathFromBitmap()` (:24867): the shape is drawn shrunk by the
 soft-edge width on every side, at box size minus twice the width (:20379), and the mask is then box-blurred by the same
 width. A box four widths across or more keeps a fully blurred middle and fades only at its edge, as meant; narrower, the
-core (box minus twice the width) no longer spans the mask's blur, and the blur weakens: at three widths the box's centre
-gets 86 % of it (BT.1, under «Status» below). A box exactly
+core (box minus twice the width) no longer spans the mask's blur, and the full blur shrinks to a point: at three widths
+only the box's centre, 2x2 px, gets it (BT.1, under «Status» below). A box exactly
 two widths across leaves an empty mask: nothing changes. A box narrower than that gives the drawing a negative size,
 which GDI+ draws mirrored and enlarged; once the width passes the box's size the shape covers the whole box, the mask
 has no edge left, and the soft edge vanishes. The Apply runs to the end and records an undo level either way; the
@@ -135,19 +135,23 @@ Decision 2.
 
 **Status: fixed in `bd6d967`**, on Marius's choices for decision 2: cap the soft-edge width inside
 `carvePathFromBitmap()`, so that every caller that shrinks a shape gets it, and run the fill and transform tools too.
-He first chose a cap at a third of the box. A run then showed that a third leaves no fully blurred middle, so he chose
-a quarter. **Mask strength** below is (soft − original) ÷ (full blur − original) per pixel, 100 % being the full blur.
-On the 40x40 box, width 13 (a third, BT.1) gives the centre 86 %; width 10 (a quarter, BU.2) gives 100 % over the middle
-10 px, and width 8 (a fifth, BU.4) over the middle 16 px. Where `carvePathFromBitmap()` shrinks the shape (`doDecalage`
+He first chose a cap at a third of the box. A run then showed that a third keeps the full blur only at a point, so he
+chose a quarter. **Mask strength** below is (soft − original) ÷ (full blur − original) per pixel, 100 % being the full
+blur, counted where the full blur changes the pixel. On the 40x40 box, width 13 (a third, BT.1) gives 100 % only on the
+centre's 2x2 px and 92 % a pixel away; width 10 (a quarter, BU.2) gives 100 % over the middle 10x10 px, and width 8 (a
+fifth, BU.4) over about 14 px across. The question put to him said that a third gives the centre 86 %: that came from
+samples taken every 3 px, which missed the centre. These were measured on
+rectangles only. Where `carvePathFromBitmap()` shrinks the shape (`doDecalage`
 1), the width is now at most a quarter of the mask's shorter side. Where the fill tool's preview drops the blur, it
 insets its shape with its own matrix (`insetu`, :19811, from `f46903d`); that inset takes the same cap, in viewport
-pixels. Every case below was run at `de29a77` (before) and on the fix (after), and in every one the preview and the
-Apply agree, before and after. **Fill strength** is 0 (no fill) to 255 (full fill).
+pixels. Every case below was run at `de29a77` (before) and on the fix (after); in the fill and transform cases the
+preview and the Apply agree, before and after. **Fill strength** is 0 (no fill) to 255 (full fill).
 
 - **Blur panel** (BB, BR, BS, BT, BU again): at «1x» the 40x40 box changes 617 pixels instead of 0 (BB.2.2); at «2x»,
   «3x» and «4x» it changes 617 instead of the 820 of no soft edges (BR.1). BS's «2x» and «4x» images are identical to
   each other and differ from the one without soft edges. Widths under the cap give the same changed-pixel counts as
-  before (BB.1.1 to BB.1.4, BB.2.3, BB.2.5, BT.2), and the images without soft edges are identical (BB.3).
+  before (BB.1.1 to BB.1.4, BB.2.3, BB.2.5), and the same images, pixel for pixel (BT.2, BU.1 to BU.4); so do the
+  images without soft edges (BB.3).
 - **Fill tool, «Object blur»** (SE.1: a 40x40 rectangle at zoom 1, fill strength along its middle row and column):
   blur 10 fades to a fully filled middle, before and after. Before, blur 14 peaked at 163, blur 20 filled nothing,
   blur 40 filled the whole box without a fade (243 and 249), and blur −20 filled the whole box instead of a frame
@@ -471,7 +475,8 @@ the two RGBA images (tb.png, tw.png); `pvcmp.py` compares a saved preview with t
   the 40x40 box; BE.1 and BE.3 with the limit on. **BS**: that box without soft edges and at «2x» and «4x», images
   saved.
 - **BT**, **BU** (for finding 2's fix): that box at soft-edge widths 13 and 7 (BT), and 10 and 8 with their references
-  without soft edges (BU), images saved; `strength.py <original> <full blur> <soft…>` maps the mask strength. Logs
+  without soft edges (BU), images saved; `strength.py <original> <full blur> <soft…>` maps the mask strength every 3 px
+  (it misses the box's centre: read single pixels for a peak). Logs
   `H-Bt`, `H-Bu` at `de29a77`; `F-Bb`, `F-Br`, `F-Bs`, `F-Bt`, `F-Bu` on the fix (source hash 5e6d44f1842f3326).
 - **SE** (for finding 2's fix), kit `.claude/scratch/soft-edge-cap-2026-12-19/`: a copy of the 12-18 fill kit's scripts
   (`fill-core-bugs-2026-12-18`, whose `fc-patch.py` adds notes to the fill preview and Apply and an invert stub that Wine
