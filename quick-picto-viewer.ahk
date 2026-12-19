@@ -77652,9 +77652,9 @@ welcomePatternMoire(G, p) {
 }
 
 welcomePatternMondrian(G, p) {
-   n := welcomeKnob(p, 1, 9, 16, 2, 45)
-   share := welcomeKnob(p, 2, 0.2, 0.4, 0.1, 0.9)
-   bw := p.u * welcomeKnob(p, 3, 4.0, 8.0, 1.0, 16.0)
+   n := welcomeKnob(p, 1, 9, 42, 2, 45)
+   share := welcomeKnob(p, 2, 0.2, 0.8, 0.1, 0.9)
+   bw := p.u * welcomeKnob(p, 3, 2.0, 8.0, 1.0, 16.0)
    step := (p.w + p.h) / 48
    minS := Max(bw * 3, step * 2)
    cells := [[p.x0, p.y0, p.x1 - p.x0, p.y1 - p.y0]]
@@ -77970,7 +77970,7 @@ welcomePatternSunburst(G, p) {
    Gdip_FillEllipse(G, pBrush, ox - r, oy - r, 2*r, 2*r)
    Gdip_DeleteBrush(pBrush)
    pPen := welcomePatternPen(p, 4, p.u * 1.5, 1.5)
-   Random, rings, 2, 4
+   Random, rings, 3, 9
    Loop, % rings
    {
       ri := r * (1 + 0.35*(A_Index - 1))
