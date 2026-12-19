@@ -160,6 +160,9 @@ DLL_API int DLL_CALLCONV openCVedgeDetection(unsigned char *imageData, int w, in
     return 1;
 }
 
+static int gdipRowsNotOpaque(const unsigned char *data, INT64 stride, int w, int h);
+static void gdipPremultiplyRows(const unsigned char *src, INT64 srcStride, unsigned char *dst, INT64 dstStride, int w, int h);
+
 DLL_API int DLL_CALLCONV openCVblurFilters(unsigned char *imageData, int w, int h, int intensityX, int intensityY, int modus, int circle, int Stride, int bpp) {
     int clr = (bpp==32) ? CV_8UC4 : CV_8UC3;
     cv::Mat image(h, w, clr, imageData, Stride);
@@ -178,6 +181,11 @@ DLL_API int DLL_CALLCONV openCVblurFilters(unsigned char *imageData, int w, int 
 
     QPV_DBG("openCVblurFilters step 1; modus = " + std::to_string( modus ) + " | inX = " + std::to_string( intensityX ) + " | inY = " + std::to_string( intensityY )  + " | w = " + std::to_string( w ) + " | h = " + std::to_string( h ) );
     int type = (circle==1) ? cv::MORPH_ELLIPSE : cv::MORPH_RECT;
+    // straight ARGB: the filters see premultiplied colours, so the colour of a transparent pixel stays hidden
+    const int premultiplied = (bpp==32) ? gdipRowsNotOpaque(imageData, Stride, w, h) : 0;
+    if (premultiplied==1)
+       gdipPremultiplyRows(imageData, Stride, imageData, Stride, w, h);
+
     // cv::blur(image, image, cv::Size(951, 951));
     if (modus==0) {
        cv::blur(image, image, cv::Size(intensityX, intensityY));
@@ -199,6 +207,13 @@ DLL_API int DLL_CALLCONV openCVblurFilters(unsigned char *imageData, int w, int 
     } else if (modus==7) {
        cv::Mat shape = cv::getStructuringElement(type, cv::Size(intensityX, intensityY));
        cv::morphologyEx(image, image, cv::MORPH_CLOSE, shape);
+    }
+
+    if (premultiplied==1)
+    {
+       #pragma omp parallel for schedule(static)
+       for (int y = 0; y < h; y++)
+           WICunpremultiplyBGRA(imageData + (INT64)y * Stride, w, 1, Stride);
     }
 
     QPV_DBG("openCVblurFilters done");

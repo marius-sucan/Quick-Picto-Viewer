@@ -24759,7 +24759,8 @@ BlurSelectedArea(modus:="") {
     ; ToolTip, % "l=" isUni " | " maxLevelIndex , , , 2
     ; ToolTip, % blurAreaPixelizeAmount "==" blurAreaPixelizeMethod "==" modus , , , 2
     errorsOccurred := 0
-    QPV_PrepareAlphaChannelBlur(zBitmap, 1, 1)
+    If (modus="pixelate" || !isInRange(blurAreaMode, 2, 9))
+       QPV_PrepareAlphaChannelBlur(zBitmap, 1, 1)
     If (blurAreaPixelizeAmount>1 && blurAreaPixelizeMethod>1 && modus="pixelate")
     {
        thisAmount := blurAreaPixelizeAmount
