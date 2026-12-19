@@ -164,7 +164,8 @@ static int gdipRowsAlphaNot(const unsigned char *data, INT64 stride, int w, int 
 static void gdipPremultiplyRows(const unsigned char *src, INT64 srcStride, unsigned char *dst, INT64 dstStride, int w, int h);
 static int dissolveBitmapSeeded(int *imageData, int *newData, int Width, int Height, int rx, int ry, unsigned int nTime, unsigned int originX, unsigned int originY);
 
-// the kernel sizes the blur filters take: odd ones; the median's is the mean of the two
+// the kernel sizes the blur filters take: odd ones; the median's is the mean of the two, at most 359, as
+// cv::medianBlur() throws above that
 static void openCVblurKernel(int &intensityX, int &intensityY, int &avg) {
     bool equal = (intensityX == intensityY) ? 1 : 0;
     if (intensityX % 2 != 1)
@@ -175,6 +176,7 @@ static void openCVblurKernel(int &intensityX, int &intensityY, int &avg) {
     avg = (intensityX + intensityY)/2;
     if (avg % 2 != 1)
        avg++;
+    avg = min(avg, 359);
 
     if (equal==1)
        intensityX = intensityY = min(intensityX, intensityY);
