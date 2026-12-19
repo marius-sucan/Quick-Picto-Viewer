@@ -19808,7 +19808,7 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
    If (thisBlendMode=25 || zoomLevel>2 && previewMode=1 && !isSelEntireVisible(mainWidth, mainHeight) || imgSelLargerViewPort=1 && previewMode=1)
       thisObjBlurAmount := 0
 
-   insetu := (thisObjBlurAmount=0 && thisBlendMode!=25 && FillAreaInverted=0) ? Round(abs(FillAreaBlurAmount) * zoomLevel) : 0
+   insetu := (thisObjBlurAmount=0 && thisBlendMode!=25 && FillAreaInverted=0) ? min(Round(abs(FillAreaBlurAmount) * zoomLevel), min(imgSelW, imgSelH)//4) : 0
    If (insetu>0)
    {
       pMatrix := Gdip_CreateMatrix()
@@ -20365,6 +20365,9 @@ carvePathFromBitmap(ByRef pBitmap, pPath, cX, cY, modus, safeWay:=0, blurLevel:=
           addJournalEntry(A_ThisFunc "(): failed to create bitmap")
           Return
        }
+
+       If (doDecalage=1)
+          blurLevel := min(blurLevel, min(imgW, imgH)//4)
 
        G3 := trGdip_GraphicsFromImage(A_ThisFunc, newBitmap)
        r2 := trGdip_GraphicsClear(A_ThisFunc, G3, "0xFFFFFFFF")
