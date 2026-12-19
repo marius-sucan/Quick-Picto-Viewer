@@ -16009,7 +16009,7 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
              thisAlphaBlur := Round(thisAlphaBlur * (rsize / msize))
 
           If (thisAlphaBlur>1)
-             QPV_BlurBitmapFilters(alphaMaskGray, thisAlphaBlur, thisAlphaBlur, 0)
+             QPV_BlurBitmapFilters(alphaMaskGray, thisAlphaBlur, thisAlphaBlur, 0, 0, 0, 0, 1)
 
           allGood := 1
           ; ToolTip, % clipBMP "--" alphaMaskGray "--" userAlpha "=" brLvl "=" contrLvl , , , 2
@@ -25450,7 +25450,7 @@ livePreviewAddNoiser(modus:=0) {
     Return r0
 }
 
-QPV_BlurBitmapFilters(pBitmap, passesX, passesY:=0, modus:=1, forceCimg:=0, circular:=0, preview:=0) {
+QPV_BlurBitmapFilters(pBitmap, passesX, passesY:=0, modus:=1, forceCimg:=0, circular:=0, preview:=0, asData:=0) {
   initQPVmainDLL()
   If !qpvMainDll
   {
@@ -25468,7 +25468,7 @@ QPV_BlurBitmapFilters(pBitmap, passesX, passesY:=0, modus:=1, forceCimg:=0, circ
   E1 := trGdip_LockBits(pBitmap, 0, 0, w, h, Stride, iScan, iData, 3)
   If !E1
   {
-     r := DllCall("qpvmain.dll\openCVblurFilters", "UPtr", iScan, "Int", w, "Int", h, "Int", passesX, "Int", passesY, "Int", modus, "Int", circular, "int", Stride, "int", 32)
+     r := DllCall("qpvmain.dll\openCVblurFilters", "UPtr", iScan, "Int", w, "Int", h, "Int", passesX, "Int", passesY, "Int", modus, "Int", circular, "int", Stride, "int", 32, "Int", asData)
      Gdip_UnlockBits(pBitmap, iData)
   }
 

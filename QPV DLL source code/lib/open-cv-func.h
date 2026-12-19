@@ -160,10 +160,10 @@ DLL_API int DLL_CALLCONV openCVedgeDetection(unsigned char *imageData, int w, in
     return 1;
 }
 
-static int gdipRowsNotOpaque(const unsigned char *data, INT64 stride, int w, int h);
+static int gdipRowsAlphaNot(const unsigned char *data, INT64 stride, int w, int h, int alpha);
 static void gdipPremultiplyRows(const unsigned char *src, INT64 srcStride, unsigned char *dst, INT64 dstStride, int w, int h);
 
-DLL_API int DLL_CALLCONV openCVblurFilters(unsigned char *imageData, int w, int h, int intensityX, int intensityY, int modus, int circle, int Stride, int bpp) {
+DLL_API int DLL_CALLCONV openCVblurFilters(unsigned char *imageData, int w, int h, int intensityX, int intensityY, int modus, int circle, int Stride, int bpp, int asData) {
     int clr = (bpp==32) ? CV_8UC4 : CV_8UC3;
     cv::Mat image(h, w, clr, imageData, Stride);
     bool equal = (intensityX == intensityY) ? 1 : 0;
@@ -181,8 +181,9 @@ DLL_API int DLL_CALLCONV openCVblurFilters(unsigned char *imageData, int w, int 
 
     QPV_DBG("openCVblurFilters step 1; modus = " + std::to_string( modus ) + " | inX = " + std::to_string( intensityX ) + " | inY = " + std::to_string( intensityY )  + " | w = " + std::to_string( w ) + " | h = " + std::to_string( h ) );
     int type = (circle==1) ? cv::MORPH_ELLIPSE : cv::MORPH_RECT;
-    // straight ARGB: the filters see premultiplied colours, so the colour of a transparent pixel stays hidden
-    const int premultiplied = (bpp==32) ? gdipRowsNotOpaque(imageData, Stride, w, h) : 0;
+    // straight ARGB: where the alpha varies, the filters see premultiplied colours, so a transparent pixel's colour
+    // stays hidden; asData=1 filters the channels as they are
+    const int premultiplied = (bpp==32 && asData!=1) ? gdipRowsAlphaNot(imageData, Stride, w, h, imageData[3]) : 0;
     if (premultiplied==1)
        gdipPremultiplyRows(imageData, Stride, imageData, Stride, w, h);
 
@@ -258,27 +259,28 @@ DLL_API int DLL_CALLCONV openCVresizeBitmapExtended(unsigned char *imageData, un
   return 1;
 }
 
-// 1 when a pixel of these 32-bit rows is not fully opaque
-static int gdipRowsNotOpaque(const unsigned char *data, INT64 stride, int w, int h) {
+// 1 when a pixel of these 32-bit rows has another alpha than the one given
+static int gdipRowsAlphaNot(const unsigned char *data, INT64 stride, int w, int h, int alpha) {
     int found = 0;
+    const __m128i ref = _mm_set1_epi32((int)((unsigned int)alpha << 24));
     #pragma omp parallel for reduction(|:found)
     for (int y = 0; y < h; y++)
     {
         const unsigned char *row = data + (INT64)y * stride;
-        __m128i acc = _mm_set1_epi32(-1);
+        __m128i acc = _mm_setzero_si128();
         int x = 0;
         for ( ; x + 4 <= w; x += 4)
-            acc = _mm_and_si128(acc, _mm_loadu_si128((const __m128i*)(row + (INT64)x * 4)));
+            acc = _mm_or_si128(acc, _mm_xor_si128(_mm_loadu_si128((const __m128i*)(row + (INT64)x * 4)), ref));
 
         // bits 3, 7, 11 and 15: the alpha bytes of the four pixels
-        int opaque = ((_mm_movemask_epi8(_mm_cmpeq_epi8(acc, _mm_set1_epi32(-1))) & 0x8888)==0x8888) ? 1 : 0;
+        int same = ((_mm_movemask_epi8(_mm_cmpeq_epi8(acc, _mm_setzero_si128())) & 0x8888)==0x8888) ? 1 : 0;
         for ( ; x < w; x++)
         {
-            if (row[(INT64)x * 4 + 3]!=255)
-               opaque = 0;
+            if (row[(INT64)x * 4 + 3]!=alpha)
+               same = 0;
         }
 
-        if (opaque==0)
+        if (same==0)
            found |= 1;
     }
     return found;
@@ -348,7 +350,7 @@ static void gdipClampToAlpha(unsigned char *data, INT64 stride, int w, int h) {
 static void gdipResizeToPremultiplied(cv::Mat cur, cv::Mat &dst, int interpolation, int alphaKind, int bottomUp) {
     const int nw = dst.cols, nh = dst.rows;
     int straightAlpha = (alphaKind==1) ? 1 : 0;
-    if (straightAlpha==1 && gdipRowsNotOpaque(cur.data, (INT64)cur.step, cur.cols, cur.rows)==0)
+    if (straightAlpha==1 && gdipRowsAlphaNot(cur.data, (INT64)cur.step, cur.cols, cur.rows, 255)==0)
        alphaKind = straightAlpha = 0;
 
     // exact halvings ahead of an area reduction: the x2 case is by far the fastest one cv::resize() has;
