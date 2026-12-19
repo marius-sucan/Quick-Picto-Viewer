@@ -54,7 +54,7 @@ Windows.
 
 | # | Finding | Harm | Checked | Status |
 |---|---------|------|---------|--------|
-| 1 | On images with transparency, the OpenCV modes mix the hidden colour of transparent pixels into the visible ones: a transparent white ground turns a red edge pink and «Dilate» paints an opaque white frame; on a transparent black ground the edges facing rows without a visible pixel darken | high | run | **fixed**, `051f68b` |
+| 1 | On images with transparency, the OpenCV modes mix the hidden colour of transparent pixels into the visible ones: a transparent white ground turns a red edge pink and «Dilate» paints an opaque white frame; on a transparent black ground the edges facing rows without a visible pixel darken | high | run | **fixed**, `051f68b`, `d25a892` |
 | 2 | «Soft edges» on small selections: at a soft-edge width of half the box the Apply changes nothing (an undo level is recorded all the same); at widths beyond the box the soft edge vanishes and the full blur applies; the preview shows neither | medium | run | **fixed**, `bd6d967` |
 | 3 | With the limit off, a selection past the image's edge tints the image's left and top edges grey and darkens its bottom edge | low | run | open; the tint is gone in modes 2-9 with `051f68b` |
 | 4 | Opening the panel with the whole image selected saves «Soft edges» and «Invert selection» as unticked; with no alpha mask defined, «Apply alpha mask» too | medium | run | open |
@@ -109,12 +109,16 @@ alpha-weighted colours where the region holds transparency; `openCVblurFilters()
 Fix direction (decision 1): blur colours weighted by alpha, the convention of the zoom and rotation blurs and of that
 brush fix, or fill every transparent pixel, whatever its colour and wherever it lies, before the filters run.
 
-**Status: fixed in `051f68b`**, on Marius's choices for decision 1: the DLL premultiplies, inside
-`openCVblurFilters()`, so every caller gets it, and the blur panel drops the row fill before the OpenCV modes (finding
-10). When the buffer holds a pixel below alpha 255, the eight filters run on premultiplied colours, divided back
-afterwards and rounded to nearest; an opaque buffer costs one read pass and is filtered as before. The change reuses
-`gdipRowsNotOpaque()`, `gdipPremultiplyRows()` and `WICunpremultiplyBGRA()`. qpvmain.dll must be rebuilt: until then
-the OpenCV modes run without the row fill, and transparent black darkens edges along the rows too.
+**Status: fixed in `051f68b` and `d25a892`**, on Marius's choices for decision 1 and on two questions put to him
+afterwards: the DLL premultiplies, inside `openCVblurFilters()`, so every caller gets it, and the blur panel drops the
+row fill before the OpenCV modes (finding 10). Where the alpha varies across the buffer, the eight filters run on
+premultiplied colours, divided back afterwards and rounded to nearest; a buffer at one alpha everywhere, an opaque one
+included, costs one read pass and is filtered as before (`d25a892`). The alpha-mask blur passes the export's new last
+argument, `asData`, and filters its channels as they are (`d25a892`). The change reuses `gdipPremultiplyRows()` and
+`WICunpremultiplyBGRA()`, and widens `gdipRowsNotOpaque()` into `gdipRowsAlphaNot()`. qpvmain.dll must be rebuilt:
+until then the OpenCV modes run without the row fill, and transparent black darkens edges along the rows too
+(C2-Bd, the committed text with the prebuilt DLL: «Box blur» on the black ground read 230:FFF40000 … 238:FFC10000 on
+row 160, against FFFF0000 at `d0c82f3`).
 
 The finding still held at `d0c82f3`: BD and BP gave the readings above, pixel for pixel (C1-Bd, C1-Bp). The DLL cannot
 be built here, so the fix was checked in the app through a **stand-in**: a kit-only change that makes
@@ -133,9 +137,24 @@ white and the transparent black ground, both laid over black, grey and white.
   (grounds 65 levels apart) and agreed within 1 level on the stand-in. The fill tool's glass («Weak», 15 px) gave both
   grounds the same dark edge at `d0c82f3` (x 240 of row 160: red 72 at alpha 151) and a red one on the stand-in (153).
   The transform tool's «Glass» changed no pixel in that set-up. Read only: the brush tip's blur and «weird noise» blur
-  transparent pixels too; after the blur every caller only lowers or mixes the alpha (`SetBitmapAsAlphaChannel()` takes
-  the minimum, `MergeBitmapsWithMask()` mixes), so no hidden colour shows again. The masks, the text tool's bitmaps and
-  the panel previews are opaque, so the DLL filters them as before.
+  transparent pixels too. After the blur, the image callers lower or mix the alpha (`SetBitmapAsAlphaChannel()` takes
+  the minimum, `MergeBitmapsWithMask()` mixes); Pixelate sets it to the most common level when the box is nearly
+  uniform. The text tool's bitmaps and the panel previews are opaque: the text tool's blurs came out byte-identical on
+  the stand-in (BY.1: blur, border blur, unified background, a line wider than the box, vertical text).
+- Alpha masks are data (BY.2). A mask taken from «Main image» or «Transformed object» keeps the image's transparency,
+  and the grey conversion leaves its alpha. On the stand-in, a blurred mask read 0 under fully transparent pixels where
+  the unblurred one reads the hidden colour (255 on the white ground), and its edge no longer took the hidden colour
+  (grey 75, against 147 to 190 on white and 28 to 46 on black). Marius chose to keep masks as they were: since
+  `d25a892` the mask blur passes `asData`, and on that text with the stand-in skipped for it (F2-By) all eight masks
+  matched `d0c82f3`, pixel for pixel.
+- Requantising (harness): at one alpha everywhere, the 8-bit round trip moved colours by up to 1 level at alpha 200, 2
+  at 128, 3 at 64, 8 at 20 and 30 at 5, never more than 1 once drawn. Marius chose to skip premultiplying there:
+  since `d25a892` every alpha from 255 to 0, and `asData`, give the bytes of `d0c82f3` in all eight modes, and the
+  widened scanner matches the old one and a scalar reference in 14,800 cases. Where the alpha varies, a pixel left
+  below 255 still comes back within 255/alpha levels.
+- Cost (harness, 8 threads, this machine): the scan of an opaque 1920x1080 buffer 0.09 ms (0.96 ms at 3840x2160); a
+  buffer whose alpha varies everywhere adds 1.0 ms to premultiply and 3.2 ms to divide back (4.0 and 12.6 ms at
+  3840x2160). The panel's preview is opaque.
 - A g++ harness on the sliced shipped code, `d0c82f3` against the fix, with stand-in filters (no OpenCV here): the two
   grounds give the same bytes in all eight modes and both kernel shapes (before: up to 64 levels apart, 255 with
   «Dilate»); random images that differ only under alpha 0 give the same bytes (before: up to 30 levels apart); opaque
@@ -143,8 +162,9 @@ white and the transparent black ground, both laid over black, grey and white.
   alpha-weighted reference once drawn, alpha exact; row padding untouched; 1 and 8 threads alike; AddressSanitizer and
   UndefinedBehaviorSanitizer silent.
 
-Not run: Windows, the rebuilt DLL, OpenCV's own filters (the harness's stand-ins round differently), «Blur (GDI+)» and
-the fill tool's preview of the glass.
+Not run: Windows, the rebuilt DLL, OpenCV's own filters (the harness's stand-ins round differently), «Blur (GDI+)»,
+the fill tool's preview of the glass, the brush tip's blur, «weird noise» (random each time), the transform tool's
+«Glass» where it shows, and the text renderer of huge images.
 
 ## 2. «Soft edges» on small selections: no blur, or no soft edge
 
@@ -473,7 +493,8 @@ The preview's drag and the viewport click that moves the preview area; «Cancel�
    morphological modes would then work on premultiplied colours), or fill every transparent pixel before the filters,
    whatever its hidden colour and in rows without a visible pixel too (simpler, but it keeps finding 10's alpha-1
    pixels unless they are reset to alpha 0 after the blur)? Answered: the DLL premultiplies, inside
-   `openCVblurFilters()` for every caller, and the row fill goes for modes 2 to 9 (finding 1's status).
+   `openCVblurFilters()` for every caller, and the row fill goes for modes 2 to 9; then the alpha-mask blur keeps
+   filtering its channels as data, and a buffer at one alpha everywhere is filtered straight (finding 1's status).
 2. **Finding 2.** Cap the soft-edge width at a share of the selection's size (say a third), warn before an Apply that
    would change nothing, or keep it? Answered: a cap at a quarter, in `carvePathFromBitmap()` (finding 2's status).
 3. **Finding 4.** Grey the boxes without changing their saved values, as the panel could do for decision 6 of the 12-12
@@ -538,8 +559,13 @@ the two RGBA images (tb.png, tw.png); `pvcmp.py` compares a saved preview with t
   fix's text with the stand-in (264d7a4f7e69974d); `bvcmp.py <pages>` lays each pair over black, grey and white.
   **P-Be**: BE on the stand-in. **BW**, kit `.claude/scratch/blur-alpha-callers-2026-12-19/` (the soft-edge kit's
   scripts plus `mkbp.py` and `tests-bw.ahk`): the fill tool's glass, the transform tool's «Image blur» and «Glass», each
-  on both grounds; `H-Bw` at `d0c82f3`, `P-Bw` on the stand-in; `bwcmp.py`. Its `harness/` holds the g++ harness
-  (`gen.py` slices the shipped functions around `stub.inc`'s stand-in filters; `mkfix-f1.py` builds the fix's text).
+  on both grounds; `H-Bw` at `d0c82f3`, `P-Bw` on the stand-in; `bwcmp.py`. **BY**, same kit: the text tool's blurs
+  (five set-ups) and an alpha mask from «Main image», all grey and red, the mask blur off and on, on both grounds;
+  `H-By` with the prebuilt DLL, `P-By` on `051f68b`'s text with the stand-in, `F2-By` on `d25a892`'s text with a
+  stand-in that keeps the plain lock for `asData`. **C2-Bd**: BD on `051f68b`'s text with the prebuilt DLL (until the
+  rebuild). Its `harness/` holds the g++ harness: `gen.py` and `gen2.py` slice the shipped functions around
+  `stub.inc`'s stand-in filters; `tests.inc`, `tests2.inc` (requantising, costs) and `tests3.inc` (`d25a892`);
+  `mkfix-f1.py` and `mkfix-f1b.py` build the fix texts.
 
 Traps met: AutoHotkey disables every control of the tab not shown (`ControlUpdateCurrentTab()`), so the tab-2 gates
 were read with tab 2 shown (BN.4); BA's readings of tab-2 controls mean nothing. GDI+ effects are no-ops under Wine: the
