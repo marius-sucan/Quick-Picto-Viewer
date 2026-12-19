@@ -147,14 +147,14 @@ white and the transparent black ground, both laid over black, grey and white.
   (grey 75, against 147 to 190 on white and 28 to 46 on black). Marius chose to keep masks as they were: since
   `d25a892` the mask blur passes `asData`, and on that text with the stand-in skipped for it (F2-By) all eight masks
   matched `d0c82f3`, pixel for pixel.
-- Requantising (harness): at one alpha everywhere, the 8-bit round trip moved colours by up to 1 level at alpha 200, 2
+- Requantizing (harness): at one alpha everywhere, the 8-bit round trip moved colours by up to 1 level at alpha 200, 2
   at 128, 3 at 64, 8 at 20 and 30 at 5, never more than 1 once drawn. Marius chose to skip premultiplying there:
   since `d25a892` every alpha from 255 to 0, and `asData`, give the bytes of `d0c82f3` in all eight modes, and the
   widened scanner matches the old one and a scalar reference in 14,800 cases. Where the alpha varies, a pixel left
   below 255 still comes back within 255/alpha levels.
-- Cost (harness, 8 threads, this machine): the scan of an opaque 1920x1080 buffer 0.09 ms (0.96 ms at 3840x2160); a
-  buffer whose alpha varies everywhere adds 1.0 ms to premultiply and 3.2 ms to divide back (4.0 and 12.6 ms at
-  3840x2160). The panel's preview is opaque.
+- Cost (harness on `d25a892`'s code, 8 threads, this machine): the scan of an opaque 1920x1080 buffer 0.1 ms (1.0 ms
+  at 3840x2160); a buffer whose alpha varies everywhere adds about 1.3 ms to premultiply and 3.1 ms to divide back (5.2
+  and 12.6 ms at 3840x2160). The panel's preview is opaque.
 - A g++ harness on the sliced shipped code, `d0c82f3` against the fix, with stand-in filters (no OpenCV here): the two
   grounds give the same bytes in all eight modes and both kernel shapes (before: up to 64 levels apart, 255 with
   «Dilate»); random images that differ only under alpha 0 give the same bytes (before: up to 30 levels apart); opaque
@@ -564,7 +564,7 @@ the two RGBA images (tb.png, tw.png); `pvcmp.py` compares a saved preview with t
   `H-By` with the prebuilt DLL, `P-By` on `051f68b`'s text with the stand-in, `F2-By` on `d25a892`'s text with a
   stand-in that keeps the plain lock for `asData`. **C2-Bd**: BD on `051f68b`'s text with the prebuilt DLL (until the
   rebuild). Its `harness/` holds the g++ harness: `gen.py` and `gen2.py` slice the shipped functions around
-  `stub.inc`'s stand-in filters; `tests.inc`, `tests2.inc` (requantising, costs) and `tests3.inc` (`d25a892`);
+  `stub.inc`'s stand-in filters; `tests.inc`, `tests2.inc` (requantizing, costs) and `tests3.inc` (`d25a892`);
   `mkfix-f1.py` and `mkfix-f1b.py` build the fix texts.
 
 Traps met: AutoHotkey disables every control of the tab not shown (`ControlUpdateCurrentTab()`), so the tab-2 gates
