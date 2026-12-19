@@ -473,14 +473,15 @@ DLL_API int DLL_CALLCONV BlurHugeBitmapEnd() {
 }
 
 // x1..y2: the box to blur, in buffer rows; modus: as openCVblurFilters(), 8 = dissolve, its radii as intensities;
+// tileSide: the tile side, raised to 3 x the halo when smaller, and rounded up to 64;
 // returns the tile count, 0 on bad arguments; info[0..3]: bytes the tiles allocate, tile side, halo X and Y
-DLL_API int DLL_CALLCONV BlurHugeBitmapBegin(unsigned char *imageData, int w, int h, int Stride, int bpp, int x1, int y1, int x2, int y2, int modus, int intensityX, int intensityY, int circle, int opacity, int blendMode, int flipLayers, int keepAlpha, int linearGamma, int fx, int invertColors, int altSat, int saturation, int altBright, int brightness, int contrast, int hue, int noClamping, INT64 *info) {
+DLL_API int DLL_CALLCONV BlurHugeBitmapBegin(unsigned char *imageData, int w, int h, int Stride, int bpp, int x1, int y1, int x2, int y2, int modus, int intensityX, int intensityY, int circle, int opacity, int blendMode, int flipLayers, int keepAlpha, int linearGamma, int fx, int invertColors, int altSat, int saturation, int altBright, int brightness, int contrast, int hue, int noClamping, INT64 *info, int tileSide) {
     BlurHugeBitmapEnd();
     x1 = max(0, x1);
     y1 = max(0, y1);
     x2 = min(w, x2);
     y2 = min(h, y2);
-    if (imageData==NULL || (bpp!=24 && bpp!=32) || x1>=x2 || y1>=y2 || modus<0 || modus>8 || intensityX<0 || intensityY<0)
+    if (imageData==NULL || (bpp!=24 && bpp!=32) || x1>=x2 || y1>=y2 || modus<0 || modus>8 || intensityX<0 || intensityY<0 || tileSide<1)
        return 0;
 
     HugeBlurJob &j = hugeBlur;
@@ -502,7 +503,7 @@ DLL_API int DLL_CALLCONV BlurHugeBitmapBegin(unsigned char *imageData, int w, in
 
     const INT64 boxW = x2 - x1;
     const INT64 boxH = y2 - y1;
-    j.side = (max(8192, 3 * max(j.hx, j.hy)) + 63) & ~63;
+    j.side = (max(tileSide, 3 * max(j.hx, j.hy)) + 63) & ~63;
     // the line carry runs along the shorter side
     j.byColumns = ((INT64)j.hx * boxH < (INT64)j.hy * boxW) ? 1 : 0;
     j.tilesX = (int)((boxW + j.side - 1) / j.side);
