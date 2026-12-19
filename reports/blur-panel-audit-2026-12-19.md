@@ -55,7 +55,7 @@ Windows.
 | # | Finding | Harm | Checked | Status |
 |---|---------|------|---------|--------|
 | 1 | On images with transparency, the OpenCV modes mix the hidden colour of transparent pixels into the visible ones: a transparent white ground turns a red edge pink and «Dilate» paints an opaque white frame; on a transparent black ground the edges facing rows without a visible pixel darken | high | run | open |
-| 2 | «Soft edges» on small selections: at a soft-edge width of half the box the Apply changes nothing (an undo level is recorded all the same); at widths beyond the box the soft edge vanishes and the full blur applies; the preview shows neither | medium | run | open |
+| 2 | «Soft edges» on small selections: at a soft-edge width of half the box the Apply changes nothing (an undo level is recorded all the same); at widths beyond the box the soft edge vanishes and the full blur applies; the preview shows neither | medium | run | **fixed**, `bd6d967` |
 | 3 | With the limit off, a selection past the image's edge tints the image's left and top edges grey and darkens its bottom edge | low | run | open |
 | 4 | Opening the panel with the whole image selected saves «Soft edges» and «Invert selection» as unticked; with no alpha mask defined, «Apply alpha mask» too | medium | run | open |
 | 5 | The preview flattens the image onto grey before it blurs: on images with transparency it shows another result than the Apply («None», «Protect alpha channel», «Behind»), and the grey bleeds into the top and bottom edges of an image shorter than the box | medium | run | open |
@@ -115,8 +115,9 @@ brush fix, or fill every transparent pixel, whatever its colour and wherever it 
 
 `BlurSelectedArea()` builds the soft-edge mask with `carvePathFromBitmap()` (:24867): the shape is drawn shrunk by the
 soft-edge width on every side, at box size minus twice the width (:20379), and the mask is then box-blurred by the same
-width. A box about three widths across or more keeps an opaque core and fades only at its edge, as meant; narrower, the
-core (box minus twice the width) no longer spans the mask's blur, one width, and the blur weakens (read). A box exactly
+width. A box four widths across or more keeps a fully blurred middle and fades only at its edge, as meant; narrower, the
+core (box minus twice the width) no longer spans the mask's blur, and the blur weakens: at three widths the box's centre
+gets 86 % of it (BT.1, under «Status» below). A box exactly
 two widths across leaves an empty mask: nothing changes. A box narrower than that gives the drawing a negative size,
 which GDI+ draws mirrored and enlarged; once the width passes the box's size the shape covers the whole box, the mask
 has no edge left, and the soft edge vanishes. The Apply runs to the end and records an undo level either way; the
@@ -131,6 +132,38 @@ between 820 and 0 are the fade at work; the defects are the two ends. On the 120
 changed 1,934 pixels at «1x» and 1,022 at «4x» (width 50).
 
 Decision 2.
+
+**Status: fixed in `bd6d967`**, on Marius's choices for decision 2: cap the soft-edge width inside
+`carvePathFromBitmap()`, so that every caller that shrinks a shape gets it, and run the fill and transform tools too.
+He first chose a cap at a third of the box. A run then showed that a third leaves no fully blurred middle, so he chose
+a quarter. **Mask strength** below is (soft − original) ÷ (full blur − original) per pixel, 100 % being the full blur.
+On the 40x40 box, width 13 (a third, BT.1) gives the centre 86 %; width 10 (a quarter, BU.2) gives 100 % over the middle
+10 px, and width 8 (a fifth, BU.4) over the middle 16 px. Where `carvePathFromBitmap()` shrinks the shape (`doDecalage`
+1), the width is now at most a quarter of the mask's shorter side. Where the fill tool's preview drops the blur, it
+insets its shape with its own matrix (`insetu`, :19811, from `f46903d`); that inset takes the same cap, in viewport
+pixels. Every case below was run at `de29a77` (before) and on the fix (after), and in every one the preview and the
+Apply agree, before and after. **Fill strength** is 0 (no fill) to 255 (full fill).
+
+- **Blur panel** (BB, BR, BS, BT, BU again): at «1x» the 40x40 box changes 617 pixels instead of 0 (BB.2.2); at «2x»,
+  «3x» and «4x» it changes 617 instead of the 820 of no soft edges (BR.1). BS's «2x» and «4x» images are identical to
+  each other and differ from the one without soft edges. Widths under the cap give the same changed-pixel counts as
+  before (BB.1.1 to BB.1.4, BB.2.3, BB.2.5, BT.2), and the images without soft edges are identical (BB.3).
+- **Fill tool, «Object blur»** (SE.1: a 40x40 rectangle at zoom 1, fill strength along its middle row and column):
+  blur 10 fades to a fully filled middle, before and after. Before, blur 14 peaked at 163, blur 20 filled nothing,
+  blur 40 filled the whole box without a fade (243 and 249), and blur −20 filled the whole box instead of a frame
+  around a hole. After, blur 14, 20 and 40 give blur 10's result, and −20 gives −10's frame.
+- **Fill tool, the preview where it drops the blur** (SE.2: the same box at zoom 3, across the window's left edge):
+  before, blur 20 previewed nothing and blur 40 the whole box, as their Apply filled. After, both preview blur 10's
+  inset, and their Apply gives blur 10's fade.
+- **Transform tool, «Soft edges»** (SE.3: a 40x30 piece of the red block moved over white; the width is «Image blur»
+  ÷ 4 + 4): before, widths 10, 19 and 44 gave a red peak of 91 %, an object nearly gone (4 % red) and a hard edge.
+  After, all three fade over 7 px into full red. Width 6 («Image blur» 8) is unchanged.
+
+Two changes follow from the cap. On a box narrower than four widths, every level above the cap gives the same
+result: on BB.1's 120x130 box, «3x» and «4x» now change 1,507 pixels, as «2x» does, instead of 1,274 and 1,022. A
+negative «Object blur» always leaves an unfilled middle. Not changed: the blur panel's preview still shows no soft
+edges. Not run: Windows. «Paste in place» from the paste panel never reaches this cut (read: the soft edges are cut
+only with the transform tool, `PasteInPlaceToolMode` 1, :14768).
 
 ## 3. A selection past the image's edge tints the image's edges
 
@@ -389,7 +422,7 @@ The preview's drag and the viewport click that moves the preview area; «Cancel�
    whatever its hidden colour and in rows without a visible pixel too (simpler, but it keeps finding 10's alpha-1
    pixels unless they are reset to alpha 0 after the blur)?
 2. **Finding 2.** Cap the soft-edge width at a share of the selection's size (say a third), warn before an Apply that
-   would change nothing, or keep it?
+   would change nothing, or keep it? Answered: a cap at a quarter, in `carvePathFromBitmap()` (finding 2's status).
 3. **Finding 4.** Grey the boxes without changing their saved values, as the panel could do for decision 6 of the 12-12
    report too?
 4. **Findings 5, 6, 7, 13 and 14 against the rule that previews keep their speed** (Marius, 2026-11-26). 6, 7 and 13
@@ -437,6 +470,14 @@ the two RGBA images (tb.png, tw.png); `pvcmp.py` compares a saved preview with t
   transparent black ground. **BQ**: the alpha mask's effect, measured as the mean change. **BR**: soft-edge widths beyond
   the 40x40 box; BE.1 and BE.3 with the limit on. **BS**: that box without soft edges and at «2x» and «4x», images
   saved.
+- **BT**, **BU** (for finding 2's fix): that box at soft-edge widths 13 and 7 (BT), and 10 and 8 with their references
+  without soft edges (BU), images saved; `strength.py <original> <full blur> <soft…>` maps the mask strength. Logs
+  `H-Bt`, `H-Bu` at `de29a77`; `F-Bb`, `F-Br`, `F-Bs`, `F-Bt`, `F-Bu` on the fix (source hash 5e6d44f1842f3326).
+- **SE** (for finding 2's fix), kit `.claude/scratch/soft-edge-cap-2026-12-19/`: a copy of the 12-18 fill kit's scripts
+  (`fill-core-bugs-2026-12-18`, whose `fc-patch.py` adds notes to the fill preview and Apply and an invert stub that Wine
+  needs for a negative «Object blur») plus `tests-se.ahk`: **SEa** the fill on the 40x40 box at zoom 1, **SEb10**,
+  **SEb20**, **SEb40** the preview's dropped blur at zoom 3, one blur a run, **SEc** the transform tool's soft edges.
+  Logs `H-SE*` at `de29a77`, `F-SE*` on the fix.
 
 Traps met: AutoHotkey disables every control of the tab not shown (`ControlUpdateCurrentTab()`), so the tab-2 gates
 were read with tab 2 shown (BN.4); BA's readings of tab-2 controls mean nothing. GDI+ effects are no-ops under Wine: the
