@@ -78310,7 +78310,7 @@ addJournalEntry(msg) {
     If (msg="get_last_err")
        Return lastError
 
-    If (msg="WinTitle: " pVwinTitle) || InStr(msg, "WinTitle: <> ") || InStr(msg, "WinTitle: " appTitle " v" appVersion) || (msg="Loading") || (slideShowRunning=1 && slideShowDelay<600) || (animGIFplaying=1)
+    If (msg="WinTitle: " pVwinTitle) || varContains(msg, "WinTitle: <> ", "WinTitle: " appTitle " v" appVersion, "osd: zoom level:", "WinTitle: Adapting image to viewport") || (msg="Loading") || (slideShowRunning=1 && slideShowDelay<600) || (animGIFplaying=1)
        Return
 
     If (hasInitSpecialMode=1 || prevEntry=msg)
