@@ -11,7 +11,7 @@ was read too: `openCVblurFilters()` (`QPV DLL source code/lib/open-cv-func.h:163
 
 Line numbers are `quick-picto-viewer.ahk` on `development` at `aeefdc0`. The audit changed no code.
 
-Fourteen findings, five small things, one thing seen in passing and eight decisions. Each one says how it was checked:
+Fourteen findings, five small things, two things seen in passing and eight decisions. Each one says how it was checked:
 **run** means the real application did it under headless Wine, on the stock AutoHotkey 1.1.37.02; **read** means it
 follows from the code and was not run. All fourteen findings were run. Nothing was run on Windows. Each run carries a tag
 such as BD.1: the two letters name its batch (listed under «How this was checked»), the numbers its step in the batch's
@@ -54,16 +54,16 @@ Windows.
 
 | # | Finding | Harm | Checked | Status |
 |---|---------|------|---------|--------|
-| 1 | On images with transparency, the OpenCV modes mix the hidden colour of transparent pixels into the visible ones: a transparent white ground turns a red edge pink and «Dilate» paints an opaque white frame; on a transparent black ground the edges facing rows without a visible pixel darken | high | run | open |
+| 1 | On images with transparency, the OpenCV modes mix the hidden colour of transparent pixels into the visible ones: a transparent white ground turns a red edge pink and «Dilate» paints an opaque white frame; on a transparent black ground the edges facing rows without a visible pixel darken | high | run | **fixed**, `051f68b` |
 | 2 | «Soft edges» on small selections: at a soft-edge width of half the box the Apply changes nothing (an undo level is recorded all the same); at widths beyond the box the soft edge vanishes and the full blur applies; the preview shows neither | medium | run | **fixed**, `bd6d967` |
-| 3 | With the limit off, a selection past the image's edge tints the image's left and top edges grey and darkens its bottom edge | low | run | open |
+| 3 | With the limit off, a selection past the image's edge tints the image's left and top edges grey and darkens its bottom edge | low | run | open; the tint is gone in modes 2-9 with `051f68b` |
 | 4 | Opening the panel with the whole image selected saves «Soft edges» and «Invert selection» as unticked; with no alpha mask defined, «Apply alpha mask» too | medium | run | open |
 | 5 | The preview flattens the image onto grey before it blurs: on images with transparency it shows another result than the Apply («None», «Protect alpha channel», «Behind»), and the grey bleeds into the top and bottom edges of an image shorter than the box | medium | run | open |
 | 6 | With a blend mode, the preview blends against the image without the viewport colour adjustments, which the Apply merges first | low | run | open |
 | 7 | The preview ignores linear gamma | low | run | open |
 | 8 | On an image not taller than the preview box, the 2x preview does not zoom out, yet halves the blur, and moves the area to the image's left edge | low | run | open |
 | 9 | With the 2x preview on, the no-effects view shows another area, squeezed out of its proportions | low | run | open |
-| 10 | Transparent black pixels on rows that hold a visible pixel come out of the Apply at alpha 1, coloured like that row | low | run | open |
+| 10 | Transparent black pixels on rows that hold a visible pixel come out of the Apply at alpha 1, coloured like that row | low | run | **fixed** for modes 2-9, `051f68b` |
 | 11 | The soft-edge levels «2x», «3x» and «4x» give 3, 4 and 5 times the width | low | run | open |
 | 12 | «Median blur» keeps Blur Y active but uses only the average of X and Y | low | run | open |
 | 13 | «Pixelate»: the preview's «Blur radius» is twice the Apply's | low | run | open |
@@ -108,6 +108,43 @@ alpha-weighted colours where the region holds transparency; `openCVblurFilters()
 
 Fix direction (decision 1): blur colours weighted by alpha, the convention of the zoom and rotation blurs and of that
 brush fix, or fill every transparent pixel, whatever its colour and wherever it lies, before the filters run.
+
+**Status: fixed in `051f68b`**, on Marius's choices for decision 1: the DLL premultiplies, inside
+`openCVblurFilters()`, so every caller gets it, and the blur panel drops the row fill before the OpenCV modes (finding
+10). When the buffer holds a pixel below alpha 255, the eight filters run on premultiplied colours, divided back
+afterwards and rounded to nearest; an opaque buffer costs one read pass and is filtered as before. The change reuses
+`gdipRowsNotOpaque()`, `gdipPremultiplyRows()` and `WICunpremultiplyBGRA()`. qpvmain.dll must be rebuilt: until then
+the OpenCV modes run without the row fill, and transparent black darkens edges along the rows too.
+
+The finding still held at `d0c82f3`: BD and BP gave the readings above, pixel for pixel (C1-Bd, C1-Bp). The DLL cannot
+be built here, so the fix was checked in the app through a **stand-in**: a kit-only change that makes
+`QPV_BlurBitmapFilters()` lock the bitmap as premultiplied ARGB (0xE200B), so that GDI+ premultiplies and divides around
+the prebuilt DLL. Wine's GDI+ divides by truncating, so red 255 at an alpha below 255 comes back as 254 (FE) there; the
+DLL rounds to nearest. **Grounds apart** is the largest channel difference between the results on the transparent
+white and the transparent black ground, both laid over black, grey and white.
+
+- Blur panel (BV: modes 2 to 9 with «None», «Erode» and «Open» with «Replace», BP's rows on both grounds, photo-a as an
+  opaque control): at `d0c82f3` the grounds were 63 to 65 levels apart for the three blurs and BP's rows, and 255 for
+  «Dilate»; on the stand-in (P-Bv) at most 1, in every case; on the fix's text with the stand-in (F-Bv) 0, and
+  transparent pixels away from the block stayed 00000000 (01FF0000 before: finding 10). «Box blur»'s row 160 on the
+  white ground read 230:FFFE0000 … 240:79FE0000, red at the alpha it had; «Dilate» grew the red block. photo-a came out
+  byte-identical.
+- Other callers (BW, at `d0c82f3` and on the stand-in): the transform tool's «Image blur» 20 had the same pink edge
+  (grounds 65 levels apart) and agreed within 1 level on the stand-in. The fill tool's glass («Weak», 15 px) gave both
+  grounds the same dark edge at `d0c82f3` (x 240 of row 160: red 72 at alpha 151) and a red one on the stand-in (153).
+  The transform tool's «Glass» changed no pixel in that set-up. Read only: the brush tip's blur and «weird noise» blur
+  transparent pixels too; after the blur every caller only lowers or mixes the alpha (`SetBitmapAsAlphaChannel()` takes
+  the minimum, `MergeBitmapsWithMask()` mixes), so no hidden colour shows again. The masks, the text tool's bitmaps and
+  the panel previews are opaque, so the DLL filters them as before.
+- A g++ harness on the sliced shipped code, `d0c82f3` against the fix, with stand-in filters (no OpenCV here): the two
+  grounds give the same bytes in all eight modes and both kernel shapes (before: up to 64 levels apart, 255 with
+  «Dilate»); random images that differ only under alpha 0 give the same bytes (before: up to 30 levels apart); opaque
+  32-bit and 24-bit images are byte-identical to `d0c82f3`; box and Gaussian stay within 1.04 levels of an
+  alpha-weighted reference once drawn, alpha exact; row padding untouched; 1 and 8 threads alike; AddressSanitizer and
+  UndefinedBehaviorSanitizer silent.
+
+Not run: Windows, the rebuilt DLL, OpenCV's own filters (the harness's stand-ins round differently), «Blur (GDI+)» and
+the fill tool's preview of the glass.
 
 ## 2. «Soft edges» on small selections: no blur, or no soft edge
 
@@ -189,6 +226,10 @@ controls BE.2 (0,0-100,100) and BE.4 (380,220-480,320) left every sampled pixel 
 
 With the limit on (the default) the same selections, set the same way and redrawn in the viewport once, were clamped to
 0,0-100,100 and 400,240-480,320, and the Apply left every sampled pixel unchanged (BR.2.1, BR.2.2). Decision 8.
+
+With finding 1's fix (`051f68b`) the bands outside the image weigh nothing in modes 2 to 9. On finding 1's stand-in
+(P-Be) the tint was gone: BE.1's 0,30 read FFFE0000 and 0,0 FFFF0101, BE.3's 479,319 FF0000FF and 440,319 FF0000FE.
+The fill of small thing d is unchanged.
 
 ## 4. Opening the panel saves options it only greys out
 
@@ -308,6 +349,10 @@ and 290 (at 230 they hold the blur's dark fade of finding 1); from row 266 on ev
 The pixels stay invisible (alpha 1 of 255), but the image no longer holds fully transparent pixels there. The finding
 lives in the same function as finding 1 (decision 1).
 
+**Status: fixed for modes 2 to 9 in `051f68b`** (decision 1): `BlurSelectedArea()` runs the row fill only before «Blur
+(GDI+)», «Dissolve» and Pixelate, which keep their alpha-1 pixels. On the fix's text with finding 1's stand-in (F-Bv),
+295,110 and 290,215 stayed 00000000 on the transparent black ground in all ten cases.
+
 ## 11. The soft-edge levels «2x», «3x» and «4x» give 3, 4 and 5 times
 
 **Checked:** run BB.1 (the kit logs the width the Apply computes).
@@ -371,6 +416,9 @@ e. **An Apply that changes nothing still records an undo level** (run BB.2.2): �
 
 - **A. «Convert / teleport viewport image to FreeImage» replaced the selection** (run BK.1, not examined): a selection
   of 20,20-300,250 on photo-a read 0,0-480,320 after the teleport. It may be deliberate; outside this audit.
+- **B. The transform tool's «Image blur» leaves transparent black pixels at alpha 1** (run BW.2.2, at `d0c82f3` and on
+  finding 1's stand-in: 250:01FF0000 on row 200): finding 10's row fill, in `realtimePasteInPlaceBlurrator()` (:14761).
+  Since `051f68b` it prevents nothing there either.
 
 ## Already reported, still open
 
@@ -424,7 +472,8 @@ The preview's drag and the viewport click that moves the preview area; «Cancel�
 1. **Findings 1 and 10.** Blur alpha-weighted colours in `openCVblurFilters()` (as the zoom and rotation blurs do; the
    morphological modes would then work on premultiplied colours), or fill every transparent pixel before the filters,
    whatever its hidden colour and in rows without a visible pixel too (simpler, but it keeps finding 10's alpha-1
-   pixels unless they are reset to alpha 0 after the blur)?
+   pixels unless they are reset to alpha 0 after the blur)? Answered: the DLL premultiplies, inside
+   `openCVblurFilters()` for every caller, and the row fill goes for modes 2 to 9 (finding 1's status).
 2. **Finding 2.** Cap the soft-edge width at a share of the selection's size (say a third), warn before an Apply that
    would change nothing, or keep it? Answered: a cap at a quarter, in `carvePathFromBitmap()` (finding 2's status).
 3. **Finding 4.** Grey the boxes without changing their saved values, as the panel could do for decision 6 of the 12-12
@@ -483,6 +532,14 @@ the two RGBA images (tb.png, tw.png); `pvcmp.py` compares a saved preview with t
   needs for a negative «Object blur») plus `tests-se.ahk`: **SEa** the fill on the 40x40 box at zoom 1, **SEb10**,
   **SEb20**, **SEb40** the preview's dropped blur at zoom 3, one blur a run, **SEc** the transform tool's soft edges.
   Logs `H-SE*` at `de29a77`, `F-SE*` on the fix.
+- For finding 1's fix: **C1-Bd** and **C1-Bp**, BD and BP again at `d0c82f3` (source hash 5e6d44f1842f3326).
+  **BV**: modes 2 to 9 on tw.png and tb.png with «None», «Erode» and «Open» with «Replace», BP's rows on both grounds,
+  photo-a; `C1-Bv` at `d0c82f3`, `P-Bv` on the stand-in (`pargb-patch.py`, source 612a3cec69d54eb0), `F-Bv` on the
+  fix's text with the stand-in (264d7a4f7e69974d); `bvcmp.py <pages>` lays each pair over black, grey and white.
+  **P-Be**: BE on the stand-in. **BW**, kit `.claude/scratch/blur-alpha-callers-2026-12-19/` (the soft-edge kit's
+  scripts plus `mkbp.py` and `tests-bw.ahk`): the fill tool's glass, the transform tool's «Image blur» and «Glass», each
+  on both grounds; `H-Bw` at `d0c82f3`, `P-Bw` on the stand-in; `bwcmp.py`. Its `harness/` holds the g++ harness
+  (`gen.py` slices the shipped functions around `stub.inc`'s stand-in filters; `mkfix-f1.py` builds the fix's text).
 
 Traps met: AutoHotkey disables every control of the tab not shown (`ControlUpdateCurrentTab()`), so the tab-2 gates
 were read with tab 2 shown (BN.4); BA's readings of tab-2 controls mean nothing. GDI+ effects are no-ops under Wine: the
