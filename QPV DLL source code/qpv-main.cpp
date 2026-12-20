@@ -68,6 +68,7 @@ inline INT64 CalcPixOffset(const int &x, const int &y, const int &Stride, const 
 }
 
 #include "lib/callwndproc-hook.h" //  WH_CALLWNDPROC procedure used by QPV AHK script menu bar
+#include "lib/busy-monitor.h"     // Escape and clicks during long operations, seen from a thread of its own
 #include "lib/blend-modes.h"
 #include "lib/selection-mask.h"
 #include "lib/flood-fill.h"

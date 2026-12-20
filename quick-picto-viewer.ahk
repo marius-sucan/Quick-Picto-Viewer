@@ -36966,14 +36966,22 @@ determineTerminateOperation() {
      Return 0
 
   lastInvoked := A_TickCount
+  If (qpvMainDll && runningLongOperation=1 && mustAbandonCurrentOperations!=1 && DllCall("qpvmain.dll\qpvBusyMonitorRequested", "Int"))
+     askAboutStoppingOperations()
+
   If mustAbandonCurrentOperations
      lastLongOperationAbort := A_TickCount
   Return mustAbandonCurrentOperations
 }
 
-doStartLongOpDance(affectTlbr:=0) {
+doStartLongOpDance(affectTlbr:=0, watchInput:=1) {
      imageLoading := runningLongOperation := 1
      initAppBusyMode()
+     If (qpvMainDll && watchInput=1 && slideShowRunning!=1 && animGIFplaying!=1)
+        DllCall("qpvmain.dll\qpvBusyMonitorArm", "UPtr", PVhwnd, "UPtr", hSetWinGui, "Int", 900)
+     Else If qpvMainDll
+        DllCall("qpvmain.dll\qpvBusyMonitorDisarm")
+
      If (ShowAdvToolbar=1 && TouchToolbarGUIcreated=1 && affectTlbr!="no")
      {
         prevCrit := A_IsCritical
@@ -89209,7 +89217,7 @@ QPV_listThumbnailsGridMode(forceMode, thisGu, thisHDC, thisHwnd) {
     listedFrames := (InStr(filesFilter, "i)(QPV:PAGES:")=1) ? 1 : 0
     txtOptions := initInPlaceTextOptions(thisGu, OSDFontBolded, OSDfontItalica, 1, 0, OSDFontName, OSDfontSize//1.25, "0xEE" OSDtextColor, borderSize)
     otherTxtObj := TextuToGraphics(thisGu, "initing", txtOptions, OSDFontName, "begin", 0, 0, 1)
-    doStartLongOpDance()
+    doStartLongOpDance(0, 0)
     Loop, % maxItemsW*maxItemsH*2
     {
         prevFullThumbsUpdate := A_TickCount
@@ -90035,7 +90043,7 @@ QPV_ShowThumbnails(modus:=0, allStarter:=0, allStartZeit:=0) {
        Gdip_SetPenWidth(pPen5, imgHUDbaseUnit//11.5)
 
     ; Gdip_FillRectangle(G2, pBrushWinBGR, -2, -2, mainWidth + 5, mainHeight + 5)
-    doStartLongOpDance("no")
+    doStartLongOpDance("no", 0)
     imgsListArrayThumbs := []
     prevGUIupdate := A_TickCount
     whichCoreBusy := hasDrawn := lastMsg := imgsMustPaint := imgsNotCached := imgsFileCached := 0
@@ -90232,7 +90240,7 @@ QPV_ShowThumbnails(modus:=0, allStarter:=0, allStartZeit:=0) {
 
    If (abandonAll!=1)
    {
-      doStartLongOpDance("no")
+      doStartLongOpDance("no", 0)
       Loop
       {
           totalLoops++

@@ -42,6 +42,9 @@
     <ClInclude Include="lib\callwndproc-hook.h">
       <Filter>Header file</Filter>
     </ClInclude>
+    <ClInclude Include="lib\busy-monitor.h">
+      <Filter>Header file</Filter>
+    </ClInclude>
     <ClInclude Include="lib\pdf-writer.h">
       <Filter>Header file</Filter>
     </ClInclude>

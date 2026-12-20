@@ -1549,6 +1549,9 @@ askAboutStoppingOperations() {
         userPendingAbortOperations := 0
      } Else userPendingAbortOperations := 0
       ; Else SoundBeep , % 250 + 100*lastCloseInvoked, 100
+
+     If qpvMainDll
+        DllCall("qpvmain.dll\qpvBusyMonitorClear")
 }
 
 WM_RBUTTONUP(wParam, lP, msg, hwnd) {
@@ -1729,6 +1732,8 @@ uiChangeMcursor(whichCursor) {
   {
      userPendingAbortOperations := imageLoading := mustAbandonCurrentOperations := 0
      runningLongOperation := lastCloseInvoked := whileLoopExec := 0
+     If qpvMainDll
+        DllCall("qpvmain.dll\qpvBusyMonitorDisarm")
      setTaskbarIconState("normal")
      syncMenuBarState()
      If (slideShowRunning=1 || animGIFplaying=1)
