@@ -30,6 +30,7 @@ struct QpvDarkTab {
     COLORREF hot;
     HBRUSH   pageBrush;
     int      hotItem;
+    int      selItem;
     bool     tracking;
     int      refs;
 };
@@ -87,7 +88,7 @@ static void dtInvalidateStrip(HWND tab) {
     InvalidateRect(tab, &rc, FALSE);
 }
 
-static void dtPaintItem(HWND tab, HDC dc, const QpvDarkTab *st, int i, bool selected, int accentPx, LRESULT uiState, bool enabled) {
+static void dtPaintItem(HWND tab, HDC dc, const QpvDarkTab *st, int i, bool selected, int stripTop, int accentPx, LRESULT uiState, bool enabled) {
     RECT r;
     if (!SendMessageW(tab, TCM_GETITEMRECT, (WPARAM)i, (LPARAM)&r))
        return;
@@ -97,7 +98,9 @@ static void dtPaintItem(HWND tab, HDC dc, const QpvDarkTab *st, int i, bool sele
     {
         r.left -= 2;
         r.right += 2;
-        r.top -= 2;
+        // below another row, a raised tab would carry its accent into that row
+        if (r.top <= stripTop)
+           r.top -= 2;
     }
 
     // the right edge shares its column with the next tab's left edge; the selected
@@ -168,16 +171,24 @@ static void dtPaint(HWND tab, HDC target, const QpvDarkTab *st, bool onScreen) {
     dtFill(dc, 0, bodyTop, w, h, st->line);
     dtFill(dc, 1, bodyTop + 1, w - 1, h - 1, st->pageClr);
 
+    int stripTop = h;
+    for (int i = 0; i < count; i++)
+    {
+        RECT r;
+        if (SendMessageW(tab, TCM_GETITEMRECT, (WPARAM)i, (LPARAM)&r) && r.top < stripTop)
+           stripTop = r.top;
+    }
+
     const LRESULT uiState = SendMessageW(tab, WM_QUERYUISTATE, 0, 0);
     const bool enabled = IsWindowEnabled(tab) != FALSE;
     for (int i = 0; i < count; i++)
     {
         if (i != sel)
-           dtPaintItem(tab, dc, st, i, false, accentPx, uiState, enabled);
+           dtPaintItem(tab, dc, st, i, false, stripTop, accentPx, uiState, enabled);
     }
 
     if (sel >= 0 && sel < count)
-       dtPaintItem(tab, dc, st, sel, true, accentPx, uiState, enabled);
+       dtPaintItem(tab, dc, st, sel, true, stripTop, accentPx, uiState, enabled);
 
     // the page is a sibling under the tab control in the Z order; on screen, painting
     // over it would wipe its controls
@@ -287,6 +298,23 @@ static LRESULT CALLBACK qpvDarkTabProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
         return r;
     }
 
+    case WM_LBUTTONDOWN:
+    case WM_KEYDOWN:
+    case TCM_SETCURSEL:
+    case TCM_SETCURFOCUS:
+    {
+        // the selected tab is drawn wider and taller than the area the control
+        // invalidates for a new selection
+        const LRESULT r = CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+        const int sel = (int)SendMessageW(hwnd, TCM_GETCURSEL, 0, 0);
+        if (sel != st->selItem)
+        {
+            st->selItem = sel;
+            dtInvalidateStrip(hwnd);
+        }
+        return r;
+    }
+
     case WM_NCDESTROY:
         return dtDetach(hwnd, msg, wParam, lParam, st, prev, qpvDarkTabProc);
     }
@@ -318,9 +346,11 @@ static LRESULT CALLBACK qpvDarkTabPageProc(HWND hwnd, UINT msg, WPARAM wParam, L
     case WM_CTLCOLORBTN:
     {
         // the text colour stays the script's; only the window's own brush is replaced,
-        // so transparent and CtlColors backgrounds keep theirs
+        // so transparent and CtlColors backgrounds keep theirs, and disabled or
+        // read-only edits stay as dark as the others
         const LRESULT r = CallWindowProcW(prev, hwnd, msg, wParam, lParam);
-        if (!dtIsColourBrush((HBRUSH)r, st->window))
+        WCHAR cls[8];
+        if (!dtIsColourBrush((HBRUSH)r, st->window) || (GetClassNameW((HWND)lParam, cls, 8) == 4 && lstrcmpiW(cls, L"Edit") == 0))
            return r;
 
         SetBkColor((HDC)wParam, st->pageClr);
@@ -381,6 +411,7 @@ DLL_API int DLL_CALLCONV qpvDarkTabControl(HWND tab, UINT windowRGB, UINT pageRG
     }
 
     st->hotItem = -1;
+    st->selItem = (int)SendMessageW(tab, TCM_GETCURSEL, 0, 0);
     if (!SetPropW(tab, QPV_DARKTAB_PROP, (HANDLE)st))
     {
         DeleteObject(st->pageBrush);

@@ -29042,7 +29042,9 @@ repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:=
            If InStr(CtrlClass, "systab")
            {
               doAttachCtlColor := -2
-              DllCall("qpvmain.dll\qpvDarkTabControl", "UPtr", strControlHwnd, "UInt", darkWindowColor, "UInt", tabPage, "UInt", tabLine, "UInt", tabAccent, "UInt", darkControlColor, "UInt", tabDimText, "UInt", tabHot)
+              initQPVmainDLL()
+              If qpvMainDll
+                 DllCall("qpvmain.dll\qpvDarkTabControl", "UPtr", strControlHwnd, "UInt", darkWindowColor, "UInt", tabPage, "UInt", tabLine, "UInt", tabAccent, "UInt", darkControlColor, "UInt", tabDimText, "UInt", tabHot)
            } Else If InStr(CtrlClass, "progress")
            {
               doAttachCtlColor := -2
