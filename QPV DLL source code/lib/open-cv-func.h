@@ -347,6 +347,38 @@ static QPV_FORCEINLINE void hugeBlurAdjustColors(const AdjustColorsFXplan &p, RG
     }
 }
 
+// cv::medianBlur() runs on one thread: bands of columns on several; a band starts on the grid of the column stripes of
+// medianBlur_8u_O1(), 512/cn px, at least the kernel radius before its first column, because past kernel 255 the
+// 16-bit counts of that function overflow and a stripe's pixels then depend on where it starts
+static void hugeBlurMedianBands(cv::Mat &image, const int ksize) {
+    const int r = ksize/2;
+    const int S = 512/image.channels();
+    const int stripes = (image.cols + S - 1)/S;
+    const int bands = max(1, min(stripes, omp_get_max_threads()));
+    cv::Mat out(image.size(), image.type());
+    std::atomic<int> failed(0);
+    #pragma omp parallel for schedule(dynamic, 1)
+    for (int b = 0; b < bands; b++)
+    {
+        try
+        {
+            const int x0 = min(image.cols, (int)((INT64)stripes*b/bands)*S);
+            const int x1 = min(image.cols, (int)((INT64)stripes*(b + 1)/bands)*S);
+            const int a = (x0 - r>0) ? ((x0 - r)/S)*S : 0;
+            const int e = min(image.cols, x1 + r);
+            cv::Mat dst;
+            cv::medianBlur(image(cv::Rect(a, 0, e - a, image.rows)), dst, ksize);
+            dst(cv::Rect(x0 - a, 0, x1 - x0, image.rows)).copyTo(out(cv::Rect(x0, 0, x1 - x0, image.rows)));
+        } catch (...)
+        {
+            failed = 1;
+        }
+    }
+    if (failed==1)
+       throw std::bad_alloc();
+    out.copyTo(image);
+}
+
 static void hugeBlurFilter(HugeBlurJob &j, const int wx0, const int wy0, const int ww, const int wh, const int cx, const int cy, const int cw, const int ch) {
     unsigned char *win = j.window.data();
     const INT64 stride = (INT64)ww * j.winBpc;
@@ -361,7 +393,10 @@ static void hugeBlurFilter(HugeBlurJob &j, const int wx0, const int wy0, const i
        gdipPremultiplyRows(win, stride, win, stride, ww, wh);
 
     cv::Mat image(wh, ww, (j.winBpc==4) ? CV_8UC4 : CV_8UC3, win, (size_t)stride);
-    openCVblurMat(image, j.kx, j.ky, j.avg, j.modus, j.circle);
+    if (j.modus==3)
+       hugeBlurMedianBands(image, j.avg);
+    else
+       openCVblurMat(image, j.kx, j.ky, j.avg, j.modus, j.circle);
     if (j.premultiply==1)
     {
        #pragma omp parallel for schedule(static)
