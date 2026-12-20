@@ -311,6 +311,197 @@ static void medianBlurLarge(cv::Mat &image, const int ksize) {
        throw std::bad_alloc();
 }
 
+static INT64 floorDivInt64(const INT64 a, const INT64 b) {
+    return (a>=0) ? a/b : -((-a + b - 1)/b);
+}
+
+// the taps of a Gaussian of sigma over cells of s px, out to the kernel radius r: the cell means and the bilinear
+// steps take (s*s - 1)/4 of the variance
+static void gaussianReducedTaps(std::vector<float> &taps, const double sigma, const int s, const int r) {
+    const int R = (r + s - 1)/s;
+    const double sl = sqrt(max(sigma*sigma - (s*s - 1)/4.0, 0.25))/s;
+    taps.resize((size_t)2*R + 1);
+    double sum = 0;
+    for (int t = -R; t <= R; t++)
+    {
+        taps[t + R] = (float)exp(-(double)t*t/(2*sl*sl));
+        sum += taps[t + R];
+    }
+    for (auto &w : taps)
+        w = (float)(w/sum);
+}
+
+// the Gaussian of [cx, cx + cw) x [cy, cy + ch) of the window at wx0, wy0, from a copy reduced by cells of sx x sy:
+// cell means, a float Gaussian, then bilinear steps back; the cells sit on a grid anchored at the image origin, so
+// every tile reads the same cells, and the image edges reflect as BORDER_REFLECT_101 does
+static void gaussianBlurReduced(unsigned char *win, const INT64 stride, const int cn, const int wx0, const int wy0, const int imgW, const int imgH, const int cx, const int cy, const int cw, const int ch, const int sx, const int sy, const std::vector<float> &tapsX, const std::vector<float> &tapsY) {
+    const int Rx = (int)tapsX.size()/2;
+    const int Ry = (int)tapsY.size()/2;
+    const int gx0 = wx0 + cx;
+    const int gy0 = wy0 + cy;
+    // the cells the bilinear steps read
+    const int oAx = (int)floorDivInt64(2*(INT64)gx0 + 1 - sx, 2*(INT64)sx);
+    const int oBx = (int)floorDivInt64(2*(INT64)(gx0 + cw - 1) + 1 - sx, 2*(INT64)sx) + 1;
+    const int oAy = (int)floorDivInt64(2*(INT64)gy0 + 1 - sy, 2*(INT64)sy);
+    const int oBy = (int)floorDivInt64(2*(INT64)(gy0 + ch - 1) + 1 - sy, 2*(INT64)sy) + 1;
+    const int nOx = oBx - oAx + 1;
+    const int nOy = oBy - oAy + 1;
+    const int nIx = nOx + 2*Rx;
+    const int nIy = nOy + 2*Ry;
+    const int iAx = oAx - Rx;
+    const int iAy = oAy - Ry;
+    std::vector<int> colOff((size_t)nIx*sx);
+    for (int i = 0; i < nIx*sx; i++)
+        colOff[i] = (cv::borderInterpolate(iAx*sx + i, imgW, cv::BORDER_REFLECT_101) - wx0)*cn;
+
+    const int threads = omp_get_max_threads();
+    const size_t cellRow = (size_t)nIx*cn;
+    const size_t outRow = (size_t)nOx*cn;
+    std::vector<float> blurX((size_t)nIy*outRow);
+    std::vector<UINT> sums((size_t)threads*cellRow);
+    std::vector<float> means((size_t)threads*cellRow);
+    const float inv = 1.0f/((float)sx*sy);
+    #pragma omp parallel for schedule(static)
+    for (int jc = 0; jc < nIy; jc++)
+    {
+        UINT *s = sums.data() + (size_t)omp_get_thread_num()*cellRow;
+        float *m = means.data() + (size_t)omp_get_thread_num()*cellRow;
+        memset(s, 0, cellRow*sizeof(UINT));
+        for (int q = 0; q < sy; q++)
+        {
+            const unsigned char *row = win + (INT64)(cv::borderInterpolate((iAy + jc)*sy + q, imgH, cv::BORDER_REFLECT_101) - wy0)*stride;
+            const int *o = colOff.data();
+            for (int i = 0; i < nIx; i++)
+            {
+                UINT *d = s + (size_t)i*cn;
+                for (int p = 0; p < sx; p++, o++)
+                    for (int c = 0; c < cn; c++)
+                        d[c] += row[*o + c];
+            }
+        }
+        for (size_t i = 0; i < cellRow; i++)
+            m[i] = s[i]*inv;
+
+        float *out = blurX.data() + (size_t)jc*outRow;
+        for (int o = 0; o < nOx; o++)
+            for (int c = 0; c < cn; c++)
+            {
+                const float *src = m + (size_t)o*cn + c;
+                float acc = 0;
+                for (int t = 0; t <= 2*Rx; t++)
+                    acc += tapsX[t]*src[(size_t)t*cn];
+                out[(size_t)o*cn + c] = acc;
+            }
+    }
+
+    std::vector<int> xi(cw);
+    std::vector<float> xf(cw);
+    for (int x = 0; x < cw; x++)
+    {
+        const INT64 num = 2*(INT64)(gx0 + x) + 1 - sx;
+        const INT64 i0 = floorDivInt64(num, 2*(INT64)sx);
+        xi[x] = (int)(i0 - oAx);
+        xf[x] = (float)(num - i0*2*sx)/(2.0f*sx);
+    }
+
+    std::vector<float> rows((size_t)threads*3*outRow);
+    #pragma omp parallel for schedule(dynamic)
+    for (int oj = 0; oj < nOy - 1; oj++)
+    {
+        // the image rows between cell rows oAy + oj and oAy + oj + 1
+        const INT64 J = oAy + oj;
+        const int y0 = max(gy0, (int)-floorDivInt64(-(2*(INT64)sy*J + sy - 1), 2));
+        const int y1 = min(gy0 + ch, (int)-floorDivInt64(-(2*(INT64)sy*(J + 1) + sy - 1), 2));
+        if (y0>=y1)
+           continue;
+
+        float *b0 = rows.data() + (size_t)omp_get_thread_num()*3*outRow;
+        float *b1 = b0 + outRow;
+        float *lerp = b1 + outRow;
+        for (int k = 0; k < 2; k++)
+        {
+            float *b = (k==0) ? b0 : b1;
+            for (size_t i = 0; i < outRow; i++)
+            {
+                const float *src = blurX.data() + (size_t)(oj + k)*outRow + i;
+                float acc = 0;
+                for (int t = 0; t <= 2*Ry; t++)
+                    acc += tapsY[t]*src[(size_t)t*outRow];
+                b[i] = acc;
+            }
+        }
+
+        for (int y = y0; y < y1; y++)
+        {
+            const float fy = (float)(2*(INT64)y + 1 - sy - 2*(INT64)sy*J)/(2.0f*sy);
+            for (size_t i = 0; i < outRow; i++)
+                lerp[i] = b0[i] + (b1[i] - b0[i])*fy;
+
+            unsigned char *px = win + (INT64)(y - wy0)*stride + (INT64)cx*cn;
+            for (int x = 0; x < cw; x++)
+            {
+                const float *a = lerp + (size_t)xi[x]*cn;
+                for (int c = 0; c < cn; c++)
+                {
+                    const float v = a[c] + (a[c + cn] - a[c])*xf[x];
+                    px[(size_t)x*cn + c] = (unsigned char)min(255, max(0, (int)(v + 0.5f)));
+                }
+            }
+        }
+    }
+}
+
+// cv::medianBlur() runs on one thread: bands of columns on several, for kernels up to 255 (medianBlurLarge() takes the
+// larger ones); a band starts on the grid of the column stripes of medianBlur_8u_O1(), 512/cn px, at least the kernel
+// radius before its first column
+static void medianBlurBands(cv::Mat &image, const int ksize) {
+    const int r = ksize/2;
+    const int S = 512/image.channels();
+    const int stripes = (image.cols + S - 1)/S;
+    const int bands = max(1, min(stripes, omp_get_max_threads()));
+    QPV_DBG("medianBlurBands: " + std::to_string(image.cols) + " x " + std::to_string(image.rows) + " | channels = " + std::to_string(image.channels()) + " | kernel = " + std::to_string(ksize) + " | stripes = " + std::to_string(stripes) + " | bands = " + std::to_string(bands) + " | threads = " + std::to_string(omp_get_max_threads()));
+    cv::Mat out(image.size(), image.type());
+    std::atomic<int> failed(0);
+    #pragma omp parallel for schedule(dynamic, 1)
+    for (int b = 0; b < bands; b++)
+    {
+        const int x0 = min(image.cols, (int)((INT64)stripes*b/bands)*S);
+        const int x1 = min(image.cols, (int)((INT64)stripes*(b + 1)/bands)*S);
+        const int a = (x0 - r>0) ? ((x0 - r)/S)*S : 0;
+        const int e = min(image.cols, x1 + r);
+        try
+        {
+            cv::Mat dst;
+            cv::medianBlur(image(cv::Rect(a, 0, e - a, image.rows)), dst, ksize);
+            dst(cv::Rect(x0 - a, 0, x1 - x0, image.rows)).copyTo(out(cv::Rect(x0, 0, x1 - x0, image.rows)));
+        } catch (const std::exception &ex)
+        {
+            failed = 1;
+            QPV_DBG("medianBlurBands: band " + std::to_string(b) + " (columns " + std::to_string(x0) + "-" + std::to_string(x1) + ", read " + std::to_string(a) + "-" + std::to_string(e) + ") failed: " + ex.what());
+        } catch (...)
+        {
+            failed = 1;
+            QPV_DBG("medianBlurBands: band " + std::to_string(b) + " (columns " + std::to_string(x0) + "-" + std::to_string(x1) + ", read " + std::to_string(a) + "-" + std::to_string(e) + ") failed: unknown exception");
+        }
+    }
+    if (failed==1)
+       throw std::bad_alloc();
+    out.copyTo(image);
+}
+
+// large Gaussian kernels blur a copy reduced by cells of a fifth of the sigma; an axis whose kernel size stops short of
+// 2.5 sigma keeps its pixels, as cells would round the corners of the cut; 0 and cells of 1 x 1 when no axis gets 3 px
+static int gaussianReducedCells(const int kx, const int ky, double &sigma, int &cellX, int &cellY) {
+    sigma = (kx + ky)/12.0f;
+    cellX = (kx/2>=2.5*sigma) ? (int)(sigma/5) : 1;
+    cellY = (ky/2>=2.5*sigma) ? (int)(sigma/5) : 1;
+    if (max(cellX, cellY)>=3)
+       return 1;
+
+    cellX = cellY = 1;
+    return 0;
+}
+
 static void openCVblurMat(cv::Mat &image, int intensityX, int intensityY, int avg, int modus, int circle) {
     int type = (circle==1) ? cv::MORPH_ELLIPSE : cv::MORPH_RECT;
     // cv::blur(image, image, cv::Size(951, 951));
@@ -319,12 +510,21 @@ static void openCVblurMat(cv::Mat &image, int intensityX, int intensityY, int av
     } else if (modus==1) {
        cv::stackBlur(image, image, cv::Size(intensityX, intensityY));
     } else if (modus==2) {
-       cv::GaussianBlur(image, image, cv::Size(intensityX, intensityY), (intensityX + intensityY)/12.0f);
+       double sigma;
+       int cellX, cellY;
+       if (gaussianReducedCells(intensityX, intensityY, sigma, cellX, cellY)==1)
+       {
+          std::vector<float> tapsX, tapsY;
+          gaussianReducedTaps(tapsX, sigma, cellX, intensityX/2);
+          gaussianReducedTaps(tapsY, sigma, cellY, intensityY/2);
+          gaussianBlurReduced(image.data, (INT64)image.step[0], image.channels(), 0, 0, image.cols, image.rows, 0, 0, image.cols, image.rows, cellX, cellY, tapsX, tapsY);
+       } else
+          cv::GaussianBlur(image, image, cv::Size(intensityX, intensityY), sigma);
     } else if (modus==3) {
        if (avg>255)
           medianBlurLarge(image, avg);
        else
-          cv::medianBlur(image, image, avg);
+          medianBlurBands(image, avg);
     } else if (modus==4) {
        cv::Mat shape = cv::getStructuringElement(type, cv::Size(intensityX, intensityY));
        cv::dilate(image, image, shape);
@@ -482,184 +682,6 @@ static QPV_FORCEINLINE void hugeBlurAdjustColors(const AdjustColorsFXplan &p, RG
     }
 }
 
-static INT64 hugeBlurFloorDiv(const INT64 a, const INT64 b) {
-    return (a>=0) ? a/b : -((-a + b - 1)/b);
-}
-
-// the taps of a Gaussian of sigma over cells of s px, out to the kernel radius r: the cell means and the bilinear
-// steps take (s*s - 1)/4 of the variance
-static void hugeBlurReducedTaps(std::vector<float> &taps, const double sigma, const int s, const int r) {
-    const int R = (r + s - 1)/s;
-    const double sl = sqrt(max(sigma*sigma - (s*s - 1)/4.0, 0.25))/s;
-    taps.resize((size_t)2*R + 1);
-    double sum = 0;
-    for (int t = -R; t <= R; t++)
-    {
-        taps[t + R] = (float)exp(-(double)t*t/(2*sl*sl));
-        sum += taps[t + R];
-    }
-    for (auto &w : taps)
-        w = (float)(w/sum);
-}
-
-// the Gaussian of [cx, cx + cw) x [cy, cy + ch) of the window at wx0, wy0, from a copy reduced by cells of sx x sy:
-// cell means, a float Gaussian, then bilinear steps back; the cells sit on a grid anchored at the image origin, so
-// every tile reads the same cells, and the image edges reflect as BORDER_REFLECT_101 does
-static void hugeBlurGaussianReduced(unsigned char *win, const INT64 stride, const int cn, const int wx0, const int wy0, const int imgW, const int imgH, const int cx, const int cy, const int cw, const int ch, const int sx, const int sy, const std::vector<float> &tapsX, const std::vector<float> &tapsY) {
-    const int Rx = (int)tapsX.size()/2;
-    const int Ry = (int)tapsY.size()/2;
-    const int gx0 = wx0 + cx;
-    const int gy0 = wy0 + cy;
-    // the cells the bilinear steps read
-    const int oAx = (int)hugeBlurFloorDiv(2*(INT64)gx0 + 1 - sx, 2*(INT64)sx);
-    const int oBx = (int)hugeBlurFloorDiv(2*(INT64)(gx0 + cw - 1) + 1 - sx, 2*(INT64)sx) + 1;
-    const int oAy = (int)hugeBlurFloorDiv(2*(INT64)gy0 + 1 - sy, 2*(INT64)sy);
-    const int oBy = (int)hugeBlurFloorDiv(2*(INT64)(gy0 + ch - 1) + 1 - sy, 2*(INT64)sy) + 1;
-    const int nOx = oBx - oAx + 1;
-    const int nOy = oBy - oAy + 1;
-    const int nIx = nOx + 2*Rx;
-    const int nIy = nOy + 2*Ry;
-    const int iAx = oAx - Rx;
-    const int iAy = oAy - Ry;
-    std::vector<int> colOff((size_t)nIx*sx);
-    for (int i = 0; i < nIx*sx; i++)
-        colOff[i] = (cv::borderInterpolate(iAx*sx + i, imgW, cv::BORDER_REFLECT_101) - wx0)*cn;
-
-    const int threads = omp_get_max_threads();
-    const size_t cellRow = (size_t)nIx*cn;
-    const size_t outRow = (size_t)nOx*cn;
-    std::vector<float> blurX((size_t)nIy*outRow);
-    std::vector<UINT> sums((size_t)threads*cellRow);
-    std::vector<float> means((size_t)threads*cellRow);
-    const float inv = 1.0f/((float)sx*sy);
-    #pragma omp parallel for schedule(static)
-    for (int jc = 0; jc < nIy; jc++)
-    {
-        UINT *s = sums.data() + (size_t)omp_get_thread_num()*cellRow;
-        float *m = means.data() + (size_t)omp_get_thread_num()*cellRow;
-        memset(s, 0, cellRow*sizeof(UINT));
-        for (int q = 0; q < sy; q++)
-        {
-            const unsigned char *row = win + (INT64)(cv::borderInterpolate((iAy + jc)*sy + q, imgH, cv::BORDER_REFLECT_101) - wy0)*stride;
-            const int *o = colOff.data();
-            for (int i = 0; i < nIx; i++)
-            {
-                UINT *d = s + (size_t)i*cn;
-                for (int p = 0; p < sx; p++, o++)
-                    for (int c = 0; c < cn; c++)
-                        d[c] += row[*o + c];
-            }
-        }
-        for (size_t i = 0; i < cellRow; i++)
-            m[i] = s[i]*inv;
-
-        float *out = blurX.data() + (size_t)jc*outRow;
-        for (int o = 0; o < nOx; o++)
-            for (int c = 0; c < cn; c++)
-            {
-                const float *src = m + (size_t)o*cn + c;
-                float acc = 0;
-                for (int t = 0; t <= 2*Rx; t++)
-                    acc += tapsX[t]*src[(size_t)t*cn];
-                out[(size_t)o*cn + c] = acc;
-            }
-    }
-
-    std::vector<int> xi(cw);
-    std::vector<float> xf(cw);
-    for (int x = 0; x < cw; x++)
-    {
-        const INT64 num = 2*(INT64)(gx0 + x) + 1 - sx;
-        const INT64 i0 = hugeBlurFloorDiv(num, 2*(INT64)sx);
-        xi[x] = (int)(i0 - oAx);
-        xf[x] = (float)(num - i0*2*sx)/(2.0f*sx);
-    }
-
-    std::vector<float> rows((size_t)threads*3*outRow);
-    #pragma omp parallel for schedule(dynamic)
-    for (int oj = 0; oj < nOy - 1; oj++)
-    {
-        // the image rows between cell rows oAy + oj and oAy + oj + 1
-        const INT64 J = oAy + oj;
-        const int y0 = max(gy0, (int)-hugeBlurFloorDiv(-(2*(INT64)sy*J + sy - 1), 2));
-        const int y1 = min(gy0 + ch, (int)-hugeBlurFloorDiv(-(2*(INT64)sy*(J + 1) + sy - 1), 2));
-        if (y0>=y1)
-           continue;
-
-        float *b0 = rows.data() + (size_t)omp_get_thread_num()*3*outRow;
-        float *b1 = b0 + outRow;
-        float *lerp = b1 + outRow;
-        for (int k = 0; k < 2; k++)
-        {
-            float *b = (k==0) ? b0 : b1;
-            for (size_t i = 0; i < outRow; i++)
-            {
-                const float *src = blurX.data() + (size_t)(oj + k)*outRow + i;
-                float acc = 0;
-                for (int t = 0; t <= 2*Ry; t++)
-                    acc += tapsY[t]*src[(size_t)t*outRow];
-                b[i] = acc;
-            }
-        }
-
-        for (int y = y0; y < y1; y++)
-        {
-            const float fy = (float)(2*(INT64)y + 1 - sy - 2*(INT64)sy*J)/(2.0f*sy);
-            for (size_t i = 0; i < outRow; i++)
-                lerp[i] = b0[i] + (b1[i] - b0[i])*fy;
-
-            unsigned char *px = win + (INT64)(y - wy0)*stride + (INT64)cx*cn;
-            for (int x = 0; x < cw; x++)
-            {
-                const float *a = lerp + (size_t)xi[x]*cn;
-                for (int c = 0; c < cn; c++)
-                {
-                    const float v = a[c] + (a[c + cn] - a[c])*xf[x];
-                    px[(size_t)x*cn + c] = (unsigned char)min(255, max(0, (int)(v + 0.5f)));
-                }
-            }
-        }
-    }
-}
-
-// cv::medianBlur() runs on one thread: bands of columns on several, for kernels up to 255 (medianBlurLarge() takes the
-// larger ones); a band starts on the grid of the column stripes of medianBlur_8u_O1(), 512/cn px, at least the kernel
-// radius before its first column
-static void hugeBlurMedianBands(cv::Mat &image, const int ksize) {
-    const int r = ksize/2;
-    const int S = 512/image.channels();
-    const int stripes = (image.cols + S - 1)/S;
-    const int bands = max(1, min(stripes, omp_get_max_threads()));
-    QPV_DBG("hugeBlurMedianBands: window " + std::to_string(image.cols) + " x " + std::to_string(image.rows) + " | channels = " + std::to_string(image.channels()) + " | kernel = " + std::to_string(ksize) + " | stripes = " + std::to_string(stripes) + " | bands = " + std::to_string(bands) + " | threads = " + std::to_string(omp_get_max_threads()));
-    cv::Mat out(image.size(), image.type());
-    std::atomic<int> failed(0);
-    #pragma omp parallel for schedule(dynamic, 1)
-    for (int b = 0; b < bands; b++)
-    {
-        const int x0 = min(image.cols, (int)((INT64)stripes*b/bands)*S);
-        const int x1 = min(image.cols, (int)((INT64)stripes*(b + 1)/bands)*S);
-        const int a = (x0 - r>0) ? ((x0 - r)/S)*S : 0;
-        const int e = min(image.cols, x1 + r);
-        try
-        {
-            cv::Mat dst;
-            cv::medianBlur(image(cv::Rect(a, 0, e - a, image.rows)), dst, ksize);
-            dst(cv::Rect(x0 - a, 0, x1 - x0, image.rows)).copyTo(out(cv::Rect(x0, 0, x1 - x0, image.rows)));
-        } catch (const std::exception &ex)
-        {
-            failed = 1;
-            QPV_DBG("hugeBlurMedianBands: band " + std::to_string(b) + " (columns " + std::to_string(x0) + "-" + std::to_string(x1) + ", read " + std::to_string(a) + "-" + std::to_string(e) + ") failed: " + ex.what());
-        } catch (...)
-        {
-            failed = 1;
-            QPV_DBG("hugeBlurMedianBands: band " + std::to_string(b) + " (columns " + std::to_string(x0) + "-" + std::to_string(x1) + ", read " + std::to_string(a) + "-" + std::to_string(e) + ") failed: unknown exception");
-        }
-    }
-    if (failed==1)
-       throw std::bad_alloc();
-    out.copyTo(image);
-}
-
 static void hugeBlurFilter(HugeBlurJob &j, const int wx0, const int wy0, const int ww, const int wh, const int cx, const int cy, const int cw, const int ch) {
     unsigned char *win = j.window.data();
     const INT64 stride = (INT64)ww * j.winBpc;
@@ -676,9 +698,7 @@ static void hugeBlurFilter(HugeBlurJob &j, const int wx0, const int wy0, const i
 
     cv::Mat image(wh, ww, (j.winBpc==4) ? CV_8UC4 : CV_8UC3, win, (size_t)stride);
     if (j.cellX*j.cellY>1)
-       hugeBlurGaussianReduced(win, stride, j.winBpc, wx0, wy0, j.w, j.h, cx, cy, cw, ch, j.cellX, j.cellY, j.tapsX, j.tapsY);
-    else if (j.modus==3 && j.avg<=255)
-       hugeBlurMedianBands(image, j.avg);
+       gaussianBlurReduced(win, stride, j.winBpc, wx0, wy0, j.w, j.h, cx, cy, cw, ch, j.cellX, j.cellY, j.tapsX, j.tapsY);
     else
        openCVblurMat(image, j.kx, j.ky, j.avg, j.modus, j.circle);
     if (j.premultiply==1)
@@ -827,23 +847,14 @@ DLL_API int DLL_CALLCONV BlurHugeBitmapBegin(unsigned char *imageData, int w, in
        const int f = (modus==6 || modus==7) ? 2 : 1;
        j.hx = (modus==3) ? j.avg/2 : (j.kx/2) * f;
        j.hy = (modus==3) ? j.avg/2 : (j.ky/2) * f;
-       if (modus==2)
+       double sigma;
+       if (modus==2 && gaussianReducedCells(j.kx, j.ky, sigma, j.cellX, j.cellY)==1)
        {
-          // large kernels blur a copy reduced by cells of a fifth of the sigma; an axis whose kernel size stops short
-          // of 2.5 sigma keeps its pixels, as cells would round the corners of the cut
-          const double sigma = (j.kx + j.ky)/12.0f;
-          const int cellX = (j.kx/2>=2.5*sigma) ? (int)(sigma/5) : 1;
-          const int cellY = (j.ky/2>=2.5*sigma) ? (int)(sigma/5) : 1;
-          if (max(cellX, cellY)>=3)
-          {
-             j.cellX = cellX;
-             j.cellY = cellY;
-             hugeBlurReducedTaps(j.tapsX, sigma, cellX, j.kx/2);
-             hugeBlurReducedTaps(j.tapsY, sigma, cellY, j.ky/2);
-             // the bilinear steps read a cell further, and a tile's first and last cells start up to a cell off
-             j.hx = ((int)j.tapsX.size()/2 + 2)*cellX;
-             j.hy = ((int)j.tapsY.size()/2 + 2)*cellY;
-          }
+          gaussianReducedTaps(j.tapsX, sigma, j.cellX, j.kx/2);
+          gaussianReducedTaps(j.tapsY, sigma, j.cellY, j.ky/2);
+          // the bilinear steps read a cell further, and a tile's first and last cells start up to a cell off
+          j.hx = ((int)j.tapsX.size()/2 + 2)*j.cellX;
+          j.hy = ((int)j.tapsY.size()/2 + 2)*j.cellY;
        }
     }
 
