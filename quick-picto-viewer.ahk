@@ -23247,7 +23247,7 @@ HugeImagesApplyBlurFilters() {
       startOperation := A_TickCount
       noClamp := (BlurAreaLight>1 && BlurAreaGamma<1) ? 1 : 0
       applyFX := (BlurAreaBlendMode>1 && blurAreaApplyFX=1) ? 1 : 0
-      tileSide := (modus=3 || (blurAreaCircular=1 && isInRange(modus, 4, 7))) ? 2048 : 8192
+      tileSide := (blurAreaCircular=1 && isInRange(modus, 4, 7)) ? 2048 : 8192
       VarSetCapacity(info, 32, 0)
       tiles := DllCall("qpvmain.dll\BlurHugeBitmapBegin", "UPtr", FreeImage_GetBits(hFIFimgX), "int", imgW, "int", imgH, "int", FreeImage_GetStride(hFIFimgX), "int", bpp, "int", obju.bX1, "int", obju.bY1, "int", obju.bX1 + obju.bImgSelW, "int", obju.bY1 + obju.bImgSelH, "int", modus, "int", blurX, "int", blurY, "int", blurAreaCircular, "int", blurAreaOpacity, "int", protectAlphaBlendMode(BlurAreaBlendMode) - 1, "int", BlendModesFlipped, "int", BlendModesPreserveAlpha, "int", userimgGammaCorrect, "int", applyFX, "int", userImgAdjustInvertColors, "int", userImgAdjustAltSat, "int", Round(BlurAreaSaturation*655.35), "int", userImgAdjustAltBright, "int", Round(BlurAreaLight*257), "int", Round(BlurAreaGamma*655.30), "int", BlurAreaHue, "int", noClamp, "UPtr", &info, "int", tileSide)
       If (tiles<1 || memoryUsageWarning(1, 1, 8, 0, NumGet(info, 0, "Int64")))
