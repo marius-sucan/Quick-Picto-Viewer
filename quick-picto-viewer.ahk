@@ -76825,14 +76825,9 @@ drawWelcomeImg(samePattern:=0) {
     wasRunning := welcomeSlidesTimer("get")
     vpWinClientSize(mainWidth, mainHeight)
     If (samePattern=1)
-    {
        modelu := lastModelu
-    } Else
-    {
-       Random, modelu, 1, 24
-       If (modelu=8)
-          Random, modelu, 1, 24
-    }
+    Else
+       modelu := welcomePickPattern()
 
     lastModelu := modelu
 
@@ -76896,6 +76891,47 @@ drawWelcomeImg(samePattern:=0) {
        welcomeSlidesTimer("on")
     Else
        welcomeSlidesTimer("off")
+}
+
+welcomePickPattern() {
+   ; each cycle shows every pattern once, and a pattern returns only after six others, also across restarts
+   ; state bits 1-24: the IDs left in this cycle; bits 25-54: the last six IDs shown, five bits each
+   Static state := ""
+   If (state="")
+   {
+      RegRead, state, %QPVregEntry%, WelcomePatternsCycle
+      If !isNumber(state)
+         state := 0
+   }
+
+   left := state & 0x1FFFFFE
+   recent := (state >> 25) & 0x3FFFFFFF
+   If !left
+   {
+      Random, noise, 1, 24
+      left := (noise=1) ? 0x1FFFFFE : 0x1FFFEFE   ; the noise, ID 8, joins a cycle with 1-in-24 odds
+   }
+
+   pool := left
+   Loop, 6
+      pool &= ~(1 << ((recent >> (A_Index*5 - 5)) & 31))
+
+   If !pool   ; only from a damaged registry value
+      pool := left
+
+   ids := []
+   Loop, 24
+   {
+      If ((pool >> A_Index) & 1)
+         ids.Push(A_Index)
+   }
+
+   Random, i, 1, % ids.Length()
+   modelu := ids[i]
+   recent := ((recent << 5) | modelu) & 0x3FFFFFFF
+   state := (left & ~(1 << modelu)) | (recent << 25)
+   RegWrite, REG_SZ, %QPVregEntry%, WelcomePatternsCycle, % state
+   Return modelu
 }
 
 welcomeSlidesTimer(mode) {
