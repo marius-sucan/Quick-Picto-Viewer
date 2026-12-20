@@ -8,6 +8,11 @@
 // brush. A window procedure chained on the tab control paints its whole strip and frame;
 // one chained on its page gives the page and its static controls the page colour.
 //
+// Sliders, both themes. A horizontal trackbar is painted as a bar filled up to its
+// position, with the script's label centred on it. The script keeps its own mouse, key
+// and wheel handling: the trackbar's is switched off, and a click or a double click
+// reaches the parent as WM_HSCROLL with QPV_SLIDER_CLICK or QPV_SLIDER_DBLCLICK.
+//
 // written by Marius Șucan with Claude Opus 5.5
 
 #ifndef QPV_UI_THEME_H
@@ -432,6 +437,247 @@ DLL_API int DLL_CALLCONV qpvDarkTabControl(HWND tab, UINT windowRGB, UINT pageRG
 
     InvalidateRect(tab, NULL, FALSE);
     return 1;
+}
+
+#define QPV_SLIDER_PROP     L"qpv_slider"
+#define QPV_SLIDER_CLICK    9
+#define QPV_SLIDER_DBLCLICK 10
+
+struct QpvSlider {
+    WNDPROC  prevProc;
+    COLORREF back;
+    COLORREF fill;
+    COLORREF text;
+    COLORREF frame;
+    int      textAlpha;
+    bool     focused;
+    HFONT    font;
+    int      fontTenths;
+    bool     bold;
+    bool     clicked;
+    DWORD    clickTime;
+    POINT    clickPt;
+    WCHAR    label[256];
+};
+
+static COLORREF tsBlend(COLORREF fg, COLORREF bg, int alpha) {
+    const int b = 255 - alpha;
+    return RGB((GetRValue(fg) * alpha + GetRValue(bg) * b + 127) / 255,
+               (GetGValue(fg) * alpha + GetGValue(bg) * b + 127) / 255,
+               (GetBValue(fg) * alpha + GetBValue(bg) * b + 127) / 255);
+}
+
+static void tsDrawLabel(HDC dc, const QpvSlider *st, RECT *tr, int left, int right, int h, COLORREF under) {
+    const int saved = SaveDC(dc);
+    IntersectClipRect(dc, left, 0, right, h);
+    SetTextColor(dc, tsBlend(st->text, under, st->textAlpha));
+    DrawTextW(dc, st->label, -1, tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    RestoreDC(dc, saved);
+}
+
+static void tsPaint(HWND hwnd, HDC target, const QpvSlider *st) {
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    const int w = rc.right;
+    const int h = rc.bottom;
+    if (w < 1 || h < 1)
+       return;
+
+    HDC dc = CreateCompatibleDC(target);
+    HBITMAP bmp = dc ? CreateCompatibleBitmap(target, w, h) : NULL;
+    if (!bmp)
+    {
+        if (dc)
+           DeleteDC(dc);
+        return;
+    }
+
+    HGDIOBJ oldBmp = SelectObject(dc, bmp);
+    const int minPos = (int)SendMessageW(hwnd, TBM_GETRANGEMIN, 0, 0);
+    const int maxPos = (int)SendMessageW(hwnd, TBM_GETRANGEMAX, 0, 0);
+    const int pos = (int)SendMessageW(hwnd, TBM_GETPOS, 0, 0);
+    const double perc = (maxPos > minPos) ? (double)(pos - minPos) / (maxPos - minPos) : 0.0;
+    // as the script's own sliders: at least 3 px filled, never the whole width
+    int fillW = (int)(w * perc + 0.5);
+    if (fillW > w - 1)
+       fillW = w - 1;
+    if (fillW < 3)
+       fillW = 3;
+    if (fillW > w)
+       fillW = w;
+
+    dtFill(dc, 0, 0, w, h, st->back);
+    dtFill(dc, 0, 0, fillW, h, st->fill);
+    if (st->label[0])
+    {
+        HGDIOBJ oldFont = SelectObject(dc, st->font ? (HGDIOBJ)st->font : GetStockObject(DEFAULT_GUI_FONT));
+        SetBkMode(dc, TRANSPARENT);
+        RECT tr = { 0, -1, w, h - 1 };
+        tsDrawLabel(dc, st, &tr, 0, fillW, h, st->fill);
+        tsDrawLabel(dc, st, &tr, fillW, w, h, st->back);
+        SelectObject(dc, oldFont);
+    }
+
+    if (st->focused)
+    {
+        HBRUSH br = CreateSolidBrush(st->frame);
+        if (br)
+        {
+            FrameRect(dc, &rc, br);
+            DeleteObject(br);
+        }
+    }
+
+    BitBlt(target, 0, 0, w, h, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(dc);
+}
+
+static void tsClick(HWND hwnd, QpvSlider *st, UINT msg, LPARAM lParam) {
+// without CS_DBLCLKS in the class, the second click of a double click comes as WM_LBUTTONDOWN
+    const POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+    const DWORD now = (DWORD)GetMessageTime();
+    const int dx = pt.x - st->clickPt.x;
+    const int dy = pt.y - st->clickPt.y;
+    bool dbl = (msg == WM_LBUTTONDBLCLK);
+    if (!dbl && st->clicked && now - st->clickTime <= GetDoubleClickTime()
+    && (dx < 0 ? -dx : dx) * 2 <= GetSystemMetrics(SM_CXDOUBLECLK)
+    && (dy < 0 ? -dy : dy) * 2 <= GetSystemMetrics(SM_CYDOUBLECLK))
+       dbl = true;
+
+    st->clicked = !dbl;
+    st->clickTime = now;
+    st->clickPt = pt;
+    SendMessageW(GetParent(hwnd), WM_HSCROLL, MAKEWPARAM(dbl ? QPV_SLIDER_DBLCLICK : QPV_SLIDER_CLICK, 0), (LPARAM)hwnd);
+}
+
+static LRESULT CALLBACK qpvSliderProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    QpvSlider *st = (QpvSlider *)GetPropW(hwnd, QPV_SLIDER_PROP);
+    if (!st)
+       return DefWindowProcW(hwnd, msg, wParam, lParam);
+
+    const WNDPROC prev = st->prevProc;
+    switch (msg)
+    {
+    case WM_ERASEBKGND:
+        return 1;
+
+    case WM_PAINT:
+        if (wParam)
+        {
+            tsPaint(hwnd, (HDC)wParam, st);
+        } else
+        {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(hwnd, &ps);
+            if (dc)
+               tsPaint(hwnd, dc, st);
+            EndPaint(hwnd, &ps);
+        }
+        return 0;
+
+    case WM_PRINTCLIENT:
+        tsPaint(hwnd, (HDC)wParam, st);
+        return 0;
+
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONDBLCLK:
+        tsClick(hwnd, st, msg, lParam);
+        return 0;
+
+    case WM_LBUTTONUP:
+    case WM_MOUSEMOVE:
+    case WM_KEYDOWN:
+    case WM_KEYUP:
+    case WM_MOUSEWHEEL:
+    case WM_MOUSEHWHEEL:
+        return DefWindowProcW(hwnd, msg, wParam, lParam);
+
+    case WM_GETDLGCODE:
+        // the dialog manager moves the focus with the arrow keys, as for a static control
+        return CallWindowProcW(prev, hwnd, msg, wParam, lParam) & ~(LRESULT)DLGC_WANTARROWS;
+
+    case WM_NCDESTROY:
+        if ((WNDPROC)GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == qpvSliderProc)
+           SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)prev);
+
+        RemovePropW(hwnd, QPV_SLIDER_PROP);
+        if (st->font)
+           DeleteObject(st->font);
+        delete st;
+        return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+    }
+
+    return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+}
+
+DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos, int minPos, int maxPos, UINT backRGB, UINT fillRGB, UINT textRGB, int textAlpha, UINT frameRGB, int focused, float fontPoints, int bold) {
+// Paints a horizontal trackbar at the given position and range, with the label in the
+// given font size, and blends the 0xRRGGBB text colour by textAlpha (0-255). Returns 1
+// when attached, 2 when an attached one was updated, 0 for another control or on failure.
+    WCHAR cls[32];
+    if (!IsWindow(hwnd) || !GetClassNameW(hwnd, cls, 32) || lstrcmpiW(cls, TRACKBAR_CLASSW) != 0)
+       return 0;
+
+    if (GetWindowLongPtrW(hwnd, GWL_STYLE) & TBS_VERT)
+       return 0;
+
+    QpvSlider *st = (QpvSlider *)GetPropW(hwnd, QPV_SLIDER_PROP);
+    const bool attached = st != NULL;
+    if (!attached)
+    {
+        st = new (std::nothrow) QpvSlider();
+        if (!st)
+           return 0;
+    }
+
+    const int tenths = (int)(fontPoints * 10.0f + 0.5f);
+    if (!st->font || tenths != st->fontTenths || (bold != 0) != st->bold)
+    {
+        HDC screen = GetDC(NULL);
+        const int dpi = screen ? GetDeviceCaps(screen, LOGPIXELSY) : 96;
+        if (screen)
+           ReleaseDC(NULL, screen);
+
+        // GDI+ «Microsoft Sans Serif» in points, as the script's own sliders
+        HFONT font = CreateFontW(-MulDiv(tenths, dpi, 720), 0, 0, 0, bold ? FW_BOLD : FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                 OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Microsoft Sans Serif");
+        if (font)
+        {
+            if (st->font)
+               DeleteObject(st->font);
+            st->font = font;
+            st->fontTenths = tenths;
+            st->bold = bold != 0;
+        }
+    }
+
+    lstrcpynW(st->label, label ? label : L"", 256);
+    st->back = dtColour(backRGB);
+    st->fill = dtColour(fillRGB);
+    st->text = dtColour(textRGB);
+    st->frame = dtColour(frameRGB);
+    st->textAlpha = (textAlpha < 0) ? 0 : (textAlpha > 255) ? 255 : textAlpha;
+    st->focused = focused != 0;
+    if (!attached)
+    {
+        if (!SetPropW(hwnd, QPV_SLIDER_PROP, (HANDLE)st))
+        {
+            if (st->font)
+               DeleteObject(st->font);
+            delete st;
+            return 0;
+        }
+
+        st->prevProc = (WNDPROC)SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)qpvSliderProc);
+    }
+
+    SendMessageW(hwnd, TBM_SETRANGEMIN, FALSE, minPos);
+    SendMessageW(hwnd, TBM_SETRANGEMAX, FALSE, maxPos);
+    SendMessageW(hwnd, TBM_SETPOS, FALSE, pos);
+    InvalidateRect(hwnd, NULL, FALSE);
+    return attached ? 2 : 1;
 }
 
 #endif // QPV_UI_THEME_H

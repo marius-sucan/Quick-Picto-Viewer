@@ -28584,6 +28584,8 @@ SettingsToolTips() {
    ControlGetText, info,, ahk_id %hwnd%
    ControlGet, listBoxOptions, List,,, ahk_id %hwnd%
    ControlGet, ctrlActiveState, Enabled,,, ahk_id %hwnd%
+   If InStr(A_GuiControl, "customSliders")
+      value := info
    If (info=value)
       info := ""
    If (StrLen(info)>0)
@@ -28622,7 +28624,7 @@ SettingsToolTips() {
 
    info := StrReplace(info, "&")
    WinGetClass, OutputVar, ahk_id %hwnd%
-   If OutputVar
+   If (OutputVar && !InStr(ctrlu, "customSliders"))
    {
       If InStr(OutputVar, "_trackbar")
       {
@@ -28652,7 +28654,7 @@ SettingsToolTips() {
          controlType := "`n[" OutputVar "]"
    }
 
-   If (InStr(OutputVar, "static") && InStr(ctrlu, "customSliders"))
+   If InStr(ctrlu, "customSliders")
    {
       ppp := StrReplace(ctrlu, "customSliders")
       pval := %ppp%
@@ -80955,7 +80957,7 @@ highlightActiveCtrl(modus:=0, givenHwnd:=0) {
       GuiControlGet, whichHwnd, hwnd, %A_GuiControl%
       WinGetClass, ctrlClassNN, ahk_id %whichHwnd%
       ; MouseGetPos, , , WhichWindow, whichHwnd
-      If (InStr(ctrlClassNN, "static") && whichHwnd!=hCropCornersPic)
+      If ((InStr(ctrlClassNN, "static") || InStr(ctrlClassNN, "_trackbar")) && whichHwnd!=hCropCornersPic)
       {
          prevCtrl := 0
          ControlFocus, , ahk_id %whichHwnd%
@@ -110928,6 +110930,15 @@ CoreGUItoolbar(scopul:=0, whichList:=0) {
        Gui, OSDguiToolbar: Show, x%tX% y%tY% AutoSize NoActivate, QPV toolbar
 }
 
+GuiNativeSlidersResponder(hwnd, m_event, info) {
+   ; a slider's A_GuiEvent is Chr(48 + code): qpvSliderControl() sends 9 for a click, 10 for a double-click
+   code := Asc(m_event) - 48
+   If (code=9)
+      GuiSlidersResponder(hwnd, "Normal", info)
+   Else If (code=10)
+      GuiSlidersResponder(hwnd, "DoubleClick", info)
+}
+
 GuiSlidersResponder(a, m_event, keyu) {
    Static lastInvoked := 1
 
@@ -111255,6 +111266,7 @@ GuiAddSlider(givenVar, varMin, varMax, varDefault, uiLabel, func2exec, fillMode,
 ;    4 = range slider, two knobs [ to-do todo ]
 
     Global
+    Local isNative := (!guiu && fillMode=1 && !InStr(varDefault, "f") && !InStr(".|!", SubStr(uiLabel, 1, 1)) && !InStr(uiLabel, "$€")) ? 1 : 0
     If !guiu
     {
        guiu := "SettingsGUIA"
@@ -111277,15 +111289,20 @@ GuiAddSlider(givenVar, varMin, varMax, varDefault, uiLabel, func2exec, fillMode,
     ha := (PrefsLargeFonts=1) ? 28 : 19
     ; Gui, %guiu%: Add, Text, %coords% h%ha% v%nvlbl% +BackgroundTrans, Slider: %uiLabel%. Min: %varMin%. Max: %varMax%.
     Gui, %guiu%: Add, Text, %coords% h%ha% v%nvlbl% +0x200 Center +BackgroundTrans -wrap, Slider: %uiLabel%. Min: %varMin%. Max: %varMax%.
-    Gui, %guiu%: Add, Text, xp yp wp hp -Border +0xE +TabStop gGuiSlidersResponder v%vlbl% +hwndhSlideTemp, Slider: %uiLabel%. Min: %varMin%. Max: %varMax%.
+    If isNative
+       Gui, %guiu%: Add, Slider, xp yp wp hp NoTicks AltSubmit gGuiNativeSlidersResponder v%vlbl% +hwndhSlideTemp
+    Else
+       Gui, %guiu%: Add, Text, xp yp wp hp -Border +0xE +TabStop gGuiSlidersResponder v%vlbl% +hwndhSlideTemp, Slider: %uiLabel%. Min: %varMin%. Max: %varMax%.
     GuiControl, %guiu%: Hide, % nvlbl
-    If infoLine
-       ToolTip2ctrl(hSlideTemp, InfoLine)
-
     WinGetPos, , , zpw, zph, ahk_id %hSlideTemp%
     lastUIlabel := forceRefresh := 0
     uiSlidersArray[hSlideTemp] := givenVar
-    uiSlidersArray[givenVar] := [hSlideTemp, varMin, varMax, varDefault, uiLabel, func2exec, fillMode, coords, infoLine, isActive, guiu, zpw, zph, forceRefresh, lastUIlabel, hwndGuiu]
+    uiSlidersArray[givenVar] := [hSlideTemp, varMin, varMax, varDefault, uiLabel, func2exec, fillMode, coords, infoLine, isActive, guiu, zpw, zph, forceRefresh, lastUIlabel, hwndGuiu, isNative]
+    If isNative
+       GuiUpdateSliders(givenVar)  ; before ToolTip2ctrl(): its subclass must see the clicks first
+    If infoLine
+       ToolTip2ctrl(hSlideTemp, InfoLine)
+
     ; uiSlidersArray[hSlideTemp ":" hwndGuiu] := givenVar
     ; uiSlidersArray[givenVar ":" hwndGuiu] := [hSlideTemp, varMin, varMax, varDefault, uiLabel, func2exec, fillMode, coords, infoLine, isActive, guiu, zpw, zph, forceRefresh, lastUIlabel, hwndGuiu]
     ; GuiUpdateSliders(givenVar, 0)
@@ -111359,6 +111376,9 @@ GuiUpdateSliders(whichSlider, isHwnd:=0, obju:=0) {
       uiSlidersArray[whichSlider, 13] := h
    }
 
+   If (uiSlidersArray[whichSlider, 17]=1)
+      Return GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, obju)
+
    Static hFontFamily, hStringFormat
    If (hFontFamily="")
    {
@@ -111426,38 +111446,7 @@ GuiUpdateSliders(whichSlider, isHwnd:=0, obju:=0) {
 
    Gdip_GraphicsClear(G, slideColor)
    Gdip_ResetClip(G)
-   uiLabel := uiSlidersArray[whichSlider, 5]
-   kpl := SubStr(uiLabel, 1, 1)
-   If (kpl="!")
-   {
-      ; the label references a global variable, supposedly a different one than the one referenced by "whichSlider"
-      str := SubStr(uiLabel, 2, InStr(uiLabel, "|") - 2)
-      vala := SubStr(uiLabel, InStr(uiLabel, "|") + 1)
-      str .= ": " %vala%
-   } Else If (kpl="|")
-   {
-      ; the label is static
-      str := SubStr(uiLabel, 2)
-   } Else If (kpl=".")
-   {
-      ; the label is a reference to a function that returns a custom generated label
-      pax := InStr(uiLabel, "|") ? 1 : 0
-      kpl := StrReplace(SubStr(uiLabel, 2), "|")
-      If !IsFunc(kpl)
-         str := uiLabel "(): ERROR. Missing function."
-      Else If (pax=1)
-         str := %kpl%(givenVar, varValue)
-      Else
-         str := %kpl%()
-   } Else If InStr(uiLabel, "$€")
-   {
-      ; the label was defined via GuiAddSlider()
-      str :=  StrReplace(uiLabel, "$€", varValue)
-   } Else
-   {
-      ; the label was defined via GuiAddSlider() as a percentage
-      str :=  uiLabel ": " Round(xperc*100) "%"
-   }
+   str := GuiSliderLabel(whichSlider, givenVar, varValue, xperc)
 
    CreateRectF(RectF, 0, -1, w, h)
     ; ToolTip, % hFont "|" hStringFormat "|" pBrush , , , 2
@@ -111501,6 +111490,75 @@ GuiUpdateSliders(whichSlider, isHwnd:=0, obju:=0) {
       GuiUpdateSliders(givenVar)
 }
 
+GuiSliderLabel(whichSlider, givenVar, varValue, xperc) {
+   uiLabel := uiSlidersArray[whichSlider, 5]
+   kpl := SubStr(uiLabel, 1, 1)
+   If (kpl="!")
+   {
+      ; the label references a global variable, supposedly a different one than the one referenced by "whichSlider"
+      str := SubStr(uiLabel, 2, InStr(uiLabel, "|") - 2)
+      vala := SubStr(uiLabel, InStr(uiLabel, "|") + 1)
+      str .= ": " %vala%
+   } Else If (kpl="|")
+   {
+      ; the label is static
+      str := SubStr(uiLabel, 2)
+   } Else If (kpl=".")
+   {
+      ; the label is a reference to a function that returns a custom generated label
+      pax := InStr(uiLabel, "|") ? 1 : 0
+      kpl := StrReplace(SubStr(uiLabel, 2), "|")
+      If !IsFunc(kpl)
+         str := uiLabel "(): ERROR. Missing function."
+      Else If (pax=1)
+         str := %kpl%(givenVar, varValue)
+      Else
+         str := %kpl%()
+   } Else If InStr(uiLabel, "$€")
+   {
+      ; the label was defined via GuiAddSlider()
+      str :=  StrReplace(uiLabel, "$€", varValue)
+   } Else
+   {
+      ; the label was defined via GuiAddSlider() as a percentage
+      str :=  uiLabel ": " Round(xperc*100) "%"
+   }
+   Return str
+}
+
+GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, obju) {
+   isDark := (uiUseDarkMode=1) ? 1 : 0
+   bgrColor := isDark ? 0x04171A : 0xD2E4F7
+   slideColor := isDark ? 0x1E98A6 : 0x83D2F1
+   If !isActive
+   {
+      bgrColor := isDark ? 0x353535 : 0xE1E1E1
+      slideColor := isDark ? 0x494949 : 0xC8C8C8
+   }
+
+   minV := uiSlidersArray[whichSlider, 2]
+   maxV := uiSlidersArray[whichSlider, 3]
+   str := GuiSliderLabel(whichSlider, givenVar, varValue, perc)
+   isFocused := (StrReplace(uiSlidersArray["focused"], "customSliders")=whichSlider) ? 1 : 0
+   isBold := (PrefsLargeFonts=1 || isDark=1) ? 1 : 0
+   fsizeu := (PrefsLargeFonts=1) ? LargeUIfontValue - 3 : LargeUIfontValue - 7
+   txtColor := isDark ? 0xFFFFFF : 0x000000
+   frameColor := isDark ? 0xFFFFFF : 0x010101
+   thisOpacity := (isActive=1) ? 0xEF : 0x99
+   initQPVmainDLL()
+   If qpvMainDll
+      DllCall("qpvmain.dll\qpvSliderControl", "UPtr", hwnd, "WStr", str, "Int", varValue, "Int", minV, "Int", maxV, "UInt", bgrColor, "UInt", slideColor, "UInt", txtColor, "Int", thisOpacity, "UInt", frameColor, "Int", isFocused, "Float", fsizeu, "Int", isBold)
+
+   factive := isActive ? "" : "Control disabled.`n"
+   fkbd := isFocused ? "`nControl has keyboard focus." : ""
+   uiSlidersArray[whichSlider, 15] := str ".`n" factive "Slider range: " minV " to " maxV "." fkbd
+   If !IsObject(obju)
+   {
+      fn := Func("GuiUpdateSliderCtrlHiddenLabel").Bind(hwnd, whichSlider)
+      SetTimer, % fn, -150
+   }
+}
+
 GuiUpdateSliderCtrlHiddenLabel(hwnd, whichSlider) {
    Critical, off
    Static lastInvoked := 1 , prevu := 0
@@ -111516,12 +111574,19 @@ GuiUpdateSliderCtrlHiddenLabel(hwnd, whichSlider) {
       Return
 
    lastInvoked := A_TickCount
-   WinSet, Style,-0x0E, ahk_id %hwnd%
    guiu := InStr(whichSlider, "@") ? "SoloSliderWidgetGUIA" : "SettingsGUIA"
-   GuiControl, %guiu%:, customLblSliders%whichSlider%, % msgu
-   GuiControl, %guiu%:, customSliders%whichSlider%, % msgu
-   ; ControlSetText , , % msgu, ahk_id %hwnd%
-   WinSet, Style,+0x0E, ahk_id %hwnd%
+   If (uiSlidersArray[whichSlider, 17]=1)
+   {
+      GuiControl, %guiu%:, customLblSliders%whichSlider%, % msgu
+      ControlSetText, , % msgu, ahk_id %hwnd%
+   } Else
+   {
+      WinSet, Style,-0x0E, ahk_id %hwnd%
+      GuiControl, %guiu%:, customLblSliders%whichSlider%, % msgu
+      GuiControl, %guiu%:, customSliders%whichSlider%, % msgu
+      ; ControlSetText , , % msgu, ahk_id %hwnd%
+      WinSet, Style,+0x0E, ahk_id %hwnd%
+   }
    prevu := thisu
    Sleep, 1
 }
