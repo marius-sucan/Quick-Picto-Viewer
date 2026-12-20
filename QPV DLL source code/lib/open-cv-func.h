@@ -183,7 +183,7 @@ static void openCVblurKernel(int &intensityX, int &intensityY, int &avg) {
 // the median from kernel 7 by the constant-time method (Perreault and Hebert) of OpenCV's medianBlur_8u_O1(), which runs on
 // one thread and whose 16-bit counts overflow past kernel 255 (its assertion b < 16 fails): 32-bit counts for the window,
 // column stripes of each channel on every thread, one bordered copy of the image; the edges replicate, as in cv::medianBlur()
-static void medianBlurLarge(cv::Mat &image, const int ksize) {
+static void medianBlurThreaded(cv::Mat &image, const int ksize) {
     const int r = ksize/2;
     const int cn = image.channels();
     const int W = image.cols;
@@ -194,7 +194,7 @@ static void medianBlurLarge(cv::Mat &image, const int ksize) {
     const int S = max(64, (W*cn + 2*threads - 1)/(2*threads));
     const int stripes = (W + S - 1)/S;
     const UINT t = (UINT)(2*r*r + 2*r);
-    QPV_DBG("medianBlurLarge: " + std::to_string(W) + " x " + std::to_string(H) + " | channels = " + std::to_string(cn) + " | kernel = " + std::to_string(ksize) + " | stripes = " + std::to_string(stripes) + " of " + std::to_string(S) + " px | threads = " + std::to_string(threads));
+    QPV_DBG("medianBlurThreaded: " + std::to_string(W) + " x " + std::to_string(H) + " | channels = " + std::to_string(cn) + " | kernel = " + std::to_string(ksize) + " | stripes = " + std::to_string(stripes) + " of " + std::to_string(S) + " px | threads = " + std::to_string(threads));
     std::atomic<int> failed(0);
     // channel by channel, so that the stripes at work at once write to rows of their own
     #pragma omp parallel for schedule(dynamic, 1)
@@ -300,11 +300,11 @@ static void medianBlurLarge(cv::Mat &image, const int ksize) {
         } catch (const std::exception &ex)
         {
             failed = 1;
-            QPV_DBG("medianBlurLarge: stripe " + std::to_string(item % stripes) + " of channel " + std::to_string(item/stripes) + " failed: " + ex.what());
+            QPV_DBG("medianBlurThreaded: stripe " + std::to_string(item % stripes) + " of channel " + std::to_string(item/stripes) + " failed: " + ex.what());
         } catch (...)
         {
             failed = 1;
-            QPV_DBG("medianBlurLarge: stripe " + std::to_string(item % stripes) + " of channel " + std::to_string(item/stripes) + " failed: unknown exception");
+            QPV_DBG("medianBlurThreaded: stripe " + std::to_string(item % stripes) + " of channel " + std::to_string(item/stripes) + " failed: unknown exception");
         }
     }
     if (failed==1)
@@ -484,7 +484,7 @@ static void openCVblurMat(cv::Mat &image, int intensityX, int intensityY, int av
           cv::GaussianBlur(image, image, cv::Size(intensityX, intensityY), sigma);
     } else if (modus==3) {
        if (avg>=7)
-          medianBlurLarge(image, avg);
+          medianBlurThreaded(image, avg);
        else
           cv::medianBlur(image, image, avg);
     } else if (modus==4) {
