@@ -111266,7 +111266,7 @@ GuiAddSlider(givenVar, varMin, varMax, varDefault, uiLabel, func2exec, fillMode,
 ;    4 = range slider, two knobs [ to-do todo ]
 
     Global
-    Local isNative := (!guiu && fillMode=1 && !InStr(varDefault, "f") && !InStr(".|!", SubStr(uiLabel, 1, 1)) && !InStr(uiLabel, "$€")) ? 1 : 0
+    Local isNative := (!guiu && fillMode=1 && !InStr(varDefault, "f")) ? 1 : 0
     If !guiu
     {
        guiu := "SettingsGUIA"
