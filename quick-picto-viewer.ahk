@@ -77170,7 +77170,8 @@ welcomeRand(a, b) {
 }
 
 welcomeKnob(p, k, lo, hi, panelLo:="", panelHi:="") {
-   ; random on the welcome screen; in the fill panel set by slider k: 1 amount, 2 style, 3 detail; integer bounds give integers
+   ; random on the welcome screen; in the fill panel set by slider
+   ; k: 1 amount, 2 style, 3 detail; integer bounds give integers
    If (p.startMode=1)
    {
       Random, v, % lo, % hi
@@ -77436,10 +77437,10 @@ welcomePatternHorizontalBars(G, p) {
 }
 
 welcomePatternTruchet(G, p) {
-   s := (p.w + p.h) / welcomeKnob(p, 1, 14.0, 34.0, 6.0, 60.0)
+   s := (p.w + p.h) / welcomeKnob(p, 1, 12.0, 74.0, 6.0, 80.0)
    r := s/2
    mono := welcomeKnob(p, 2, 0, 1)
-   thick := s * welcomeKnob(p, 3, 0.12, 0.3, 0.04, 0.45)
+   thick := s * welcomeKnob(p, 3, 0.10, 0.45, 0.04, 0.45)
    paths := [Gdip_CreatePath(), Gdip_CreatePath(), Gdip_CreatePath()]
    y := Floor(p.y0 / s) * s
    While (y<p.y1)
@@ -77483,9 +77484,9 @@ welcomePatternTruchet(G, p) {
 }
 
 welcomePatternCubes(G, p) {
-   a := (p.w + p.h) / welcomeKnob(p, 1, 26.0, 46.0, 10.0, 70.0)
+   a := (p.w + p.h) / welcomeKnob(p, 1, 26.0, 76.0, 10.0, 76.0)
    dx := a * 0.8660254
-   gaps := welcomeKnob(p, 3, 0, 30, 0, 70)
+   gaps := welcomeKnob(p, 3, 1, 70, 0, 70)
    mono := welcomeKnob(p, 2, 0, 1)
    Random, k, 1, 3
    faces := [Gdip_CreatePath(), Gdip_CreatePath(), Gdip_CreatePath(), Gdip_CreatePath()]
@@ -77523,16 +77524,16 @@ welcomePatternCubes(G, p) {
 }
 
 welcomePatternOpArt(G, p) {
-   cols := welcomeKnob(p, 1, 14, 28, 6, 60)
+   cols := welcomeKnob(p, 1, 14, 98, 6, 98)
    cell := (p.x1 - p.x0) / cols
-   warp := welcomeKnob(p, 2, 1, 3)
+   warp := welcomeKnob(p, 2, 1, 6)
    Random, duo, 0, 1
    ox := p.cx + welcomeRand(-0.25, 0.25) * p.w
    oy := p.cy + welcomeRand(-0.25, 0.25) * p.h
    rad := (p.w + p.h) * welcomeRand(0.12, 0.25)
    If (warp=2)
       rad := Min(rad, Min(ox - p.x0, p.x1 - ox, oy - p.y0, p.y1 - oy) / 2)
-   k := welcomeKnob(p, 3, 0.3, 0.75, 0.0, 1.0)
+   k := welcomeKnob(p, 3, 0.3, 0.85, 0.0, 1.0)
    lambda := cell * welcomeRand(2.5, 6)
    amp := lambda * k * 0.6
    ph := welcomeRand(0, 6.28)
@@ -77601,7 +77602,7 @@ welcomePatternOpArt(G, p) {
 welcomePatternHalftone(G, p) {
    layers := welcomeKnob(p, 3, 1, 3)
    field := welcomeKnob(p, 2, 1, 3)
-   gap := (p.w + p.h) / welcomeKnob(p, 1, 30.0, 48.0, 14.0, 64.0)
+   gap := (p.w + p.h) / welcomeKnob(p, 1, 20.0, 68.0, 14.0, 64.0)
    n := Ceil((Sqrt(p.w*p.w + p.h*p.h)/2 + gap) / gap)
    angles := [15, 75, 45]
    Loop, % layers
@@ -77647,7 +77648,7 @@ welcomePatternHalftone(G, p) {
 }
 
 welcomePatternPhyllotaxis(G, p) {
-   n := welcomeKnob(p, 1, 350, 750, 60, 1500)
+   n := welcomeKnob(p, 1, 150, 1100, 60, 1500)
    dev := welcomeKnob(p, 2, -3, 9)
    ga := (137.50776 + Max(dev, 0) * 0.08) * 0.0174533
    Random, spot, 0, 2
@@ -77679,9 +77680,9 @@ welcomePatternPhyllotaxis(G, p) {
 }
 
 welcomePatternSpirograph(G, p) {
-   layers := welcomeKnob(p, 2, 2, 4, 1, 4)
-   size := welcomeKnob(p, 1, 0.38, 0.72, 0.15, 1.3)
-   loopy := welcomeKnob(p, 3, 0.5, 1.4, 0.1, 2.2)
+   layers := welcomeKnob(p, 2, 2, 5, 1, 5)
+   size := welcomeKnob(p, 1, 0.4, 1.3, 0.15, 1.3)
+   loopy := welcomeKnob(p, 3, 0.2, 2.5, 0.1, 2.5)
    Loop, % layers
    {
       Random, bigR, 5, 14
@@ -77757,7 +77758,7 @@ welcomePatternHarmonograph(G, p) {
 }
 
 welcomePatternMoire(G, p) {
-   gap := (p.w + p.h) / welcomeKnob(p, 1, 70.0, 115.0, 25.0, 160.0)
+   gap := (p.w + p.h) / welcomeKnob(p, 1, 30.0, 155.0, 25.0, 160.0)
    sep := (p.w + p.h) * welcomeKnob(p, 3, 0.015, 0.08, 0.0, 0.2)
    t := welcomeRand(0, 6.28)
    reach := Sqrt(p.w*p.w + p.h*p.h)/2 + sep
@@ -77797,7 +77798,7 @@ welcomePatternMoire(G, p) {
 }
 
 welcomePatternMondrian(G, p) {
-   n := welcomeKnob(p, 1, 9, 42, 2, 45)
+   n := welcomeKnob(p, 1, 9, 45, 2, 45)
    share := welcomeKnob(p, 2, 0.2, 0.8, 0.1, 0.9)
    bw := p.u * welcomeKnob(p, 3, 2.0, 8.0, 1.0, 16.0)
    step := (p.w + p.h) / 48
@@ -77867,8 +77868,8 @@ welcomePatternMondrian(G, p) {
 
 welcomePatternTree(G, p) {
    Random, trees, 1, 3
-   spread := welcomeKnob(p, 1, 0.28, 0.6, 0.08, 1.2)
-   wind := welcomeKnob(p, 2, -0.12, 0.12, 0.0, 0.35)
+   spread := welcomeKnob(p, 1, 0.3, 0.9, 0.08, 1.2)
+   wind := welcomeKnob(p, 2, -0.12, 0.32, 0.0, 0.35)
    Random, side, 0, 1
    If (p.startMode!=1 && side=1)
       wind := -wind
@@ -77917,12 +77918,12 @@ welcomeTreeBranch(st, x, y, a, len, lvl) {
 }
 
 welcomePatternKaleidoscope(G, p) {
-   n := welcomeKnob(p, 2, 3, 6, 2, 12)
+   n := welcomeKnob(p, 2, 3, 16, 2, 16)
    wedge := 180 / n
    reach := Sqrt(p.w*p.w + p.h*p.h) / 2
    paths := [Gdip_CreatePath(), Gdip_CreatePath(), Gdip_CreatePath()]
-   shapes := welcomeKnob(p, 1, 9, 15, 3, 40)
-   size := welcomeKnob(p, 3, 0.03, 0.16, 0.02, 0.3)
+   shapes := welcomeKnob(p, 1, 9, 45, 3, 50)
+   size := welcomeKnob(p, 3, 0.03, 0.26, 0.02, 0.3)
    Loop, % shapes
    {
       r := reach * welcomeRand(0.03, 1)
@@ -77966,9 +77967,9 @@ welcomePatternKaleidoscope(G, p) {
 }
 
 welcomePatternConstellations(G, p) {
-   n := welcomeKnob(p, 1, 40, 70, 10, 160)
-   links := welcomeKnob(p, 2, 2, 3, 1, 5)
-   starSize := welcomeKnob(p, 3, 3.5, 8.0, 1.5, 14.0)
+   n := welcomeKnob(p, 1, 40, 200, 10, 200)
+   links := welcomeKnob(p, 2, 2, 6, 1, 6)
+   starSize := welcomeKnob(p, 3, 2.0, 8.0, 1.5, 14.0)
    xs := []
    ys := []
    Loop, % n
@@ -78058,7 +78059,7 @@ welcomePatternConstellations(G, p) {
 }
 
 welcomePatternSunburst(G, p) {
-   rays := welcomeKnob(p, 1, 8, 22, 3, 60)
+   rays := welcomeKnob(p, 1, 8, 55, 3, 60)
    spot := welcomeKnob(p, 2, 1, 3)
    If (spot=1)
    {
@@ -78077,7 +78078,7 @@ welcomePatternSunburst(G, p) {
    }
 
    reach := Sqrt(Max(ox - p.x0, p.x1 - ox)**2 + Max(oy - p.y0, p.y1 - oy)**2) * 1.05
-   uneven := welcomeKnob(p, 3, 0.0, 0.6, 0.0, 0.95)
+   uneven := welcomeKnob(p, 3, 0.0, 0.45, 0.0, 0.95)
    widths := []
    total := 0
    Loop, % 2*rays
@@ -78138,9 +78139,9 @@ welcomePatternSunburst(G, p) {
 }
 
 welcomePatternMemphis(G, p) {
-   n := welcomeKnob(p, 1, 24, 40, 5, 90)
+   n := welcomeKnob(p, 1, 24, 90, 5, 90)
    favour := welcomeKnob(p, 2, 0, 0, 0, 8)
-   size := welcomeKnob(p, 3, 0.012, 0.05, 0.006, 0.09)
+   size := welcomeKnob(p, 3, 0.012, 0.09, 0.006, 0.09)
    brushes := []
    pens := []
    Loop, 4
@@ -78221,9 +78222,9 @@ welcomePatternMemphis(G, p) {
 }
 
 welcomePatternCircuit(G, p) {
-   gap := (p.w + p.h) / welcomeKnob(p, 3, 70.0, 110.0, 30.0, 180.0)
-   n := welcomeKnob(p, 1, 14, 26, 4, 70)
-   busMax := welcomeKnob(p, 2, 3, 3, 1, 6)
+   gap := (p.w + p.h) / welcomeKnob(p, 3, 70.0, 180.0, 30.0, 180.0)
+   n := welcomeKnob(p, 1, 14, 66, 4, 70)
+   busMax := welcomeKnob(p, 2, 3, 7, 1, 7)
    Random, k, 1, 3
    pPen := welcomePatternPen(p, k, gap * welcomeRand(0.16, 0.26), 2.4)
    ringPen := welcomePatternPen(p, 4, gap * 0.12, 2)
@@ -78278,7 +78279,7 @@ welcomePatternCircuit(G, p) {
 welcomePatternRidges(G, p) {
    n := welcomeKnob(p, 1, 12, 22, 4, 45)
    sharp := welcomeKnob(p, 2, 0, 1)
-   height := welcomeKnob(p, 3, 1.0, 2.6, 0.2, 4.5)
+   height := welcomeKnob(p, 3, 1.0, 3.6, 0.2, 4.5)
    Random, k, 1, 3
    top := p.y0 + (p.y1 - p.y0) * welcomeRand(0.12, 0.3)
    gap := (p.y1 - top) / n
