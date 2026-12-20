@@ -20,7 +20,7 @@ CXXFLAGS="-O2 -std=c++17 -msse2 -mfpmath=sse -Wall"
 # One file now: the pipeline, the records AHK reads by byte offset and the DCT all moved
 # out of qpv-main.cpp/.h into dupes-search.h, so every slice below comes from the same
 # place. thumbs-pool.h is named inline by the one slice that needs it.
-SRC="../dupes-search.h"
+SRC="../lib/dupes-search.h"
 fail=0
 
 for f in "$SRC"; do
@@ -47,6 +47,7 @@ echo "== slicing the shipped sources =="
 slice msd_extract.cpp    "$SRC" '^QPV_FORCEINLINE INT64 msdSumSquares' '^}' 20 || exit 1
 slice msd_score.part     "$SRC" '^QPV_FORCEINLINE int msdScore'        '^}' 3  || exit 1
 cat msd_score.part >> msd_extract.cpp && rm -f msd_score.part
+slice zncc_extract.cpp   "$SRC" '^QPV_FORCEINLINE int znccScore'       '^}' 40 || exit 1
 slice decode_extract.cpp "$SRC" '^static void decodeFingerprintChunk'  '^}' 20 || exit 1
 slice decode_blob.part   "$SRC" '^static void decodeFingerprintBlob'   '^}' 5  || exit 1
 cat decode_blob.part >> decode_extract.cpp && rm -f decode_blob.part
@@ -54,12 +55,21 @@ slice header_extract.h   "$SRC" '^\/\/ One record per surviving image pair' '^\/
 slice block_extract.cpp  "$SRC" '^\/\/ SWAR population count'          '^\/\/ qpv-dupes-block-end' 450 || exit 1
 slice query_extract.cpp  "$SRC" '^\/\/ qpv-dupes-query-begin'          '^\/\/ qpv-dupes-query-end' 350 || exit 1
 slice dct_extract.cpp    "$SRC" '^double calcArrayAvgMedian'          '^\/\/ qpv-dct-block-end' 100 || exit 1
-slice thumbs_structs.part ../thumbs-pool.h '^#pragma pack(push, 8)'  '^#pragma pack(pop)' 40 || exit 1
-slice mem_limits.part     ../thumbs-pool.h '^\/\/ Memory pressure'   '^#define TP_SLOT_POLL_MS' 20 || exit 1
-slice mem_sample.part     ../thumbs-pool.h '^\/\/ qpv-mem-sample-begin' '^\/\/ qpv-mem-sample-end' 30 || exit 1
-slice slots_extract.part  ../thumbs-pool.h '^\/\/ One attempt at taking a slot' '^\/\/ qpv-job-slot-end' 40 || exit 1
-slice calc_dims.part      ../thumbs-pool.h '^\/\/ qpv-calc-dims-begin'   '^\/\/ qpv-calc-dims-end' 30 || exit 1
-slice gdip_loader.part    ../thumbs-pool.h '^\/\/ qpv-gdip-loader-begin' '^\/\/ qpv-gdip-loader-end' 120 || exit 1
+slice thumbs_structs.part ../lib/thumbs-pool.h '^#pragma pack(push, 8)'  '^#pragma pack(pop)' 40 || exit 1
+slice mem_limits.part     ../lib/thumbs-pool.h '^\/\/ Memory pressure'   '^#define TP_SLOT_POLL_MS' 20 || exit 1
+slice mem_sample.part     ../lib/thumbs-pool.h '^\/\/ qpv-mem-sample-begin' '^\/\/ qpv-mem-sample-end' 30 || exit 1
+slice slots_extract.part  ../lib/thumbs-pool.h '^\/\/ One attempt at taking a slot' '^\/\/ qpv-job-slot-end' 40 || exit 1
+slice calc_dims.part      ../lib/thumbs-pool.h '^\/\/ qpv-calc-dims-begin'   '^\/\/ qpv-calc-dims-end' 30 || exit 1
+slice gdip_loader.part    ../lib/thumbs-pool.h '^\/\/ qpv-gdip-loader-begin' '^\/\/ qpv-gdip-loader-end' 120 || exit 1
+slice fim_defs.part       ../lib/thumbs-pool.h '^#define TP_JOB_THUMB'      '^#define TP_ERR_PDFLOCKED' 8 || exit 1
+slice fim_config.part     ../lib/thumbs-pool.h '^struct ThumbsConfig {'  '^};' 20 || exit 1
+slice fim_loader.part     ../lib/thumbs-pool.h '^\/\/ qpv-fim-loader-begin' '^\/\/ qpv-fim-loader-end' 250 || exit 1
+slice run_job.part        ../lib/thumbs-pool.h '^static void tpRunJob' '^}' 150 || exit 1
+slice wic_loader.part     ../lib/thumbs-pool.h '^\/\/ qpv-wic-loader-begin' '^\/\/ qpv-wic-loader-end' 250 || exit 1
+slice wic_guards.part     ../lib/wic-loader.h '^static int WICcodecCrashFilter(DWORD code) {' '^\/\/ applyColorManagement() parses the ICC profile' 250 || exit 1
+slice adapt_size.part     ../lib/pdfium-reader.h '^auto adaptImageGivenSize' '^}' 50 || exit 1
+slice safe_release.part   ../lib/wic-loader.h '^template <typename T> inline void SafeRelease(T \*&p, std::string infos, int d) {' '^}' 10 || exit 1
+slice icm_viewer.part     ../lib/wic-loader.h '^int applyColorManagement(IWICBitmapSource\* &thisWICbitmap' '^}' 100 || exit 1
 echo "   ok"
 
 echo
@@ -91,6 +101,34 @@ else
     echo "  ERROR: the mutation did not apply - update the sed pattern"; fail=1
 fi
 mv msd_extract.orig msd_extract.cpp
+
+cp zncc_extract.cpp zncc_extract.orig
+sed -i 's|INT64 num = n \* sab - sa \* sb;|INT64 num = n * sab;|' zncc_extract.cpp
+if ! cmp -s zncc_extract.cpp zncc_extract.orig; then
+    g++ $CXXFLAGS -o zncc_mutant msd_oracle.cpp 2>/dev/null
+    if ./zncc_mutant 20260807 > /dev/null 2>&1; then
+        echo "  ERROR: the ZNCC mutant passed - ZNCC zero-mean is not being tested"; fail=1
+    else
+        echo "   ok - the ZNCC mutant is caught (missing zero-mean subtraction)"
+    fi
+    rm -f zncc_mutant
+else
+    echo "  ERROR: the ZNCC mutation did not apply - update the sed pattern"; fail=1
+fi
+cp zncc_extract.orig zncc_extract.cpp
+sed -i 's|(INT64)(UINT)_mm_cvtsi128_si32(vSumAA)|(INT64)_mm_cvtsi128_si32(vSumAA)|' zncc_extract.cpp
+if ! cmp -s zncc_extract.cpp zncc_extract.orig; then
+    g++ $CXXFLAGS -o zncc_mutant msd_oracle.cpp 2>/dev/null
+    if ./zncc_mutant 20260807 > /dev/null 2>&1; then
+        echo "  ERROR: the ZNCC overflow mutant passed - unsigned 32-bit reduction is not being tested"; fail=1
+    else
+        echo "   ok - the ZNCC mutant is caught (signed int32 overflow in large-buffer reduction)"
+    fi
+    rm -f zncc_mutant
+else
+    echo "  ERROR: the ZNCC overflow mutation did not apply - update the sed pattern"; fail=1
+fi
+mv zncc_extract.orig zncc_extract.cpp
 
 echo
 echo "== sweep: compiles under -Wall -fopenmp, and the result contract holds =="
@@ -169,6 +207,40 @@ if g++ $CXXFLAGS -Wno-sign-compare -Ishim -fopenmp -pthread -o hash_oracle hash_
 else
     echo "  ERROR: hash_oracle.cpp did not compile"; fail=1
 fi
+
+echo
+echo "== mutation checks: hash_oracle must reject DC leakage, dihedral swaps, and broken wHash/d2Hash =="
+hashMutant() {
+    local part=$1 expr=$2 what=$3
+    cp "$part" "$part.orig"
+    sed -i "$expr" "$part"
+    if cmp -s "$part" "$part.orig"; then
+        echo "  ERROR: the mutation did not apply [$what] - update the sed pattern"; fail=1
+        mv -f "$part.orig" "$part"
+        return 1
+    fi
+
+    if ! g++ $CXXFLAGS -Wno-sign-compare -Ishim -fopenmp -pthread -o hash_mutant hash_oracle.cpp -ldl 2>/dev/null; then
+        echo "  ERROR: the mutant did not compile [$what] - the mutation is malformed"; fail=1
+    elif ./hash_mutant > /dev/null 2>&1; then
+        echo "  ERROR: the mutant passed [$what] - that property is not being tested"; fail=1
+    else
+        echo "   ok - caught: $what"
+    fi
+
+    rm -f hash_mutant
+    mv -f "$part.orig" "$part"
+}
+hashMutant dct_extract.cpp 's|const int ue = k \* 2 + 2;|const int ue = k * 2;|' \
+    "DC frequency u=0 leaked back into the pHash DCT table"
+hashMutant dct_extract.cpp 's|for (int i = 0; i < n; i++)|for (int i = 1; i < n; i++)|' \
+    "mean mode skipped the first AC coefficient (1,1)"
+hashMutant dct_extract.cpp 's#if (f2\[tidx\] > t2) h5 |= bit;#if (f1[tidx] > t1) h5 |= bit;#' \
+    "dihedral Rot90 CW swapped with Rot270 CW"
+hashMutant query_extract.cpp 's|const int radial = 4 \* innerSum - totalSum;|const int radial = 0;|' \
+    "wHash radial 64th bit dropped"
+hashMutant query_extract.cpp 's|((vgrid\[r\]\[c\] < vgrid\[r + 1\]\[c\]) ? 1ull : 0ull)|0ull|' \
+    "dHash 2D vertical gradient half dropped"
 
 echo
 echo "== fingerprint collector: compiles, and its statistics match the AHK =="
@@ -268,6 +340,168 @@ fi
 mv -f gdip_loader.orig gdip_loader.part
 
 echo
+echo "== the FreeImage loader of the two worker pools, against the real FreeImage =="
+# tpFIMthumb() and the tone mapping decision FIMapplyToneMapper() makes in the viewer, run
+# against the Linux build of the FreeImage fork QPV ships - checked out and built next to this
+# repository, or wherever QPV_FREEIMAGE_DIR says. Skipped without it: the fork's sample images
+# and FreeImage_MustTonemap() are what is being tested against.
+fimDir=${QPV_FREEIMAGE_DIR:-}
+if [ -z "$fimDir" ]; then
+    gitCommon=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+    [ -n "$gitCommon" ] && fimDir="$(dirname "$gitCommon")/../FreeImage-library"
+fi
+fimSo=$(ls -t "$fimDir"/Dist/libfreeimage-*.so 2>/dev/null | head -1)
+if [ -z "$fimSo" ]; then
+    echo "  SKIPPED: no FreeImage fork build found (set QPV_FREEIMAGE_DIR to its checkout)"
+elif g++ $CXXFLAGS -Ishim/fim -o fim_thumb fim_thumb.cpp -ldl -lpthread 2>&1; then
+    mkdir -p fim_thumb_out
+    QPV_FREEIMAGE_SO="$fimSo" ./fim_thumb "$fimDir" fim_thumb_out
+    case $? in
+      0) ;;
+      2) echo "  SKIPPED: $fimSo predates FreeImage_MustTonemap()"; fimSo="" ;;
+      *) fail=1 ;;
+    esac
+else
+    echo "  ERROR: fim_thumb.cpp did not compile"; fail=1
+fi
+
+if [ -n "$fimSo" ] && [ -x fim_thumb ]; then
+    echo
+    echo "== mutation check: the FreeImage loader must reject a misplaced tone mapping decision =="
+    #   A - the verdict asked of the thumbnail: the rescale dropped the ICC profile and the CICP
+    #       tag, so a PQ image is shown as its code values and a colour managed RAW is tone
+    #       mapped a second time;
+    #   B - a PQ image tone mapped without being linearised first;
+    #   C - UINT16 asked for a verdict, which LoadFimFile() never does;
+    #   D - userPerformColorManagement never reaching the decoder;
+    #   E - a PQ image linearised in its own primaries, BT.2020's, then shown as sRGB;
+    #   F - a float or scalar image that is not tone mapped handed on as it is: GDI+ reads its
+    #       bytes as colours;
+    #   G - " (TONE-MAPPABLE)" decided by the format and the bit depth, not by the verdict: a
+    #       RAW colour managed on load is marked although no option tone maps it;
+    #   H - a low quality RAW not marked with colour management on, although high quality would
+    #       tone map it before the display's colours;
+    #   I - a linear RAW colour managed on load, so never tone mapped;
+    #   J - a tone mapped thumbnail left in sRGB's colours on a wide gamut display;
+    #   K - a linear RAW that is not tone mapped left without the display's colours;
+    #   L - the pages left uncounted: a multi-page file is recorded as one page;
+    #   M - APNG left out of the multi-page formats;
+    #   N - a JPEG turned by its Exif orientation.
+    cp fim_loader.part fim_loader.orig
+    for mutant in A B C D E F G H I J K L M N; do
+        cp fim_loader.orig fim_loader.part
+        extra=""
+        case $mutant in
+          A) sed -i 's|    const int verdict = tpFIMtoneMapVerdict(dib, GFT);|    const int verdict = tpFIMtoneMapVerdictOnThumb(dib, GFT);|' fim_loader.part
+             extra="-DQPV_FIM_MUTANT"; label="the verdict taken on the thumbnail" ;;
+          B) sed -i 's|    if (toneMap \&\& verdict==FITM_PQ \&\& FIM.ConvertToLinear!=NULL)|    if (false \&\& toneMap)|' fim_loader.part
+             label="PQ code values tone mapped as they are" ;;
+          C) sed -i '/    if (FIM.GetImageType(dib)==FIT_UINT16)/{N;d;}' fim_loader.part
+             label="UINT16 given a verdict" ;;
+          D) sed -i 's|       loadArgs \|= FIF_LOAD_DISPLAY_ICC;|       ;|' fim_loader.part
+             label="FIF_LOAD_DISPLAY_ICC left out" ;;
+          E) sed -i 's|FIM.ConvertToLinear(dib, FI_LINEAR_SRGB_PRIMARIES)|FIM.ConvertToLinear(dib, 0)|' fim_loader.part
+             label="PQ linearised in BT.2020's primaries" ;;
+          F) sed -i 's|    if (!toneMap \&\& loadedType>=FIT_INT16 \&\& loadedType<=FIT_COMPLEX)|    if (false)|' fim_loader.part
+             label="float and scalar images left as they are" ;;
+          G) sed -i 's/       if (verdict==FITM_OPTIONAL || verdict==FITM_REQUIRED || verdict==FITM_PQ)/       if ((GFT==FIF_PFM || GFT==FIF_RAW || GFT==FIF_JXR || GFT==FIF_HDR || GFT==FIF_EXR) \&\& fimSrcBPP>32)/' fim_loader.part
+             label="the marker decided by the format and the bit depth" ;;
+          H) sed -i 's/(cfg->colorManage!=1 || FIM.ApplyDisplayICCProfile!=NULL)/(cfg->colorManage!=1)/' fim_loader.part
+             label="a colour managed low quality RAW left unmarked" ;;
+          I) sed -i 's|    if (displayICC==1)|    if (displayICC!=0)|' fim_loader.part
+             label="a linear RAW colour managed on load" ;;
+          J) sed -i 's/       if ((displayICC==2 || (displayICC==1 \&\& keptLight)) \&\& FIM.ApplyDisplayICCProfile!=NULL)/       if (false)/' fim_loader.part
+             label="tone mapped thumbnails left in sRGB's colours" ;;
+          K) sed -i 's|    if (displayICC==2 \&\& !toneMap)|    if (false)|' fim_loader.part
+             label="an untone mapped linear RAW left without the display's colours" ;;
+          L) sed -i 's|       meta->frames = tpFIMpageCount(GFT, path);|       meta->frames = 1;|' fim_loader.part
+             label="the pages left uncounted" ;;
+          M) sed -i 's/ \&\& GFT!=FIF_APNG//' fim_loader.part
+             label="APNG left out of the multi-page formats" ;;
+          N) sed -i 's|    // a JPEG loads as stored: no loader of QPV turns it by its Exif orientation|    else if (GFT==FIF_JPEG) loadArgs = 0x0008;|' fim_loader.part
+             label="a JPEG turned by its Exif orientation" ;;
+        esac
+
+        if cmp -s fim_loader.part fim_loader.orig; then
+            echo "  ERROR: mutant $mutant did not apply - the sed pattern no longer matches"; fail=1
+            continue
+        fi
+
+        g++ $CXXFLAGS -Ishim/fim $extra -o fim_mutant fim_thumb.cpp -ldl -lpthread 2>/dev/null
+        if QPV_FREEIMAGE_SO="$fimSo" ./fim_mutant "$fimDir" fim_thumb_out > /dev/null 2>&1; then
+            echo "  ERROR: mutant $mutant passed ($label) - the test proves nothing"; fail=1
+        else
+            echo "   ok - mutant $mutant is caught ($label)"
+        fi
+        rm -f fim_mutant
+    done
+    mv -f fim_loader.orig fim_loader.part
+fi
+
+echo
+echo "== WIC colour management in the thumbnails pool and the viewer =="
+# The colour transform tpWICload() builds per call, against fake WIC objects that keep real
+# reference counts: which frames get one, that it is read by the scaler and never sits under
+# it, that every failure ends in a plain decode, and that nothing leaks or is released twice.
+# The viewer's applyColorManagement() is run too, for its fallbacks.
+if g++ $CXXFLAGS -Wno-unused-function -Wno-unused-variable -o wic_icm wic_icm.cpp 2>&1; then
+    ./wic_icm || fail=1
+else
+    echo "  ERROR: wic_icm.cpp did not compile"; fail=1
+fi
+
+echo
+echo "== mutation check: WIC colour management must keep its failures harmless =="
+#   A - a chain that cannot read the transform is not decoded again without it;
+#   B - the scaler reads the frame, past the transform that was built;
+#   C - the transform is never released;
+#   D - an EXIF sRGB frame is given a transform, and loses its scaled decode for nothing;
+#   E - applyColorManagement() falls back on a colour context CreateColorContext() never made;
+#   F - applyColorManagement() takes an untagged 64bppRGBA image for Adobe RGB;
+#   G - so does the pool.
+cp wic_loader.part wic_loader.orig
+cp icm_viewer.part icm_viewer.orig
+for mutant in A B C D E F G; do
+    cp wic_loader.orig wic_loader.part
+    cp icm_viewer.orig icm_viewer.part
+    target=wic_loader
+    case $mutant in
+      A) sed -i 's|    if (retryPlain)|    if (false \&\& retryPlain)|' wic_loader.part
+         label="no plain decode after a failed transform" ;;
+      B) sed -i 's|HRESULT hrs = WICguardedScalerInit(pScaler, pSource, nSize\[0\], nSize\[1\], mode, \&sehCode);|HRESULT hrs = WICguardedScalerInit(pScaler, pFrame, nSize[0], nSize[1], mode, \&sehCode);|' wic_loader.part
+         label="the scaler reads the frame past the transform" ;;
+      C) sed -i '/^    WICsafeRelease(pTransform);$/d' wic_loader.part
+         label="the transform leaked" ;;
+      D) sed -i 's|              skip = 1;|              skip = 0;|' wic_loader.part
+         label="EXIF sRGB given a transform" ;;
+      E) target=icm_viewer
+         sed -i 's|if (isCMYKimg==1 \&\& pSrcColorContext!=NULL) {|if (isCMYKimg==1) {|' icm_viewer.part
+         label="the viewer dereferences a context that was never made" ;;
+      F) target=icm_viewer
+         sed -i 's|if (isCMYKimg==1 \&\& pSrcColorContext!=NULL) {|if (sFmt==GUID_WICPixelFormat64bppRGBA \&\& pSrcColorContext!=NULL) { hr = pSrcColorContext->InitializeFromExifColorSpace(2); } else if (isCMYKimg==1 \&\& pSrcColorContext!=NULL) {|' icm_viewer.part
+         label="the viewer takes untagged 64bppRGBA for Adobe RGB" ;;
+      G) sed -i 's|hr = (isCMYK \&\& pSrcContext!=NULL) ? pSrcContext->InitializeFromExifColorSpace(5) : E_FAIL;|hr = (pSrcContext!=NULL) ? pSrcContext->InitializeFromExifColorSpace(isCMYK ? 5 : 2) : E_FAIL;|' wic_loader.part
+         label="the pool takes untagged RGB for Adobe RGB" ;;
+    esac
+
+    if cmp -s $target.part $target.orig; then
+        echo "  ERROR: mutant $mutant did not apply - the sed pattern no longer matches"; fail=1
+        continue
+    fi
+
+    g++ $CXXFLAGS -Wno-unused-function -Wno-unused-variable -o wic_mutant wic_icm.cpp 2>/dev/null
+    # mutant E is a NULL dereference: it is caught by the crash, not by a FAILED line
+    if ./wic_mutant > /dev/null 2>&1; then
+        echo "  ERROR: mutant $mutant passed ($label) - the test proves nothing"; fail=1
+    else
+        echo "   ok - mutant $mutant is caught ($label)"
+    fi
+    rm -f wic_mutant
+done
+mv -f wic_loader.orig wic_loader.part
+mv -f icm_viewer.orig icm_viewer.part
+
+echo
 echo "== the records the thumbnails pool shares with AutoHotkey =="
 # Nothing else pins these: the AHK walks thumbsPoolFetch()'s array with a stride and byte
 # offsets it writes out by hand, so a field inserted in ThumbResult compiles and then hands
@@ -290,17 +524,20 @@ echo "== mutation check: the collector must reject wrong maths and a wedged pool
 #       why it survived every other test in the file: with every worker holding a job,
 #       dpState.inFlight never falls back to 1, no decode ever starts, dupesPixStep() never
 #       reports the pool idle, and collectImgDataViaPool() sits on "0 / N ( 0% )" for ever.
-for mutant in A B; do
+for mutant in A B C; do
     case $mutant in
       A) sed 's|const double avgu     = (double)sumTotalBr/totalPixelz - 1.0;|const double avgu     = (double)sumTotalBr/totalPixelz;|' \
-             ../dupes-pixels.h > pixels_mutant.h
+             ../lib/dupes-pixels.h > pixels_mutant.h
          label="the mean is computed without its offset" ;;
       B) sed 's|    return tpWaitForJobSlot(\[jobGeneration\] {|    while (tpMemoryIsTight() \&\& dpState.inFlight > 1)\n       std::this_thread::sleep_for(std::chrono::milliseconds(2));\n    return tpWaitForJobSlot([jobGeneration] {|' \
-             ../dupes-pixels.h > pixels_mutant.h
+             ../lib/dupes-pixels.h > pixels_mutant.h
          label="a worker waits for a count that includes itself" ;;
+      C) sed 's|(2126 \* (int)px\[2\] + 7152 \* (int)px\[1\] + 722 \* (int)px\[0\] + 5000) / 10000|(std::max({(int)px[2], (int)px[1], (int)px[0]}) + std::min({(int)px[2], (int)px[1], (int)px[0]})) / 2|' \
+             ../lib/dupes-pixels.h > pixels_mutant.h
+         label="desaturation falls back to HSL lightness (max+min)/2" ;;
     esac
 
-    if cmp -s pixels_mutant.h ../dupes-pixels.h; then
+    if cmp -s pixels_mutant.h ../lib/dupes-pixels.h; then
         echo "  ERROR: mutant $mutant did not apply - the sed pattern no longer matches"; fail=1
         continue
     fi
@@ -365,7 +602,7 @@ else
     #   D - the stall backstop never firing, which is the plain-LIMIT fallback re-reading
     #       the same batch for ever in front of a user who can only press cancel.
     cp query_extract.cpp query_extract.orig
-    for mutant in A B C D; do
+    for mutant in A B C D E F; do
         cp query_extract.orig query_extract.cpp
         case $mutant in
           A) sed -i 's|return sawRow ? dupesHashStillMoving(cursorWas, wroteWas, skippedWas) : 0;|return 0;|' query_extract.cpp
@@ -376,6 +613,10 @@ else
              label="the keyset cursor never advances" ;;
           D) sed -i 's|if (++dupesHashStall < QPV_HASH_STALL_BATCHES)|if (1)|' query_extract.cpp
              label="a loop that moves nothing is never stopped" ;;
+          E) sed -i 's|if (dupesGradientQuality(px) < dupesQCfg.minQuality)|if (0)|' query_extract.cpp
+             label="gradient quality filter stops dropping flat images" ;;
+          F) sed -i 's|if (wantDih && kept!=i)|if (0)|' query_extract.cpp
+             label="keepMask skips compacting dupesScanDihedral" ;;
         esac
 
         if cmp -s query_extract.cpp query_extract.orig; then
@@ -395,52 +636,58 @@ else
 fi
 
 echo
-echo "== the PDF exporter's page geometry and document structure =="
-# Jpeg2PDF.cpp is #included into qpv-main.cpp rather than compiled on its own, and it needs
-# nothing from windows.h beyond three typedefs, so pdf_document.cpp compiles it VERBATIM.
-# No slicing and no anchors to drift: what is tested is the whole shipped file.
-if g++ $CXXFLAGS -o pdf_document pdf_document.cpp 2>&1; then
-    ./pdf_document || fail=1
+echo "== the PDF writer: document structure, kept JPEGs, placement, the destination =="
+# pdf-writer.h is #included into qpv-main.cpp rather than compiled on its own, and all it
+# needs from windows.h is a handful of file calls, which shim/pdf-env.h maps onto POSIX; so
+# pdf_writer.cpp compiles the whole shipped file VERBATIM. With pdftoppm installed, the test
+# also renders pages.
+rm -rf pdf_writer_out
+if g++ $CXXFLAGS -o pdf_writer pdf_writer.cpp 2>&1; then
+    ./pdf_writer pdf_writer_out || fail=1
 else
-    echo "  ERROR: pdf_document.cpp did not compile"; fail=1
+    echo "  ERROR: pdf_writer.cpp did not compile"; fail=1
 fi
 
 echo
-echo "== mutation check: the page box must be rejected at any unit but the point =="
-# Both mutants restore a bug the exporter actually shipped with. They go into COPIES - the
-# shipped sources are never edited, so an interrupted run cannot leave them broken.
-#   A - the page box scaled by the render DPI instead of 72, which is what made every
-#       exported page (dpi/72) times too large while the layout still looked correct;
-#   B - the truncating cast that rounds A4's 841.68 pt down to a 841 pt page.
-sed 's|#define PDF_UNITS_PER_INCH    72.0|#define PDF_UNITS_PER_INCH    192.0|' \
-    ../Jpeg2PDF.h > jpeg2pdf_mutant.h
-sed 's|\* PDF_UNITS_PER_INCH + 0.5|* PDF_UNITS_PER_INCH|g' ../Jpeg2PDF.cpp > jpeg2pdf_mutant.cpp
-for mutant in A B; do
+echo "== mutation check: the PDF writer's mistakes must be caught =="
+# The mutants go into a COPY of pdf-writer.h - the shipped source is never edited, so an
+# interrupted run cannot leave it broken.
+#   A - orientation 6 drawn with the matrix of orientation 8;
+#   B - an xref offset one byte off its object;
+#   C - EOI not recognised, so the copy of the scans runs on;
+#   D - a page that failed is not rolled back;
+#   E - the Exif segment embedded along with the JPEG.
+for mutant in A B C D E; do
     case $mutant in
-      A) defs="-DQPV_JPEG2PDF_HEADER='\"jpeg2pdf_mutant.h\"'"
-         orig=../Jpeg2PDF.h;   copy=jpeg2pdf_mutant.h
-         label="the page box is scaled by the render DPI" ;;
-      B) defs="-DQPV_JPEG2PDF_SOURCE='\"jpeg2pdf_mutant.cpp\"'"
-         orig=../Jpeg2PDF.cpp; copy=jpeg2pdf_mutant.cpp
-         label="the page size is truncated rather than rounded" ;;
+      A) sed 's|case 6:  m\[0\] = 0;  m\[1\] = -h; m\[2\] = w;|case 6:  m[0] = 0;  m[1] = h; m[2] = -w;|' ../lib/pdf-writer.h > pdf_writer_mutant.h
+         label="orientation 6 is drawn as 8" ;;
+      B) sed 's|w->offsets\[n\] = pdfwTell(w);|w->offsets[n] = pdfwTell(w) + 1;|' ../lib/pdf-writer.h > pdf_writer_mutant.h
+         label="an xref offset misses its object" ;;
+      C) sed 's|else if (c==0xD9)$|else if (c==0xD9 \&\& false)|' ../lib/pdf-writer.h > pdf_writer_mutant.h
+         label="the scans are copied past EOI" ;;
+      D) sed 's|^       pdfwRollback(w, mark);|       ;|' ../lib/pdf-writer.h > pdf_writer_mutant.h
+         label="a page that failed stays in the file" ;;
+      E) sed 's#c==0xE0 || c==0xEE;#c==0xE0 || c==0xEE || c==0xE1;#' ../lib/pdf-writer.h > pdf_writer_mutant.h
+         label="Exif is embedded with the JPEG" ;;
     esac
 
-    if cmp -s "$copy" "$orig"; then
+    if cmp -s pdf_writer_mutant.h ../lib/pdf-writer.h; then
         echo "  ERROR: mutant $mutant did not apply - the sed pattern no longer matches"; fail=1
         continue
     fi
 
-    if ! eval g++ \$CXXFLAGS $defs -o pdf_mutant pdf_document.cpp 2>/dev/null; then
+    rm -rf pdf_writer_out
+    if ! g++ $CXXFLAGS -DQPV_PDF_WRITER_SOURCE='"pdf_writer_mutant.h"' -o pdf_writer_mutant pdf_writer.cpp 2>/dev/null; then
         echo "  ERROR: mutant $mutant did not compile"; fail=1
         continue
     fi
-    if ./pdf_mutant > /dev/null 2>&1; then
+    if ./pdf_writer_mutant pdf_writer_out > /dev/null 2>&1; then
         echo "  ERROR: mutant $mutant passed ($label) - the test proves nothing"; fail=1
     else
         echo "   ok - mutant $mutant is caught ($label)"
     fi
 done
-rm -f pdf_mutant jpeg2pdf_mutant.h jpeg2pdf_mutant.cpp
+rm -rf pdf_writer_mutant pdf_writer_mutant.h pdf_writer_out
 
 if [ "${1:-}" = "--bench" ]; then
     echo

@@ -35,12 +35,12 @@ CREATE TABLE images (imgidu NUMERIC PRIMARY KEY NOT NULL, imgfile TEXT COLLATE N
  imgmegapix FLOAT AS (round((cast(imgwidth AS float)*imgheight)/1000000, 5)), imgmedian FLOAT,
  imgavg FLOAT, imghpeak FLOAT, imghlow FLOAT, imghmode FLOAT, imghrms FLOAT, imghminu FLOAT,
  imghrange FLOAT,
- dHash TEXT, pHash TEXT, lHash TEXT, HdHash TEXT, HpHash TEXT, HlHash TEXT,
+ dHash TEXT, pHash TEXT, wHash TEXT, d2Hash TEXT, HdHash TEXT, HpHash TEXT, HwHash TEXT, Hd2Hash TEXT,
  isDeleted INT DEFAULT 0, UNIQUE (fullPath));
 """
 
 # notFloatsRegEX from retrieveDupesByProperties(); everything else is wrapped in Round().
-NOT_FLOATS = {"fcreated", "fmodified", "fsize", "imgfile", "dHash", "lHash", "pHash",
+NOT_FLOATS = {"fcreated", "fmodified", "fsize", "imgfile", "dHash", "wHash", "d2Hash", "pHash",
               "imgwidth", "imgheight", "imgframes", "imgdpi", "imgpixfmt"}
 NOCASE = {"imgfile", "imgpixfmt", "imgfolder"}
 

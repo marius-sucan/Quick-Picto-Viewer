@@ -1,131 +1,654 @@
-﻿#Persistent
-#NoTrayIcon
-#MaxHotkeysPerInterval, 950
-#HotkeyInterval, 50
-#MaxThreads, 255
-#MaxThreadsPerHotkey, 1
-#MaxThreadsBuffer, Off
-#IfTimeout, 2000
-#UseHook, Off
-#Hotstring NoMouse
-SetWinDelay, 1
-CoordMode, Mouse, Screen
-SetBatchLines, -1
-SetWorkingDir, %A_ScriptDir%
-CoordMode, Tooltip, Screen
+﻿; module-interface.ahk - the QPV user-interface module: main window, viewport
+; windows, menu bar, input handlers, taskbar integration.
+;
+; Initializers run at start-up: initInterfaceModule() is called once, before BuildGUI()
+; from quick-picto-viewer.ahk
 
-Global PicOnGUI1, PicOnGUI2a, PicOnGUI2b, PicOnGUI2c, PicOnGUI3, appTitle := "Quick Picto Viewer"
-     , RegExFilesPattern := "i)^(.\:\\).*(\.(ico))$", QPVregEntry := "HKEY_CURRENT_USER\SOFTWARE\Quick Picto Viewer"
-     , PVhwnd, hGDIwin, hGDIthumbsWin, WindowBgrColor, mainCompiledPath, hfdTreeWinGui
-     , winGDIcreated := 0, ThumbsWinGDIcreated := 0, MainExe := AhkExported(), omniBoxMode := 0
-     , AnyWindowOpen := 0, lastOtherWinClose := 1, wasMenuFlierCreated := 0, ImgAnnoBox
-     , penPressureRaw := 0, hasPenPressureAPI := 0, isWelcomeScreenu := 0, ToolBarBtnWidth := 45
-     , slideShowRunning := 0, toolTipGuiCreated, LbtnDwn := 0
-     , mustAbandonCurrentOperations := 0, lastCloseInvoked := -1
-     , SlideHowMode := 1, lastWinDrag := 1, TouchScreenMode := 0, allowNextSlide := 1
-     , isTitleBarVisible := 0, imageLoading := 0, hPicOnGui1
-     , slideShowDelay := 9000, scriptStartTime := A_TickCount, prevFullIMGload := 1
-     , maxFilesIndex := 0, thumbsDisplaying := 0, executingCanceableOperation := 1
-     , runningLongOperation := 0, alterFilesIndex := 0, animGIFplaying := 0
-     , canCancelImageLoad := 0, hGDIinfosWin, hGDIselectWin
-     , imgEditPanelOpened := 0, showMainMenuBar := 1, undoLevelsRecorded := 0, UserMemBMP := 0
-     , taskBarUI, hSetWinGui, panelWinCollapsed, groppedFiles := [], tempBtnVisible := "null"
-     , drawingShapeNow := 0, isAlwaysOnTop, lastMenuBarUpdate := 1
-     , mainWinPos := 0, mainWinMaximized := 1, mainWinSize := 0, PrevGuiSizeEvent := 0, FontBolded := 1
-     , isWinXP := (A_OSVersion="WIN_XP" || A_OSVersion="WIN_2003" || A_OSVersion="WIN_2000") ? 1 : 0
-     , currentFilesListModified := 0, folderTreeWinOpen := 0, OSDFontName := "Arial"
-     , OSDbgrColor := "001100", OSDtextColor := "FFeeFF", LargeUIfontValue := 14, allowMenuReader := 0
-     , hQPVtoolbar := 0, ShowAdvToolbar := 0, whileLoopExec := 0
-     , lockToolbar2Win := 1, lastZeitPanCursor := 1, VisibleQuickMenuSearchWin :=0
-     , hquickMenuSearchWin, hGuiTip, lastTippyWin, lastMouseLeave := 1, colorPickerModeNow := 0
-     , mustCaptureCloneBrush := 0, doNormalCursor := 1, hotkate, uiUseDarkMode := 0
-     , menusflyOutVisible := 0, otherAscriptHwnd := "", lastLclickX := 0, lastLclickY := 0
-     , mouseToolTipWinCreated := 0, editingSelectionNow, IMGresizingMode, markedSelectFile
-     , PrefsLargeFonts := 0, slidesFXrandomize := 0, liveDrawingBrushTool := 0, ImgHistoBox
-     , lastWinStatus, lastZeitToolTip := 1, OSDfontSize := 14, ImgNavBox, OSDmsgsLine, ImgInfoBox
-     , imgHUDbaseUnit := 0, picVscroll, picHscroll, QPVpid := 0, menuArray := [], menuCurrentIndex := 0
-     , menuTotalIndex := 0, hMenuBar, lastMenuZeit := 1, menusList, hFlyOut, menuHotkeys, lastMenuHoverZeit := 1
-     , prevMenuBarItem := 1, lastContextMenuZeit := 1, colorPickerMustEnd := 0, userPendingAbortOperations := 0
-     , statusBarTooltipVisible := 0, FloodFillSelectionAdj := 0, TLBRtwoColumns := 1
-     , lastALclickX := 0, lastALclickY := 0, lastDoubleClickZeit := 1, TLBRverticalAlign := 1
-     , hPic0, hPic1, hPic2, hPic3, hPic4, hPic5, hPic6, hPic7, hPic8, hPic9, hPic10, hPic11
-     , navKeysCounter := 0, lastSwipeZeitGesture := 1, hFlyBtn1, hFlyBtn2, hFlyBtn3, AllowDarkModeForWindow
+Global PicOnGUI1, PicOnGUI2a, PicOnGUI2b, PicOnGUI2c, PicOnGUI3, ImgAnnoBox, ImgHistoBox, ImgInfoBox, ImgNavBox, OSDmsgsLine
+     , picVscroll, picHscroll, hPic0, hPic1, hPic2, hPic3, hPic4, hPic5, hPic6, hPic7, hPic8, hPic9, hPic10, hPic11
+     , hFlyOut, hFlyBtn1, hFlyBtn2, hFlyBtn3, menuArray := [], menuTotalIndex := 0
+     , menusflyOutVisible := 0, wasMenuFlierCreated := 0, lastContextMenuZeit := 1, defaultTempBtnDisplay := 4000
+     , taskBarUI, groppedFiles := [], LbtnDwn := 0, penPressureRaw := 0, hasPenPressureAPI
+     , canCancelImageLoad := 0, mustAbandonCurrentOperations := 0, userPendingAbortOperations := 0
+     , lastCloseInvoked := -1, lastDoubleClickZeit := 1, lastMouseLeave := 1, lastSwipeZeitGesture := 1
+     , lastWinStatus := "", lastZeitPanCursor := 1, lastZeitToolTip := 1, statusBarTooltipVisible := 0, doNormalCursor := 1
+     , prevFullIMGload := 1, popupRootSeen, barMenuSession := 0, PrevGuiSizeEvent := 0
+     , menuJITmap := {}, menuJITlist := [], hLLmouseHook := 0, menuLoopActive := 0, uiMenuReaderLastMsg := "", slideShowCadence := 9000
+     , flyoutAnchorMenu := 0, lastLongOperationStart := 1, menuRButtonEaten := 0, menuReaderOSDdeadline := 0
 
-If !A_IsCompiled
-   Try Menu, Tray, Icon, %A_ScriptDir%\qpv-icon.ico
+initInterfaceModule() {
+   ; input handlers. Module-only message numbers first:
+   OnMessage(0x2a3, "WM_MOUSELEAVE")
+   OnMessage(0x205, "WM_RBUTTONUP")
+   OnMessage(0x207, "WM_MBUTTONDOWN")
+   OnMessage(0x047, "WM_WINDOWPOSCHANGED") ; window moving
+   OnMessage(0x06, "activateMainWin")   ; WM_ACTIVATE
+   OnMessage(0x08, "activateMainWin")   ; WM_KILLFOCUS
+   OnMessage(0x0A1, "uiWM_NCLBUTTONDOWN") ; WM_NCLBUTTONDOWN (title-bar close button)
+   OnMessage(0x112, "uiWM_SYSCOMMAND")    ; WM_SYSCOMMAND (SC_CLOSE from sysmenu/taskbar)
+   OnMessage(0x010, "uiWM_CLOSE")         ; WM_CLOSE
+   OnMessage(0x233, "uiWM_DROPFILES")     ; WM_DROPFILES
 
-; OnMessage(0x388, "WM_PENEVENT")
-OnMessage(0x2a3, "WM_MOUSELEAVE")
-OnMessage(0x201, "WM_LBUTTONDOWN")
-OnMessage(0x203, "WM_LBUTTON_DBL")
-OnMessage(0x202, "WM_LBUTTONUP")
-OnMessage(0x205, "WM_RBUTTONUP")
-OnMessage(0x207, "WM_MBUTTONDOWN")
-OnMessage(0x047, "WM_WINDOWPOSCHANGED") ; window moving
-OnMessage(0x20A, "WM_MOUSEWHEEL")
-OnMessage(0x20E, "WM_MOUSEWHEEL")
-; OnMessage(0x216, "WM_MOVING") ; window moving
+   ; pen pressure [requires Windows 8 or newer].
+   ; Critical - see pumpPenMessages() / getBrushPenPressure().
+   hasPenPressureAPI := DllCall("GetProcAddress", "UPtr", DllCall("GetModuleHandle", "Str", "user32", "UPtr"), "AStr", "GetPointerPenInfo", "UPtr") ? 1 : 0
+   If (hasPenPressureAPI=1)
+   {
+      OnMessage(0x0245, "WM_PENpressure")  ; WM_POINTERUPDATE
+      OnMessage(0x0246, "WM_PENpressure")  ; WM_POINTERDOWN
+      OnMessage(0x0247, "WM_PENpressure")  ; WM_POINTERUP
+      OnMessage(0x024A, "WM_PENpressure")  ; WM_POINTERLEAVE
+   }
 
-; Pen pressure. The main viewport windows are created by this thread, so WM_POINTER*
-; messages land in this thread's queue. That matters: the painting loops in the main
-; thread run under «Critical, on» and never pump messages, so they cannot read pressure
-; themselves. They poll penPressureRaw from here instead, the same way
-; determineLClickState() already polls LbtnDwn.
-hasPenPressureAPI := DllCall("GetProcAddress", "UPtr", DllCall("GetModuleHandle", "Str", "user32", "UPtr"), "AStr", "GetPointerPenInfo", "UPtr") ? 1 : 0
-If (hasPenPressureAPI=1) ; requires Windows 8 or newer
-{
-   OnMessage(0x0245, "WM_PENpressure")  ; WM_POINTERUPDATE
-   OnMessage(0x0246, "WM_PENpressure")  ; WM_POINTERDOWN
-   OnMessage(0x0247, "WM_PENpressure")  ; WM_POINTERUP
-   OnMessage(0x024A, "WM_PENpressure")  ; WM_POINTERLEAVE
+   ; keystroke-beep suppression for 0x101-0x103 and 0x105-0x108
+   Loop, 9
+   {
+      If (A_Index=1 || A_Index=5)  ; 0x100 WM_KEYDOWN / 0x104 WM_SYSKEYDOWN
+         Continue
+      OnMessage(255+A_Index, "PreventKeyPressBeep")
+   }
+
+   ; permanent WH_CALLWNDPROC hook to handle menus
+   uiInstallSentMsgHook()
+
+   ; composed dispatchers
+   OnMessage(0x100, "dispatchKeyDown")
+   OnMessage(0x104, "dispatchKeyDown")
+   OnMessage(0x200, "dispatchMouseMove")
+   OnMessage(0x201, "dispatchLButtonDown")
+   OnMessage(0x202, "dispatchLButtonUp")
+   OnMessage(0x203, "dispatchLButtonDbl")
+   OnMessage(0x20A, "dispatchMouseWheel")
+   OnMessage(0x20E, "dispatchMouseWheel")
 }
 
-Loop, 9
-    OnMessage(255+A_Index, "PreventKeyPressBeep")   ; 0x100 to 0x108
+; THREAD INPUT ROUTING:
+; Before the merge, I was using AHK-H.
+; The main AHK thread and another thread for the interface.
+; Each thread received messages only for its own windows.
+;
+; The six dispatchers below preserve that "universe" by routing the messages 
+; to their corresponding windows/GUIs as it previously was.
 
-OnMessage(0x100, "WM_KEYDOWN")
-OnMessage(0x104, "WM_KEYDOWN")
-; OnMessage(0x0247, "WM_POINTERUP") 
-; OnMessage(0x20, "WM_SETCURSOR")
-; OnMessage(0x211, "WM_ENTERMENULOOP")
-; OnMessage(0x212, "WM_EXITMENULOOP")
-; OnMessage(0x126, "WM_MENUCOMMAND")
-; OnMessage(0x120, "WM_MENUCHAR")
-; OnMessage(0x11Fb, "WM_MENUSELECT")
+isUIrootWin(hwnd) {
+   root := DllCall("user32\GetAncestor", "UPtr", hwnd, "UInt", 2, "UPtr")  ; GA_ROOT
+   Return isVarEqualTo(root, PVhwnd, hGDIwin, hGDIthumbsWin, hGDIinfosWin, hGDIselectWin, hGuiTip, hFlyOut)
+}
 
-OnMessage(0x200, "WM_MOUSEMOVE")
-OnMessage(0x06, "activateMainWin")   ; WM_ACTIVATE 
-OnMessage(0x08, "activateMainWin")   ; WM_KILLFOCUS 
-; OnMessage(0x0A0, "WM_NCMOUSEMOVE")  ; mouse move into window area
+dispatchKeyDown(wP, lP, msg, hwnd) {
+   If isUIrootWin(hwnd)
+      Return uiWM_KEYDOWN(wP, lP, msg, hwnd)
+   Return WM_KEYDOWN(wP, lP, msg, hwnd)
+}
 
-    ; Hotkey, ~#F20, EraserBlah, UseErrorLevel
-    ; Hotkey, ~#F19, EraserBlah, UseErrorLevel
-    ; Hotkey, ~#F18, EraserBlah, UseErrorLevel
+dispatchMouseMove(wP, lP, msg, hwnd) {
+   If isUIrootWin(hwnd)
+      Return uiWM_MOUSEMOVE(wP, lP, msg, hwnd)
+   Return WM_MOUSEMOVE(wP, lP, msg, hwnd)
+}
 
+dispatchLButtonDown(wP, lP, msg, hwnd) {
+   If isUIrootWin(hwnd)
+      Return uiWM_LBUTTONDOWN(wP, lP, msg, hwnd)
+   Return WM_LBUTTONdown(wP, lP, msg, hwnd)
+}
 
-setPriorityThread(2)
-QPVpid := DllCall("Kernel32.dll\GetCurrentProcessId")
-; OnExit, doCleanup
-Return
+dispatchLButtonUp(wP, lP, msg, hwnd) {
+   If isUIrootWin(hwnd)
+      Return uiWM_LBUTTONUP(wP, lP, msg, hwnd)
+   Return WM_LBUTTONup(wP, lP, msg, hwnd)
+}
 
-setPriorityThread(level, handle:="A") {
-  If (handle="A" || !handle)
-     handle := DllCall("GetCurrentThread")
-  Return DllCall("SetThreadPriority", "UPtr", handle, "Int", level)
+dispatchLButtonDbl(wP, lP, msg, hwnd) {
+   If isUIrootWin(hwnd)
+      Return WM_LBUTTON_DBL(wP, lP, msg, hwnd)
+   Return OnLButtonDblClk(wP, lP, msg, hwnd)
+}
+
+dispatchMouseWheel(wP, lP, msg, hwnd) {
+   If isUIrootWin(hwnd)
+      Return WM_MOUSEWHEEL(wP, lP, msg, hwnd)
+   Return adjustWheelNumbersEditFields(wP, lP, msg)  ; it declares 3 params [the loader enforces arity on direct calls; monitors never did]
+}
+
+uiMenuNameForBuilder(suffix) {
+; every InvokeMenuBar<suffix> function builds one named menu
+; and then it is displayed using showThisMenu()
+; this list mpps InvokeMenuBar* function suffixes to their ahk menu names.
+; see also BuildMenuBar() to learn more
+
+   Static mapu := {"File":"pvMenuBarFile", "Edit":"pvMenuBarEdit", "Selection":"pvMenuBarSelection"
+      , "Image":"pvMenuBarImage", "Captions":"PVsounds", "Slides":"PVslide", "Find":"pvMenuBarFind"
+      , "List":"pvMenuBarList", "Sort":"PVsort", "Navigate":"PVnav", "View":"PVview"
+      , "Interface":"PvUIprefs", "Settings":"PVprefs", "Help":"PVhelp"
+      , "EditorFile":"pvMenuBarFile", "EditorSelection":"PVselv", "EditorTools":"PVlTools"
+      , "AlphaMask":"PValpha", "VectorFile":"pvMenuBarFile", "VectorEdit":"pvMenuBarEdit"
+      , "VectorSelection":"pvMenuBarSelection", "VectorView":"pvMenuBarView", "VectorInterface":"PvUIprefs"}
+   Return mapu.HasKey(suffix) ? mapu[suffix] : ""
+}
+
+uiInstallSentMsgHook() {
+; Installs the WH_CALLWNDPROC hook that feeds the menu machinery and picks its
+; PROCEDURE: the native one is in qpvmain.dll.
+;    WH_CALLWNDPROC hook is registered via qpvHookSentMessages().
+;    uiCallWndProcWork() is registered as a callback to the DLL and the function is
+;    invoked for the 4 four menu WM messages.
+; fallback: all in AHK. registered callback for uiCallWndProc() using SetWindowsHookEx().
+
+   Static cbSentMsg := 0, cbCWP := 0, nativeHook := 0, missingLogged := 0, hCWPhook := 0
+   If (nativeHook=1)
+      Return
+
+   If qpvMainDll
+   {
+      fnAddr := DllCall("GetProcAddress", "UPtr", qpvMainDll, "AStr", "qpvHookSentMessages", "UPtr")
+      If fnAddr
+      {
+         If !cbSentMsg
+            cbSentMsg := RegisterCallback("uiCallWndProcWork", "F", 4)  ; without the count, the optional hwnd is never passed
+         VarSetCapacity(msgList, 20, 0)
+         NumPut(0x117, msgList, 0, "UInt")   ; WM_INITMENUPOPUP - JIT dropdown rebuild
+         NumPut(0x11F, msgList, 4, "UInt")   ; WM_MENUSELECT - reader tracking, flyout
+         NumPut(0x211, msgList, 8, "UInt")   ; WM_ENTERMENULOOP - session start
+         NumPut(0x212, msgList, 12, "UInt")  ; WM_EXITMENULOOP - session end
+         NumPut(0x85EE, msgList, 16, "UInt") ; install-time probe [WM_APP range, nothing else uses it]
+         If hCWPhook
+         {
+            ; the script procedure carried the menus until now; no message can be
+            ; delivered between these two calls [nothing here pumps]
+            DllCall("UnhookWindowsHookEx", "UPtr", hCWPhook)
+            hCWPhook := 0
+         }
+
+         hCWPhook := DllCall("qpvmain.dll\qpvHookSentMessages", "UPtr", cbSentMsg, "UPtr", &msgList, "Int", 5, "UPtr")
+         If hCWPhook
+         {
+            ; the probe carries its own acknowledgement slot as lParam: the native
+            ; procedure hands uiCallWndProcWork() the sent message's lParam untouched
+            ; and the probe branch writes 1 into it, all inside this SendMessageW
+            VarSetCapacity(probeAck, 4, 0)
+            DllCall("user32\SendMessageW", "UPtr", A_ScriptHwnd, "UInt", 0x85EE, "UPtr", 0, "UPtr", &probeAck, "UPtr")
+            If (NumGet(probeAck, 0, "UInt")=1)
+            {
+               nativeHook := 1
+               OutputDebug, % "QPV: MERGE: native CALLWNDPROC filter installed [qpvmain.dll] hook=" hCWPhook " - probe delivered"
+               Return
+            }
+            OutputDebug, % "QPV: MERGE: native CALLWNDPROC filter did NOT deliver the probe [hook=" hCWPhook "] - removed, script hook procedure re-installed"
+            DllCall("qpvmain.dll\qpvUnhookSentMessages")
+            hCWPhook := 0
+         } Else
+            OutputDebug, % "QPV: MERGE: qpvHookSentMessages failed [LastError=" A_LastError "] - script hook procedure re-installed"
+      } Else If (missingLogged!=1)
+      {
+         missingLogged := 1
+         OutputDebug, % "QPV: MERGE: qpvmain.dll has no qpvHookSentMessages [rebuild the DLL] - script hook procedure in use"
+      }
+   }
+   If hCWPhook
+      Return
+
+   If !cbCWP
+      cbCWP := RegisterCallback("uiCallWndProc", "F")
+
+   hCWPhook := DllCall("SetWindowsHookEx", "Int", 4, "UPtr", cbCWP, "UPtr", 0, "UInt", DllCall("GetCurrentThreadId"), "UPtr")
+}
+
+uiCallWndProc(nCode, wP, lP) {
+; FALLBACK script hook procedure,in place only until qpvmain.dll is
+; loaded. EVERY sent message [WM_SETCURSOR, WM_CTLCOLOR*, WM_COMMAND,
+; WM_ACTIVATE...] of every window on this thread passes here and
+; it is UNDESIRABLED. The fallback exists because I want to delay 
+; the DLL init.
+
+   If (nCode >= 0)
+   {
+      msg := NumGet(lP+0, 2*A_PtrSize, "UInt")
+      If (msg=0x11F || msg=0x117 || msg=0x211 || msg=0x212)
+         uiCallWndProcWork(msg, NumGet(lP+0, A_PtrSize, "UPtr"), NumGet(lP+0, 0, "UPtr"), NumGet(lP+0, 3*A_PtrSize, "UPtr"))
+   }
+   Return DllCall("user32\CallNextHookEx", "UPtr", 0, "Int", nCode, "UPtr", wP, "UPtr", lP, "UPtr")
+}
+
+uiCallWndProcWork(msg, wP, lP, hwnd:=0) {
+; the four menu messages only, with the sent message's own wParam / lParam / hwnd
+; [decoded by the native procedure, or by the fallback trampoline from the
+; CWPSTRUCT]. Critical is saved and restored HERE, never in the trampoline:
+; A_IsCritical is a built-in-variable read [RULE 2 above]. This function must
+; return NOTHING - a non-empty string result would be copied back into the
+; interrupted command's buffer by the trampoline's call line.
+   Static hScript := A_ScriptHwnd + 0
+   prevCrit := A_IsCritical
+   Critical
+   ; trace of every entry [DebugView]: which message, from which procedure, with
+   ; which values, against the session state - the menus can only be diagnosed from
+   ; here, no OnMessage monitor ever sees these messages [RULE 3]
+   ; OutputDebug, % "QPV: MERGE: sent msg 0x" Format("{:X}", msg) " wP=" wP " lP=" lP " hwnd=" hwnd " loop=" menuLoopActive " bar=" barMenuSession
+   If (msg=0x85EE)     ; the install-time probe of uiInstallSentMsgHook(): its lParam is the acknowledgement slot
+   {
+      If lP
+         NumPut(1, lP+0, 0, "UInt")
+      Critical, %prevCrit%
+      Return 0
+   }
+
+   If uiFileDialogShown()  ; the menus of an open/save dialog belong to Windows
+   {
+      Critical, %prevCrit%
+      Return 0
+   }
+
+   ; a regular panel ends only the menus owned by the main window [bar, system menu]; script
+   ; popups are all owned by A_ScriptHwnd, showThisMenu() refuses the main window's ones
+   If (whileLoopExec=1 || animGIFplaying=1 || slideShowRunning=1 || AnyWindowOpen && !imgEditPanelOpened && hwnd=PVhwnd || mustCaptureCloneBrush=1 || colorPickerModeNow>=1 || runningLongOperation=1 || imageLoading=1) && (msg!=0x212)
+   {
+      If (slideShowRunning=1 || animGIFplaying=1 || colorPickerModeNow=1)
+         ProcessCriticalKeys("Enter")
+
+      If (msg!=0x11F)
+      {
+         OutputDebug, % "QPV: MERGE: menu cancelled [busy] msg=0x" Format("{:X}", msg) " runningLongOperation=" runningLongOperation " imageLoading=" imageLoading " whileLoopExec=" whileLoopExec " mustCaptureCloneBrush=" mustCaptureCloneBrush " colorPickerModeNow=" colorPickerModeNow
+         DllCall("user32\EndMenu")
+      }
+      Critical, %prevCrit%
+      Return 0
+   }
+
+   ; the flyout goes only under the menus QPV raises: its popups are owned by the script's
+   ; window, the bar's by PVhwnd; a control's own menu [an edit field's] is owned by the control
+   ownMenu := (hwnd=hScript || hwnd=PVhwnd) ? 1 : 0
+   If (msg=0x11F)      ; WM_MENUSELECT - sent to the owner during the modal loop
+   {
+      uiMenuSelectTrack(wP, lP, ownMenu)
+   } Else If (msg=0x117) ; WM_INITMENUPOPUP - the message wParam is the HMENU about to display
+   {
+      hMinit := wP
+      isMapped := (IsObject(menuJITmap) && menuJITmap.HasKey(hMinit)) ? 1 : 0
+      ; ORDER-PROOFING: menu-BAR tracking can deliver the first INITMENUPOPUP
+      ; BEFORE ENTERMENULOOP [TrackPopupMenu sends ENTER first], so when no loop
+      ; is active yet the session type is inferred here: a mapped HMENU is a bar
+      ; dropdown, anything else is a programmatic popup's root
+      If (menuLoopActive!=1)
+         barMenuSession := isMapped
+
+      If (barMenuSession=1)
+      {
+         If isMapped
+         {
+            flyoutAnchorMenu := hMinit
+            menusflyOutVisible := 0
+         }
+      } Else If (popupRootSeen!=1 && ownMenu=1)
+      {
+         popupRootSeen := 1
+         flyoutAnchorMenu := hMinit
+         menusflyOutVisible := 0
+      }
+
+      uiMenuBarJITrebuild(hMinit)
+      If (ownMenu=1)
+         uiStartMenuTimer()
+   } Else If (msg=0x211) ; WM_ENTERMENULOOP - its wParam: 0 = menu bar tracking, 1 = TrackPopupMenu popup
+      uiMenuLoopEnter(wP)
+   Else If (msg=0x212) ; WM_EXITMENULOOP
+      uiMenuLoopExit()
+   Critical, %prevCrit%
+   Return 0
+}
+
+uiFileDialogShown(newState:="") {
+; set while an open/save dialog is shown: it runs on this thread, so its menus
+; reach uiCallWndProcWork(). Returns the state from before the call.
+   Static shown := 0
+   prevState := shown
+   If (newState!="")
+      shown := newState
+   Return prevState
+}
+
+uiMenuBarJITrebuild(hMenu) {
+   Static busy := 0
+   If (busy=1 || !IsObject(menuJITmap) || !menuJITmap.HasKey(hMenu))
+   {
+      ; OutputDebug, % "QPV: MERGE: menu JIT not run for hMenu=" hMenu " busy=" busy " mapped=" (IsObject(menuJITmap) ? menuJITmap.HasKey(hMenu) : "no-map")
+      Return
+   }
+
+   If (barMenuSession!=1)
+   {
+      ; OutputDebug, % "QPV: MERGE: menu JIT skipped [popup session] " menuJITmap[hMenu]
+      Return
+   }
+
+   busy := 1
+   funcu := menuJITmap[hMenu]
+   ; OutputDebug, % "QPV: MERGE: menu JIT rebuild " funcu
+   If (VisibleQuickMenuSearchWin=1)
+      Try closeQuickSearch()
+
+   mouseTurnOFFtooltip()
+   lastOtherWinClose := A_TickCount
+   ; justBuild=1: refresh the dropdown content in place, no Menu-Show - the popup
+   ; Windows is about to display IS this menu [the builders use DeleteAll, which
+   ; keeps the HMENU alive - a whole-menu Delete would orphan the bar attachment]
+   Try
+   {
+      If (funcu="InvokeMenuBarVectorView")
+         InvokeMenuBarVectorView(0, 0, 1)   ; its 2nd parameter is modus, not justBuild
+      Else
+         %funcu%(0, 1)
+   } Catch weh
+      OutputDebug, % "QPV: MERGE: menu JIT rebuild FAILED for " funcu ": " weh.message
+   busy := 0
+}
+
+uiMenuSelectTrack(mwParam, hMenuSel, ownMenu) {
+   item := mwParam & 0xFFFF
+   flags := (mwParam >> 16) & 0xFFFF
+   If (flags=0xFFFF && !hMenuSel)  ; the menu was dismissed
+      Return
+
+   If (menusflyOutVisible!=1 && ownMenu=1)
+      uiTryPlaceFlyout()
+
+   If !hMenuSel
+      Return
+
+   VarSetCapacity(bufu, 520, 0)
+   If (flags & 0x10)  ; MF_POPUP: the loword is the item POSITION
+      DllCall("user32\GetMenuStringW", "UPtr", hMenuSel, "UInt", item, "UPtr", &bufu, "Int", 255, "UInt", 0x400)
+   Else               ; otherwise the loword is the command id
+      DllCall("user32\GetMenuStringW", "UPtr", hMenuSel, "UInt", item, "UPtr", &bufu, "Int", 255, "UInt", 0x000)
+
+   lastContextMenuZeit := A_TickCount
+   txt := StrGet(&bufu, "UTF-16")
+   If !txt
+      Return
+
+   accel := ""
+   If InStr(txt, "`t")
+   {
+      p := StrSplit(txt, "`t")
+      txt := p[1], accel := p[2]
+   }
+   msgu := StrReplace(txt, "&")
+   If (flags & 0x10)
+      msgu .= " [submenu]"
+   If (flags & 0x3)   ; MF_GRAYED / MF_DISABLED
+      msgu .= " [unavailable]"
+   If (flags & 0x8)   ; MF_CHECKED
+      msgu .= " [checked]"
+   If accel
+      msgu .= "`nShortcut: " accel
+   ; TRACK only - the announcement shows ON DEMAND, on right-click over the item
+   ; [the LL hook's RButton branch], exactly like the old RButton reader hotkey;
+   ; announcing on every highlight change flooded the OSD
+   uiMenuReaderLastMsg := msgu
+}
+
+uiMenuLoopEnter(fromPopup:=0) {
+   menuLoopActive := 1
+   ; native WM_TIMER ticker for the menu session: the modal loop dispatches
+   ; TIMERPROC-based timers [AHK's own timers never tick in there - probe p3], so
+   ; this is what positions the flyout beside the open menu, the job the old 25ms
+   ; AHK timer did from the second interpreter
+   Static cbTick := 0
+   barMenuSession := fromPopup ? 0 : 1
+   menuRButtonEaten := menuReaderOSDdeadline := popupRootSeen := 0
+   If !hLLmouseHook
+   {
+      Static cbLL := 0
+      If !cbLL
+         cbLL := RegisterCallback("uiMenuMouseLL", "F")
+      hLLmouseHook := DllCall("SetWindowsHookEx", "Int", 14, "UPtr", cbLL, "UPtr", DllCall("GetModuleHandle", "UPtr", 0, "UPtr"), "UInt", 0, "UPtr")
+   }
+}
+
+uiMenuLoopExit() {
+   lastContextMenuZeit := A_TickCount
+   menuRButtonEaten := menuReaderOSDdeadline := 0
+   menuLoopActive := barMenuSession := 0
+   uiMenuReaderLastMsg := ""
+   flyoutAnchorMenu := 0
+   uiStopMenuTimer()
+   If hLLmouseHook
+   {
+      DllCall("user32\UnhookWindowsHookEx", "UPtr", hLLmouseHook)
+      hLLmouseHook := 0
+   }
+
+   hideMenuFlyOut()
+   mouseTurnOFFtooltip()
+   ; self-healing pass, deferred until the loop is fully gone [timers work again]:
+   ; re-resolve every bar attachment by NAME and repair any whose handle changed
+   SetTimer, uiRefreshBarAttachments, -50
+}
+
+uiRefreshBarAttachments() {
+; safety net for the shared attached menus: if anything recreated one
+; of them under a NEW HMENU [historically: a popup parent's whole-delete
+; recursively destroying attached submenus - fixed at the source in deleteMenus],
+; the bar item would silently point at a dead handle and the JIT map would miss.
+; This re-resolves each attachment by name, re-attaches changed ones [Menu-Add on
+; an existing item label updates its submenu link] and rebuilds the JIT map.
+; Normally a complete no-op; repairs are logged.
+   If (!IsObject(menuJITlist) || !menuJITlist.Count() || menuLoopActive=1)
+      Return
+
+   newMap := {}
+   repaired := 0
+   Loop, % menuJITlist.Count()
+   {
+      builderFn := menuJITlist[A_Index]
+      suffix := StrReplace(builderFn, "InvokeMenuBar")
+      menaName := uiMenuNameForBuilder(suffix)
+      hSub := 0
+      Try hSub := MenuGetHandle(menaName)
+      If !hSub
+      {
+         Menu, % menaName, Add, building the menu..., dummy
+         Try hSub := MenuGetHandle(menaName)
+      }
+      If !hSub
+         Continue
+      If !menuJITmap.HasKey(hSub)
+      {
+         labelu := menuArray[A_Index, 3]
+         If StrLen(labelu)
+         {
+            Try Menu, PVbar, Add, % labelu, % ":" menaName
+            repaired++
+         }
+      }
+      newMap[hSub] := builderFn
+   }
+   menuJITmap := newMap
+   If (repaired)
+      OutputDebug, % "QPV: MERGE: bar attachments repaired: " repaired
+}
+
+uiStartMenuTimer() {
+   Static cb := 0
+   If !cb
+      cb := RegisterCallback("uiMenuTimerProc", "F")
+   DllCall("user32\SetTimer", "UPtr", PVhwnd, "UPtr", 0xF17E, "UInt", 20, "UPtr", cb, "UPtr")
+}
+
+uiStopMenuTimer() {
+   DllCall("user32\KillTimer", "UPtr", PVhwnd, "UPtr", 0xF17E)
+}
+
+uiMenuTimerProc(hwnd:=0, msg:=0, idEvent:=0, tickCount:=0) {
+   prevCrit := A_IsCritical
+   Critical
+   If (menusflyOutVisible!=1)
+      uiTryPlaceFlyout()
+   If menusflyOutVisible
+      uiStopMenuTimer()
+   Critical, %prevCrit%
+}
+
+uiTryPlaceFlyout(anchor:=0) {
+   If (menusflyOutVisible=1)
+      Return
+
+   If (AnyWindowOpen && !imgEditPanelOpened || drawingShapeNow=1)
+   {
+      uiStopMenuTimer()  ; no flyout while a regular panel is open or a vector shape is drawn
+      Return
+   }
+
+   If anchor
+      flyoutAnchorMenu := anchor
+
+   a := 0
+   If (flyoutAnchorMenu && DllCall("user32\IsWindow", "UPtr", flyoutAnchorMenu))
+   {
+      If DllCall("user32\IsWindowVisible", "UPtr", flyoutAnchorMenu)
+         a := flyoutAnchorMenu
+   } Else If flyoutAnchorMenu
+   {
+      WinGet, menuWins, List, % "ahk_class #32768 ahk_pid " QPVpid
+      Loop, % menuWins
+      {
+         w := menuWins%A_Index%
+         If !DllCall("user32\IsWindowVisible", "UPtr", w)
+            Continue
+         hm := DllCall("user32\SendMessageW", "UPtr", w, "UInt", 0x01E1, "UPtr", 0, "UPtr", 0, "UPtr") ; MN_GETHMENU
+         If (hm = flyoutAnchorMenu)
+         {
+            a := w
+            Break
+         }
+      }
+   }
+   If (!a && !flyoutAnchorMenu)
+      a := uiVisibleMenuWin()
+   If !a
+      Return
+
+   flyoutAnchorMenu := a
+   If (wasMenuFlierCreated!=1)
+      guiCreateMenuFlyout()
+
+   WinGetPos, mX, mY, , Height, ahk_id %a%
+   If (mX="" || Height="")
+      Return
+
+   lastOtherWinClose := A_TickCount
+   lastContextMenuZeit := A_TickCount
+   menusflyOutVisible := 1
+   y := mY + Round(Height) + 2
+   ; OutputDebug, % "QPV: MERGE: flyout placed x" mX " y" y " bar=" barMenuSession
+   Gui, menuFlier: Show, AutoSize x%mX% y%y% NoActivate
+}
+
+autoTurnOffTooltipMenuReader() {
+; timers do not work while a menu is invoked.
+; this is called by the mouse hook, uiMenuMouseLL()
+   If (menuReaderOSDdeadline && A_TickCount >= menuReaderOSDdeadline)
+   {
+      menuReaderOSDdeadline := 0
+      If (mouseToolTipWinCreated=1)
+         mouseTurnOFFtooltip()
+   }
+}
+
+uiMenuMouseLL(nCode, wP, lP) {
+; menu-scoped low-level mouse hook [probe p13]: while a menu of this process is
+; visible, the wheel moves the highlight [eat the hardware event, post key-downs
+; the modal loop consumes - p13 proved menus accept queue-posted key-downs] and
+; RButton re-announces for the reader. Installed only between WM_ENTERMENULOOP
+; and WM_EXITMENULOOP; the callback must stay minimal [system-wide hook budget].
+; See the RULE above: one exit, Critical restored.
+   prevCrit := A_IsCritical
+   Critical
+   r := ""
+   If (nCode=0 && menuLoopActive=1)
+   {
+      autoTurnOffTooltipMenuReader()
+      If (wP=0x20A && uiVisibleMenuWin())
+      {
+         delta := NumGet(lP+0, 8, "Int") >> 16
+         vk := (delta > 0) ? 0x26 : 0x28
+         DllCall("user32\PostMessageW", "UPtr", PVhwnd, "UInt", 0x100, "UPtr", vk, "UPtr", 1)
+         DllCall("user32\PostMessageW", "UPtr", PVhwnd, "UInt", 0x100, "UPtr", vk, "UPtr", 1)
+         DllCall("user32\PostMessageW", "UPtr", PVhwnd, "UInt", 0x100, "UPtr", vk, "UPtr", 1)
+         r := 1
+      } Else If (wP=0x204)
+      {
+         ptX := NumGet(lP+0, 0, "Int")
+         ptY := NumGet(lP+0, 4, "Int")
+         If (StrLen(uiMenuReaderLastMsg)>1 && uiVisibleMenuWin(ptX, ptY))
+         {
+            mouseCreateOSDinfoLine(uiMenuReaderLastMsg, 1)
+            showOSDinfoLineNow(1500)
+            menuReaderOSDdeadline := A_TickCount + 1500 ; use by autoTurnOffTooltipMenuReader()
+            menuRButtonEaten := 1
+            r := 1
+         } Else
+            menuRButtonEaten := 0
+      } Else If (wP=0x205)
+      {
+         If menuRButtonEaten
+         {
+            menuRButtonEaten := 0
+            r := 1
+         }
+      }
+   }
+   If (r="")
+      r := DllCall("user32\CallNextHookEx", "UPtr", 0, "Int", nCode, "UPtr", wP, "UPtr", lP, "UPtr")
+   Critical, %prevCrit%
+   Return r
+}
+
+pumpPenMessages() {
+; Checkpoint for the brush loop, which holds Critical: reads the queued WM_POINTER*
+; messages directly for their side effect on penPressureRaw, then hands each one to
+; DefWindowProc so Windows keeps promoting the pen input to the legacy mouse
+; messages [see the note in WM_PENpressure]. DefWindowProc is the API that performs
+; the promotion, so calling it is what the window procedure would have done with
+; these numbers anyway. The reader touches no Critical state, so the caller's
+; setting survives untouched.
+; RULE: never DispatchMessage from a checkpoint inside a Critical loop. Dispatching
+; runs the window procedure, and for a monitored number GuiWindowProc launches the
+; OnMessage thread even under Critical [MsgMonitor gates on INTERRUPTIBLE_IN_EMERGENCY
+; only] - and every launch resets the interpreter's peek clock [mLastPeekTime]. A pen
+; streams WM_POINTERUPDATE every few ms, so the loop's 16 ms message check never came
+; due, the promoted WM_LBUTTONUP stayed queued and the thread-synchronous
+; GetKeyState("LButton") kept reporting the button down: the brush went on painting
+; along the hover path for as long as the lifted pen kept moving [2026-09-02].
+   If (hasPenPressureAPI!=1)
+      Return
+
+   VarSetCapacity(msgu, 48, 0)
+   Loop, 20
+   {
+      If !DllCall("user32\PeekMessageW", "UPtr", &msgu, "UPtr", 0, "UInt", 0x0245, "UInt", 0x024A, "UInt", 1)
+         Break
+      mhwnd := NumGet(msgu, 0, "UPtr")
+      mnum := NumGet(msgu, A_PtrSize, "UInt")
+      mwp := NumGet(msgu, 2*A_PtrSize, "UPtr")
+      mlp := NumGet(msgu, 3*A_PtrSize, "UPtr")
+      readPenPointerMsg(mwp, mnum)
+      If mhwnd
+         DllCall("user32\DefWindowProcW", "UPtr", mhwnd, "UInt", mnum, "UPtr", mwp, "UPtr", mlp, "UPtr")
+   }
 }
 
 updateWindowColor() {
   Sleep, 1
-  ; WindowBgrColor := MainExe.ahkgetvar.WindowBgrColor
-  Gui, 1: Color, %WindowBgrColor%
+  ; WindowBgrColor := WindowBgrColor
+  Gui, PVwin: Color, %WindowBgrColor%
 }
 
 destroyAllGUIs() {
-  Gui, 1: Destroy
-  Gui, 2: Destroy
-  Gui, 3: Destroy
-  Gui, 4: Destroy
-  Gui, 5: Destroy
+  Gui, PVwin: Destroy
+  Gui, PVgdiPic: Destroy
+  Gui, PVgdiThumbs: Destroy
+  Gui, PVgdiInfos: Destroy
+  Gui, PVgdiSelect: Destroy
   taskBarUI.clearAll()
   Sleep, 50
 }
@@ -136,86 +659,45 @@ infosUIAbtns(msgu) {
       Return
 
    lastu := !lastu
-   GuiControl, 1:, UIAbtn%lastu%, % msgu
-   Sleep, 1
-   If (WinActive("A")=PVhwnd)
-      GuiControl, 1: Focus, UIAbtn%lastu%
+   GuiControl, PVwin:, UIAbtn%lastu%, % msgu
+   ; Sleep, 1
+   If (WinActive("A")=PVhwnd) ; makes narrator announce the text
+      GuiControl, PVwin: Focus, UIAbtn%lastu%
    prevMsg := msgu
 }
 
-UnregisterTouchWindow(hwnd) {
-      Return DllCall("User32.dll\UnregisterTouchWindow", "UPtr", hwnd)
-}
-
-BuildGUI(params:=0) {
+BuildGUI() {
    Critical, on
-   If !InStr(params, "$")
-   {
-      mustAssignVarz := 1
-      WindowBgrColor := MainExe.ahkgetvar.WindowBgrColor
-      isAlwaysOnTop := MainExe.ahkgetvar.isAlwaysOnTop
-      mainCompiledPath := MainExe.ahkgetvar.mainCompiledPath
-      isTitleBarVisible := MainExe.ahkgetvar.isTitleBarVisible
-      TouchScreenMode := MainExe.ahkgetvar.TouchScreenMode
-      ; userAllowWindowDrag := MainExe.ahkgetvar.userAllowWindowDrag
-      mainWinPos := MainExe.ahkgetvar.mainWinPos
-      mainWinSize := MainExe.ahkgetvar.mainWinSize
-      mainWinMaximized := MainExe.ahkgetvar.mainWinMaximized
-   } Else
-   {
-      externObj := StrSplit(params, "$")
-      WindowBgrColor := externObj[1]
-      isAlwaysOnTop := externObj[2]
-      mainCompiledPath := externObj[3]
-      isTitleBarVisible := externObj[4]
-      TouchScreenMode := externObj[5]
-      ; userAllowWindowDrag := externObj[6]
-      mainWinPos := externObj[7]
-      mainWinSize := externObj[8]
-      mainWinMaximized := externObj[9]
-      IMGresizingMode := externObj[10]
-      OSDbgrColor := externObj[11]
-      OSDtextColor := externObj[12]
-      OSDfontSize := externObj[13]
-      PrefsLargeFonts := externObj[14]
-      OSDFontName := externObj[15]
-      FontBolded := externObj[16]
-   }
-
-   RegRead, RegExFilesPattern, %QPVregEntry%, RegExFilesPattern
-   ; setMenusTheme(1)
    calcHUDsize()
    MinGUISize := "+MinSize" A_ScreenWidth//4 "x" A_ScreenHeight//4
    initialWh := "w" A_ScreenWidth//1.7 " h" A_ScreenHeight//1.5
-   ; If !A_IsCompiled
-     Try Menu, Tray, Icon, %mainCompiledPath%\qpv-icon.ico
    Global UIAbtn0, UIAbtn1
-   Gui, 1: Color, %WindowBgrColor%
-   Gui, 1: Margin, 0, 0
-   Gui, 1: -DPIScale +Resize %MinGUISize% +hwndPVhwnd +LastFound +OwnDialogs
-   Gui, 1: Font, s1
-   Gui, 1: Add, Button, x1 y1 w1 h1 vUIAbtn0, Btn-A
-   Gui, 1: Add, Button, x1 y1 w1 h1 vUIAbtn1, Btn-B
-   Gui, 1: Add, Text, x3 y3 w2 h2 BackgroundTrans vOSDmsgsLine hwndhPic11, OSD messages.
-   Gui, 1: Add, Text, x3 y3 w2 h2 BackgroundTrans vPicVscroll hwndhPic5, Vertical scrollbar
-   Gui, 1: Add, Text, x3 y3 w2 h2 BackgroundTrans vPicHscroll hwndhPic6, Horizontal scrollbar
-   Gui, 1: Add, Text, x3 y3 w2 h2 BackgroundTrans vImgInfoBox hwndhPic9, Image information box.
-   Gui, 1: Add, Text, x3 y3 w3 h3 BackgroundTrans vImgNavBox hwndhPic7, Image navigation area.
-   Gui, 1: Add, Text, x3 y3 w2 h2 BackgroundTrans vImgHistoBox hwndhPic8, Image histogram area.
-   Gui, 1: Add, Text, x3 y3 w2 h2 BackgroundTrans vImgAnnoBox hwndhPic10, Image annotations box.
-   Gui, 1: Add, Text, x0 y0 w1 h1 BackgroundTrans vPicOnGui1 hwndhPic0, Previous image
-   Gui, 1: Add, Text, x2 y2 w2 h2 BackgroundTrans vPicOnGui2a hwndhPic1, Zoom in
-   Gui, 1: Add, Text, x2 y2 w2 h2 BackgroundTrans vPicOnGui2b hwndhPic2, Image view. Center.
-   Gui, 1: Add, Text, x2 y2 w2 h2 BackgroundTrans vPicOnGui2c hwndhPic3, Zoom out
-   Gui, 1: Add, Text, x3 y3 w3 h3 BackgroundTrans vPicOnGui3 hwndhPic4, Next image
-   Gui, 1: Add, Button, xp-100 yp-100 w1 h1 Default,a
+   Gui, PVwin: Color, %WindowBgrColor%
+   Gui, PVwin: Margin, 0, 0
+   Gui, PVwin: -DPIScale +Resize %MinGUISize% +hwndPVhwnd +LastFound +OwnDialogs
+   Gui, PVwin: Font, s1
+   Gui, PVwin: Add, Button, x1 y1 w1 h1 vUIAbtn0, Btn-A
+   Gui, PVwin: Add, Button, x1 y1 w1 h1 vUIAbtn1, Btn-B
+   Gui, PVwin: Add, Text, x3 y3 w2 h2 BackgroundTrans vOSDmsgsLine hwndhPic11, OSD messages.
+   Gui, PVwin: Add, Text, x3 y3 w2 h2 BackgroundTrans vPicVscroll hwndhPic5, Vertical scrollbar
+   Gui, PVwin: Add, Text, x3 y3 w2 h2 BackgroundTrans vPicHscroll hwndhPic6, Horizontal scrollbar
+   Gui, PVwin: Add, Text, x3 y3 w2 h2 BackgroundTrans vImgInfoBox hwndhPic9, Image information box.
+   Gui, PVwin: Add, Text, x3 y3 w3 h3 BackgroundTrans vImgNavBox hwndhPic7, Image navigation area.
+   Gui, PVwin: Add, Text, x3 y3 w2 h2 BackgroundTrans vImgHistoBox hwndhPic8, Image histogram area.
+   Gui, PVwin: Add, Text, x3 y3 w2 h2 BackgroundTrans vImgAnnoBox hwndhPic10, Image annotations box.
+   Gui, PVwin: Add, Text, x0 y0 w1 h1 BackgroundTrans vPicOnGui1 hwndhPic0, Previous image
+   Gui, PVwin: Add, Text, x2 y2 w2 h2 BackgroundTrans vPicOnGui2a hwndhPic1, Zoom in
+   Gui, PVwin: Add, Text, x2 y2 w2 h2 BackgroundTrans vPicOnGui2b hwndhPic2, Image view. Center.
+   Gui, PVwin: Add, Text, x2 y2 w2 h2 BackgroundTrans vPicOnGui2c hwndhPic3, Zoom out
+   Gui, PVwin: Add, Text, x3 y3 w3 h3 BackgroundTrans vPicOnGui3 hwndhPic4, Next image
+   Gui, PVwin: Add, Button, xp-100 yp-100 w1 h1 Default,a
    hPicOnGui1 := hPic0
    If (isTitleBarVisible=1)
-      Gui, 1: +Caption
+      Gui, PVwin: +Caption
    Else
-      Gui, 1: -Caption
+      Gui, PVwin: -Caption
 
-   Gui, 1: Show, Maximize Hide Center %initialwh%, %appTitle%
+   Gui, PVwin: Show, Maximize Hide Center %initialwh%, %appTitle%
 
    Try taskBarUI := new taskbarInterface(PVhwnd)
    UnregisterTouchWindow(PVhwnd)
@@ -230,19 +712,6 @@ BuildGUI(params:=0) {
    Sleep, 1
    createGDIinfosWin()
    Sleep, 2
-   updateUIctrl(1)
-   If (mustAssignVarz=1)
-   {
-      MainExe.ahkassign("PVhwnd", PVhwnd)
-      MainExe.ahkassign("hGDIinfosWin", hGDIinfosWin)
-      MainExe.ahkassign("hGDIwin", hGDIwin)
-      MainExe.ahkassign("hGDIthumbsWin", hGDIthumbsWin)
-      MainExe.ahkassign("hGDIselectWin", hGDIselectWin)
-      MainExe.ahkassign("hPicOnGui1", hPicOnGui1)
-      MainExe.ahkassign("winGDIcreated", winGDIcreated)
-      MainExe.ahkassign("ThumbsWinGDIcreated", ThumbsWinGDIcreated)
-   }
-
    WinSet, AlwaysOnTop, % isAlwaysOnTop, ahk_id %PVhwnd%
    Sleep, 1
    WinActivate, ahk_id %PVhwnd%
@@ -253,49 +722,77 @@ BuildGUI(params:=0) {
    ; ToolTip, % mainWinPos "==" mainWinSize "==" mainWinMaximized , , , 2
    If (mainWinMaximized=2 || pX="" || pY="" || sW="" || sH="")
    {
-      repositionWindowCenter(1, PVhwnd, "mouse", appTitle)
-      Sleep, 50
-      Gui, 1: Show, Maximize
+      repositionWindowCenter("PVwin", PVhwnd, "mouse", appTitle)
+      Sleep, 10
+      Gui, PVwin: Show, Maximize
    } Else
    {
-      Gui, 1: Show ; , x%pX% y%pY% w%sW% h%sH%
+      Gui, PVwin: Show ; , x%pX% y%pY% w%sW% h%sH%
       WinMoveZ(PVhwnd, 0, pX, pY, sW, sH)
       Sleep, 2
    }
 
-   r := PVhwnd "|" hGDIinfosWin "|" hGDIwin "|" hGDIthumbsWin "|" hGDIselectWin "|" hPicOnGui1 "|" winGDIcreated "|" ThumbsWinGDIcreated
-   Return r
+   uiUpdateUIctrl(1)
+   Return (PVhwnd && hGDIinfosWin && hGDIwin && hGDIthumbsWin && hGDIselectWin && hPicOnGui1) ? PVhwnd : 0
 }
 
-setMenuBarState(modus, mena:="PVmenu") {
-  Critical, on 
+setMenuBarState(modus, mena:="PVbar") {
+  prevCrit := A_IsCritical
+  Critical, on
   If (showMainMenuBar!=1)
+  {
+     Critical, %prevCrit%
      Return
+  }
 
-  ; causes a lot of flickers
+  hBar := DllCall("user32\GetMenu", "UPtr", PVhwnd, "UPtr")
+  If (!hBar || MenuGetName(hBar)!=mena)
+  {
+     ; the bar is not attached: AHK only records the states, nothing is redrawn
+     Loop, % menuTotalIndex
+     {
+        labelu := menuArray[A_Index, 3]
+        If (menuArray[A_Index, 4]!=modus)
+        {
+           Try Menu, % mena, % modus, % labelu
+           menuArray[A_Index, 4] := modus
+        }
+     }
+     Critical, %prevCrit%
+     Return
+  }
+
+  ; on an attached bar, AHK's Menu command repaints the whole window for each item
+  flags := (modus="Disable") ? 0x403 : 0x400 ; MF_BYPOSITION|MF_GRAYED|MF_DISABLED or MF_BYPOSITION|MF_ENABLED
+  changed := 0
   Loop, % menuTotalIndex
   {
-     labelu := menuArray[A_Index, 3]
-     s := menuArray[A_Index, 4]
-     If (s!=modus)
-     {
-        Try Menu, % mena, % modus, % labelu
-        menuArray[A_Index, 4] := modus
-        Sleep, -1
-     }
+     If (menuArray[A_Index, 4]=modus)
+        Continue
+
+     DllCall("user32\EnableMenuItem", "UPtr", hBar, "UInt", A_Index - 1, "UInt", flags)
+     menuArray[A_Index, 4] := modus
+     changed := 1
   }
-  ; ToolTip, % modus " s=" menuTotalIndex , , , 2
+
+  If changed
+     DllCall("user32\DrawMenuBar", "UPtr", PVhwnd)
+  Critical, %prevCrit%
+}
+
+syncMenuBarState() {
+  actu := (AnyWindowOpen && !imgEditPanelOpened || runningLongOperation=1 || mustCaptureCloneBrush=1 || colorPickerModeNow>=1) ? "Disable" : "Enable"
+  setMenuBarState(actu)
 }
 
 initAppBusyMode() {
-     mustAbandonCurrentOperations := 0
-     userPendingAbortOperations := 0
-     lastCloseInvoked := 0
-     imageLoading := 1
-     runningLongOperation := 1
+     mustAbandonCurrentOperations := userPendingAbortOperations := 0
+     imageLoading := runningLongOperation := 1
      executingCanceableOperation := A_TickCount
+     lastLongOperationStart := A_TickCount
+     lastCloseInvoked := 0
      setTaskbarIconState("anim")
-     ; setMenuBarState("Disable")
+     syncMenuBarState()
 }
 
 setTaskbarIconState(mode) {
@@ -313,72 +810,11 @@ setTaskbarIconState(mode) {
       ; taskBarUI.setTaskbarIconColor("green")
 }
 
-updateUIctrlFromOutside(paramA) {
-    p := StrSplit(paramA, "|")
-    editingSelectionNow := p[1]
-    isAlwaysOnTop := p[2]
-    drawingShapeNow := p[3]
-    IMGresizingMode := p[4]
-    updateUIctrl(0)
-}
-
-isTlbrVertical() {
-; must mirror isTlbrVertical() in quick-picto-viewer.ahk
-    If (TLBRtwoColumns=1 && !isWelcomeScreenu)
-       Return 1
-
-    Return (TLBRverticalAlign=1) ? 1 : 0
-}
-
-detectToolbar(ByRef ToolbarWinW:=0, ByRef ToolbarWinH:=0) {
-; Interface thread twin of adjustCanvas2Toolbar() in quick-picto-viewer.ahk; the two must
-; agree, otherwise the painted viewport and the mouse hit-test controls end up offset
-; differently. Keep both in sync, including the IsWindowVisible() test - this thread runs
-; with DetectHiddenWindows off while the main one has it on, so WinExist() would not match.
-    Static lastX := "", lastY := "", lW, lH
-    If (ShowAdvToolbar!=1 || lockToolbar2Win!=1)
-       Return 0
-
-    thisX := thisY := ""
-    If (hQPVtoolbar && DllCall("IsWindowVisible", "UPtr", hQPVtoolbar))
-       WinGetPos, thisX, thisY, ToolbarWinW, ToolbarWinH, ahk_id %hQPVtoolbar%
-
-    If (!ToolbarWinW || !ToolbarWinH)
-    {
-       ToolbarWinW := lW
-       ToolbarWinH := lH
-    } Else
-    {
-       lW := ToolbarWinW
-       lH := ToolbarWinH
-    }
-
-    If (!ToolbarWinW || !ToolbarWinH)
-       Return 0
-
-    If (thisX="" || thisY="")
-    {
-       ; the toolbar GUI is being destroyed and re-created; bridge the gap
-       If (lastX="" || lastY="")
-          Return 0
-
-       thisX := lastX, thisY := lastY
-    } Else
-    {
-       lastX := thisX   ; kept in SCREEN space; converted to client space just below
-       lastY := thisY
-    }
-
-    JEE_ScreenToClient(PVhwnd, thisX, thisY, cX, cY)
-    tolerance := ToolBarBtnWidth//3 + 5
-    ; ToolTip, % "t=" tolerance "||" cX "|" cY "|" ToolbarWinW "|" hQPVtoolbar , , , 2
-    If (!isInRange(cX, -tolerance, tolerance) || !isInRange(cY, -tolerance, tolerance))
-       Return 0
-
-    Return isTlbrVertical() ? 1 : 2
-}
-
-updateUIctrl(forceThis:=0) {
+uiUpdateUIctrl(forceThis:=0) {
+; Image view: lays out the five screen-reader/hit-test zones [left, top, centre, bottom,
+; right] and the two scrollbar strips over the painted viewport. The viewport is the
+; client area minus the docked toolbar and the layered GDI windows sit at its origin,
+; so every control is placed in PVwin client space as [viewport origin + viewport coords].
    Static prevState
    If (forceThis="kill" || thumbsDisplaying=1 && maxFilesIndex>0)
    {
@@ -386,18 +822,8 @@ updateUIctrl(forceThis:=0) {
       Return
    }
 
-   GetWinClientSize(GuiW, GuiH, PVhwnd, 0)
-   hasTrans := detectToolbar(tW, tH)   ; guards ShowAdvToolbar / lockToolbar2Win itself
-   tX := (hasTrans=1) ? tW : 0
-   tY := (hasTrans=2) ? tH : 0
-   If (hasTrans=1)
-      GuiW -= tW
-   If (hasTrans=2)
-      GuiH -= tH
-
-   If (forceThis=1)
-      editingSelectionNow := MainExe.ahkgetvar.editingSelectionNow
-
+   vpWinClientSize(GuiW, GuiH)      ; the viewport size, exactly as the painters see it
+   uiAccessViewportOrigin(tX, tY)   ; and where it sits inside the PVwin client area
    lastWinStatus := ""
    ctrlW := (editingSelectionNow=1) ? GuiW//8 : GuiW//7
    ctrlH2 := (editingSelectionNow=1) ? GuiH//6 : GuiH//5
@@ -409,24 +835,25 @@ updateUIctrl(forceThis:=0) {
    ctrlX1 := tX + ctrlW
    ctrlX2 := tX + ctrlW + ctrlW2
    calcHUDsize()
-   thisState := "a" GuiW GuiH ctrlW2 ctrlH2 ctrlY3 editingSelectionNow isAlwaysOnTop TouchScreenMode drawingShapeNow IMGresizingMode OSDfontSize imgHUDbaseUnit
+   thisState := "a" GuiW "|" GuiH "|" tX "|" tY "|" ctrlW2 "|" ctrlH2 "|" ctrlY3 "|" editingSelectionNow isAlwaysOnTop TouchScreenMode drawingShapeNow IMGresizingMode "|" OSDfontSize "|" imgHUDbaseUnit
    If (thisState!=prevState)
    {
       k := imgHUDbaseUnit//3 ; the thickness of scrollbars
       WinSet, AlwaysOnTop, % isAlwaysOnTop, ahk_id %PVhwnd%   
-      GuiControl, 1: Move, PicOnGUI1, % "w" ctrlW " h" GuiH " x" tX " y" tY
-      GuiControl, 1: Move, PicOnGUI2a, % "w" ctrlW2 " h" ctrlH2 " x" ctrlX1 " y" tY
-      GuiControl, 1: Move, PicOnGUI2b, % "w" ctrlW2 " h" ctrlH3 " x" ctrlX1 " y" ctrlY1
-      GuiControl, 1: Move, PicOnGUI2c, % "w" ctrlW2 " h" ctrlH2 " x" ctrlX1 " y" ctrlY3
-      GuiControl, 1: Move, PicOnGUI3, % "w" ctrlW " h" GuiH " x" ctrlX2 " y" tY
+      GuiControl, PVwin: Move, PicOnGUI1, % "w" ctrlW " h" GuiH " x" tX " y" tY
+      GuiControl, PVwin: Move, PicOnGUI2a, % "w" ctrlW2 " h" ctrlH2 " x" ctrlX1 " y" tY
+      GuiControl, PVwin: Move, PicOnGUI2b, % "w" ctrlW2 " h" ctrlH3 " x" ctrlX1 " y" ctrlY1
+      GuiControl, PVwin: Move, PicOnGUI2c, % "w" ctrlW2 " h" ctrlH2 " x" ctrlX1 " y" ctrlY3
+      GuiControl, PVwin: Move, PicOnGUI3, % "w" ctrlW " h" GuiH " x" ctrlX2 " y" tY
       If (IMGresizingMode=4)
       {
-         GuiControl, 1: Move, picVscroll, % "w" k " h" GuiH " x" GuiW - k + tX " y" tY
-         GuiControl, 1: Move, picHscroll, % "w" GuiW " h" k " x " tX " y" GuiH - k + tY
+         ; the painter keeps both scrollbars at the far edges whatever the mirroring
+         GuiControl, PVwin: Move, picVscroll, % "w" k " h" GuiH " x" tX + GuiW - k " y" tY
+         GuiControl, PVwin: Move, picHscroll, % "w" GuiW " h" k " x" tX " y" tY + GuiH - k
       } Else
       {
-         GuiControl, 1: Move, picVscroll, w1 h1 x1 y1
-         GuiControl, 1: Move, picHscroll, w1 h1 x1 y1
+         GuiControl, PVwin: Move, picVscroll, w1 h1 x1 y1
+         GuiControl, PVwin: Move, picHscroll, w1 h1 x1 y1
       }
       uiAccessImgViewSetUIlabels()
       prevState := thisState
@@ -434,69 +861,59 @@ updateUIctrl(forceThis:=0) {
    }
 }
 
-calcHUDsize() {
-   imgHUDbaseUnit := (PrefsLargeFonts=1) ? Round(OSDfontSize*2.5) : Round(OSDfontSize*2)
+uiAccessViewportOrigin(ByRef oX, ByRef oY) {
+   hasTrans := adjustCanvas2Toolbar()
+   oX := (hasTrans=1) ? ToolbarWinW : 0
+   oY := (hasTrans=2) ? ToolbarWinH : 0
 }
 
 uiAccessUpdateHistoBox(msgu, tW, tH, tX, tY) {
    If (msgu="hide" || !tW || !tH)
    {
-      GuiControl, 1: Move, ImgHistoBox, x1 y1 w1 h1
+      GuiControl, PVwin: Move, ImgHistoBox, x1 y1 w1 h1
       Return
    }
 
    msgu := StrReplace(msgu, "`n", ".`n")
    msgu := StrReplace(msgu, " | ", ".`n")
-   Gui, 1: Default
-   GuiControl, 1:, ImgHistoBox, % "Image histogram box:`nGraph focus: " msgu "`nClick to cycle modes. Right-click for histogram options."
-   GuiControl, 1: Move, ImgHistoBox, % " x" tX " y" tY " w" tW " h" tH 
+   GuiControl, PVwin:, ImgHistoBox, % "Image histogram box:`nGraph focus: " msgu "`nClick to cycle modes. Right-click for histogram options."
+   GuiControl, PVwin: Move, ImgHistoBox, % " x" tX " y" tY " w" tW " h" tH 
 }
 
 uiAccessUpdateAnnoBox(msgu, tW, tH, tX, tY) {
    If (msgu="hide" || !tW || !tH || msgu="")
    {
-      GuiControl, 1: Move, ImgAnnoBox, x1 y1 w1 h1
+      GuiControl, PVwin: Move, ImgAnnoBox, x1 y1 w1 h1
       Return
    }
 
-   Gui, 1: Default
-   GuiControl, 1:, ImgAnnoBox, % "Image caption:`n" msgu "`nThis viewport area is click-through. The action performed on click will be that as if this box is not visible."
-   GuiControl, 1: Move, ImgAnnoBox, % " x" tX " y" tY " w" tW " h" tH 
+   GuiControl, PVwin:, ImgAnnoBox, % "Image caption:`n" msgu "`nThis viewport area is click-through. The action performed on click will be that as if this box is not visible."
+   GuiControl, PVwin: Move, ImgAnnoBox, % " x" tX " y" tY " w" tW " h" tH 
 }
 
 uiAccessUpdateNavBox(msgu, tW, tH, tX, tY) {
    If (msgu="hide" || !tW || !tH)
    {
-      GuiControl, 1: Move, ImgNavBox, x1 y1 w1 h1
+      GuiControl, PVwin: Move, ImgNavBox, x1 y1 w1 h1
       Return
    }
 
-   Gui, 1: Default
-   GuiControl, 1:, ImgNavBox, % msgu
-   GuiControl, 1: Move, ImgNavBox, % " x" tX " y" tY " w" tW " h" tH 
+   GuiControl, PVwin:, ImgNavBox, % msgu
+   GuiControl, PVwin: Move, ImgNavBox, % " x" tX " y" tY " w" tW " h" tH 
 }
 
-uiAccessUpdateInfoBox(msgu, tW, tH, flipV, flipH, bonusX:=0, bonusY:=0, scrollX:=0, scrollY:=0) {
+uiAccessUpdateInfoBox(msgu, tW, tH, tX, tY) {
+; tX/tY: PVwin client coordinates of the painted box, computed by drawinfoBox() like the
+; nav/histogram/caption boxes do [mirroring and the docked toolbar already applied].
    If (msgu="hide" || !tW || !tH)
    {
-      GuiControl, 1: Move, ImgInfoBox, x1 y1 w1 h1
+      GuiControl, PVwin: Move, ImgInfoBox, x1 y1 w1 h1
       Return
    }
 
    msgu := "Info-box. Image in view:`n" StrReplace(msgu, "`n", ".`n") ".`nThis viewport area is click-through."
-   Gui, 1: Default
-   GuiControl, 1:, ImgInfoBox, % msgu
-   GetClientSize(GuiW, GuiH, PVhwnd)
-   tX := (flipH=1 && thumbsDisplaying!=1) ? GuiW - tW : 0
-   tY := (flipV=1 && thumbsDisplaying!=1) ? GuiH - tH : 0
-   If (flipH!=1 || thumbsDisplaying=1)
-      tX += Round(bonusX)
-   If (flipV!=1 || thumbsDisplaying=1)
-      tY += Round(bonusY)
-
-   tX -= Round(scrollX)
-   tY -= Round(scrollY)
-   GuiControl, 1: Move, ImgInfoBox, % " x" tX " y" tY " w" tW " h" tH 
+   GuiControl, PVwin:, ImgInfoBox, % msgu
+   GuiControl, PVwin: Move, ImgInfoBox, % " x" Round(tX) " y" Round(tY) " w" Round(tW) " h" Round(tH)
 }
 
 uiAccessWelcomeView() {
@@ -513,37 +930,48 @@ uiAccessWelcomeView() {
 
    runz++
    ; ToolTip, % runz "=p" , , , 2
-   updateUIctrl()
+   uiUpdateUIctrl()
    uiAccessUpdateHistoBox("hide", 1, 1, 0, 0)
    uiAccessUpdateInfoBox("hide", 1, 1, 0, 0)
    uiAccessUpdateNavBox("hide", 1, 1, 0, 0)
    uiAccessUpdateAnnoBox("hide", 1, 1, 0, 0)
-   Gui, 1: Default
-   GuiControl, 1:, PicOnGUI1, % msgu
-   GuiControl, 1:, PicOnGUI2a, % msgu
-   GuiControl, 1:, PicOnGUI2b, % msgu
-   GuiControl, 1:, PicOnGUI2c, % msgu
-   GuiControl, 1:, PicOnGUI3, % msgu
-   GuiControl, 1: Move, picVscroll, w1 h1 x1 y1
-   GuiControl, 1: Move, picHscroll, w1 h1 x1 y1
-   updateUIctrl("kill")
+   GuiControl, PVwin:, PicOnGUI1, % msgu
+   GuiControl, PVwin:, PicOnGUI2a, % msgu
+   GuiControl, PVwin:, PicOnGUI2b, % msgu
+   GuiControl, PVwin:, PicOnGUI2c, % msgu
+   GuiControl, PVwin:, PicOnGUI3, % msgu
+   GuiControl, PVwin: Move, picVscroll, w1 h1 x1 y1
+   GuiControl, PVwin: Move, picHscroll, w1 h1 x1 y1
+   uiUpdateUIctrl("kill")
    lastInvoked := A_TickCount
 }
 
 uiAccessImgViewSetUIlabels() {
-   Gui, 1: Default
    zr := (IMGresizingMode=4) ? " Hold the Space key plus left-click and drag to pan the image. Use the mouse wheel to change the zoom level." : " Use Control + mouse wheel to change the image zoom level."
-   If (drawingShapeNow=1 || AnyWindowOpen)
+   If (drawingShapeNow=1 || AnyWindowOpen || slideShowRunning=1)
    {
-      msgu := AnyWindowOpen ? "Image view. A panel window is opened. " : "Image view. Drawing vector shape mode is activated. " zr " Press Escape to cancel. Press Enter to accept defined path or modifications. Swipe gestures are not allowed."
-      If (imgEditPanelOpened=1)
-         msgu := "Image view. An image editing live tool is currently in use. " zr " Swipe gestures are not allowed."
+      If (slideShowRunning=1)
+      {
+         msgu := "Slideshow is running. Direction: " DefineSlideShowType() ". Speed: " DefineSlidesRate() "."
+         If (slidesFXrandomize=1)
+            msgu .= "`nViewport colour effects are randomized for each image."
+ 
+         If (skipSeenImageSlides=1)
+            msgu .= "`nAlready seen images will be skipped."
 
-      GuiControl, 1:, PicOnGUI1, % msgu
-      GuiControl, 1:, PicOnGUI2a, % msgu
-      GuiControl, 1:, PicOnGUI2b, % msgu
-      GuiControl, 1:, PicOnGUI2c, % msgu
-      GuiControl, 1:, PicOnGUI3, % msgu
+         msgu .= "`nPress Escape or click to stop the slideshow."
+      } Else
+      {
+         msgu := AnyWindowOpen ? "Image view. A panel window is opened. " : "Image view. Drawing vector shape mode is activated. " zr " Press Escape to cancel. Press Enter to accept defined path or modifications. Swipe gestures are not allowed."
+         If (imgEditPanelOpened=1)
+            msgu := "Image view. An image editing live tool is currently in use. " zr " Swipe gestures are not allowed."
+      }
+
+      GuiControl, PVwin:, PicOnGUI1, % msgu
+      GuiControl, PVwin:, PicOnGUI2a, % msgu
+      GuiControl, PVwin:, PicOnGUI2b, % msgu
+      GuiControl, PVwin:, PicOnGUI2c, % msgu
+      GuiControl, PVwin:, PicOnGUI3, % msgu
       Return
    }
 
@@ -560,24 +988,24 @@ uiAccessImgViewSetUIlabels() {
             msgu .= fr
       }
 
-      GuiControl, 1:, PicOnGUI1, % msgu
+      GuiControl, PVwin:, PicOnGUI1, % msgu
       msgu := "Image view. Top. Click to zoom in. Swipe gestures allowed." zr 
       If (editingSelectionNow!=1)
          msgu .= dr
 
-      GuiControl, 1:, PicOnGUI2a, % msgu
+      GuiControl, PVwin:, PicOnGUI2a, % msgu
       msgu := "Image view. Center. Double-click to toggle view mode in this area. " zr dr
       If (editingSelectionNow=1)
          msgu := "Image view. " dr zr
       If (IMGresizingMode=4)
          msgu .= fr
 
-      GuiControl, 1:, PicOnGUI2b, % msgu
+      GuiControl, PVwin:, PicOnGUI2b, % msgu
       msgu := "Image view. Bottom. Click to zoom out. Swipe gestures allowed." zr
       If (editingSelectionNow!=1)
          msgu .= dr
 
-      GuiControl, 1:, PicOnGUI2c, % msgu
+      GuiControl, PVwin:, PicOnGUI2c, % msgu
       msgu := "Image view. Right. Click for next image. Swipe gestures allowed." zr dr
       If (editingSelectionNow=1)
       {
@@ -586,31 +1014,33 @@ uiAccessImgViewSetUIlabels() {
             msgu .= fr
       }
 
-      GuiControl, 1:, PicOnGUI3, % msgu
+      GuiControl, PVwin:, PicOnGUI3, % msgu
    } Else
    {
       zr := (IMGresizingMode=4) ? " Left-click outside selection area and drag to pan the image. Use the mouse wheel to change the zoom level." : " Use Control + mouse wheel to change the image zoom level."
       dr := (editingSelectionNow=1) ? "Double click outside selection area to deactivate it." : "Double-click anywhere to toggle view mode. Press Shift + Left-Click anywhere to create a new selection area. "
       msgu := "Image view. " dr zr
-      GuiControl, 1:, PicOnGUI1, % msgu
-      GuiControl, 1:, PicOnGUI2a, % msgu
-      GuiControl, 1:, PicOnGUI2b, % msgu
-      GuiControl, 1:, PicOnGUI2c, % msgu
-      GuiControl, 1:, PicOnGUI3, % msgu
+      GuiControl, PVwin:, PicOnGUI1, % msgu
+      GuiControl, PVwin:, PicOnGUI2a, % msgu
+      GuiControl, PVwin:, PicOnGUI2b, % msgu
+      GuiControl, PVwin:, PicOnGUI2c, % msgu
+      GuiControl, PVwin:, PicOnGUI3, % msgu
    }
 }
 
 uiAccessUpdateOSDmsg(stringu, tW, tH) {
+; the OSD message strip: full viewport width along its top edge, tH tall [showTOOLtip() paints the
+; message box at the viewport origin, below the optional progress bar]
     If (stringu="-" || !tW || !tH)
     {
-       GuiControl, 1: Move, OSDmsgsLine, x1 y1 w1 h1
+       GuiControl, PVwin: Move, OSDmsgsLine, x1 y1 w1 h1
        Return
     }
 
-    Gui, 1: Default
-    GetClientSize(GuiW, GuiH, PVhwnd)
-    GuiControl, 1:, OSDmsgsLine, % "OSD: " stringu
-    GuiControl, 1: Move, OSDmsgsLine, % " x1 y1 w" GuiW " h" tH 
+    vpWinClientSize(GuiW, GuiH)
+    uiAccessViewportOrigin(oX, oY)
+    GuiControl, PVwin:, OSDmsgsLine, % "OSD: " stringu
+    GuiControl, PVwin: Move, OSDmsgsLine, % " x" oX " y" oY " w" GuiW " h" Round(tH)
 }
 
 uiAccessUpdateUiStatusBar(stringu:=0, heightu:=0, mustResize:=0, infos:=0, fntSize:="n", itemz:="n") {
@@ -632,74 +1062,78 @@ uiAccessUpdateUiStatusBar(stringu:=0, heightu:=0, mustResize:=0, infos:=0, fntSi
    } Else If (mustResize="list")
    {
       thumbsDisplaying := 1
-      GetClientSize(GuiW, GuiH, PVhwnd)
-      thisState := "a" mustResize GuiW GuiH heightu imgHUDbaseUnit
-      If (thisState!=prevState)
-      {
-         k := imgHUDbaseUnit//3 ; the thickness of scrollbars
-         GuiControl, 1: Move, picVscroll, % "w" k " h" GuiH " x" GuiW - k " y0"
-         GuiControl, 1: Move, PicOnGUI1, % "w" GuiW " h" GuiH - heightu
-         GuiControl, 1: Move, PicOnGUI2a, % "w" GuiW - heightu//2 " h" heightu " x1 y" GuiH - heightu
-         GuiControl, 1: Move, PicOnGUI2b, w1 h1 x1 y1
-         GuiControl, 1: Move, PicOnGUI2c, w1 h1 x1 y1
-         GuiControl, 1: Move, PicOnGUI3, w1 h1 x1 y1
-         GuiControl, 1: Move, picHscroll, w1 h1 x1 y1
-         prevState := thisState
-      }
-
-      GuiControl, 1:, PicOnGUI1, Files list container
-      GuiControl, 1:, PicOnGUI2a, Status bar
+      uiAccessListViewLayout(heightu, prevState)
+      GuiControl, PVwin:, PicOnGUI1, Files list container
+      GuiControl, PVwin:, PicOnGUI2a, Status bar
       uiAccessUpdateHistoBox("hide", 1, 1, 0, 0)
       uiAccessUpdateAnnoBox("hide", 1, 1, 0, 0)
-      updateUIctrl("kill")
+      uiUpdateUIctrl("kill")
    } Else If (mustResize="image")
    {
       thumbsDisplaying := 0
       prevState := mustResize
-      updateUIctrl()
+      uiUpdateUIctrl()
    } Else If (stringu && heightu)
    {
-      updateUIctrl("kill")
-      prevState := mustResize
-      GetClientSize(GuiW, GuiH, PVhwnd)
-      GuiControl, 1: Move, PicOnGUI1, % "w" GuiW " h" GuiH - heightu
-      GuiControl, 1: Move, PicOnGUI2a, % "w" GuiW - heightu//2 " h" heightu " x1 y" GuiH - heightu
+      uiUpdateUIctrl("kill")
+      uiAccessListViewLayout(heightu, prevState)
       stringu := StrReplace(stringu, " | ", "`n")
-      GuiControl, 1:, PicOnGUI2a, % "Status bar:`n" stringu
+      GuiControl, PVwin:, PicOnGUI2a, % "Status bar:`n" stringu
       lastWinStatus := stringu
-      GuiControl, 1:, PicOnGUI1, % infos
+      GuiControl, PVwin:, PicOnGUI1, % infos
    }
+}
+
+uiAccessListViewLayout(heightu, ByRef prevState) {
+; Thumbnails/list view: the files list container fills the viewport above the status bar,
+; the status bar [heightu tall, ThumbsStatusBarH] runs along the bottom edge and the list
+; scrollbar down the right edge - the same three regions thumbsListClickResponder() tests
+; in viewport coordinates. Everything is shifted by the viewport origin:
+; the list view is painted into a layered window that sits next to [or below] the docked toolbar.
+   vpWinClientSize(GuiW, GuiH)
+   uiAccessViewportOrigin(oX, oY)
+   thisState := "list|" GuiW "|" GuiH "|" heightu "|" imgHUDbaseUnit "|" oX "|" oY
+   If (thisState=prevState)
+      Return
+
+   k := imgHUDbaseUnit//3 ; the thickness of scrollbars
+   GuiControl, PVwin: Move, picVscroll, % "w" k " h" GuiH " x" oX + GuiW - k " y" oY
+   GuiControl, PVwin: Move, PicOnGUI1, % "w" GuiW " h" GuiH - heightu " x" oX " y" oY
+   GuiControl, PVwin: Move, PicOnGUI2a, % "w" GuiW - k " h" heightu " x" oX " y" oY + GuiH - heightu
+   GuiControl, PVwin: Move, PicOnGUI2b, w1 h1 x1 y1
+   GuiControl, PVwin: Move, PicOnGUI2c, w1 h1 x1 y1
+   GuiControl, PVwin: Move, PicOnGUI3, w1 h1 x1 y1
+   GuiControl, PVwin: Move, picHscroll, w1 h1 x1 y1
+   prevState := thisState
 }
 
 createGDIwin() {
    Critical, on
    ; WinGetPos, , , mainW, mainH, ahk_id %PVhwnd%
-   Gui, 2: -DPIScale +E0x20 +Disabled -Caption +E0x80000 +hwndhGDIwin +Owner1
-   Gui, 2: Show, NoActivate, %appTitle%: Picture container
+   Gui, PVgdiPic: -DPIScale +E0x20 +Disabled -Caption +E0x80000 +hwndhGDIwin +OwnerPVwin
+   Gui, PVgdiPic: Show, NoActivate, %appTitle%: Picture container
    If (A_OSVersion!="WIN_7")
       SetParentID(PVhwnd, hGDIwin)
 
    UnregisterTouchWindow(hGDIwin)
-   winGDIcreated := 1
 }
 
 createGDIwinThumbs() {
    Critical, on
 
-   Gui, 3: -DPIScale +E0x20 +Disabled -Caption +E0x80000 +hwndhGDIthumbsWin +Owner1
-   Gui, 3: Show, NoActivate, %appTitle%: Thumbnails container
+   Gui, PVgdiThumbs: -DPIScale +E0x20 +Disabled -Caption +E0x80000 +hwndhGDIthumbsWin +OwnerPVwin
+   Gui, PVgdiThumbs: Show, NoActivate, %appTitle%: Thumbnails container
    If (A_OSVersion!="WIN_7")
       SetParentID(PVhwnd, hGDIthumbsWin)
 
    UnregisterTouchWindow(hGDIthumbsWin)
-   ThumbsWinGDIcreated := 1
 }
 
 createGDIinfosWin() {
    Critical, on
 
-   Gui, 4: -DPIScale +E0x20 +Disabled -Caption +E0x80000 +hwndhGDIinfosWin +Owner1
-   Gui, 4: Show, NoActivate, %appTitle%: Infos container
+   Gui, PVgdiInfos: -DPIScale +E0x20 +Disabled -Caption +E0x80000 +hwndhGDIinfosWin +OwnerPVwin
+   Gui, PVgdiInfos: Show, NoActivate, %appTitle%: Infos container
    If (A_OSVersion!="WIN_7")
       SetParentID(PVhwnd, hGDIinfosWin)
    UnregisterTouchWindow(hGDIinfosWin)
@@ -708,130 +1142,24 @@ createGDIinfosWin() {
 createGDIselectorWin() {
    Critical, on
 
-   Gui, 5: -DPIScale +E0x20 +Disabled -Caption +E0x80000 +hwndhGDIselectWin +Owner1
-   Gui, 5: Show, NoActivate, %appTitle%: Selector container
+   Gui, PVgdiSelect: -DPIScale +E0x20 +Disabled -Caption +E0x80000 +hwndhGDIselectWin +OwnerPVwin
+   Gui, PVgdiSelect: Show, NoActivate, %appTitle%: Selector container
    If (A_OSVersion!="WIN_7")
       SetParentID(PVhwnd, hGDIselectWin)
    UnregisterTouchWindow(hGDIselectWin)
 }
 
-PanelOpenCloseEvent(a) {
-    b := StrSplit(a, "|")
-    panelWinCollapsed := b[1]
-    liveDrawingBrushTool := b[2]
-    imgEditPanelOpened := b[3]
-    AnyWindowOpen := b[4]
-    hSetWinGui := b[5]
-    editingSelectionNow := b[6]
-    maxFilesIndex := b[7]
-    UserMemBMP := b[8]
-    undoLevelsRecorded := b[9]
-    currentFilesListModified := b[10]
-    lastOtherWinClose := b[11]
-    IMGresizingMode := b[12]
-    thumbsDisplaying := b[13]
-    updateUIctrl()
-    uiAccessImgViewSetUIlabels()
-}
-
-SetParentID(Window_ID, theOther) {
-   Return DllCall("SetParent", "uint", theOther, "uint", Window_ID) ; success = handle to previous parent, failure =null 
-}
-
-miniGDIupdater() {
-   updateUIctrl(0)
-   MainExe.ahkPostFunction("GuiGDIupdaterResize", PrevGuiSizeEvent)
-}
-
-msgBoxWrapper(winTitle, msg, buttonz:=0, defaultBTN:=1, iconz:=0, modality:=0, optionz:=0) {
-   ; Buttonz options:
-   ; 0 = OK (that is, only an OK button is displayed)
-   ; 1 = OK/Cancel
-   ; 2 = Abort/Retry/Ignore
-   ; 3 - Yes/No/Cancel
-   ; 4 = Yes/No
-   ; 5 = Retry/Cancel
-   ; 6 = Cancel/Try Again/Continue
-
-   ; Iconz options:
-   ; 16 = Icon Hand (stop/error)
-   ; 32 = Icon Question
-   ; 48 = Icon Exclamation
-   ; 64 = Icon Asterisk (info)
-
-   ; Modality options:
-   ; 4096 = System Modal (always on top)
-   ; 8192 = Task Modal
-   ; 262144 = Always-on-top (style WS_EX_TOPMOST - like System Modal but omits title bar icon)
-
-   If (defaultBTN=2)
-      defaultBTN := 255
-   Else If (defaultBTN=3)
-      defaultBTN := 512
-   Else
-      defaultBTN := 0
-
-   If (iconz=1 || iconz="hand" || iconz="error" || iconz="stop")
-      iconz := 16
-   Else If (iconz=2 || iconz="question")
-      iconz := 32
-   Else If (iconz=3 || iconz="exclamation")
-      iconz := 48
-   Else If (iconz=4 || iconz="info")
-      iconz := 64
-   Else
-      iconz := 0
-
-   theseOptionz := buttonz + iconz + defaultBTN + modality
-   If optionz
-      theseOptionz := optionz
-
-   Gui, 1: +OwnDialogs
-   MsgBox, % theseOptionz, % winTitle, % msg
-   IfMsgBox, Yes
-        r := "Yes"
-   IfMsgBox, No
-        r := "No"
-   IfMsgBox, OK
-        r := "OK"
-   IfMsgBox, Cancel
-        r := "Cancel"
-   IfMsgBox, Abort
-        r := "Abort"
-   IfMsgBox, Ignore
-        r := "Ignore"
-   IfMsgBox, Retry
-        r := "Retry"
-   IfMsgBox, Continue
-        r := "Continue"
-   IfMsgBox, TryAgain
-        r := "TryAgain"
-
-   If (!AnyWindowOpen && !InStr(msg, "quit") && !InStr(msg, "exit"))
-      lastOtherWinClose := A_TickCount
-
-   ; addJournalEntry("DIALOG BOX: " msg "`n`nUser answered: " r)
-   Return r
-}
-
-addJournalEntry(msg) {
-   If (!runningLongOperation && !imageLoading)
-      MainExe.ahkPostFunction(A_ThisFunc, msg)
-}
-
 WM_MOUSEWHEEL(wParam, lParam, msg, hwnd) {
+   Static lastInvoked := 1
    isOkay := (whileLoopExec=1 || runningLongOperation=1 || imageLoading=1 && animGIFplaying!=1) ? 0 : 1
-   If !isOkay
+   If !isOkay || (A_TickCount - lastInvoked<70)
       Return 0
 
    If preventSillyGui(A_Gui)
       Return
 
-   If (slideShowRunning=1 || animGIFplaying=1)
-   {
-      turnOffSlideshow()
+   If stopGifORslidesPlayback(1)
       Return 0
-   }
 
    prefix := ""
    prefix .= (wParam & 4) ? "+" : "" ; shift
@@ -840,15 +1168,13 @@ WM_MOUSEWHEEL(wParam, lParam, msg, hwnd) {
    ; HI := (Value >> 16) & 0xFFFF
    ; LO := Value & 0xFFFF
    mouseData := (wParam >> 16)      ; return the HIWORD -  high-order word 
-   ; TulTip(" == ", result, resultA, resultB, resultC, resultD, resultE)
-   ; stepping := Round(Abs(mouseData) / 120)
-   ; ToolTip, % prefix , , , 2
    If (msg=526) ; horizontal mouse wheel
       direction := (mouseData>0 && mouseData<51234) ? "Right" : "Left"
    Else
       direction := (mouseData>0 && mouseData<51234) ? "WheelUp" : "WheelDown"
 
-   MainExe.ahkPostFunction("KeyboardResponder", prefix direction, PVhwnd, 0)
+   QPV_post("KeyboardResponder", prefix direction, PVhwnd, 0)
+   lastInvoked := A_TickCount
    Return 0
 }
 
@@ -857,596 +1183,16 @@ preventSillyGui(thisGui) {
   Return r
 }
 
-WM_LBUTTONDOWN(wP, lP, msg, hwnd) {
-    Static lastInvoked := 1
-    If TestDraggableWindow()
-       Return
-
-    pp := 0
-    thisWin := isVarEqualTo(WinActive("A"), PVhwnd, hGDIwin, hGDIthumbsWin, hGDIinfosWin, hGDIselectWin)
-    If (preventSillyGui(A_Gui) || !thisWin)
-       Return
-
-    ; If (runningLongOperation=1 || imageLoading=1 || whileLoopExec=1)
-    ;    Return
- 
-    isOkay := (whileLoopExec=1 || runningLongOperation=1 || imageLoading=1 && animGIFplaying!=1) ? 0 : 1
-    If (A_TickCount - lastSwipeZeitGesture<350)
-       pp := 0
-    Else If ((drawingShapeNow=1 && doNormalCursor=0 || liveDrawingBrushTool=1 || AnyWindowOpen=66 && FloodFillSelectionAdj=0) && (thisWin=1 && isOkay=1))
-       pp := 1
-
-    If ((A_TickCount - scriptStartTime<500) || (A_TickCount - lastWinDrag<400) || (A_TickCount - lastDoubleClickZeit<400) && pp=1)
-       Return 0
-
-    LbtnDwn := 1
-    lastInvoked := A_TickCount
-    lastALclickX := lastLclickX := lP & 0xFFFF
-    lastALclickY := lastLclickY := lP >> 16
-    If detectToolbar()
-    {
-       whichWin := (thumbsDisplaying=1) ? hGDIthumbsWin : hGDIwin
-       JEE_ClientToScreen(PVhwnd, lastLclickX, lastLclickY, mXo, mYo)
-       JEE_ScreenToClient(whichWin, mXo, mYo, lastALclickX, lastALclickY)
-    }
-
-    If (mouseToolTipWinCreated=1)
-       mouseTurnOFFtooltip()
-
-    SetTimer, ResetLbtn, -55
-    ; ToolTip, % OutputVarControl "|" hFlyBtn1 , , , 2
-    isOkay := (whileLoopExec=1 || runningLongOperation=1 || imageLoading=1) ? 0 : 1
-    If (runningLongOperation=1 && (A_TickCount - executingCanceableOperation > 900) && slideShowRunning!=1 && animGIFplaying!=1)
-       askAboutStoppingOperations()
-    Else If (slideShowRunning=1 || animGIFplaying=1)
-       turnOffSlideshow()
-    Else If isOkay
-       WinClickAction()
-    Return 0
-}
-
-WM_LBUTTONUP(wP, lP, msg, hwnd) {
-    If (statusBarTooltipVisible=1)
-       mouseTurnOFFtooltip()
-
-    LbtnDwn := 0
-    colorPickerMustEnd := 1
-    If (menusflyOutVisible=1)
-    {
-       MouseGetPos, , , OutputVarWin, hwnd, 2
-       If isVarEqualTo(hwnd, hFlyBtn1, hFlyBtn2, hFlyBtn3)
-          Gui, MclickH: Destroy
-
-       If (hwnd=hFlyBtn1)
-          ; testPDFloader()
-          PanelQuickSearchMenuOptions()
-       Else If (hwnd=hFlyBtn2)
-          toggleAppToolbar()
-       Else If (hwnd=hFlyBtn3)
-          ToggleMenuBaru()
-    }
-    Return 0
-}
-
-WM_MBUTTONDOWN(wP, lP, msg, hwnd) {
-    If (A_TickCount - scriptStartTime<500)
-       Return 0
-
-    If (statusBarTooltipVisible=1)
-       mouseTurnOFFtooltip()
-
-    colorPickerMustEnd := -1
-    If preventSillyGui(A_Gui)
-       Return
-
-    If (mouseToolTipWinCreated=1)
-       mouseTurnOFFtooltip()
-
-    LbtnDwn := 0
-    canCancelImageLoad := 4
-    If (slideShowRunning=1 || animGIFplaying=1)
-    {
-       turnOffSlideshow()
-       Return 0
-    }
-
-    mX := lP & 0xFFFF
-    mY := lP >> 16
-    If detectToolbar()
-    {
-       whichWin := (thumbsDisplaying=1) ? hGDIthumbsWin : hGDIwin
-       JEE_ClientToScreen(PVhwnd, mX, mY, mXo, mYo)
-       JEE_ScreenToClient(whichWin, mXo, mYo, mX, mY)
-    }
-
-    isOkay := (whileLoopExec=1 || runningLongOperation=1 || imageLoading=1) ? 0 : 1
-    If (drawingShapeNow=1)
-       sendWinClickAct("remClick", "n", mX, mY)
-    Else If (imgEditPanelOpened=1 && AnyWindowOpen)
-       MainExe.ahkPostFunction("toggleImgEditPanelWindow")
-    Else If (runningLongOperation=1 && (A_TickCount - executingCanceableOperation > 900))
-       askAboutStoppingOperations()
-    Else If (!AnyWindowOpen && isOkay)
-       MainExe.ahkPostFunction("ToggleThumbsMode")
-    Return 0
-}
-
-WM_LBUTTON_DBL(wP, lP, msg, hwnd) {
-    Static lastInvoked := 1, thisX, thisY
-    LbtnDwn := 0
-    isOkay := (whileLoopExec=1 || runningLongOperation=1 || imageLoading=1 && animGIFplaying!=1) ? 0 : 1
-    thisWin := isVarEqualTo(WinActive("A"), PVhwnd, hGDIwin, hGDIthumbsWin, hGDIinfosWin, hGDIselectWin)
-    oX := mX := lP & 0xFFFF
-    oY := mY := lP >> 16
-    If (!thisX || !thisY || (A_TickCount - lastInvoked>500))
-       mm := 0
-    Else
-       mm := isDotInRect(mX, mY, 15, 15, thisX, thisY, 1)
-
-    thisX := mX, thisY := mY
-    If ((drawingShapeNow=1 && doNormalCursor=0 || liveDrawingBrushTool=1 || AnyWindowOpen=66 && FloodFillSelectionAdj=0) && (thisWin=1 && isOkay=1 && mm=1))
-    {
-       If detectToolbar()
-       {
-          whichWin := (thumbsDisplaying=1) ? hGDIthumbsWin : hGDIwin
-          JEE_ClientToScreen(PVhwnd, mX, mY, mXo, mYo)
-          JEE_ScreenToClient(whichWin, mXo, mYo, mX, mY)
-       }
-
-       Sleep, 1
-       lastDoubleClickZeit := A_TickCount
-       InitGuiContextMenu(mX, mY, oX, oY)
-       Return 0
-    }
-
-    zz := (A_TickCount - lastSwipeZeitGesture<350) ? 1 : 0
-    If ((A_TickCount - scriptStartTime<500) || !isOkay || (A_TickCount - lastInvoked<350) && zz=0)
-       Return 0
-
-    If (preventSillyGui(A_Gui) || liveDrawingBrushTool=1 || AnyWindowOpen=66 && FloodFillSelectionAdj=0)
-       Return 0
-
-    lastInvoked := A_TickCount
-    lastDoubleClickZeit := A_TickCount
-    If (slideShowRunning=1 || animGIFplaying=1)
-    {
-       turnOffSlideshow()
-       Return 0
-    }
-    ; ToolTip, % "z=" zz , , , 2
-    If (zz=1)
-       WinClickAction()
-    Else If (A_TickCount - lastMouseLeave>350)
-       WinClickAction("DoubleClick")
-
-    Return 0
-}
-
-stopDupesEngineNow() {
-   ; The main thread polls mustAbandonCurrentOperations, but it cannot poll anything while
-   ; it is inside sqlite3_step() waiting for SQLite to sort the duplicate-candidate query -
-   ; which on a large library is where most of the wait is. This thread is the only one
-   ; left able to say stop, and sqlite3_interrupt() is documented as safe to call from
-   ; another thread. A qpvmain.dll too old to export it just sets ErrorLevel.
-   DllCall("qpvmain.dll\dupesEngineCancel", "int")
-}
-
-askAboutStoppingOperations() {
-     If (mustAbandonCurrentOperations!=1)
-     {
-        userPendingAbortOperations := 1
-        lastCloseInvoked := 0
-        WinSet, Enable,, ahk_id %PVhwnd%
-        msgResult := msgBoxWrapper(appTitle, "Do you want to stop the currently executing operation ?", 4, 0, "question")
-        If (msgResult="yes")
-        {
-           mustAbandonCurrentOperations := 1
-           userPendingAbortOperations := 0
-           stopDupesEngineNow()
-        } Else
-           userPendingAbortOperations := 0
-     } Else userPendingAbortOperations := 0
-      ; Else SoundBeep , % 250 + 100*lastCloseInvoked, 100
-}
-
-WM_RBUTTONUP(wParam, lP, msg, hwnd) {
-  LbtnDwn := 0
-  If (A_TickCount - scriptStartTime<500)
-     Return 0
-
-  If (statusBarTooltipVisible=1)
-     mouseTurnOFFtooltip()
-
-  colorPickerMustEnd := -1
-  If preventSillyGui(A_Gui)
-     Return
-
-  If (slideShowRunning=1 || animGIFplaying=1)
-  {
-     turnOffSlideshow()
-     Return 0
-  }
-
-  If (mouseToolTipWinCreated=1)
-     mouseTurnOFFtooltip()
-
-  ; thumbsDisplaying := MainExe.ahkgetvar.thumbsDisplaying
-  ; AnyWindowOpen := MainExe.ahkgetvar.AnyWindowOpen
-  ; maxFilesIndex := MainExe.ahkgetvar.maxFilesIndex
-  If !identifyThisWin()
-     Return 0
-
-  If (runningLongOperation=1 && (A_TickCount - executingCanceableOperation > 900))
-  {
-     askAboutStoppingOperations()
-     Return 0
-  }
-
-  prefix := ""
-  ; masked one modifier at a time, see WM_MOUSEWHEEL() for why
-  prefix .= (wParam & 4) ? "+" : "" ; shift
-  prefix .= (wParam & 8) ? "^" : "" ; ctrl
-  oX := mX := lP & 0xFFFF
-  oY := mY := lP >> 16
-  If (whileLoopExec!=1 && runningLongOperation!=1)
-  {
-     If detectToolbar()
-     {
-        whichWin := (thumbsDisplaying=1) ? hGDIthumbsWin : hGDIwin
-        JEE_ClientToScreen(PVhwnd, mX, mY, mXo, mYo)
-        JEE_ScreenToClient(whichWin, mXo, mYo, mX, mY)
-     }
-
-     If (prefix="^" && !AnyWindowOpen && drawingShapeNow!=1 && mustCaptureCloneBrush!=1 && thumbsDisplaying!=1)
-        MainExe.ahkPostFunction("restartGIFplayback")
-     Else If (prefix="+" && !AnyWindowOpen && drawingShapeNow!=1 && mustCaptureCloneBrush!=1)
-        MainExe.ahkPostFunction("BuildSecondMenu")
-     Else
-        InitGuiContextMenu(mX, mY, oX, oY)
-  }
-  Return 0
-}
-
-PanelQuickSearchMenuOptions() {
-    Static lastInvoked := 1
-    If (A_TickCount - lastInvoked<300)
-       Return
- 
-    If (VisibleQuickMenuSearchWin=1)
-       MainExe.ahkPostFunction("closeQuickSearch")
-    Else
-       MainExe.ahkPostFunction(A_ThisFunc)
-    lastInvoked := A_TickCount
-}
-
-toggleAppToolbar() {
-    Static lastInvoked := 1
-    If (A_TickCount - lastInvoked<300)
-       Return
-
-    MainExe.ahkPostFunction(A_ThisFunc)
-    lastInvoked := A_TickCount
-}
-
-ToggleMenuBaru() {
-    Static lastInvoked := 1
-    If (A_TickCount - lastInvoked<300)
-       Return
-
-    MainExe.ahkPostFunction(A_ThisFunc)
-    lastInvoked := A_TickCount
-}
-
-InitGuiContextMenu(mX, mY, oX, oY) {
-    ctrl := IdentifyCtrlUnderMouse(oX, oY)
-    MainExe.ahkPostFunction(A_ThisFunc, "extern", mX, mY, 0, ctrl)
-}
-
-infosSlideShow(a, b, c, d, e) {
-   slideShowRunning := a,  SlideHowMode := b
-   animGIFplaying := c,    allowNextSlide := d
-   runningLongOperation := e
-}
-
-initSlidesModes(paramA, paramB, paramC, paramD) {
-    animGIFplaying := paramA
-    allowNextSlide := paramB
-    maxFilesIndex := paramC
-    slidesFXrandomize := paramD
-}
-
-slideshowsHandler(thisSlideSpeed, act, how, msgu:=0) {
-   SlideHowMode := how
-   slideShowDelay := thisSlideSpeed
-   prevFullIMGload := 1
-   If (act="start")
-   {
-      setTaskbarIconState("normal")
-      slideShowRunning := 1
-      SetTimer, theSlideShowCore, % -slideShowDelay
-      Gui, 1: Default
-      If msgu
-      {
-         GuiControl, 1:, PicOnGUI1, % msgu
-         GuiControl, 1:, PicOnGUI2a, % msgu
-         GuiControl, 1:, PicOnGUI2b, % msgu
-         GuiControl, 1:, PicOnGUI2c, % msgu
-         GuiControl, 1:, PicOnGUI3, % msgu
-      }
-   } Else If (act="stop")
-   {
-      allowNextSlide := 1
-      slideShowRunning := 0
-      SetTimer, theSlideShowCore, Off
-      updateUIctrl()
-      uiAccessImgViewSetUIlabels()
-   }
-}
-
-dummySlideshow() {
-   ; thisAllowNextSlide := (animGIFplaying=1) ? 0 : allowNextSlide
-   If (slideShowRunning=1 && allowNextSlide=1)
-   {
-      setTaskbarIconState("Normal")
-      SetTimer, theSlideShowCore, % -slideShowDelay
-   }
-}
-
-theSlideShowCore(paramu:=0) {
-  thisZeit :=  A_TickCount - prevFullIMGload
-  ; MsgBox, % thisZeit "--" slideShowDelay
-  If (thisZeit < slideShowDelay//1.25) || (allowNextSlide!=1 && paramu!="force")
-     Return
-
-  mouseTurnOFFtooltip()
-  prevFullIMGload := A_TickCount
-  Try DllCall("user32\SetCursor", "Ptr", 0)
-  If (slideShowRunning=1 && slidesFXrandomize=1)
-     MainExe.ahkPostFunction("VPimgFXrandomizer")
-
-  If (SlideHowMode=1)
-     MainExe.ahkPostFunction("RandomPicture")
-  Else If (SlideHowMode=2)
-     MainExe.ahkPostFunction("PreviousPicture")
-  Else If (SlideHowMode=3)
-     MainExe.ahkPostFunction("NextPicture")
-}
-
-WM_PENpressure(wp, lp, msg, hwnd) {
-; Records the current pen pressure so the painting loops in the main thread can poll it.
-; Never returns a value: the message must keep flowing to DefWindowProc, otherwise
-; Windows stops promoting pen input to the legacy mouse messages the app relies on.
-   Critical, off
-   Static penInfoBuf, bufReady := 0
-
-   If (msg=0x0247 || msg=0x024A) ; WM_POINTERUP / WM_POINTERLEAVE
-   {
-      penPressureRaw := 0
-      Return
-   }
-
-   If (bufReady!=1)
-   {
-      ; sizeof(POINTER_PEN_INFO): POINTER_INFO (96 on x64, 88 on x86) + 6 x 4 bytes
-      VarSetCapacity(penInfoBuf, (A_PtrSize=8) ? 120 : 112, 0)
-      bufReady := 1
-   }
-
-   ; GetPointerPenInfo() fails for touch and mouse pointers, so only a real pen gets through
-   If !DllCall("user32\GetPointerPenInfo", "UInt", wp & 0xFFFF, "UPtr", &penInfoBuf)
-      Return
-
-   pointerFlags := NumGet(penInfoBuf, 12, "UInt")
-   If !(pointerFlags & 0x4) ; POINTER_FLAG_INCONTACT ; hovering, not touching
-   {
-      penPressureRaw := 0
-      Return
-   }
-
-   thisPressure := NumGet(penInfoBuf, (A_PtrSize=8) ? 104 : 96, "UInt")
-   If (thisPressure<1) ; the digitizer does not report pressure at all
-      Return
-
-   penPressureRaw := thisPressure ; normalized by Windows to the 0-1024 range
-}
-
-updateGDIwinPos() {
-  ; thumbsDisplaying := MainExe.ahkgetvar.thumbsDisplaying
-  ; If (A_OSVersion="WIN_7")
-  JEE_ClientToScreen(hPicOnGui1, 0, 0, GuiX, GuiY)
-  ; Else GuiX := GuiY := 1
-
-  GetClientSize(mainWidth, mainHeight, PVhwnd)
-  If (thumbsDisplaying=1)
-  {
-     WinMove, ahk_id %hGDIthumbsWin%,, %GuiX%, %GuiY% ; , %mainWidth%, %mainHeight%
-     WinSet, Region, 0-0 R6-6 w%mainWidth% h%mainHeight% , ahk_id %hGDIthumbsWin%
-  }
-  WinMove, ahk_id %hGDIWin%,, %GuiX%, %GuiY% ; , %mainWidth%, %mainHeight%
-  WinMove, ahk_id %hGDIselectWin%,, %GuiX%, %GuiY% ; , %mainWidth%, %mainHeight%
-  WinMove, ahk_id %hGDIinfosWin%,, %GuiX%, %GuiY% ; , %mainWidth%, %mainHeight%
-}
-
-IdentifyCtrlUnderMouse(mX, mY) {
-  Static ctrlsList := {11:"OSDmsgsLine", 5:"PicVscroll", 6:"PicHscroll", 9:"ImgInfoBox", 7:"ImgNavBox", 8:"ImgHistoBox", 10:"ImgAnnoBox", 0:"PicOnGui1", 1:"PicOnGui2a", 2:"PicOnGui2b", 3:"PicOnGui2c", 4:"PicOnGui3"}
-
-  ctrlName := A_GuiControl
-  Loop, 12
-  {
-      a := A_Index - 1
-      r := GetWindowPlacement(hPic%a%)
-      ; fnOutDebug(a "=" mX "|" mY "=" r.x "|" r.y)
-      If isDotInRect(mX, mY, r.x, r.x + r.w, r.y, r.y + r.h)
-      {
-         ctrlName .= "|" ctrlsList[a]
-         ; Break
-      }
-  }
-  ; ToolTip, % ctrlName , , , 2
-  Return ctrlName "|"
-}
-
-WinClickAction(thisEvent:="normal") {
-    Static lastInvoked := 1
-    MouseGetPos, ,, OutputVarWin
-    If ((A_TickCount - lastInvoked<25) || (OutputVarWin=hGuiTip))
-       Return
-
-    ; GetMouseCoord2wind(PVhwnd, mX, mY, mXo, mYo)
-    mX := lastALclickX,    mY := lastALclickY
-    ; ToolTip, % mX "=" mY "`n" lastLclickX "=" lastLclickY , , , 2
-    canCancelImageLoad := 4
-    If (mouseToolTipWinCreated=1)
-       mouseTurnOFFtooltip()
-
-    ; ToolTip, % mX "=" mY "=" param "==" ctrlName "--" A_GuiControl "--" A_GuiControlEvent , , , 2
-    lastInvoked := A_TickCount
-    If (slideShowRunning=1)
-       turnOffSlideshow()
-    ; Else If (A_TickCount - lastZeitPanCursor<350) && (thumbsDisplaying=0)
-    ;    MainExe.ahkPostFunction("simplePanIMGonClick", 0, 1, 1)
-    Else
-       sendWinClickAct(thisEvent, IdentifyCtrlUnderMouse(lastLclickX, lastLclickY), mX, mY)
-}
-
-sendWinClickAct(ctrlEvent, guiCtrl, mX, mY) {
-   ; ToolTip, % guiCtrl "|" mX "|" mY , , , 2
-   ; fnOutDebug("UI event: " ctrlEvent "==" guiCtrl "|" mX "|" mY)
-   MainExe.ahkPostFunction("WinClickAction", ctrlEvent, guiCtrl, mX, mY)
-}
-
-ResetLbtn() {
-  If GetKeyState("LButton", "P")
-     SetTimer, ResetLbtn, -60
-  Else
-     LbtnDwn := 0
-}
-
-WM_WINDOWPOSCHANGED() {
-   Static b
-   WinGet, winStateu, MinMax, ahk_id %PVhwnd%
-   If (winStateu=-1)
-      Return
-
-   WinGetPos, winX, winY, winWidth, winHeight, ahk_id %PVhwnd%
-   a := "a" winX winY winWidth winHeight
-   If (a!=b)
-   {
-      ; Random, z, -900, 900
-      ; ToolTip, % z , , , 2
-      If (tempBtnVisible!="null")
-         SetTimer, RepositionTempBtnGui, -95
-
-      SetTimer, saveMainWinPos, -35
-      Global lastWinDrag := A_TickCount
-      If (A_OSVersion="WIN_7" || isWinXP=1)
-         SetTimer, updateGDIwinPos, -5
-      If (ShowAdvToolbar=1 && lockToolbar2Win=1)
-         SetTimer, updateTlbrPosition, -10
-      b := a
-  }
-}
-
-RepositionTempBtnGui() {
-     MainExe.ahkPostFunction(A_ThisFunc)
-}
-
-saveMainWinPos() {
-     MainExe.ahkPostFunction(A_ThisFunc)
-}
-
-changeMcursor(whichCursor) {
-   Static hCursBusy := DllCall("user32\LoadCursorW", "UPtr", NULL, "Int", 32514, "Ptr")  ; IDC_WAIT
-        , hCursN := DllCall("user32\LoadCursorW", "UPtr", NULL, "Int", 32512, "Ptr")  ; IDC_ARROW
-        , hCursMove := DllCall("user32\LoadCursorW", "UPtr", NULL, "Int", 32646, "Ptr")  ; IDC_Hand
-        , hCursCross := DllCall("user32\LoadCursorW", "UPtr", NULL, "Int", 32515, "Ptr")  ; IDC_Cross
-        , hCursFinger := DllCall("user32\LoadCursorW", "UPtr", NULL, "Int", 32649, "Ptr")
-
-  If (slideShowRunning=1 || animGIFplaying=1)
-     Return
-
-  If (A_TickCount - lastZeitPanCursor<50)
-     thisCursor := hCursMove
-
-  If (whichCursor="normal-extra")
-  {
-     userPendingAbortOperations := imageLoading := mustAbandonCurrentOperations := 0
-     runningLongOperation := lastCloseInvoked := 0
-     setTaskbarIconState("normal")
-     ; setMenuBarState("Enable")
-     thisCursor := hCursN
-  } Else If (whichCursor="busy-img")
-  {
-     imageLoading := 1
-     lastCloseInvoked := 0
-     setTaskbarIconState("anim")
-     thisCursor := hCursBusy
-  } Else If (whichCursor="busy" && LbtnDwn!=1)
-  {
-     setTaskbarIconState("anim")
-     thisCursor := hCursBusy
-  } Else If (whichCursor="normal")
-  {
-     imageLoading := 0
-     setTaskbarIconState("normal")
-     thisCursor := hCursN
-  } Else If (whichCursor="finger")
-  {
-     thisCursor := hCursFinger
-  } Else If (whichCursor="move")
-  {
-     lastZeitPanCursor := A_TickCount
-     thisCursor := hCursMove
-  } Else If (whichCursor="cross")
-  {
-     thisCursor := hCursCross
-  } Else Return
-
-  Try DllCall("user32\SetCursor", "UPtr", thisCursor)
-}
-
-isInRange(value, inputA, inputB) {
-    If (value=inputA || value=inputB)
-       Return 1
-
-    Return (value>=min(inputA, inputB) && value<=max(inputA, inputB)) ? 1 : 0
-}
-
-isDotInRect(mX, mY, x1, x2, y1, y2, modus:=0) {
-   If (modus=1)
-      r := (isInRange(mX, y1 - x1, y1 + x2) && isInRange(mY, y2 - x1, y2 + x2)) ? 1 : 0
-   Else
-      r := (isInRange(mX, x1, x2) && isInRange(mY, y1, y2)) ? 1 : 0
-   Return r
-}
-
-isQPVactive() {
-    Static lastInvoked := 1, last := 1
-    If ((A_TickCount - lastInvoked<450) && (last=0))
-       Return last
-
-    A := WinActive("A")
-    lastInvoked := A_TickCount
-    ; last := (A=hSetWinGui && AnyWindowOpen || A=PVhwnd || A=hGDIwin || A=hGDIthumbsWin || A=hGDIinfosWin || A=hGuiTip && mouseToolTipWinCreated=1 || A=hquickMenuSearchWin && VisibleQuickMenuSearchWin=1 || A=hQPVtoolbar && ShowAdvToolbar=1 || A=hfdTreeWinGui && folderTreeWinOpen=1) ? 1 : 0
-    last := (A=hSetWinGui && AnyWindowOpen || A=PVhwnd || A=hGDIwin || A=hGDIthumbsWin || A=hGDIinfosWin || A=hGuiTip && mouseToolTipWinCreated=1 || A=hquickMenuSearchWin && VisibleQuickMenuSearchWin=1 || A=hQPVtoolbar && ShowAdvToolbar=1 || A=hfdTreeWinGui && folderTreeWinOpen=1 || A=hFlyOut && menusflyOutVisible=1) ? 1 : 0
-    Return last
-}
-
-showMouseTooltipStatusbar() {
-    MouseGetPos, ,, OutputVarWin
-    If (LbtnDwn=1 || menusflyOutVisible=1 || !lastWinStatus || !thumbsDisplaying) || (A_TickCount - lastZeitToolTip<1000) || (OutputVarWin!=PVhwnd)
-       Return
-
-    thisSize := OSDfontSize//3.5 + 2
-    statusBarTooltipVisible := 1
-    mouseCreateOSDinfoLine(lastWinStatus, thisSize)
-    SetTimer, mouseTurnOFFtooltip, -4500
-}
-
 mouseCreateOSDinfoLine(msg:=0, largus:=0, unClickable:=0, givenCoords:=0) {
-    Critical, On
-    Static prevMsg, lastInvoked := 1
+    ; Critical, On
+    Static prevMsg, lastInvoked := 1, lastTippyWin
     Global TippyMsg
+    If (msg="win" && largus="last")
+    {
+       rr := lastTippyWin
+       lastTippyWin := ""
+       Return rr
+    }
 
     ; ToolTip, % givenCoords "===" largus "==" msg , , , 2
     thisHwnd := PVhwnd
@@ -1463,18 +1209,15 @@ mouseCreateOSDinfoLine(msg:=0, largus:=0, unClickable:=0, givenCoords:=0) {
 
     bgrColor := OSDbgrColor
     txtColor := OSDtextColor
-    isBold := (FontBolded=1) ? " Bold" : ""
     lastTippyWin := WinActive("A")
     Sleep, 25
     Gui, mouseToolTipGuia: -Caption -DPIScale +Owner%thisHwnd% +ToolWindow +hwndhGuiTip
-    ; Gui, mouseToolTipGuia: Margin, 0, 0
-    Gui, mouseToolTipGuia: Margin, % thisFntSize, % thisFntSize
+    Gui, mouseToolTipGuia: Margin, % thisFntSize * 1.25, % thisFntSize * 1.25
     Gui, mouseToolTipGuia: Color, c%bgrColor%
-    Gui, mouseToolTipGuia: Font, s%thisFntSize% %isBold% Q5, %OSDFontName%
-    Gui, mouseToolTipGuia: Add, Text, c%txtColor% gdestroyTooltipu vTippyMsg, %msg%
+    Gui, mouseToolTipGuia: Font, s%thisFntSize% Bold Q5, Arial   ; always Arial Bold, never the OSD font [per Marius]
+    Gui, mouseToolTipGuia: Add, Text, c%txtColor% gdestroyMouseGuiTooltipu vTippyMsg, % msg
     Gui, mouseToolTipGuia: Show, NoActivate AutoSize Hide x1 y1, QPV tooltip window
     prevMsg := msg
-    MainExe.ahkassign("hGuiTip", hGuiTip)
     If (unClickable=1)
       WinSet, ExStyle, +0x20, ahk_id %hGuiTip%
 
@@ -1488,11 +1231,6 @@ showOSDinfoLineNow(delayu, givenCoords:=0, msgu:="", txtClr:="") {
     If !mouseToolTipWinCreated
        Return
 
-    ; the branch further below re-creates the text control to re-wrap a tooltip wider
-    ; than the monitor, so it needs the caption and the colour of the control it
-    ; replaces. Both belong to mouseCreateOSDinfoLine() and are invisible here, so it
-    ; hands them over now; the callers that merely reposition an existing tooltip have
-    ; neither at hand and read back what is already on screen instead
     If (msgu="")
        GuiControlGet, msgu, mouseToolTipGuia:, TippyMsg
     If (txtClr="")
@@ -1530,7 +1268,7 @@ showOSDinfoLineNow(delayu, givenCoords:=0, msgu:="", txtClr:="") {
        {
           GuiControl, mouseToolTipGuia: Move, TippyMsg, w1 h1
           GuiControl, mouseToolTipGuia:, TippyMsg,
-          Gui, mouseToolTipGuia: Add, Text, xp yp c%txtClr% gmouseClickTurnOFFtooltip w%MaxWidth%, % msgu
+          Gui, mouseToolTipGuia: Add, Text, xp yp c%txtClr% gdestroyMouseGuiTooltipu w%MaxWidth%, % msgu
           Gui, mouseToolTipGuia: Show, NoActivate AutoSize Hide x1 y1, QPV tooltip window
           ResWidth := adjustWin2MonLimits(hGuiTip, tipX, tipY, Final_x, Final_y, Wid, Heig)
        }
@@ -1538,12 +1276,15 @@ showOSDinfoLineNow(delayu, givenCoords:=0, msgu:="", txtClr:="") {
 
     If (Final_x!="" && Final_y!="")
        Gui, mouseToolTipGuia: Show, NoActivate AutoSize x%Final_x% y%Final_y%, QPV tooltip window
+
     WinSet, Transparent, 225, ahk_id %hGuiTip%
     If (delayu<msgDisplayTime/2)
        delayu := msgDisplayTime//2 + 1
     WinSet, AlwaysOnTop, On, ahk_id %hGuiTip%
     ; WinSet, ExStyle, +0x20, ahk_id %hGuiTip%
     SetTimer, mouseTurnOFFtooltip, % -delayu
+    If (menuLoopActive=1)
+       menuReaderOSDdeadline := A_TickCount + delayu
 }
 
 adjustWin2MonLimits(winHwnd, winX, winY, ByRef rX, ByRef rY, ByRef Wid, ByRef Heig) {
@@ -1565,13 +1306,501 @@ adjustWin2MonLimits(winHwnd, winX, winY, ByRef rX, ByRef rY, ByRef Wid, ByRef He
    Return ResWidth
 }
 
-mouseToolTipGuiaGuiClose:
-mouseToolTipGuiaGuiEscape:
+destroyMouseGuiTooltipu() {
    mouseTurnOFFtooltip()
-Return
+   Sleep, 1
+   hh := mouseCreateOSDinfoLine("win", "last")
+   If (hh!="")
+      WinActivate, ahk_id %hh%
+}
 
+mouseTurnOFFtooltip() {
+   statusBarTooltipVisible := 0
+   If (mouseToolTipWinCreated!=1)
+      Return
 
-WM_MOUSEMOVE(wP, lP, msg, hwnd) {
+   MouseGetPos, ,, OutputVarWin
+   If (OutputVarWin=hGuiTip)
+      lastWinDrag := A_TickCount - 125
+
+   Gui, mouseToolTipGuia: Destroy
+   mouseToolTipWinCreated := 0
+   statusBarTooltipVisible := 0
+   lastZeitToolTip := A_TickCount
+   SetTimer, mouseTurnOFFtooltip, Off
+}
+
+uiGetMouseCoords(lParam, ByRef rawX, ByRef rawY, ByRef adjX, ByRef adjY) {
+   adjX := rawX := lastLclickX := lParam & 0xFFFF
+   adjY := rawY := lastLclickY := lParam >> 16
+   If adjustCanvas2Toolbar()
+   {
+      whichWin := (thumbsDisplaying=1) ? hGDIthumbsWin : hGDIwin
+      JEE_ClientToScreen(PVhwnd, rawX, rawY, mXo, mYo)
+      JEE_ScreenToClient(whichWin, mXo, mYo, adjX, adjY)
+   }
+}
+
+uiWM_LBUTTONDOWN(wP, lP, msg, hwnd) {
+    Static lastInvoked := 1
+    If TestDraggableWindow()
+       Return
+
+    pp := 0
+    thisWin := isVarEqualTo(WinActive("A"), PVhwnd, hGDIwin, hGDIthumbsWin, hGDIinfosWin, hGDIselectWin)
+    If (preventSillyGui(A_Gui) || !thisWin)
+       Return
+
+    isOkay := (whileLoopExec=1 || runningLongOperation=1 || imageLoading=1 && animGIFplaying!=1) ? 0 : 1
+    If (A_TickCount - lastSwipeZeitGesture<350)
+       pp := 0
+    Else If ((drawingShapeNow=1 && doNormalCursor=0 || liveDrawingBrushTool=1 || AnyWindowOpen=66 && FloodFillSelectionAdj=0) && (thisWin=1 && isOkay=1))
+       pp := 1
+
+    If ((A_TickCount - lastInvoked<25) || (A_TickCount - lastContextMenuZeit<95) || (A_TickCount - scriptStartTime<500) || (A_TickCount - lastWinDrag<400) || (A_TickCount - lastDoubleClickZeit<400) && pp=1)
+       Return 0
+
+    MouseGetPos, ,, OutputVarWin
+    If (OutputVarWin=hGuiTip)
+       Return 0
+
+    LbtnDwn := 1
+    lastInvoked := A_TickCount
+    uiGetMouseCoords(lP, rawX, rawY, adjX, adjY)
+    If (mouseToolTipWinCreated=1 || statusBarTooltipVisible=1)
+       mouseTurnOFFtooltip()
+
+    SetTimer, ResetLbtn, -55
+    canCancelImageLoad := (canCancelImageLoad>=1) ? 4 : 0
+    isOkay := (whileLoopExec=1 || runningLongOperation=1 || imageLoading=1) ? 0 : 1
+    If (runningLongOperation=1 && (A_TickCount - lastLongOperationStart > 900) && slideShowRunning!=1 && animGIFplaying!=1)
+       askAboutStoppingOperations()
+    Else If stopGifORslidesPlayback(1)
+       Return 0
+    Else If isOkay
+       WinClickAction("normal", IdentifyCtrlUnderMouse(rawX, rawY), adjX, adjY)
+    Return 0
+}
+
+uiWM_LBUTTONUP(wP, lP, msg, hwnd) {
+    If (statusBarTooltipVisible=1)
+       mouseTurnOFFtooltip()
+
+    LbtnDwn := 0
+    If (colorPickerModeNow>=1)
+    {
+       colorPickerModeNow := 2
+    } Else If (menusflyOutVisible=1)
+    {
+       MouseGetPos, , , OutputVarWin, hwnd, 2
+       If isVarEqualTo(hwnd, hFlyBtn1, hFlyBtn2, hFlyBtn3)
+          Gui, MclickH: Destroy
+
+       Static lastFlyBtn := 1
+       If (A_TickCount - lastFlyBtn >= 300)
+       {
+          lastFlyBtn := A_TickCount
+          If (hwnd=hFlyBtn1)
+          {
+             If (VisibleQuickMenuSearchWin=1)
+                closeQuickSearch()
+             Else
+                PanelQuickSearchMenuOptions()
+          } Else If (hwnd=hFlyBtn2)
+             toggleAppToolbar()
+          Else If (hwnd=hFlyBtn3)
+             ToggleMenuBaru()
+       }
+    }
+    Return 0
+}
+
+WM_MBUTTONDOWN(wP, lP, msg, hwnd) {
+    If !isUIrootWin(hwnd)  ; pre-merge this handler saw only the interface windows
+       Return
+    If (A_TickCount - scriptStartTime<500)
+       Return 0
+
+    If (mouseToolTipWinCreated=1 || statusBarTooltipVisible=1)
+       mouseTurnOFFtooltip()
+
+    If preventSillyGui(A_Gui)
+       Return
+
+    LbtnDwn := 0
+    canCancelImageLoad := (canCancelImageLoad>=1) ? 4 : 0
+    If (colorPickerModeNow>=1)
+    {
+       colorPickerModeNow := 3
+       Return
+    } Else If stopGifORslidesPlayback(1)
+       Return 0
+
+    uiGetMouseCoords(lP, rawX, rawY, adjX, adjY)
+    isOkay := (whileLoopExec=1 || runningLongOperation=1 || imageLoading=1) ? 0 : 1
+    If (drawingShapeNow=1)
+       WinClickAction("remClick", "n", adjX, adjY)
+    Else If (imgEditPanelOpened=1 && AnyWindowOpen)
+       toggleImgEditPanelWindow()
+    Else If (runningLongOperation=1 && (A_TickCount - lastLongOperationStart > 900))
+       askAboutStoppingOperations()
+    Else If (!AnyWindowOpen && isOkay)
+       SetTimer, ToggleThumbsMode, -50
+    Return 0
+}
+
+WM_LBUTTON_DBL(wP, lP, msg, hwnd) {
+    Static lastInvoked := 1, thisX, thisY
+    LbtnDwn := 0
+    isOkay := (whileLoopExec=1 || runningLongOperation=1 || imageLoading=1 && animGIFplaying!=1) ? 0 : 1
+    thisWin := isVarEqualTo(WinActive("A"), PVhwnd, hGDIwin, hGDIthumbsWin, hGDIinfosWin, hGDIselectWin)
+    uiGetMouseCoords(lP, rawX, rawY, adjX, adjY)
+    If (!thisX || !thisY || (A_TickCount - lastInvoked>500))
+       mm := 0
+    Else
+       mm := isDotInRect(adjX, adjY, 15, 15, thisX, thisY, 1)
+
+    thisX := adjX, thisY := adjY
+    If (colorPickerModeNow>=1)
+    {
+       colorPickerModeNow := 2
+       Return 0
+    } Else If ((drawingShapeNow=1 && doNormalCursor=0 || liveDrawingBrushTool=1 || AnyWindowOpen=66 && FloodFillSelectionAdj=0) && (thisWin=1 && isOkay=1 && mm=1))
+    {
+       Sleep, 1
+       lastDoubleClickZeit := A_TickCount
+       InitGuiContextMenu("extern", adjX, adjY, 0, IdentifyCtrlUnderMouse(rawX, rawY))
+       Return 0
+    }
+
+    zz := (A_TickCount - lastSwipeZeitGesture<350) ? 1 : 0
+    If ((A_TickCount - scriptStartTime<500) || !isOkay || (A_TickCount - lastInvoked<350) && zz=0)
+       Return 0
+
+    If (preventSillyGui(A_Gui) || liveDrawingBrushTool=1 || AnyWindowOpen=66 && FloodFillSelectionAdj=0)
+       Return 0
+
+    lastInvoked := A_TickCount
+    lastDoubleClickZeit := A_TickCount
+    If stopGifORslidesPlayback(1)
+       Return 0
+
+    canCancelImageLoad := (canCancelImageLoad>=1) ? 4 : 0
+    If (zz=1)
+       WinClickAction("normal", IdentifyCtrlUnderMouse(rawX, rawY), adjX, adjY)
+    Else If (A_TickCount - lastMouseLeave>350)
+       WinClickAction("DoubleClick", IdentifyCtrlUnderMouse(rawX, rawY), adjX, adjY)
+
+    Return 0
+}
+
+uiNativeYesNoPrompt(msg) {
+; The Yes/No box behind the two checkpoint dialogs [askAboutStoppingOperations()
+; and the force-exit branch of byeByeRoutine()]. It must NOT lift Critical while it
+; is on screen. AHK's own MsgBox does [window.cpp MsgBox(): DIALOG_PREP clears
+; ThreadIsCritical and sets AllowThreadToBeInterrupted before MessageBox(), DIALOG_END
+; restores them after], and while the box pumps, MainWindowProc's WM_TIMER runs
+; MsgSleep(-1), whose CheckScriptTimers() bails only on !IsInterruptible(): every
+; timer, QPV_post relay, g-label and hotkey a Critical worker loop had queued ran
+; INSIDE the abort prompt. A queued ResetImgLoadStatus [263 SetTimer sites, -50 ms,
+; armed by nearly every image display] or drawWelcomeImg clears runningLongOperation
+; and imageLoading, the gates in front of askAboutStoppingOperations() close, and
+; after a "No" no click, Escape or title-bar X reopens the prompt [Marius, 2026-09-03].
+; Pre-merge nothing queued ran: the main thread spun Critical while the interface
+; thread showed the box. A DllCall'd MessageBoxW under Critical is that on one
+; interpreter: its modal loop dispatches window messages [paint, the OnMessage
+; monitors - MsgMonitor gates only on INTERRUPTIBLE_IN_EMERGENCY], while AHK's own
+; posted events and timers stay queued until the operation unwinds. Critical is set
+; here too, because the same handlers also run as fresh, non-critical monitor
+; threads [a Critical loop's 16 ms peek dispatches the click as well]. Owned by
+; PVhwnd, so the main window is disabled for the box's lifetime and a second
+; viewport click cannot nest a prompt; the explicit Enable first is the old
+; behaviour [an open panel may have disabled the window].
+   prevCrit := A_IsCritical
+   Critical
+   WinSet, Enable,, ahk_id %PVhwnd%
+   ; MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND - the flags AHK's MsgBox used here
+   r := DllCall("user32\MessageBoxW", "UPtr", PVhwnd, "WStr", msg, "WStr", appTitle, "UInt", 0x10024, "Int")
+   If (prevCrit)
+      Critical, %prevCrit%
+   ; else: deliberately left ON, breaking the save/restore idiom of the "F" callbacks
+   ; on purpose. A zero here means a real, short-lived thread: a monitor launched by
+   ; the loop's 16 ms peek [the usual way a viewport click arrives], or a drain from
+   ; a loop that does not hold Critical. Turned off, the few lines left before the
+   ; thread ends [the answer check, the flag reset, the caller's Return] each run the
+   ; per-line peek, and one MsgSleep(-1) in a non-critical thread launches the very
+   ; timers the box kept out. Ending Critical costs nothing: ResumeUnderlyingThread
+   ; only pops g, so the resumed loop keeps its own flag
+   Return (r=6) ? "yes" : "no"   ; IDYES=6; IDNO=7 and a failed call [0] both mean no
+}
+
+askAboutStoppingOperations() {
+     If (userPendingAbortOperations=1)  ; the prompt is already up [a monitor launched from its own pump]
+        Return
+
+     If (mustAbandonCurrentOperations!=1)
+     {
+        userPendingAbortOperations := 1
+        lastCloseInvoked := 0
+        msgResult := uiNativeYesNoPrompt("Do you want to stop the currently executing operation ?")
+        If (msgResult="yes")
+           mustAbandonCurrentOperations := 1
+
+        userPendingAbortOperations := 0
+     } Else userPendingAbortOperations := 0
+      ; Else SoundBeep , % 250 + 100*lastCloseInvoked, 100
+
+     If qpvMainDll
+        DllCall("qpvmain.dll\qpvBusyMonitorClear")
+}
+
+WM_RBUTTONUP(wParam, lP, msg, hwnd) {
+  If !isUIrootWin(hwnd)  ; pre-merge this handler saw only the interface windows
+     Return
+
+  LbtnDwn := 0
+  If (colorPickerModeNow>=1)
+  {
+     colorPickerModeNow := 3
+     Return
+  }
+
+  If (A_TickCount - scriptStartTime<500)
+     Return 0
+
+  If (mouseToolTipWinCreated=1 || statusBarTooltipVisible=1)
+     mouseTurnOFFtooltip()
+
+  If preventSillyGui(A_Gui)
+     Return
+
+  If stopGifORslidesPlayback(1)
+     Return 0
+
+  If !identifyThisWin()
+     Return 0
+
+  If (runningLongOperation=1 && (A_TickCount - lastLongOperationStart > 900))
+  {
+     askAboutStoppingOperations()
+     Return 0
+  }
+
+  prefix := ""
+  ; masked one modifier at a time, see WM_MOUSEWHEEL() for why
+  prefix .= (wParam & 4) ? "+" : "" ; shift
+  prefix .= (wParam & 8) ? "^" : "" ; ctrl
+  If (whileLoopExec!=1 && runningLongOperation!=1)
+  {
+     uiGetMouseCoords(lP, rawX, rawY, adjX, adjY)
+     If (prefix="+" && !AnyWindowOpen && drawingShapeNow!=1 && mustCaptureCloneBrush!=1)
+        BuildSecondMenu()
+     Else
+        InitGuiContextMenu("extern", adjX, adjY, 0, IdentifyCtrlUnderMouse(rawX, rawY))
+  }
+  Return 0
+}
+
+WM_PENpressure(wp, lp, msg, hwnd) {
+; OnMessage monitor for WM_POINTERUPDATE/DOWN/UP/LEAVE: records the current pen
+; pressure so the painting loop in the main script can poll it. Never returns a
+; value: the message must keep flowing to DefWindowProc, otherwise Windows stops
+; promoting pen input to the legacy mouse messages the app relies on. The reading
+; itself lives in readPenPointerMsg(), which pumpPenMessages() calls directly from
+; inside the Critical brush loop - a direct call of THIS function would switch
+; Critical off on the calling thread.
+   Critical, off
+   readPenPointerMsg(wp, msg)
+}
+
+readPenPointerMsg(wp, msg) {
+; Updates penPressureRaw from one WM_POINTER* message [wp carries the pointer id].
+; Touches no Critical state: callable from a monitor thread and from a checkpoint alike.
+   Static penInfoBuf, bufReady := 0
+
+   If (msg=0x0247 || msg=0x024A) ; WM_POINTERUP / WM_POINTERLEAVE
+   {
+      penPressureRaw := 0
+      Return
+   }
+
+   If (bufReady!=1)
+   {
+      ; sizeof(POINTER_PEN_INFO): POINTER_INFO (96 on x64, 88 on x86) + 6 x 4 bytes
+      VarSetCapacity(penInfoBuf, (A_PtrSize=8) ? 120 : 112, 0)
+      bufReady := 1
+   }
+
+   ; GetPointerPenInfo() fails for touch and mouse pointers, so only a real pen gets through
+   If !DllCall("user32\GetPointerPenInfo", "UInt", wp & 0xFFFF, "UPtr", &penInfoBuf)
+      Return
+
+   pointerFlags := NumGet(penInfoBuf, 12, "UInt")
+   If !(pointerFlags & 0x4) ; POINTER_FLAG_INCONTACT ; hovering, not touching
+   {
+      penPressureRaw := 0
+      Return
+   }
+
+   thisPressure := NumGet(penInfoBuf, (A_PtrSize=8) ? 104 : 96, "UInt")
+   If (thisPressure<1) ; the digitizer does not report pressure at all
+      Return
+
+   penPressureRaw := thisPressure ; normalized by Windows to the 0-1024 range
+}
+
+updateGDIwinPos() {
+  JEE_ClientToScreen(hPicOnGui1, 0, 0, GuiX, GuiY)
+  vpWinClientSize(mainWidth, mainHeight)
+  If (thumbsDisplaying=1)
+  {
+     WinMove, ahk_id %hGDIthumbsWin%,, %GuiX%, %GuiY% ; , %mainWidth%, %mainHeight%
+     WinSet, Region, 0-0 R6-6 w%mainWidth% h%mainHeight% , ahk_id %hGDIthumbsWin%
+  }
+  WinMove, ahk_id %hGDIWin%,, %GuiX%, %GuiY% ; , %mainWidth%, %mainHeight%
+  WinMove, ahk_id %hGDIselectWin%,, %GuiX%, %GuiY% ; , %mainWidth%, %mainHeight%
+  WinMove, ahk_id %hGDIinfosWin%,, %GuiX%, %GuiY% ; , %mainWidth%, %mainHeight%
+}
+
+IdentifyCtrlUnderMouse(mX, mY) {
+  Static ctrlsList := {11:"OSDmsgsLine", 5:"PicVscroll", 6:"PicHscroll", 9:"ImgInfoBox", 7:"ImgNavBox", 8:"ImgHistoBox", 10:"ImgAnnoBox", 0:"PicOnGui1", 1:"PicOnGui2a", 2:"PicOnGui2b", 3:"PicOnGui2c", 4:"PicOnGui3"}
+
+  ctrlName := A_GuiControl
+  Loop, 12
+  {
+      a := A_Index - 1
+      r := GetWindowPlacement(hPic%a%)
+      ; fnOutputDebug(a "=" mX "|" mY "=" r.x "|" r.y)
+      If isDotInRect(mX, mY, r.x, r.x + r.w, r.y, r.y + r.h)
+      {
+         ctrlName .= "|" ctrlsList[a]
+         ; Break
+      }
+  }
+  ; ToolTip, % ctrlName , , , 2
+  Return ctrlName "|"
+}
+
+ResetLbtn() {
+  If GetKeyState("LButton", "P")
+     SetTimer, ResetLbtn, -60
+  Else
+     LbtnDwn := 0
+}
+
+WM_WINDOWPOSCHANGED(wP:=0, lP:=0, msg:=0, hwnd:=0) {
+   If (hwnd && hwnd!=PVhwnd)  ; post-merge every window's pos-changes arrive; act only for the main window
+      Return
+   Static b
+   WinGet, winStateu, MinMax, ahk_id %PVhwnd%
+   If (winStateu=-1)
+      Return
+
+   WinGetPos, winX, winY, winWidth, winHeight, ahk_id %PVhwnd%
+   a := "a" winX winY winWidth winHeight
+   If (a!=b)
+   {
+      ; Random, z, -900, 900
+      ; ToolTip, % z , , , 2
+      If (tempBtnVisible!="null")
+         SetTimer, RepositionTempBtnGui, -95
+
+      SetTimer, saveMainWinPos, -35
+      lastWinDrag := A_TickCount
+      If (A_OSVersion="WIN_7" || isWinXP=1)
+         SetTimer, updateGDIwinPos, -5
+
+      If (ShowAdvToolbar=1 && lockToolbar2Win=1 && (A_TickCount - scriptStartTime>350))
+      {
+         If (runningLongOperation=1 || whileLoopExec=1)
+            updateTlbrPosition()
+         Else
+            SetTimer, updateTlbrPosition, -15
+      }
+      b := a
+  }
+}
+
+uiChangeMcursor(whichCursor) {
+   Static hCursBusy := DllCall("user32\LoadCursorW", "UPtr", NULL, "Int", 32514, "UPtr")  ; IDC_WAIT
+        , hCursN := DllCall("user32\LoadCursorW", "UPtr", NULL, "Int", 32512, "UPtr")  ; IDC_ARROW
+        , hCursMove := DllCall("user32\LoadCursorW", "UPtr", NULL, "Int", 32646, "UPtr")  ; IDC_Hand
+        , hCursCross := DllCall("user32\LoadCursorW", "UPtr", NULL, "Int", 32515, "UPtr")  ; IDC_Cross
+        , hCursFinger := DllCall("user32\LoadCursorW", "UPtr", NULL, "Int", 32649, "UPtr")
+
+  If (whichCursor="normal-extra")
+  {
+     userPendingAbortOperations := imageLoading := mustAbandonCurrentOperations := 0
+     runningLongOperation := lastCloseInvoked := whileLoopExec := 0
+     If qpvMainDll
+        DllCall("qpvmain.dll\qpvBusyMonitorDisarm")
+     setTaskbarIconState("normal")
+     syncMenuBarState()
+     If (slideShowRunning=1 || animGIFplaying=1)
+        Return
+     thisCursor := hCursN
+  } Else If (slideShowRunning=1 || animGIFplaying=1)
+     Return
+  Else If (whichCursor="busy-img")
+  {
+     lastCloseInvoked := 0
+     If (runningLongOperation=1)
+        setTaskbarIconState("anim")
+     thisCursor := hCursBusy
+  } Else If (whichCursor="busy" && LbtnDwn!=1)
+  {
+     If (runningLongOperation=1)
+        setTaskbarIconState("anim")
+     thisCursor := hCursBusy
+  } Else If (whichCursor="normal")
+  {
+     lastCloseInvoked := 0
+     setTaskbarIconState("normal")
+     thisCursor := hCursN
+  } Else If (whichCursor="finger")
+  {
+     thisCursor := hCursFinger
+  } Else If (whichCursor="move")
+  {
+     lastZeitPanCursor := A_TickCount
+     thisCursor := hCursMove
+  } Else If (whichCursor="cross")
+  {
+     thisCursor := hCursCross
+     setTaskbarIconState("normal")
+  } Else 
+  {
+     setTaskbarIconState("normal")
+     thisCursor := hCursN
+  }     
+
+  DllCall("user32\SetCursor", "UPtr", thisCursor)
+}
+
+isQPVactive() {
+    Static lastInvoked := 1, last := 1
+    If ((A_TickCount - lastInvoked<450) && (last=0))
+       Return last
+
+    A := WinActive("A")
+    lastInvoked := A_TickCount
+    ; last := (A=hSetWinGui && AnyWindowOpen || A=PVhwnd || A=hGDIwin || A=hGDIthumbsWin || A=hGDIinfosWin || A=hGuiTip && mouseToolTipWinCreated=1 || A=hquickMenuSearchWin && VisibleQuickMenuSearchWin=1 || A=hQPVtoolbar && ShowAdvToolbar=1 || A=hfdTreeWinGui && folderTreeWinOpen=1) ? 1 : 0
+    last := (A=hSetWinGui && AnyWindowOpen || isVarEqualTo(A, PVhwnd, hGDIwin, hGDIthumbsWin, hGDIinfosWin) || A=hGuiTip && mouseToolTipWinCreated=1 || A=hquickMenuSearchWin && VisibleQuickMenuSearchWin=1 || A=hQPVtoolbar && ShowAdvToolbar=1 || A=hfdTreeWinGui && folderTreeWinOpen=1 || A=hFlyOut && menusflyOutVisible=1) ? 1 : 0
+    Return last
+}
+
+showMouseTooltipStatusbar() {
+    MouseGetPos, ,, OutputVarWin
+    If (LbtnDwn=1 || menusflyOutVisible=1 || !lastWinStatus || !thumbsDisplaying) || (A_TickCount - lastZeitToolTip<1000) || (OutputVarWin!=PVhwnd)
+       Return
+
+    thisSize := OSDfontSize//3.5 + 2
+    statusBarTooltipVisible := 1
+    mouseCreateOSDinfoLine(lastWinStatus, thisSize)
+    SetTimer, mouseTurnOFFtooltip, -4500
+}
+
+uiWM_MOUSEMOVE(wP, lP, msg, hwnd) {
   Static lastInvoked := 1, prevPos, lastTip := 1, prevArrayPos := [], darked := 0
   If ((A_TickCount - lastZeitPanCursor < 300) || !isQPVactive())
      Return
@@ -1590,17 +1819,19 @@ WM_MOUSEMOVE(wP, lP, msg, hwnd) {
   isSamePos := (isInRange(mX, prevArrayPos[1] + 3, prevArrayPos[1] - 3) && isInRange(mY, prevArrayPos[2] + 3, prevArrayPos[2] - 3)) ? 1 : 0
   thisWin := isVarEqualTo(hwnd, PVhwnd, hGDIwin, hGDIthumbsWin, hGDIinfosWin, hGDIselectWin) ? 1 : 0
   If (slideShowRunning=1 && isSamePos=1)
-     Try DllCall("user32\SetCursor", "Ptr", 0)
+     Try DllCall("user32\SetCursor", "UPtr", 0)
   Else If (drawingShapeNow=1 && doNormalCursor=0 || liveDrawingBrushTool=1 || AnyWindowOpen=66 && FloodFillSelectionAdj=0) && (thisWin=1)
-     changeMcursor("cross")
-  Else If ((runningLongOperation=1 || imageLoading=1) && slideShowRunning!=1)
-     changeMcursor("busy")
+     uiChangeMcursor("cross")
+  Else If ((whileLoopExec=1 || runningLongOperation=1 || imageLoading=1) && slideShowRunning!=1)
+     uiChangeMcursor("busy")
   Else If (thumbsDisplaying=1 && !AnyWindowOpen && runningLongOperation!=2 && imageLoading!=1 && lastWinStatus)
   {
      ctrlu := IdentifyCtrlUnderMouse(mX, mY) 
      If VarContainsThis(ctrlu, "|PicOnGUI2a|", "|picVscroll|", "|ImgNavBox|")
      {
-        changeMcursor("finger")
+        pp := (thumbsDisplaying=1 && InStr(ctrlu, "ImgNavBox")) ? 0 : 1
+        If pp
+           uiChangeMcursor("finger")
         If (isSamePos=0 && (A_TickCount - lastZeitToolTip>1000) && InStr(ctrlu, "|PicOnGUI2a|"))
            SetTimer, showMouseTooltipStatusbar, -500
      } Else If (isSamePos=0)
@@ -1631,7 +1862,7 @@ WM_MOUSEMOVE(wP, lP, msg, hwnd) {
         If (InStr(classu, "tooltips") && HTT!=darked)
         {
            darked := HTT
-           DllCall("uxtheme\SetWindowTheme", "uptr", HTT, "str", "DarkMode_Explorer", "ptr", 0)
+           DllCall("uxtheme\SetWindowTheme", "uptr", HTT, "str", "DarkMode_Explorer", "Uptr", 0)
         }
         ; ToolTip, % "p=" classu "`n" xu "|" yu "`n" xu2 "|" yu2 , , , 2
      } 
@@ -1645,7 +1876,7 @@ WM_MOUSEMOVE(wP, lP, msg, hwnd) {
      thisPrefsWinOpen := (imgEditPanelOpened=1) ? 0 : AnyWindowOpen
      lastInvoked := A_TickCount
      If (slideShowRunning!=1 && !thisPrefsWinOpen && imageLoading!=1 && runningLongOperation!=1 && thumbsDisplaying!=1 && whileLoopExec!=1)
-        MainExe.ahkPostFunction("MouseMoveResponder")
+        QPV_post("MouseMoveResponder")
  
      prevPos := mX "-" mY
   }
@@ -1656,8 +1887,7 @@ WM_MOUSEMOVE(wP, lP, msg, hwnd) {
   If (specials=1 && (wP&0x1) && (A_TickCount - lastWinDrag>45))
   {
      PostMessage, 0xA1, 2,,, ahk_id %PVhwnd%
-     Global lastWinDrag := A_TickCount
-     ; MainExe.ahkassign("lastWinDrag", lastWinDrag)
+     lastWinDrag := A_TickCount
      SetTimer, trackMouseDragging, -55
   } 
 }
@@ -1669,30 +1899,29 @@ TestDraggableWindow() {
 }
 
 trackMouseDragging() {
-    Global lastWinDrag := A_TickCount
+    lastWinDrag := A_TickCount
 }
 
 WM_MOUSELEAVE(wP, lP, msg, hwnd) {
+   If !isUIrootWin(hwnd)  ; pre-merge this handler saw only the interface windows
+      Return
     lastMouseLeave := A_TickCount
 }
 
-activateMainWin() {
-   If (A_TickCount - scriptStartTime<2000)
+activateMainWin(wP:=0, lP:=0, msg:=0, hwnd:=0) {
+   If (A_TickCount - scriptStartTime<2000) || (hwnd && !isUIrootWin(hwnd))  ; pre-merge this handler saw only the interface windows
       Return
 
    lastMouseLeave := A_TickCount
-   If (A_TickCount - lastOtherWinClose>500)
-      colorPickerMustEnd := 1
-
    LbtnDwn := 0
    Sleep, -1
    MouseGetPos, ,, winu
    ; z := identifyThisWin()
    If (winu!=hQPVtoolbar && editingSelectionNow=1 && slideShowRunning!=1 && imageLoading!=1 && runningLongOperation!=1 && thumbsDisplaying!=1
-   && (A_TickCount - lastMenuHoverZeit>300) && (A_TickCount - lastMenuZeit>300) && (A_TickCount - lastContextMenuZeit>200))
-      MainExe.ahkPostFunction("MouseMoveResponder", "krill")
+   && (A_TickCount - lastMenuZeit>300) && (A_TickCount - lastContextMenuZeit>200))
+      QPV_post("MouseMoveResponder", "krill")
 
-   If (menusflyOutVisible=1 && !identifyMenus())
+   If (menusflyOutVisible=1 && !uiVisibleMenuWin())
       SetTimer, hideMenuFlyOut, -50
 
    ; If (mouseToolTipWinCreated=1 && !z && !identifyParentWind())
@@ -1700,25 +1929,32 @@ activateMainWin() {
       SetTimer, mouseTurnOFFtooltip, -150
 }
 
-GuiSize(GuiHwnd, EventInfo, Width, Height) {
-    If (A_TickCount - lastMenuBarUpdate < 150)
-       Return
-
+PVwinGuiSize(GuiHwnd, EventInfo, Width, Height) {
     PrevGuiSizeEvent := EventInfo
-    ; ToolTip, % "l=" EventInfo , , , 2
-    turnOffSlideshow()
-    canCancelImageLoad := 4
-    delayu := (isWinXP=1 || thumbsDisplaying=1) ? -15 : -5
-    SetTimer, miniGDIupdater, % delayu
+    stopGifORslidesPlayback()
+    canCancelImageLoad := (canCancelImageLoad>=1) ? 4 : 0
+    If (A_TickCount - scriptStartTime > 350)
+       SetTimer, delayedGuiResizeUpdater, -15
 }
 
-GuiDropFiles(GuiHwnd, FileArray, CtrlHwnd, X, Y) {
-   Static lastInvoked := 1
-   If (AnyWindowOpen>0 || mustCaptureCloneBrush=1 || whileLoopExec=1 || drawingShapeNow=1 || imageLoading=1 || runningLongOperation=1 || groppedFiles.Count()>0) || (A_TickCount - lastInvoked<300)
-      Return
+delayedGuiResizeUpdater() {
+    uiUpdateUIctrl(0)
+    GuiGDIupdaterResize(PrevGuiSizeEvent)
+}
 
+PVwinGuiDropFiles(GuiHwnd, FileArray, CtrlHwnd, X, Y) {
+   Static lastInvoked := 1
+   If (MsgBox2hwnd || AnyWindowOpen>0 || colorPickerModeNow=1 || mustCaptureCloneBrush=1 || whileLoopExec=1 || drawingShapeNow=1 || runningLongOperation=1 || groppedFiles.Count()>0) || (A_TickCount - lastInvoked<300)
+   {
+      showDelayedTooltip("WARNING: The main window is busy, files dropped ignored.")
+      Return
+   }
+
+   stopGifORslidesPlayback()
+   canCancelImageLoad := (canCancelImageLoad>=1) ? 4 : 0
    lastInvoked := A_TickCount
    GuiHwnd := Format("{1:#x}", GuiHwnd)
+   ToolTip, Please wait - processing dropped files list , , , 2
    ; ToolTip, % GuiHwnd "`n" PVhwnd "`n" hGDIwin "`n" hGDIthumbsWin "`n" hGDIselectWin "`n" hGDIinfosWin, , , 2
    For i, file in FileArray
        groppedFiles[A_Index] := Trimmer(file)
@@ -1728,34 +1964,39 @@ GuiDropFiles(GuiHwnd, FileArray, CtrlHwnd, X, Y) {
    Return
 }
 
-Trimmer(string, whatTrim:="") {
-   If (whatTrim!="")
-      string := Trim(string, whatTrim)
-   Else
-      string := Trim(string, "`r`n `t`f`v`b")
-      ; string := RegExReplace(string, "i)^([\R\p{Z}\p{C}]{0,})|([\R\p{Z}\p{C}]{0,})$")
-   Return string
-}
-
 dummyTimerProcessDroppedFiles() {
-   Static lastInvoked := 1
+   Static lastInvoked := 1, waitStart := 0
    totalGroppy := groppedFiles.Count()
-   If (!totalGroppy || (A_TickCount - lastInvoked<400))
-      Return
+   If (totalGroppy && A_TickCount - lastInvoked>=400 && imageLoading=1)
+   {
+      ; the image is still being drawn, as after the window is restored: the files wait for it, up to 2 s
+      If !waitStart
+         waitStart := A_TickCount
+      If (A_TickCount - waitStart<3000)
+      {
+         SetTimer, dummyTimerProcessDroppedFiles, -50
+         Return
+      }
+   }
 
-   RegRead, RegExFilesPattern, %QPVregEntry%, RegExFilesPattern
-   If StrLen(RegExFilesPattern)<12
-      RegExFilesPattern := ""
+   waitStart := 0
+   If (!totalGroppy || (A_TickCount - lastInvoked<400) || imageLoading=1)
+   {
+      groppedFiles := []   ; a non-empty list is a busy test of PVwinGuiDropFiles()
+      ToolTip, , , , 2
+      If totalGroppy
+         showDelayedTooltip("WARNING: The main window is busy, files dropped ignored.")
+      Return
+   }
+
    isCtrlDown := GetKeyState("Ctrl", "P")
    lastInvoked := A_TickCount
    vectorShape := imgFiles := foldersList := sldFile := ""
-   turnOffSlideshow()
-   canCancelImageLoad := 4
    countD := countV := countF := countFiles := 0
    ToolTip, Please wait - processing dropped files list , , , 2
+   whileLoopExec := 1
    Loop, % totalGroppy
    {
-      changeMcursor("busy")
       line := groppedFiles[A_Index]
       If !line
          Continue
@@ -1783,8 +2024,8 @@ dummyTimerProcessDroppedFiles() {
          imgFiles .= line "`n"
       }
    }
-
-   ; fnOutDebug("regex: " RegExFilesPattern)
+   whileLoopExec := 0
+   ; fnOutputDebug("regex: " RegExFilesPattern)
    If (countFiles>1 || countF>1)
       sldFile := ""
 
@@ -1795,100 +2036,145 @@ dummyTimerProcessDroppedFiles() {
       sldFile := vectorShape
 
    groppedFiles := []
-   MainExe.ahkPostFunction("GuiDroppedFiles", imgFiles, foldersList, sldFile, countFiles, isCtrlDown)
+   GuiDroppedFiles(imgFiles, foldersList, sldFile, countFiles, isCtrlDown)
    lastInvoked := A_TickCount
 }
 
-1GuiClose:
-GuiClose:
-doCleanup:
-   byeByeRoutine()
-Return
+uiWM_DROPFILES(wParam, lParam, msg, hwnd) {
+   ; the drops on the seed folders list; those on the main window go on to PVwinGuiDropFiles()
+   If (hwnd!=hLVmainu)
+      Return
 
-byeByeRoutine() {
+   If (MsgBox2hwnd || whileLoopExec=1 || runningLongOperation=1 || imageLoading=1)
+   {
+      DllCall("shell32\DragFinish", "UPtr", wParam)
+      Return 0
+   }
+
+   droppedList := ""
+   ; 0xFFFFFFFF: DragQueryFile() gives the count of dropped items
+   Loop, % DllCall("shell32\DragQueryFileW", "UPtr", wParam, "UInt", 0xFFFFFFFF, "UPtr", 0, "UInt", 0, "UInt")
+   {
+      size := DllCall("shell32\DragQueryFileW", "UPtr", wParam, "UInt", A_Index - 1, "UPtr", 0, "UInt", 0, "UInt") + 1
+      VarSetCapacity(pathu, size*2, 0)
+      If DllCall("shell32\DragQueryFileW", "UPtr", wParam, "UInt", A_Index - 1, "Str", pathu, "UInt", size, "UInt")
+         droppedList .= pathu "`n"
+   }
+
+   DllCall("shell32\DragFinish", "UPtr", wParam)
+   If (AnyWindowOpen=3)
+   {
+      fn := Func("addDroppedSeedFolders").Bind(droppedList)
+      SetTimer, % fn, -150
+   }
+   Return 0
+}
+
+uiWM_NCLBUTTONDOWN(wParam, lParam, msg, hwnd) {
+   If !isUIrootWin(hwnd)
+      Return
+
+   If (wParam = 20)  ; HTCLOSE: title-bar close button [X]
+   {
+      If (runningLongOperation=1 || imageLoading=1 || whileLoopExec=1)
+      {
+         byeByeRoutine("win-close")
+         Return 0
+      }
+   }
+}
+
+uiWM_SYSCOMMAND(wParam, lParam, msg, hwnd) {
+   If !isUIrootWin(hwnd)
+      Return
+   
+   If ((wParam & 0xFFF0) = 0xF060)  ; SC_CLOSE
+   {
+      byeByeRoutine("win-close")
+      Return 0
+   }
+}
+
+uiWM_CLOSE(wParam, lParam, msg, hwnd) {
+   If !isUIrootWin(hwnd)
+      Return
+
+   byeByeRoutine("win-close")
+   Return 0
+}
+
+byeByeRoutine(eventu:=0, keyMode:=0) {
    Static lastInvokedThis := 1
+   If (WinActive("A")=MsgBox2hwnd)
+   {
+      Gosub, WinMsgBoxGuiClose
+      Gui, PVwin: Show
+      Return
+   }
+
+   ; fnOutputDebug(A_ThisFunc "(): " eventu " | " keyMode)
+   If (keyMode!=1)
+   {
+      If !ProcessCriticalKeys(eventu, 1)
+         Return
+   }
+
+   canCancelImageLoad := (canCancelImageLoad>=1) ? 4 : 0
    If (A_TickCount - lastInvokedThis < 250)
       Return
 
-   If (runningLongOperation!=1 && imageLoading=1 && animGIFplaying!=1)
+   If (runningLongOperation!=1 && (imageLoading=1 || whileLoopExec=1) && animGIFplaying!=1)
    {
       ; SoundBeep , % 250 + 100*lastCloseInvoked, 100
-      canCancelImageLoad := 4
-      WinSet, Enable,, ahk_id %PVhwnd%
-      msgResult := msgBoxWrapper(appTitle, "The main window seems to be busy at the moment. Do you want to force exit this application ?", 4, 0, "question")
+      canCancelImageLoad := (canCancelImageLoad>=1) ? 4 : 0
+      lastInvokedThis := A_TickCount
+      ; native box under Critical, like the abort prompt: nothing queued may run in here
+      msgResult := uiNativeYesNoPrompt("The main window seems to be busy at the moment. Do you want to force exit this application ?")
       If (msgResult="yes")
-         SetTimer, TimerExit, -10
-      Else lastCloseInvoked := -1
+      {
+         mustAbandonCurrentOperations := 1
+         Try Run, %ComSpec% /c ping -n 9 127.0.0.1 >nul 2>&1 && taskkill /PID %QPVpid% /T /F,, Hide
+         SetTimer, TimerExit, -8000
+         QPV_post("TrueCleanup")
+      } Else lastCloseInvoked := -1
       lastCloseInvoked++
-   } Else If (runningLongOperation=1 && (A_TickCount - executingCanceableOperation > 900))
+   } Else If (runningLongOperation=1)
    {
       If (mustAbandonCurrentOperations!=1)
          askAboutStoppingOperations()
       Else
          lastCloseInvoked++
+      Return
    } Else If (drawingShapeNow=1)
    {
-       drawingShapeNow := 0
+       stopDrawingShape("cancel")
        lastInvokedThis := A_TickCount
        lastOtherWinClose := A_TickCount
-       MainExe.ahkPostFunction("stopDrawingShape", "cancel")
-   } Else If (colorPickerModeNow=1)
-   {
-       colorPickerModeNow := 0
-       colorPickerMustEnd := -1
-       lastInvokedThis := A_TickCount
-       lastOtherWinClose := A_TickCount
-   } Else If (VisibleQuickMenuSearchWin=1)
-   {
-       VisibleQuickMenuSearchWin := omniBoxMode := 0
-       lastInvokedThis := A_TickCount
-       lastOtherWinClose := A_TickCount
-       MainExe.ahkPostFunction("closeQuickSearch")
-   } Else If (mustCaptureCloneBrush=1)
-   {
-       mustCaptureCloneBrush := 0
-       lastInvokedThis := A_TickCount
-       lastOtherWinClose := A_TickCount
-       MainExe.ahkPostFunction("StopCaptureClickStuff", "Escape")
-   } Else If (folderTreeWinOpen=1)
-   {
-       folderTreeWinOpen := 0
-       lastInvokedThis := A_TickCount
-       lastOtherWinClose := A_TickCount
-       MainExe.ahkPostFunction("fdTreeClose")
    } Else If ((AnyWindowOpen || thumbsDisplaying=1 || slideShowRunning=1) && (imageLoading!=1 && runningLongOperation!=1)) || (animGIFplaying=1)
    {
       lastInvokedThis := A_TickCount
       If AnyWindowOpen
       {
-         lastOtherWinClose := A_TickCount
-         AnyWindowOpen := 0
-         MainExe.ahkPostFunction("CloseWindow")
-      } Else If (animGIFplaying=1)
+         CloseWindow()
+      } Else If stopGifORslidesPlayback(1)
       {
          lastOtherWinClose := A_TickCount
-         If (slideShowRunning=1)
-            turnOffSlideshow()
-
-         stopGiFsPlayback()
-      } Else If (slideShowRunning=1)
-      {
-         lastOtherWinClose := A_TickCount
-         turnOffSlideshow()
       } Else If (thumbsDisplaying=1)
       {
-         lastCloseInvoked := 5 ; exit application 
-         ; thumbsDisplaying := 0
-         ; lastOtherWinClose := A_TickCount
-         ; MainExe.ahkPostFunction("MenuReturnIMGedit")
+         If (eventu="escape")
+         {
+            SetTimer, ToggleThumbsMode, -25
+            lastOtherWinClose := 1
+         } Else
+            exitAppu()
       } Else lastCloseInvoked++
    } Else If (StrLen(UserMemBMP)>3 && undoLevelsRecorded>1) || (currentFilesListModified=1)
    {
-      MainExe.ahkPostFunction("exitAppu", "external")
+      exitAppu()
       ;  lastCloseInvoked++
    } Else If (markedSelectFile>50 && maxFilesIndex>100)
    {
-      MainExe.ahkPostFunction("exitAppu", "select-external")
+      exitAppu("select-external")
       ;  lastCloseInvoked++
    } Else lastCloseInvoked := 5
 
@@ -1897,14 +2183,9 @@ byeByeRoutine() {
 
    If (lastCloseInvoked>3)
    {
-      ; SoundBeep , 500, 2000
-      SetTimer, TimerExit, % (lastCloseInvoked>5) ? -550 : -10
-      MainExe.ahkPostFunction("TrueCleanup", 1)
+      SetTimer, TimerExit, -8000
+      TrueCleanup()
    }
-}
-
-dummyTimerExit() {
-   SetTimer, TimerExit, -550
 }
 
 TimerExit() {
@@ -1916,18 +2197,153 @@ TimerExit() {
 }
 
 PreventKeyPressBeep() {
-   IfEqual,A_Gui,1,Return 0 ; prevent keystrokes for GUI 1 only
+   IfEqual,A_Gui,PVwin,Return 0 ; prevent keystrokes for the main window [PVwin] only
 }
 
-identifyThisWin() {
-  Static prevR, lastInvoked := 1
-  If (A_TickCount - lastInvoked < 50)
-     Return prevR
+CreateTempGuiButton(btnList, killWin:=0, delayu:=0) {
+; btnList: "Label,,Function||Label,,Function" with any number of buttons; the functions are called without parameters
+; killWin: 1 destroys the bar, "force" shows it also outside the touch screen mode
+; delayu: ms until the bar hides; to keep it, turn off the DestroyTempBtnGui timer after the call
+    Critical, On
+    Static bgrColor := 112288, txtColor := "ddeeFF", prevBtnList := ""
+    If (killWin=1)
+    {
+       DestroyTempBtnGui("now")
+       Return
+    }
 
-  hwnd := WinActive("A")
-  prevR := isVarEqualTo(hwnd, otherAscriptHwnd, PVhwnd, hGDIwin, hGDIthumbsWin, hGDIinfosWin, hGDIselectWin)
-  lastInvoked := A_TickCount
-  Return prevR
+    If !delayu
+       delayu := defaultTempBtnDisplay
+
+    If (prevBtnList=btnList && tempBtnVisible!="null")
+    {
+       keepTempBtnGui(delayu)
+       SetTimer, DestroyTempBtnGui, 250
+       Return
+    }
+
+    If (TouchScreenMode!=1 && !InStr(killWin, "force") || runningLongOperation=1)
+       Return
+
+    btns := []
+    btnArray := StrSplit(btnList, "||")
+    Loop, % btnArray.Count()
+    {
+       thisBtn := StrSplit(btnArray[A_Index], ",,")
+       If (thisBtn[1]="")
+          Continue
+
+       If (IsFunc(thisBtn[2])=1)
+          btns.Push(thisBtn)
+       Else
+          addJournalEntry("ERROR " A_ThisFunc "(): no function to call without parameters: " thisBtn[2] " [" thisBtn[1] "]")
+    }
+
+    DestroyTempBtnGui("now")
+    If (btns.Count()<1)
+       Return
+
+    thisFntSize := Round(OSDfontSize*0.45)
+    If (thisFntSize<9)
+       thisFntSize := 9
+
+    Sleep, 25
+    Gui, TempBtnGui: -DPIScale -Caption +ToolWindow +E0x8000000 +hwndhGuiBtn +Owner%PVhwnd%   ; WS_EX_NOACTIVATE
+    Gui, TempBtnGui: Margin, % thisFntSize + 10, % thisFntSize
+    Gui, TempBtnGui: Color, c%bgrColor%
+    disableWindowPenServices(hGuiBtn)
+    Gui, TempBtnGui: Font, s%thisFntSize% Bold Q5, Arial
+    Loop, % btns.Count()
+    {
+       thisLabel := btns[A_Index, 1], thisFunc := btns[A_Index, 2]
+       posu := (A_Index>1) ? "x+" OSDfontSize : ""
+       Gui, TempBtnGui: Add, Text, %posu% c%txtColor% +hwndhTemp, % thisLabel
+       fn := Func("tempBtnGuiClick").Bind(thisFunc)
+       GuiControl, TempBtnGui: +g, %hTemp%, % fn
+       disableWindowPenServices(hTemp)
+    }
+
+    WinGetPos, winPosX, winPosY, , , ahk_id %PVhwnd%
+    ; AHK limits the first Show of a window to the work area; the second one fits all the buttons
+    Gui, TempBtnGui: Show, NoActivate Hide x%winPosX% y%winPosY%, GuiActionBtn
+    Gui, TempBtnGui: Show, NoActivate AutoSize Hide, GuiActionBtn
+    WinGetPos, , , gWid, gHeig, ahk_id %hGuiBtn%
+    roundedCsize := Round(thisFntSize/1.7) + 15
+    WinSet, Transparent, 230, ahk_id %hGuiBtn%
+    WinSet, Region, 0-0 R%roundedCsize%-%roundedCsize% w%gWid% h%gHeig%, ahk_id %hGuiBtn%
+    tempBtnVisible := hGuiBtn
+    tempBtnBuiltAt(1)
+    prevBtnList := btnList
+    RepositionTempBtnGui()
+    keepTempBtnGui(delayu, 1)
+    SetTimer, DestroyTempBtnGui, 250
+}
+
+RepositionTempBtnGui() {
+    Critical, On
+    If (tempBtnVisible="null")
+       Return
+
+    thisFntSize := Round(OSDfontSize*0.45)
+    If (thisFntSize<9)
+       thisFntSize := 9
+
+    WinGetPos, winPosX, winPosY, , Heig, ahk_id %PVhwnd%
+    WinGetPos, , , , gHeig, ahk_id %tempBtnVisible%
+    offsetuY := scrollBarHy ? scrollBarHy : 0
+    tlbrBonusX := (adjustCanvas2Toolbar()=1) ? ToolbarWinW : 0
+    Final_x := winPosX + thisFntSize * 2 + tlbrBonusX
+    Final_y := winPosY + Heig - thisFntSize * 2 - gHeig - offsetuY//2
+    Gui, TempBtnGui: Show, NoActivate AutoSize x%Final_x% y%Final_y%, GuiActionBtn
+}
+
+tempBtnGuiClick(thisFunc) {
+; g-label of each button, bound to its function; the event arguments AHK appends are dropped
+; taps in a new bar's first 450 ms are dropped: they belong to the double tap that made the bar
+    If ((A_TickCount - tempBtnBuiltAt()<450) || runningLongOperation=1)
+       Return
+
+    keepTempBtnGui(defaultTempBtnDisplay)
+    If (WinActive("A")!=PVhwnd)
+       WinActivate, ahk_id %PVhwnd%
+
+    %thisFunc%()
+    keepTempBtnGui(defaultTempBtnDisplay)
+}
+
+tempBtnBuiltAt(setNow:=0) {
+; A_TickCount when the visible bar was built
+    Static builtAt := 0
+    If setNow
+       builtAt := A_TickCount
+    Return builtAt
+}
+
+keepTempBtnGui(ms:="", fresh:=0) {
+; Keeps the bar for at least ms from now; returns the A_TickCount after which it may hide
+    Static hideAt := 0
+    If (ms!="")
+       hideAt := fresh ? A_TickCount + ms : Max(hideAt, A_TickCount + ms)
+    Return hideAt
+}
+
+DestroyTempBtnGui(dummy:=0) {
+; Every 250 ms: hides the bar once its keepTempBtnGui() time is up; the mouse over the bar adds 4 s.
+; dummy="now" hides it at once.
+    Critical, On
+    If (dummy!="now" && tempBtnVisible!="null" && runningLongOperation=0)
+    {
+       MouseGetPos, , , OutputVarWin
+       thisWin := WinActive("A")
+       If (OutputVarWin=tempBtnVisible && (thisWin=PVhwnd || thisWin=hSetWinGui))
+          keepTempBtnGui(defaultTempBtnDisplay)
+       If (A_TickCount<keepTempBtnGui())
+          Return
+    }
+
+    SetTimer, DestroyTempBtnGui, Off
+    Gui, TempBtnGui: Destroy
+    tempBtnVisible := "null"
 }
 
 destroyMenuFlyout() {
@@ -1957,412 +2373,103 @@ guiCreateMenuFlyout() {
    Gui, menuFlier: Add, Text, %brd% Center +0x200 x0 y0 w%h% h%h% hwndhFlyBtn1 +TabStop, S
    Gui, menuFlier: Add, Text, %brd% Center +0x200 x+%m% wp hp hwndhFlyBtn2 +TabStop, T
    Gui, menuFlier: Add, Text, %brd% Center +0x200 x+%m% wp hp hwndhFlyBtn3 +TabStop, M
-   ; AddTooltip2Ctrl(hFlyBtn1, "Search through the available options [ `; ]",, uiUseDarkMode)
-   ; AddTooltip2Ctrl(hFlyBtn2, "Toggle app toolbar [ Shift+F10 ]",, uiUseDarkMode)
-   ; AddTooltip2Ctrl(hFlyBtn3, "Toggle menu bar [ F10 ]",, uiUseDarkMode)
-   ; AddTooltip2Ctrl("AutoPop", 0.1)
    wasMenuFlierCreated := 1
-}
-
-IsNumber(Var) {
-   Static number := "number"
-   If Var Is number
-      Return 1
-   Return 0
-}
-
-highLightMenuBar() {
-    hMenuBar := DllCall("GetMenu", "UPtr", PVhwnd, "UPtr")
-    If !hMenuBar
-       addJournalEntry("ERROR: Failed to get menu bar handle, from the main window.")
-
-    hMenuBar := "0x" Format("{:x}", hMenuBar)
-    rect := GetMenuItemRect(PVhwnd, hMenuBar, menuCurrentIndex - 1)
-    mX := Trim(rect.left)
-    mY := Trim(rect.bottom)
-    mYz := Trim(rect.top)
-    mH := max(rect.bottom, rect.top) - min(rect.bottom, rect.top)
-    mW := max(rect.left, rect.right) - min(rect.left, rect.right)
-    ShowClickHalo(mX, mYz, mW, mH, 1, menarg, 1)
-}
-
-menuFlyoutDisplay(actu, mX, mY, isOkay, darkMode:=0, thisHwnd:=0, idu:=0) {
-   Critical, on
-   lastOtherWinClose := A_TickCount
-   lastContextMenuZeit := A_TickCount
-   uiUseDarkMode := (darkMode="yes") ? 1 : 0
-   otherAscriptHwnd := thisHwnd
-   allowMenuReader := actu
-   ; ToolTip, % "d=" darkMode , , , 2
-   If (IsNumber(idu) && idu>0)
-      menuCurrentIndex := idu
-
-   If (idu="reset")
-      menuCurrentIndex := 0
-   Else
-     SetTimer, highLightMenuBar, -50
-
-   If (!isOkay && actu="yes")
-      Return
-
-   If (wasMenuFlierCreated!=1)
-      guiCreateMenuFlyout()
-
-   ; GetPhysicalCursorPos(mX, mY)
-   fn := Func("dummyMenuFlyoutDisplay").Bind(actu, mX, mY)
-   SetTimer, % fn, -25
-}
-
-dummyMenuFlyoutDisplay(actu, mX, mY) {
-   If (actu="yes" && allowMenuReader="yes")
-   {
-      ; GetPhysicalCursorPos(mX, mY)
-      a := WinExist("ahk_class #32768 ahk_pid " QPVpid)
-      If !a
-      {
-         h := GetMenuWinHwnd(mX, mY, "32768")
-         a := h[1]
-      }
-      If (!InStr(h[2], "32768") && !a)
-      {
-          ToolTip
-          menusflyOutVisible := 0
-          Gui, menuFlier: Hide
-          Gui, MclickH: Hide
-          Return
-      }
-
-      menusflyOutVisible := 1
-      WinGetPos, mX, mY, , Height, ahk_id %a%
-      ; ToolTip, % z "=" a "=" mY " = " height "=" h , , , 2
-      x := mX
-      y := mY + Round(Height) + 2
-      If (x!="" && y!="")
-         Gui, menuFlier: Show, AutoSize x%x% y%y% NoActivate
-   } Else
-   {
-      SetTimer, hideMenuFlyOut, -35
-   }
 }
 
 hideMenuFlyOut() {
     MouseGetPos,,, OutputVarWin
-    ; WinGetClass, glassu, ahk_id %OutputVarWin%
-    ; WinGetTitle, titlu, ahk_id %OutputVarWin%
-    ; ToolTip, % OutputVarWin "==" hFlyOut "`n" glassu "==" titlu , , , 2
-    If (OutputVarWin!=hFlyOut && !identifyMenus())
-    {
-       Tooltip
-       menusflyOutVisible := 0
-       Gui, menuFlier: Hide
-       Gui, MclickH: Hide
-       SetTimer, hideMenuFlyOut, Off
-    } Else If (menusflyOutVisible=1)
+    If (OutputVarWin!=hFlyOut && !uiVisibleMenuWin())
+       coreHideMenuFlyout()
+    Else If (menusflyOutVisible=1)
        SetTimer, hideMenuFlyOut, -35
 }
 
-GetMenuWinHwnd(mX, mY, n) {
-    ; side note; I know it is dumb but I do not know a better solution
-    h := GetWinHwndAtPoint(mX, mY)
-    If !InStr(h[2], n) ; menu window class
-    {
-       h := GetWinHwndAtPoint(mX + 2, mY)
-       If !InStr(h[2], n)
-       {          
-          h := GetWinHwndAtPoint(mX + 2, mY + 2)
-          If !InStr(h[2], n)
-          {
-             h := GetWinHwndAtPoint(mX, mY + 2)
-             If !InStr(h[2], n)
-             {
-                 h := GetWinHwndAtPoint(mX - 2, mY)
-                 If !InStr(h[2], n)
-                 {
-                     h := GetWinHwndAtPoint(mX - 2, mY - 2)
-                     If !InStr(h[2], n)
-                     {
-                        h := GetWinHwndAtPoint(mX, mY - 2)
-                        If !InStr(h[2], n)
-                        {
-                           h := GetWinHwndAtPoint(mX - 2, mY + 2)
-                           If !InStr(h[2], n)
-                           {
-                              h := GetWinHwndAtPoint(mX + 2, mY - 2)
-                              If !InStr(h[2], n)
-                                 Return
-                           }
-                        }
-                     }
-                 }
-             }
-          }
-       }
-    }
-    Return h
-}
-
-Win_ShowSysMenu(Hwnd) {
-; Source: https://github.com/majkinetor/mm-autohotkey/blob/master/Appbar/Taskbar/Win.ahk
-; modified by Marius Șucan
-
-  turnOffSlideshow()
-  JEE_ClientToScreen(PVhwnd, 1, 1, x, y)
-  ; MainExe.ahkPostFunction("Win_ShowSysMenu", hwnd, x, y)
-  coreShowSysMenu(Hwnd, x, y)
-  Return 1
-}
-
-coreShowSysMenu(Hwnd, x, y) {
-; Source: https://github.com/majkinetor/mm-autohotkey/blob/master/Appbar/Taskbar/Win.ahk
-; modified by Marius Șucan
-
-  Static WM_SYSCOMMAND := 0x112, TPM_RETURNCMD := 0x100
-  h := WinExist("ahk_id " hwnd)
-  hSysMenu := DllCall("GetSystemMenu", "Uint", Hwnd, "int", False) 
-  r := DllCall("TrackPopupMenu", "uint", hSysMenu, "uint", TPM_RETURNCMD, "int", X, "int", Y, "int", 0, "uint", h, "uint", 0)
-  If (r=0)
-     Return
-
-  SendMessage, WM_SYSCOMMAND, r,,,ahk_id %Hwnd%
-  Return 1
-}
-
-stopGiFsPlayback() {
-   If (animGIFplaying!=0)
-   {
-      lastOtherWinClose := A_TickCount
-      animGIFplaying := 0
-      MainExe.ahkPostFunction("autoChangeDesiredFrame", "stop")
-      changeMcursor("normal-extra")
-   }
-}
-
-turnOffSlideshow() {
-   stopGiFsPlayback()
-   If (slideShowRunning!=1)
-      Return
-
-   slideShowRunning := 0
-   SetTimer, theSlideShowCore, Off
-   MainExe.ahkPostFunction("dummyInfoToggleSlideShowu", "stop")
-   If (slideShowDelay<950)
-      SoundBeep , 900, 100
-   lastOtherWinClose := A_TickCount
-}
-
-GetMenuItemRect(hwnd, hMenu, nPos) {
-    VarSetCapacity(RECT, 16, 0)
-    if DllCall("User32.dll\GetMenuItemRect", "Ptr", hwnd, "Ptr", hMenu, "UInt", nPos, "Ptr", &RECT)
-    {
-       objRect := { left   : numget( RECT,  0, "UInt" )
-                  , top    : numget( RECT,  4, "UInt" )
-                  , right  : numget( RECT,  8, "UInt" )
-                  , bottom : numget( RECT, 12, "UInt" ) }
-       rect := ""
-       return objRect
-    }
-    rect := ""
-    return 0
-}
-
-changeMenusBarKbd(keyu) {
-   ; Static lastItem := 1
-   If ((A_TickCount - lastMenuHoverZeit<300) || (menuCurrentIndex))
-   {
-      Sleep, 25
-      msgu := constantMenuReader("focused", 1)
-      WinGet, menus, List , % "ahk_class #32768 ahk_pid " QPVpid
-      If (keyu="left" && menus>1)
-      {
-         SendInput, {%keyu%}
-      } Else If (InStr(msgu, "submenu container") && keyu="right")
-      {
-         SendInput, {%keyu%}
-      } ELse
-      {
-         If menuCurrentIndex
-            thisu := (keyu="Right") ? menuCurrentIndex + 1 : menuCurrentIndex - 1
-         Else
-            thisu := (keyu="Right") ? prevMenuBarItem + 1 : prevMenuBarItem - 1
-
-         n := clampInRange(thisu, 1, menuTotalIndex, 1)
-         ; ToolTip, % keyu "==" funcu "=" n "|" menuCurrentIndex "|" lastItem , , , 2
-         prevMenuBarItem := n
-         funcu := menuArray[n, 2]
-         If IsFunc(funcu)
-         {
-            lastMenuZeit := A_TickCount
-            SendInput, {F10}
-            Sleep, 15
-            %funcu%(0, n)
-         } Else
-            SendInput, {%keyu%}
-      }
-   } Else
-   {
-      SendInput, {%keyu%}
-      ; SoundBeep , 300, 100
-      ; ToolTip, % keyu "==" menuCurrentIndex , , , 2
-   }
+coreHideMenuFlyout() {
+    Tooltip
+    menusflyOutVisible := 0
+    flyoutAnchorMenu := 0
+    uiStopMenuTimer()
+    Gui, menuFlier: Hide
+    Gui, MclickH: Hide
+    SetTimer, hideMenuFlyOut, Off
 }
 
 invokeGivenMenuBarPopup(n) {
    n := clampInRange(n, 1, menuTotalIndex, 1)
-   funcu := menuArray[n, 2]
+   funcu := menuJITlist[n]
    If IsFunc(funcu)
    {
-      ; ToolTip, % keyu "==" funcu , , , 2
       lastMenuZeit := A_TickCount
-      SendInput, {F10}
-      Sleep, 15
-      %funcu%(0, n)
+      %funcu%(n)
    }
 }
 
-uiAlphaMaskTrigger(a, b, c, d, e) {
-  AnyWindowOpen := a
-  liveDrawingBrushTool := b
-  editingSelectionNow := c
-  UserMemBMP := d
-  showMainMenuBar := e
-  thumbsDisplaying := 0
-  UpdateMenuBar()
-}
-
-isAlphaMaskWindow() {
-   Return isVarEqualTo(AnyWindowOpen, 23, 24, 31, 32, 70)
-}
-
-isNowAlphaPainting() {
-   Return (imgEditPanelOpened=1 && isAlphaMaskWindow()=1 && liveDrawingBrushTool=1 && editingSelectionNow=1) ? 1 : 0
-}
-
-BuildMenuBar(modus:=0, applyFilter:=0) {
-   Static menusListView := "File:File|Edit:Edit|Selection:Selection|Image:Image|Captions:Captions|Slides:Slides|Find:Find|List:List|Navigate:Navigate|View:View|Interface:Interface|Settings:Settings|Help:Help"
-        , menusListEditor := "File:EditorFile|Edit:Edit|Selection:EditorSelection|Image:Image|Live tools:EditorTools|View:View|Interface:Interface"
+BuildMenuBar(modus:=0) {
+; the key and value pairs is: menu-name:func-name-suffix
+; menu-name is visible to the user, on the menu bar 
+; func-name-suffix is added to function names that begin with "InvokeMenuBar"
+; each list of pairs describe the menus for each app mode
+; also see: uiMenuNameForBuilder() where ahk menu names are listed.
+; the menuJITmap and menuJITlist are used by uiMenuBarJITrebuild()
+   Static menusListImgView := "File:File|Edit:Edit|Selection:Selection|Image:Image|Captions:Captions|Slides:Slides|Find:Find|List:List|Navigate:Navigate|View:View|Interface:Interface|Settings:Settings|Help:Help"
+        , menusListImgEditor := "File:EditorFile|Edit:Edit|Selection:EditorSelection|Image:Image|Live tools:EditorTools|View:View|Interface:Interface"
         , menusListAlphaMasking := "Alpha mask:AlphaMask|View:View|Interface:Interface"
-        , menusListVector := "File:VectorFile|Edit:VectorEdit|Selection:VectorSelection|View:VectorView|Interface:VectorInterface"
-        , menusListThumbs := "File:File|Edit:Edit|Selection:Selection|Image:Image|Slides:Slides|Find:Find|List:List|Sort:Sort|Navigate:Navigate|View:View|Interface:Interface|Settings:Settings|Help:Help"
-        , menusListWelcome := "File:File|Edit:Edit|Interface:Interface|Settings:Settings|Help:Help"
+        , menusListVectorEditor := "File:VectorFile|Edit:VectorEdit|Selection:VectorSelection|View:VectorView|Interface:VectorInterface"
+        , menusListThumbsMode := "File:File|Edit:Edit|Selection:Selection|Image:Image|Slides:Slides|Find:Find|List:List|Sort:Sort|Navigate:Navigate|View:View|Interface:Interface|Settings:Settings|Help:Help"
+        , menusListWelcomeView := "File:File|Edit:Edit|Interface:Interface|Settings:Settings|Help:Help"
 
    If (modus="welcome")
-      menusList := menusListWelcome
+      menusList := menusListWelcomeView
    Else If (modus="freeform" || drawingShapeNow=1)
-      menusList := menusListVector
+      menusList := menusListVectorEditor
    Else If isNowAlphaPainting()
       menusList := menusListAlphaMasking
    Else If (imgEditPanelOpened=1 && AnyWindowOpen)
-      menusList := menusListEditor
+      menusList := menusListImgEditor
    Else If (thumbsDisplaying=1)
-      menusList := menusListThumbs
+      menusList := menusListThumbsMode
    Else
-      menusList := menusListView
+      menusList := menusListImgView
 
    menuArray := []
    menuTotalIndex := 0
    menuHotkeys := "|"
-   If (applyFilter=1)
-   {
-      Menu, PVmenu, Add, >>, dummy
-      Gui, 1: Menu, PVmenu
-      ; GetClientSize(mainWidth, mainHeight, PVhwnd)
-   }
-
-   rr := 0
-   hMenuBar := DllCall("GetMenu", "UPtr", PVhwnd, "UPtr")
-   hMenuBar := "0x" Format("{:x}", hMenuBar)
+   menuJITmap := {}, menuJITlist := []  ; HMENU -> builder map for the WM_INITMENUPOPUP hook
+   kbdContext := defineKBDcontexts(-1)
    Loop, Parse, menusList, |
    {
       ; generate the list of hotkeys for the menu bar items: eg. alt + f
       k := StrSplit(A_LoopField, ":")
       n := SubStr(k[1], 1, 1)
       n2 := SubStr(k[1], 2, 1)
-      lbl := (forbiddenAltKeys(n) || InStr(menuHotkeys, "!" n "|")) ? k[1] : "&" k[1]
-      rr := kMenu(lbl, "invokeMenuBarItem", hMenuBar, applyFilter)
-      If (rr=-1)
-         Break
+      lbl := (forbiddenAltKeys(n, kbdContext) || InStr(menuHotkeys, "!" n "|")) ? k[1] : "&" k[1]
+      suffix := k[2]
+      menaName := uiMenuNameForBuilder(suffix)
+      hSub := 0
+      Try hSub := MenuGetHandle(menaName)
+      If !hSub
+      {
+         Menu, % menaName, Add, building the menu..., dummy
+         Try hSub := MenuGetHandle(menaName)
+      }
+
+      uiKmenu(lbl, ":" menaName)
+      If hSub
+      {
+         menuJITmap[hSub] := "InvokeMenuBar" suffix
+         menuJITlist.Push("InvokeMenuBar" suffix)
+      }
 
       If !InStr(lbl, "&")
       {
-         lbl := (forbiddenAltKeys(n2) || InStr(menuHotkeys, "!" n2 "|")) ? k[1] : n "&" SubStr(k[1], 2)
+         lbl := (forbiddenAltKeys(n2, kbdContext) || InStr(menuHotkeys, "!" n2 "|")) ? k[1] : n "&" SubStr(k[1], 2)
          menuHotkeys .= (!InStr(menuHotkeys, "!" n2 "|") && InStr(lbl, "&")) ? "!" n2 "|" : ".|"
       } Else
          menuHotkeys .= (!InStr(menuHotkeys, "!" n "|") && InStr(lbl, "&")) ? "!" n "|" : ".|"
    }
-
-   If (applyFilter=1)
-      Menu, PVmenu, Delete, >>
-
-   If (rr=-1)
-      Menu, PVmenu, Add, >>, MenuBonusOptions
 }
 
-MenuBonusOptions() {
-  SoundBeep 
-}
-
-forbiddenAltKeys(n) {
-   If (thumbsDisplaying=1)
-      Return isVarEqualTo(n, "e","u")
-   Else
-      Return isVarEqualTo(n, "a","e","u","p","r","y","g")
-}
-
-invokeMenuBarItem(a,b) {
-   Static lastInvoked, lastItem
-   If (runningLongOperation!=1 && imageLoading=1 && animGIFplaying!=1)
-   || (runningLongOperation=1 && (A_TickCount - executingCanceableOperation > 900))
-   {
-      Sleep, -1
-      Return
-   } Else If (animGIFplaying=1)
-   {
-      lastOtherWinClose := A_TickCount
-      If (slideShowRunning=1)
-         turnOffSlideshow()
-
-      stopGiFsPlayback()
-   } Else If (slideShowRunning=1)
-   {
-      lastOtherWinClose := A_TickCount
-      turnOffSlideshow()
-   }
-
-   ; ToolTip, % a "\" b "\" menuCurrentIndex , , , 2
-   If (!determineMenuBTNsOKAY() || menuCurrentIndex=b)
-      Return
-
-   lastMenuZeit := A_TickCount
-   funcu := "InvokeMenuBar"
-   Loop, Parse, menusList, |
-   {
-      If (A_Index!=b)
-         Continue
-
-      k := StrSplit(A_LoopField, ":")
-      funcu .= k[2]
-   }
-
-   If (lastItem=b && (A_TickCount - lastInvoked<125))
-      Return
- 
-   lastItem := b
-   Global menuCurrentIndex := b
-   lastInvoked := A_TickCount
-   MainExe.ahkPostFunction(funcu, b)
-   SetTimer, findMenuBarItemUnderMouse, 60
-}
-
-simpleGetMenuItemRect(hwnd, hMenuBar, indexu, ByRef mX, ByRef mY, ByRef mW, ByRef mH) {
-    rect := GetMenuItemRect(hwnd, hMenuBar, indexu - 1)
-    mX := Trim(rect.left)
-    mY := Trim(rect.bottom)
-    mYz := Trim(rect.top)
-    mH := max(rect.bottom, rect.top) - min(rect.bottom, rect.top)
-    mW := max(rect.left, rect.right) - min(rect.left, rect.right)
-}
-
-kMenu(labelu, funcu, hMenuBar, applyFilter, mena:="PVmenu", actu:="Add") {
+uiKmenu(labelu, funcu, mena:="PVbar", actu:="Add") {
    If (actu="add")
    {
       If (funcu="-")
@@ -2371,105 +2478,10 @@ kMenu(labelu, funcu, hMenuBar, applyFilter, mena:="PVmenu", actu:="Add") {
          Menu, % mena, % actu, % labelu, % funcu
 
       menuTotalIndex++
-      If (applyFilter=1)
-      {
-          simpleGetMenuItemRect(PVhwnd, hMenuBar, menuTotalIndex, mX, mY, mW, mH)
-          JEE_ScreenToClient(PVhwnd, mX, mY, mX, mY)
-          If (abs(mY)>3)
-          {
-             menuTotalIndex--
-             Menu, % mena, Delete, % labelu
-             Return -1
-          }
-      }
-
       t := StrReplace(labelu, "&")
       menuArray[menuTotalIndex] := [t, funcu, labelu, "Enable"]
       menuArray[t] := [funcu, menuTotalIndex, labelu]
-      ; fnOutDebug(A_ThisFunc "(" menuTotalIndex "): " mX + mW "|" mY "||" mW "|" mH "||" mainWidth)
    }
-}
-
-dummy() {
-   Sleep, -1
-}
-
-clampInRange(value, min, max, reverse:=0) {
-   If (reverse=1)
-   {
-      If (value>max)
-         value := min
-      Else If (value<min)
-         value := max
-   } Else
-   {
-      If (value>max)
-         value := max
-      Else If (value<min)
-         value := min
-   }
-
-   Return value
-}
-
-findMenuBarItemUnderMouse() {
-   Static prevLabel, lastH := 1, lastY := 1
-   If (!identifyMenus() && (A_TickCount - lastMenuZeit>700))
-   {
-      ; ToolTip, % "killed" , , , 3
-      menuCurrentIndex := 0
-      prevMenuBarItem := 1
-      SetTimer, findMenuBarItemUnderMouse, Off
-      Return
-   }
-
-   lastMenuHoverZeit := A_TickCount
-   Try MouseGetPos, ,, WinID
-   If (WinID!=PVhwnd)
-      Return
-
-   GetPhysicalCursorPos(x, y)
-   AccInfoUnderMouse(x, y, accFocusValue, accFocusName, accIRole, accRole, styleu, strstyles, shortcut, coords)
-   If !(accIRole=12 && accFocusName)
-   {
-      If isInRange(y, lastY - lastH, lastY + lastH)
-      {
-         y := lastY
-         AccInfoUnderMouse(x, y, accFocusValue, accFocusName, accIRole, accRole, styleu, strstyles, shortcut, coords)
-      }
-   }
-
-   If (accIRole=12 && accFocusName && prevLabel!=accFocusName)
-   {
-      lastY := coords.y + coords.h//2
-      lastH := coords.h
-      prevLabel := accFocusName
-      t := StrReplace(accFocusName, "&")
-      funcu := menuArray[t, 1]
-      idu := menuArray[t, 2]
-      ; ToolTip, % accFocusName "==" funcu "==" t , , , 2
-      If (IsFunc(funcu) && idu!=menuCurrentIndex)
-      {
-         prevMenuBarItem := idu
-         lastMenuZeit := A_TickCount
-         SendInput, {F10}
-         Sleep, 15
-         ; ToolTip, % idu "=l" , , , 2
-         %funcu%(0, idu)
-      }
-   }
-}
-
-tlbrInitPrefs(paramA) {
-; sent by tlbrPushPrefs() in quick-picto-viewer.ahk; feeds detectToolbar()
-  p := StrSplit(paramA, "|")
-  hQPVtoolbar := p[1]
-  ShowAdvToolbar := p[2]
-  lockToolbar2Win := p[3]
-  TLBRverticalAlign := p[4]
-  TLBRtwoColumns := p[5]
-  isWelcomeScreenu := p[6]
-  ToolBarBtnWidth := p[7]
 }
 
 updateTlbrPosition() {
@@ -2477,10 +2489,10 @@ updateTlbrPosition() {
      Return
 
   JEE_ClientToScreen(PVhwnd, 0, 0, UserToolbarX, UserToolbarY)
-  ; fnOutDebug(UserToolbarX "|" UserToolbarY)
+  ; fnOutputDebug(UserToolbarX "|" UserToolbarY)
   tX := Round(UserToolbarX),    tY := Round(UserToolbarY)
   WinMove, ahk_id %hQPVtoolbar%, , % tX, % tY
-  SetTimer, updateUIctrl, -100
+  SetTimer, uiUpdateUIctrl, -100
   ; Gui, OSDguiToolbar: Show, NoActivate x%tX% y%tY%, QPV toolbar
 }
 
@@ -2492,7 +2504,7 @@ UpdateMenuBar(modus:=0, tt:=0) {
       hasRan := 1
    }
 
-   thisState := "a" imgEditPanelOpened tt AnyWindowOpen thumbsDisplaying maxFilesIndex drawingShapeNow modus undoLevelsRecorded showMainMenuBar isNowAlphaPainting()
+   thisState := "a" imgEditPanelOpened tt AnyWindowOpen thumbsDisplaying maxFilesIndex drawingShapeNow modus undoLevelsRecorded showMainMenuBar isNowAlphaPainting() openingPanelNow whileLoopExec
    ; ToolTip, % "lol"  isNowAlphaPainting() isAlphaMaskWindow()  , , , 2
    If !showMainMenuBar
       prevState := thisState
@@ -2500,60 +2512,26 @@ UpdateMenuBar(modus:=0, tt:=0) {
    ; ToolTip, % thisState "`n" prevState , , , 2
    If (prevState=thisState)
    {
-      ; updateTlbrPosition()
+      syncMenuBarState()
       SetTimer, updateTlbrPosition, -300
       Return
    }
 
-   ; ToolTip, % "l = " modus , , , 2
-   ; If (thumbsDisplaying=1)
-   ;    uiAccessUpdateUiStatusBar(0, 0, "list", 0)
-   ; Else 
-   ;    updateUIctrl()
-
-   lastMenuBarUpdate := A_TickCount
-   Gui, 1: Menu, PVmanu
-   Try Menu, PVmenu, Delete
+   Gui, PVwin: Menu, PVmanu
+   Try Menu, PVbar, Delete
    If (showMainMenuBar!=1)
    {
       Sleep, -1
-      Gui, 1: Menu
+      Gui, PVwin: Menu
       Return
    }
 
    ; Sleep, -1
-   BuildMenuBar(modus, 0)
-   MainExe.ahkassign("menuHotkeys", menuHotkeys)
-   ; SetMenuInfo(MenuGetHandle("PVmenu"), 2, 1, 0, 1)
-   ; Sleep, -1
-   ; Gui, 1: Menu, PVmanu
-   Gui, 1: Menu, PVmenu
-   lastMenuBarUpdate := A_TickCount
-
+   BuildMenuBar(modus)
+   syncMenuBarState()   ; before attaching, so the bar is created already in this state
+   Gui, PVwin: Menu, PVbar
    prevState := thisState
-   ; updateTlbrPosition()
    SetTimer, updateTlbrPosition, -300
-}
-
-determineMenuBTNsOKAY() {
-   ; ToolTip, % imageLoading "==" runningLongOperation "==" AnyWindowOpen "==" menuCurrentIndex , , , 2
-   If (imageLoading=1 || runningLongOperation=1) || (AnyWindowOpen && imgEditPanelOpened!=1)
-      Return 0
-   Else
-      Return 1
-}
-
-isVarEqualTo(value, vals*) {
-   yay := 0
-   for index, param in vals
-   {
-       If (value=param)
-       {
-          yay := 1
-          Break
-       }
-   }
-   Return yay
 }
 
 VarContainsThis(value, vals*) {
@@ -2569,125 +2547,98 @@ VarContainsThis(value, vals*) {
    Return yay
 }
 
-preByeRoutine() {
-    canCancelImageLoad := 4
-    If (AnyWindowOpen || animGIFplaying=1 || slideShowRunning=1 || thumbsDisplaying=1)
-       lastOtherWinClose := A_TickCount
-    byeByeRoutine()
-}
+ProcessCriticalKeys(keyu, closeMode:=0) {
+   Critical, on
+   Static lastInvoked := 1, counter := 0, prevKey, prevID
+   If (keyu="give-back")
+      Return [prevKey, counter, lastInvoked, prevID]
 
-KeyboardResponder(givenKey, abusive) {
-    ; ToolTip, % givenKey "=" abusive "=" runningLongOperation "|" mustAbandonCurrentOperations , , , 2
-    If isVarEqualTo(givenKey, "Left","Right","Up","Down","PgUp","PgDn","Home","End","BackSpace","Delete","Enter")
-    {
-       If (runningLongOperation=1 && givenKey="Enter")
-       {
-          preByeRoutine()
-       } Else If (slideShowRunning=1)
-       {
-          turnOffSlideshow()
-       } Else If (animGIFplaying!=0 || canCancelImageLoad=1) || (thumbsDisplaying=1 && imageLoading=1)
-       {
-          alterFilesIndex++
-          canCancelImageLoad := 4
-          If (givenKey!="PLUS" && givenKey!="MINUS")   ; plus/minus
-             stopGiFsPlayback()
-
-       } Else callMain := 1
-    } Else If (givenKey="Escape" || givenKey="!F4")
-    {
-       preByeRoutine()
-    } Else If (givenKey="!Space")
-    {
-       Win_ShowSysMenu(PVhwnd)
-    } Else If (givenKey="Space")
-    {
-       isOkay := AnyWindowOpen ? 0 : 1
-       If (AnyWindowOpen && imgEditPanelOpened=1)
-          isOkay := 1
-
-       stopGiFsPlayback()
-       If (slideShowRunning=1)
-          turnOffSlideshow()
-       Else If (thumbsDisplaying!=1 && isOkay && maxFilesIndex>0 && slideShowRunning!=1 && IMGresizingMode=4)
-          changeMcursor("move")
-       Else callMain := 1
-    } Else callMain := 1
-
-    isOkay := (imageLoading=1 && animGIFplaying!=1) ? 0 : 1
-    ; ToolTip, % callMain "=" isOkay "(" imageLoading "|" animGIFplaying ")=" runningLongOperation "=" whileLoopExec "=" givenKey , , , 2
-    If (callMain=1 && isOkay=1 && runningLongOperation!=1 && whileLoopExec!=1 && givenKey)
-    {
-       ; addJournalEntry(A_ThisFunc "(): " WinActive("A") "==" givenKey)
-       MainExe.ahkPostFunction("KeyboardResponder", givenKey, PVhwnd, abusive, navKeysCounter)
-    }
-}
-
-PreProcessKbdKey() {
-   Static lastInvoked := 1, counter := 0, prevKey
-   If (!identifyThisWin() || (A_TickCount - lastOtherWinClose<300))
+   If (!identifyThisWin() && closeMode=0 || (A_TickCount - lastOtherWinClose<300) || (A_TickCount - lastInvoked<40) || !keyu)
       Return
 
-   ; ToolTip, % hotkate , , , 2
    If (A_TickCount - lastInvoked>250)
       counter := 0
 
-   If isVarEqualTo(hotkate, "Escape","Enter","Space")
+   callMain := 0
+   ; fnOutputDebug(A_ThisFunc "(): " keyu)
+   isSpaceOkay := (!AnyWindowOpen || imgEditPanelOpened=1) ? 1 : 0
+   isSpaceOkay := (thumbsDisplaying!=1 && isSpaceOkay=1 && maxFilesIndex>0 && IMGresizingMode=4) ? 1 : 0
+   imgEdit := isImgEditingNow()
+   If ((colorPickerModeNow>=1 || mustCaptureCloneBrush=1) && imgEdit=1)
    {
-       pp := (animGIFplaying=1 || slideShowRunning=1) ? 1 : 0
-       If (animGIFplaying=1)
-          stopGiFsPlayback()
-       If (slideShowRunning=1)
-          turnOffSlideshow()
-       If pp
-          Return
-   }
-
-   ; addJournalEntry(A_ThisFunc "(): " thisWin "|" hotkate)
-   If ((A_TickCount - lastInvoked>30) && (whileLoopExec=0 && runningLongOperation=0 || isVarEqualTo(givenKey, "Escape", "Enter","!F4")))
+      If (keyu ~= "i)(Escape|win\-close|\!F4|\^F4|F10|COLON|Enter|Space|Tab|Delete|BackSpace)")
+      {
+         lastOtherWinClose := A_TickCount
+         If (colorPickerModeNow>=1)
+            colorPickerModeNow := (keyu="Enter" && colorPickerModeNow>=1) ? 2 : 3
+         If (mustCaptureCloneBrush=1)
+            StopCaptureClickStuff(keyu)
+      } Else If (mustCaptureCloneBrush=1)
+      {
+         If (keyu ~= "i)(A|.?SLASH|V|H|T|\+T|F|\+F|EQUAL|MINUS|Left|Right|Up|Down)")
+            callMain := 1
+      }
+   } Else If ((slideShowRunning=1 || animGIFplaying=1) && imgEdit=1)
    {
-      lastInvoked := A_TickCount
-      abusive := (counter>25) ? 1 : 0
-      KeyboardResponder(hotkate, abusive)
-      ; MainExe.ahkPostFunction("KeyboardResponder", hotkate, PVhwnd, abusive)
-      If (hotkate=prevKey)
-         counter++
-      Else 
-         counter := 0
+      If (keyu ~= "i)(Escape|win\-close|\!F4|\^F4|.?F..?|COLON|Enter|Space|Tab|Left|Right|Up|Down|PgUp|PgDn|Home|End|BackSpace|Delete)")
+      {
+         prevID := "a" currentFileIndex resultedFilesList[currentFileIndex, 1]
+         stopGifORslidesPlayback(1)
+         lastInvoked := A_TickCount ; GIFs stop inside autoChangeDesiredFrame() and slides in theSlideShowCore()
+      } Else If (keyu ~= "i)(A|X|.?SLASH|\+BSLASH|G|\+G|I|V|H|T|\+T|F|\+F|EQUAL|MINUS|COMMA|PERIOD|\+COMMA|\+PERIOD|NUMPADMULT)")
+         callMain := 1
+   } Else If (isVarEqualTo(keyu, "Escape", "win-close", "!F4") || ((keyu="Enter" || keyu="Space") && runningLongOperation=1))
+   {
+      byeByeRoutine(keyu, 1)
+   } Else If (keyu="Space" && isSpaceOkay=1 && imgEdit=1 && runningLongOperation=0)
+   {
+      uiChangeMcursor("move")
+   } Else If (canCancelImageLoad=1 && runningLongOperation=0 && !AnyWindowOpen)
+   {
+      If (keyu ~= "i)(Left|Right|Up|Down|PgUp|PgDn|Home|End|BackSpace|Delete|Enter)")
+         canCancelImageLoad := 4
+      Else If (keyu="Escape" || keyu="win-close" || keyu="!F4")
+         byeByeRoutine(keyu, 1)
+   } Else callMain := 1
 
-      prevKey := hotkate
-   } Else If (hotkate=prevKey)
+   If (runningLongOperation=1 && callMain=1)
+      callMain := 0
+
+   ; ToolTip, % keyu "|" counter "|" callMain, , , 2
+   lastInvoked := A_TickCount
+   If (keyu=prevKey && keyu)
       counter++
    Else 
       counter := 0
+
+   prevKey := keyu
+   Return callMain
 }
 
-constructKbdKey(vk_shift, vk_ctrl, vk_alt, vk_code) {
-   Static vkList := {8:"BACKSPACE", 9:"TAB", C:"NUMPADCLEAR", D:"ENTER", 14:"CAPSLOCK", 1B:"ESCAPE", 20:"SPACE", 21:"PGUP", 22:"PGDN", 23:"END", 24:"HOME", 25:"LEFT", 26:"UP", 27:"RIGHT", 28:"DOWN", 2D:"INSERT", 2E:"DELETE", 5B:"SCROLLLOCK", 5D:"APPSKEY", 60:"NUMPAD0", 61:"NUMPAD1", 62:"NUMPAD2", 63:"NUMPAD3", 64:"NUMPAD4", 65:"NUMPAD5", 66:"NUMPAD6", 67:"NUMPAD7"
-                  , 68:"NUMPAD8", 69:"NUMPAD9", 6A:"NUMPADMULT", 6B:"NUMPADADD", 6D:"NUMPADSUB", 6E:"NUMPADDOT", 6F:"NUMPADDIV", 70:"F1", 71:"F2", 72:"F3", 73:"F4", 74:"F5", 75:"F6", 76:"F7", 77:"F8", 78:"F9", 79:"F10", 7A:"F11", 7B:"F12", 90:"NUMLOCK", AD:"VOLUME_MUTE", AE:"VOLUME_DOWN", AF:"VOLUME_UP", B0:"MEDIA_NEXT", B1:"MEDIA_PREV", B2:"MEDIA_STOP", B3:"MEDIA_PLAY_PAUSE"
-                  , FF:"PAUSE", 1:"LBUTTON", 2:"RBUTTON", 3:"BREAK", 4:"MBUTTON", 5:"XBUTTON1", 6:"XBUTTON2", 10:"SHIFT", 11:"CONTROL", 12:"ALT", 13:"PAUSE", 15:"KANA/HANGUL", 17:"JUNJA", 18:"IME_FINAL", 19:"HANJA/KANJI", 16:"IME_ON", 1A:"IME_OFF", 1C:"IME_CONVERT", 1D:"IME_NON_CONVERT", E5:"IME_PROCESSKEY", 1E:"IME_ACCEPT", 1F:"IME_MODECHANGE", 2F:"HELP", 29:"SELECT", 2A:"PRINT"
-                  , 2B:"EXECUTE", 2C:"PRINT_SCREEN", 5F:"SLEEP", 7C:"F13", 7D:"F14", 7E:"F15", 7F:"F16", 80:"F17", 81:"F18", 82:"F19", 83:"F20", 84:"F21", 85:"F22", 86:"F23", 87:"F24", A6:"BROWSER_BACK", A7:"BROWSER_FORWARD", A8:"BROWSER_REFRESH", A9:"BROWSER_STOP", AA:"BROWSER_SEARCH", AB:"BROWSER_FAVORITES", AC:"BROWSER_HOME", B4:"LAUNCH_MAIL", B5:"LAUNCH_MEDIA_SELECT"
-                  , B6:"LAUNCH_APP1", B7:"LAUNCH_APP2", F6:"ATTN", F7:"CrSEL", F8:"ExSEL", F9:"ERASE_EOF", FA:"PLAY", FB:"ZOOM", FD:"PA1", A0:"LSHIFT", A1:"RSHIFT", A2:"LCTRL", A3:"RCTRL", A4:"LALT", A5:"RALT", 5B:"LWIN", 5C:"RWIN", BF:"SLASH", DC:"BSLASH", C0:"TILDA", DE:"QUOTES"}
-        , vkExtraList := {30:"00.1", 31:"1", 32:"2", 33:"3", 34:"4", 35:"5", 36:"6", 37:"7", 38:"8", 39:"9", 41:"A", 42:"B", 43:"C", 44:"D", 45:"E", 46:"F", 47:"G", 48:"H", 49:"I", 4A:"J", 4B:"K", 4C:"L", 4D:"M", 4E:"N", 4F:"O", 50:"P", 51:"Q", 52:"R", 53:"S", 54:"T", 55:"U", 56:"V", 57:"W", 58:"X", 59:"Y", 5A:"Z", BB:"EQUAL", BC:"COMMA", BD:"MINUS", BE:"PERIOD", BA:"COLON", DB:"LBRACKET", DD:"RBRACKET"}
-        ; DF:"OEM_8", E2:"OEM_102", E1:"OEM_9", E3:"OEM_11", E4:"OEM_12", E6:"OEM_13", FE:"OEM_CLEAR", 92:"OEM_14", 93:"OEM_15", 94:"OEM_16", 95:"OEM_17", 96:"OEM_18"}
-   ; vk list based on https://docs.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes
+uiWM_KEYDOWN(wParam, lParam, msg, hwnd) {
+    Critical, on
+    ; WM_SYSKEYDOWN is message 0x104
+    vk_shift := DllCall("GetKeyState","Int", 0x10, "short") >> 16
+    vk_ctrl := DllCall("GetKeyState","Int", 0x11, "short") >> 16
+    If (msg=0x104 && showMainMenuBar=1 && wParam>=0x41 && wParam<=0x5A && !vk_shift && !vk_ctrl)
+    {
+       ; open menu bar when alt + n is pressed.
+       ; the letters the bar may claim are decided when it is built via UpdateMenuBar() and forbiddenAltKeys()
+       If InStr(menuHotkeys, "!" Chr(wParam + 32) "|")
+       {
+          ; send WM_SYSCOMMAND message with SC_KEYMENU
+          DllCall("user32\PostMessageW", "UPtr", PVhwnd, "UInt", 0x0112, "UPtr", 0xF100, "UPtr", wParam + 32)
+          Return 0
+       }
+    }
 
-   newkate := ""
-   If vk_shift
-      newkate .= "+"
-   If vk_ctrl
-      newkate .= "^"
-   If vk_alt
-      newkate .= "!"
-   If (vkExtraList[vk_code]!="")
-      newkate .= vkExtraList[vk_code]
-   Else
-      newkate .= vkList[vk_code] ? vkList[vk_code] : "vk" vk_code
+    If (msg=0x104 && wParam=0x20 && !vk_shift && !vk_ctrl)
+    {
+       ; on Alt+Space: send WM_SYSCOMMAND message with SC_KEYMENU
+       DllCall("user32\PostMessageW", "UPtr", PVhwnd, "UInt", 0x0112, "UPtr", 0xF100, "UPtr", 0x20)
+       Return 0
+    }
 
-   Return newkate
-}
-
-WM_KEYDOWN(wParam, lParam, msg, hwnd) {
     vk_code := Format("{1:x}", wParam)
     If (isInRange(vk_code, 21, 28) || isVarEqualTo(vk_code, "6B", "6D", "BB", "BD", "D"))
        navKeysCounter++
@@ -2698,260 +2649,37 @@ WM_KEYDOWN(wParam, lParam, msg, hwnd) {
     If (A_TickCount - lastOtherWinClose<300)
        Return 0
 
-    If (vk_code!="1B")
-    {
-       If ((whileLoopExec=1 || runningLongOperation=1 || imageLoading=1) && animGIFplaying!=1 && slideShowRunning!=1)
-          Return 0
-    } Else
-    {
-       ; escape key was pressed
-       preByeRoutine()
-       Return 0
-    }
-
-    vk_shift := DllCall("GetKeyState","Int", 0x10, "short") >> 16
-    vk_ctrl := DllCall("GetKeyState","Int", 0x11, "short") >> 16
+    vk_hwnd := WinActive("A")
     vk_alt := (msg=260) ? -1 : DllCall("GetKeyState","Int", 0x12, "short") >> 16
-    hotkate := constructKbdKey(vk_shift, vk_ctrl, vk_alt, vk_code)
-    ; ToolTip, % vk_code "|" whileLoopExec "|" runningLongOperation "|" imageLoading "|" animGIFplaying "|" hotkate , , , 2
-    If (vk_code!=10 && vk_code!=11 && vk_code!=12)
+    keyu := constructKbdKey(vk_shift, vk_ctrl, vk_alt, vk_code)
+    If (vk_code!=10 && vk_code!=11 && vk_code!=12 && keyu!="") ; shift, control, alt
     {
-       SetTimer, PreProcessKbdKey, -3
+       callMain := ProcessCriticalKeys(keyu, 0)
+       If (callMain=1)
+       {
+          hotkate := keyu
+          SetTimer, PreProcessKbdKey, -15
+       } 
        Return 0
     }
-
-    ; TulTip("|   ", wParam, vk_shift, vk_ctrl, vk_alt, msg, "ui thread")
 }
 
-SendMenuTabKey() {
-   Static prevState := 0
-   prevState := !prevState
-   keyu := prevState ? "{Right}" : "{Left}"
-   SendInput, % keyu
-}
-
-identifyMenus(){
-   ; WinGet, OutputVar, List , % "ahk_class #32768 ahk_pid " QPVpid
-   ; ToolTip, % OutputVar "=l" , , , 2
-   r := WinExist("ahk_class #32768 ahk_pid " QPVpid) ? 1 : 0
-   Return r
-}
-
-#If, (identifyMenus() && allowMenuReader="yes")
-   RButton::
-      constantMenuReader("rbutton")
-   Return
-
-   ~WheelDown::
-   ~PgDn::
-      SendInput, {Down 3}
-   Return
-
-   ~WheelUp::
-   ~PgUp::
-      SendInput, {Up 3}
-   Return
-
-   Left::
-   Right::
-      changeMenusBarKbd(A_ThisHotkey)
-   Return
-
-   Space::
-      constantMenuReader("focused")
-      ; SendInput, {Enter}
-   Return
-
-   ~BackSpace::
-      SendInput, {Left}
-   Return
-
-   F1::
-      If (!AnyWindowOpen && drawingShapeNow!=1)
-      {
-         SendInput, {F10}
-         MainExe.ahkPostFunction("PanelHelpWindow")
-      }
-   Return
-
-   +F10::
-      If (menusflyOutVisible=1 || drawingShapeNow=1)
-      {
-         SendInput, {F10}
-         toggleAppToolbar()
-      }
-   Return
-
-   vkBA::    ;  [ ; ]
-      If (menusflyOutVisible=1)
-      {
-         SendInput, {F10}
-         PanelQuickSearchMenuOptions()
-      }
-   Return
-
-   ~Tab::
-      SendMenuTabKey()
-   Return
-#If
-
-calcScreenLimits(whichHwnd:="main") {
-    Static lastInvoked := 1, prevHwnd, prevActiveMon := []
-
-    ; the function calculates screen boundaries for the user given X/Y position for the OSD
-    If (A_TickCount - lastInvoked<350) && (prevHwnd=whichHwnd)
-       Return prevActiveMon
-
-    whichHwnd := (whichHwnd="main") ? PVhwnd : whichHwnd
-    If (whichHwnd="mouse")
-    {
-       MouseGetPos, OutputVarX, OutputVarY
-       GetPhysicalCursorPos(mainX, mainY)
-       If !mainX
-          mainX := OutputVarX
-       If !mainY
-          mainY := OutputVarY
-       hMon := MDMF_FromPoint(mainX, mainY, 2)
-    } Else 
-    {
-       hMon := MDMF_FromHWND(whichHwnd, 2)
-       WinGetPos, mainX, mainY,, , ahk_id %whichHwnd%
-    }
-
-    If hMon
-       MonitorInfos := MDMF_GetInfo(hMon)
-
-    If !IsObject(MonitorInfos)
-    {
-       ActiveMon := MWAGetMonitorMouseIsIn(mainX, mainY)
-       If !ActiveMon
-       {
-          ActiveMon := MWAGetMonitorMouseIsIn()
-          If !ActiveMon
-             Return prevActiveMon
-       }
-       SysGet, mCoord, MonitorWorkArea, %ActiveMon%
-       prevActiveMon.mCRight := mCoordRight, prevActiveMon.mCLeft := mCoordLeft
-       prevActiveMon.mCTop := mCoordTop, prevActiveMon.mCBottom := mCoordBottom
-    } Else
-    {
-       ActiveMon := MonitorInfos.Num
-       mCoordRight := MonitorInfos.WARight, mCoordLeft := MonitorInfos.WALeft
-       mCoordTop := MonitorInfos.WATop, mCoordBottom := MonitorInfos.WABottom
-       prevActiveMon.mCRight := MonitorInfos.WARight, prevActiveMon.mCLeft := MonitorInfos.WALeft
-       prevActiveMon.mCTop := MonitorInfos.WATop, prevActiveMon.mCBottom := MonitorInfos.WABottom
-    }
-
-    prevActiveMon.w := ResolutionWidth := Abs(max(mCoordRight, mCoordLeft) - min(mCoordRight, mCoordLeft))
-    prevActiveMon.h := ResolutionHeight := Abs(max(mCoordTop, mCoordBottom) - min(mCoordTop, mCoordBottom)) 
-    If !ResolutionWidth
-       prevActiveMon.w := ResolutionWidth := 800
-    If !ResolutionHeight
-       prevActiveMon.h := ResolutionHeight := 600
-
-    prevActiveMon.m := ActiveMon
-    prevActiveMon.hMon := hMon
-    lastInvoked := A_TickCount
-    prevHwnd := whichHwnd
-    ; ToolTip, % ActiveMon "`n" pActiveMon "`n" hMon , , , 2
-    Return prevActiveMon
-}
-
-constantMenuReader(modus:=0, externMode:=0) {
-   Static prevLabel := "z"
-   If (mouseToolTipWinCreated=1)
+uiVisibleMenuWin(ptX:="", ptY:="") {
+   WinGet, menuWins, List, % "ahk_class #32768 ahk_pid " QPVpid
+   Loop, % menuWins
    {
-      mouseTurnOFFtooltip()
-      Return
+      w := menuWins%A_Index%
+      If !DllCall("user32\IsWindowVisible", "UPtr", w)
+         Continue
+      If (ptX != "" && ptY != "")
+      {
+         WinGetPos, mX, mY, mW, mH, ahk_id %w%
+         If (ptX >= mX && ptX < mX + mW && ptY >= mY && ptY < mY + mH)
+            Return w
+      } Else
+         Return w
    }
-
-   GetPhysicalCursorPos(x, y)
-   ; ToolTip, % winID "`n" OutputVarWin , , , 2
-   If (modus="focused")
-   {
-      ; WinID := WinActive("A")
-      ; WinID := DllCall("GetFocus", "ptr")
-      ; If !WinID
-      ;    WinID := DllCall("GetForegroundWindow", "ptr")
-      ; WinID := "0x" Format("{:x}", WinID)
-      ; winChild := WinEnumChild(WinID)
-
-      WinID := WinExist("ahk_class #32768 ahk_pid " QPVpid)
-      AccFromFocused(WinID, accFocusValue, accFocusName, accIRole, accRole, styleu, strstyles, shortcut, coords)
-   } Else
-      AccInfoUnderMouse(x, y, accFocusValue, accFocusName, accIRole, accRole, styleu, strstyles, shortcut, coords)
-
-   ; goodText := accFocusValue ? accFocusValue : accFocusName
-   ; goodRoles := (accIRole=41 || accIRole=42 || accIRole=46) ? 1 : 0
-   ; ToolTip, % goodText "=" goodRoles "==" WinID "==" winChild.count() , , , 2
-   If (accIRole=12 && accFocusName && (prevLabel!=accFocusName || mouseToolTipWinCreated!=1 || externMode=1))
-   {
-      prevLabel := accFocusName
-      msgu := StrReplace(accFocusName, "`t", "`n[ ")
-      If InStr(accFocusName, "`t")
-         msgu .= " ]"
-
-      If InStr(strstyles, "0x00000001")
-         msgu .= "`nITEM DISABLED"
-      Else If shortcut
-         msgu := "&" Format("{:U}", shortcut) ": " msgu
-
-      If InStr(strstyles, "0x00000010")
-         msgu .= InStr(msgu, "item disabled") ? " AND CHECKED" : "`nITEM CHECKED"
-      If InStr(strstyles, "0x40000000")
-         msgu .= "`nSUBMENU CONTAINER"
-
-      If !externMode
-         ShowClickHalo(coords.x, coords.y, coords.w, coords.h, 1, accFocusName)
-
-      If !externMode
-         mouseCreateOSDinfoLine(msgu, PrefsLargeFonts, 0, coords)
-      Else
-         Return msgu
-      ; ToolTip, % accFocusName , , , 2
-      ; MainExe.ahkPostFunction("showtooltip", accFocusName)
-   } Else If (modus="RButton")
-   {
-      Try MouseGetPos, ,, WinID
-      WinGetClass, OutputVar, ahk_id %WinID%
-      If !InStr(OutputVar, "#32768")
-         SendInput, {F10}
-   }
-
-   SetTimer, repeatMenuInfosPopup, -150
-}
-
-repeatMenuInfosPopup() {
-   If GetKeyState("RButton", "P")
-      constantMenuReader()
-}
-
-mouseClickTurnOFFtooltip() {
-    SetTimer, mouseTurnOFFtooltip, -50
-}
-
-mouseTurnOFFtooltip() {
-   Global statusBarTooltipVisible := 0
-   If (mouseToolTipWinCreated!=1)
-      Return
-
-   MouseGetPos, ,, OutputVarWin
-   If (OutputVarWin=hGuiTip)
-      Global lastWinDrag := A_TickCount - 125
-   Sleep, 10
-   Gui, mouseToolTipGuia: Destroy
-   Global mouseToolTipWinCreated := 0
-   Global statusBarTooltipVisible := 0
-   Global lastZeitToolTip := A_TickCount
-   SetTimer, mouseTurnOFFtooltip, Off
-}
-
-destroyTooltipu() {
-   mouseTurnOFFtooltip()
-   Sleep, 1
-   MouseGetPos, ,, OutputVarWin
-   If (OutputVarWin=hQPVtoolbar && ShowAdvToolbar=1)
-      MouseClick, Left
+   Return 0
 }
 
 ShowClickHalo(mX, mY, BoxW, BoxH, boxMode, msgu:="", stay:=0) {
@@ -2987,7 +2715,7 @@ ShowClickHalo(mX, mY, BoxW, BoxH, boxMode, msgu:="", stay:=0) {
     If !msgu
        msgu := "QPV blip"
 
-    ; fnOutDebug(msgu "|" stay)
+    ; fnOutputDebug(msgu "|" stay)
     displayClickHalo(mX, mY, BoxW, BoxH, boxMode, msgu, hClickHalo, stay)
     WinSet, Transparent, 128, ahk_id %hClickHalo%
 }
@@ -3009,1815 +2737,3 @@ displayClickHalo(mX, mY, BoxW, BoxH, boxMode, msgu, hwnd, stay) {
 DestroyClickHalo() {
     Gui, MclickH: Hide
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-; by helgef 
-; https://github.com/HelgeffegleH/taskbarInterface
-; #include ../../classes/threadFunc/threadFunc.ahk
-class taskbarInterface {
-   static hookWindowClose:=true                     ; Use SetWinEventHook to automatically clear the interface when its window is destroyed. 
-   static manualClearInterface:=false                  ; Set to false to automatically clear com interface when the last reference to an object derived from the taskbarInterface class is released. call taskbarInterface.clearInterface()
-   __new(hwnd,onButtonClickFunction:="",mute:=false){
-      this.mute:=mute                              ; By default, errors are thrown. Set mute:=true to suppress exceptions.
-      if taskbarInterface.allInterfaces.HasKey(hwnd){
-         this.lastError:=Exception("There is already an interface for this window.",-1)
-         if mute
-            Exit
-         else
-            throw this.lastError
-      }
-      this.dim:=this.queryButtonIconSize()            ; this is used by addToImageList.
-      taskbarInterface.allInterfaces[hwnd]:=this         ; allInterfaces array is used for routing the callbacks.
-      this.hwnd:=hwnd                              ; Handle to the window whose taskbar preview will recieve the buttons
-      if !taskbarInterface.init                     ; On first call here, initialise the com object and turn on button messages. (WM_COMMAND)
-         taskbarInterface.initInterface()            ; Note, must init com before any interface functions are called.
-      this.setButtonCallback(onButtonClickFunction)      
-      if taskbarInterface.hookWindowClose
-         this.allowHooking:=true
-   }
-   ; Context: this = "new taskbarInterface(...)"
-   ; Note, further down the context switches to this=taskbarInterface, for convenience. The switch is clearly marked.
-   ;
-   ; User methods.
-   ;
-   ; Button methods,
-   ;   Creates a toolbar with up to seven buttons,
-   ;   thee toolbar itself cannot be removed without re-creating the window itself.
-   ;
-   ;   - in the following n is the button number, n ∈ [1,7]⊂ℤ
-   showButton(n){
-      ; Show button n
-      static THBF_HIDDEN:=0x8
-      this.updateThumbButtonFlags(n,0,THBF_HIDDEN)      ; Add flag 0, remove 0x8 (THBF_HIDDEN)
-      return this.ThumbBarUpdateButtons(n)            ; Update
-   }
-   hideButton(n){
-      ; Hide button n
-      static THBF_HIDDEN:=0x8
-      this.updateThumbButtonFlags(n,THBF_HIDDEN,0)      ; Update flag THBF_HIDDEN:=0x8
-      return this.ThumbBarUpdateButtons(n)            ; Update
-   }
-   disableButton(n){
-      ; disable button n
-      ; The button becomes unclickable and grays out.
-      static THBF_DISABLED:=0x1
-      this.updateThumbButtonFlags(n,THBF_DISABLED,0)      ; Update flag, add THBF_DISABLED:=0x8
-      return this.ThumbBarUpdateButtons(n)            ; Update
-   }
-   enableButton(n){
-      ; reenable button n
-      ; the button becomes clickable and regains its
-      ; color.
-      static THBF_DISABLED:=0x1
-      this.updateThumbButtonFlags(n,0,THBF_DISABLED)      ; Update flag, remove THBF_DISABLED:=0x8
-      return this.ThumbBarUpdateButtons(n)            ; Update
-   }
-   setButtonImage(n,nIL){
-      ; Set image for button n.
-      ; nIL is the index of the image to set in the image list, you can add images to the image list via the addToImageList() method
-      
-      static THB_BITMAP:=0x1
-      this.updateThumbButtonMask(n,THB_BITMAP,0)
-      this.setThumbButtoniBitmap(n,nIL)
-      this.ThumbBarSetImageList()
-      return this.ThumbBarUpdateButtons(n)            ; Update
-   }
-   addToImageList(bitmap,bitmapIsHandle:=false){
-      ; Add bitmaps to the imagelist for the buttons
-      ; bitmap, a handle to a bitmap or a path to an image, or and object on the form: [path,iconNumber], eg, bitmap:=[shell32.dll, 37]. Path is relative to script directory if not full.
-      ; specify bitmapIsHandle:=true if bitmap is a handle to a bitmap.
-      ; Returns the added images index in the imagelist. The first image has index 1, second 2 and so on...
-      ; When specifying a handle, call queryButtonIconSize() to obtain the required size of the bitmap. See queryButtonIconSize() below.
-      local file, iconNumber,hBmp, index
-      if !this.hImageList
-         this.hImageList:=IL_Create(7,1)
-      if bitmapIsHandle {
-         index:=IL_Add(this.hImageList,"hBitmap:" . bitmap)
-      } else {
-         if IsObject(bitmap)
-            file:=bitmap[1], iconNumber:="Icon" . bitmap[2]
-         else
-            file:=bitmap, iconNumber:=""
-         hBmp:=LoadPicture(file, iconNumber . " Gdi+ w" this.dim.w  " h" this.dim.h)
-         if !hBmp {
-            this.lastError:=Exception("Invalid file name")
-            if this.mute
-               return this.lastError
-            else
-               throw this.lastError
-         }
-         index:=IL_Add(this.hImageList, "hBitmap:" . hBmp)
-      }
-      return index
-   }
-   destroyImageList(){
-      ; Destroys the image list for the button images.
-      ; return 1 on success, throws exception or returns exception on failure (depends on mute), returns blank if no imagelist exists.
-      if (this.hImageList && IL_Destroy(this.hImageList)) {
-         this.hImageList:=""
-         return 1
-      } else if this.hImageList {
-         this.lastError:=Exception("ImageList destroy failed.") 
-         if this.mute
-            return this.lastError
-         else
-            throw this.lastError
-      }
-      return
-   }
-   setButtonIcon(n,hIcon){
-      ; Set button icon for button n
-      ; Call queryButtonIconSize() to obtain the required size of the icon. See queryButtonIconSize() below.
-      static THB_ICON:=0x2               
-      this.updateThumbButtonMask(n,THB_ICON,0)         ; Update mask THB_ICON
-      this.setThumbButtonhIcon(n,hIcon)               ; Set the icon handle
-      return this.ThumbBarUpdateButtons(n)            ; Update
-   }
-   queryButtonIconSize(){   ; Moved here for convenience
-      ; Returns the required pixel width and height for the button icons.
-      ; Example:
-      ; sz:=taskbarInterface.queryButtonIconSize()
-      ; Msgbox, % "The icon width must be: " sz.w  "`nThe icon height must be: " sz.h
-      local SM_CXICON,SM_CYICON
-      SysGet, SM_CXICON, 11
-      SysGet, SM_CYICON, 12
-      return {w:SM_CXICON, h:SM_CYICON}
-   }
-   setButtonToolTip(n,text:=""){
-      ; Sets the tooltip for button n, that is shown when the
-      ; mouse cursors hover over the button for a few seconds.
-      ; Omit text to remove tooltip.
-      static THB_TOOLTIP:=0x4
-      if (text!="")
-         this.updateThumbButtonMask(n,THB_TOOLTIP,0)      ; Update mask THB_TOOLTIP, add
-      this.setThumbButtonToolTipText(n,text)            ; Update the text
-      this.ThumbBarUpdateButtons(n)                  ; Update the buttons
-      if (text="")
-         this.updateThumbButtonMask(n,0,THB_TOOLTIP)      ; Update mask THB_TOOLTIP, remove
-      return 
-   }
-   dismissPreviewOnButtonClick(n,dismiss:=true){   
-        ; Call with dismiss:=true to make button  n's  click
-        ; to  cause  the thumbnail preview to be dismissed
-        ; (close). To show again, hover mouse on taskbar icon.
-        ; Call with  dismiss:=false  to  invoke  the  default
-      ; behaviour, i.e, no dismiss on click.
-      static THBF_DISMISSONCLICK  := 0x2
-      if dismiss
-         this.updateThumbButtonFlags(n,THBF_DISMISSONCLICK,0)      ; Update flag, add THBF_DISMISSONCLICK:=0x2
-      else
-         this.updateThumbButtonFlags(n,0,THBF_DISMISSONCLICK)      ; Update flag, remove THBF_DISMISSONCLICK:=0x2
-      return this.ThumbBarUpdateButtons(n)                     ; Update
-   }
-   removeButtonBackground(n){
-      ; Remove the background (and/or border) of button n.
-      ; The button has a background by default
-      static THBF_NOBACKGROUND  := 0x4
-      this.updateThumbButtonFlags(n,THBF_NOBACKGROUND,0)            ; Update flag, add THBF_NOBACKGROUND:=0x4
-      return this.ThumbBarUpdateButtons(n)                     ; Update
-   }
-   reAddButtonBackground(n){
-      ; Readd the background (and/or) border of button n.
-      ; Only needed to call if removeButtonBackground(n) was
-      ; previously called
-      static THBF_NOBACKGROUND  := 0x4
-      this.updateThumbButtonFlags(n,0,THBF_NOBACKGROUND)            ; Update flag, remove THBF_NOBACKGROUND:=0x4
-      return this.ThumbBarUpdateButtons(n)                     ; Update
-   }
-   setButtonNonInteractive(n){
-      ; Set button n to be non-interactive,
-      ; similar to disableButton(n), but the button doesn't gray out.
-      static THBF_NONINTERACTIVE  := 0x10
-      this.updateThumbButtonFlags(n,THBF_NONINTERACTIVE,0)         ; Update flag, add THBF_NONINTERACTIVE:=0x10
-      return this.ThumbBarUpdateButtons(n)                     ; Update
-   }
-   setButtonInteractive(n){
-      ; Set button n to be interactive again.
-      static THBF_NONINTERACTIVE  := 0x10
-      this.updateThumbButtonFlags(n,0,THBF_NONINTERACTIVE)         ; Update flag, remove THBF_NONINTERACTIVE:=0x10
-      return this.ThumbBarUpdateButtons(n)                     ; Update
-   }
-   ;
-   ; End Button methods
-   ;
-   
-   ; Misc interface methods:
-   setTaskbarIcon(smallIconHandle,bigIconHandle:=""){
-      ; Url:
-      ;   - https://msdn.microsoft.com/en-us/library/windows/desktop/ms632643(v=vs.85).aspx (WM_SETICON message)
-      ;   Associates a new large or small icon with a window. The system displays the large icon in the ALT+TAB dialog box, and the small icon in the window caption.
-      static:=WM_SETICON:=0x80,ICON_SMALL:=0,ICON_BIG:=1
-      if !bigIconHandle
-         bigIconHandle:=smallIconHandle
-      this.smallIconHandle:=smallIconHandle
-      this.bigIconHandle:=bigIconHandle
-      this.PostMessage(this.hWnd,WM_SETICON,ICON_SMALL,smallIconHandle)
-      this.PostMessage(this.hWnd,WM_SETICON,ICON_BIG,bigIconHandle)
-      return
-   }
-   ; setProgress - The underlying function is called SetProgressValue, but
-   ;   I think the word Type is more descriptive of its function.
-   ; Displays or updates a progress bar hosted in  a  taskbar  button  to  show  the
-   ; specific percentage completed of the full operation.
-   ; Url:
-   ;   - https://msdn.microsoft.com/en-us/library/windows/desktop/dd391698(v=vs.85).aspx (ITaskbarList3::SetProgressValue method)
-   setProgress(value:=0){
-      ; value in range (0,100)
-      this.progressValue:=value
-      if !this.flashTimer
-         this.preFlashSettings[1]:=value
-      return this.SetProgressValue(value)
-   }
-
-   ; SetProgressType(type) - The underlying function is called SetProgressState, but
-   ;   I think the word Type is more descriptive of its function.
-   ; 
-   ; Sets the type and state of the progress indicator displayed on a taskbar button.
-   ; Url:
-   ;   - https://msdn.microsoft.com/en-us/library/windows/desktop/dd391697(v=vs.85).aspx (ITaskbarList3::SetProgressState)
-   ; HWND    hwnd,
-   ; TBPFLAG tbpFlags
-   ; Flags that control the current state of the progress button. Specify  only  one
-   ; of the following flags; all states are mutually exclusive of all others.
-   ;
-   ; TBPF_NOPROGRESS (0x00000000)
-   ;    Stops displaying progress and returns the button to its normal state. Call this
-   ;    method with this flag to dismiss  the  progress  bar  when  the  operation  is
-   ;    complete or canceled.
-
-   ; TBPF_INDETERMINATE (0x00000001)
-   ;   The progress indicator does not grow in size, but cycles repeatedly  along  the
-   ;   length  of the taskbar button. This indicates activity without specifying what
-   ;   proportion of the progress is complete. Progress is taking place, but there is
-   ;   no prediction as to how long the operation will take.
-
-   ; TBPF_NORMAL (0x00000002)
-   ;   The progress indicator grows in size from left to right in  proportion  to  the
-   ;    estimated  amount  of  the operation completed. This is a determinate progress
-   ;   indicator; a prediction is being made as to the duration of the operation.
-
-   ; TBPF_ERROR (0x00000004)
-   ;    The progress indicator turns red to show that an error has occurred in  one  of
-   ;    the windows that is broadcasting progress. This is a determinate state. If the
-   ;    progress  indicator  is  in  the  indeterminate  state,  it  switches to a red
-   ;    determinate display of a generic percentage not indicative of actual progress.
-
-   ; TBPF_PAUSED (0x00000008)
-   ;   The progress indicator turns yellow to show that progress is currently  stopped
-   ;   in  one  of  the  windows  but  can be resumed by the user. No error condition
-   ;    exists and nothing is preventing the  progress  from  continuing.  This  is  a
-   ;    determinate state. If the progress indicator is in the indeterminate state, it
-   ;    switches  to  a  yellow  determinate  display  of  a  generic  percentage  not
-   ;    indicative of actual progress.
-
-   SetProgressType(type:="Normal"){
-      static dictionary:={Off:0,INDETERMINATE:1,Normal:2, Green:2, Error:4, Red:4,Paused:8,Pause:8,Yellow:8}
-      local p
-      this.progressType:= (p:=dictionary[type]) ? p : 0
-      if !this.flashTimer
-         this.preFlashSettings[2]:=type
-      return this.setProgressState()
-   }
-   preFlashSettings:=[] ; For restoring taskbar progress / color after flash
-   flashTaskbarIcon(color:="off", nFlashes:=5, flashTime:=250, offTime:=250){
-      ; Flash the background of the taskbar icon by setting it to progress 100 for  flashTime  ms  every
-      ;  offTime  ms, nFlashes times. Valid colors are green,red,yellow. (translates to
-      ;  normal, error, paused progresstype)
-      ; Uses a timer to let script run "in parallel"
-      this.stopTimer()                   ; Stop any currently running timer.
-      this.flashParams:=[color, nFlashes, flashTime, offTime]
-      if (color="Off" || color="")
-         return
-      this.flashesRemaining:=nFlashes
-      this.flashOn(color,flashTime,offTime)
-      return
-   }
-   setTaskbarIconColor(color:="off"){
-      ; Set the background color of the taskbar icon (sets progress to 100 with appropriate progressState)
-      ; Color, "green", "yellow" or "red"
-      this.SetProgressType(color)
-      if (color!="off" || color="")
-         this.setProgress(100)
-      return
-   }
-   ; setThumbnailToolTip(text)
-   ; Url:
-   ;   - https://msdn.microsoft.com/en-us/library/windows/desktop/dd391702(v=vs.85).aspx (ITaskbarList3::SetThumbnailTooltip method)
-   ; Specifies or updates the text of the tooltip that is displayed when  the  mouse
-   ; pointer rests on an individual preview thumbnail in a taskbar button flyout.
-
-   ; Input:
-   ; Text, string specifying the new text to show as tooltip when 
-   ; mouse cursor hovers the thumbnail preview in the taskbar
-   ; Specify an empty strin, text:="" to remove the tooltip.
-   setThumbnailToolTip(text:=""){
-      this.tooltipText:=text
-      return this._setThumbnailToolTip()
-   }
-   ; Url:
-   ;   - https://msdn.microsoft.com/en-us/library/windows/desktop/dd391696(v=vs.85).aspx (ITaskbarList3::SetOverlayIcon method)
-   ; HWND    hwnd,
-   ; HICON   hIcon,         (opt)
-   ; LPCWSTR pszDescription   (opt)
-   ; Notes:
-   ;   - To display an overlay icon, the taskbar must be  in  the  default  large
-   ;       icon  mode. If the taskbar is configured through Taskbar and Start Menu
-   ;       Properties to show small icons, overlays cannot be applied and calls to
-   ;       this method are ignored.
-   ;    - The handle of an icon to use as the overlay. This  should  be  a  small  icon,
-   ;        measuring  16x16  pixels  at 96 dpi. If an overlay icon is already applied to
-   ;        the taskbar button, that existing overlay is replaced.
-   ;
-   ;   Omit the handle paramter to remove the icon. 
-   ;
-   ;   To use a bitmap as the overlay icon, you can use LoadPictureType to load a bitmap as an icon, see https://github.com/HelgeffegleH/LoadPictureType
-   setOverlayIcon(hIcon:=0,text:=""){
-      this.overlayIconHandle:=hIcon, this.overlayIconDescription:=text
-      return this._SetOverlayIcon()
-   }
-   ; setThumbnailClip()
-   ; Selects a portion of a window's client area to display as that window's thumbnail in the taskbar
-   ; Url:
-   ;   - https://msdn.microsoft.com/en-us/library/windows/desktop/dd391701(v=vs.85).aspx (ITaskbarList3::SetThumbnailClip method)
-   ; rect:
-   ; The RECT structure defines the coordinates of the upper-left and lower-right corners of a rectangle
-   ; Url:
-   ;   - https://msdn.microsoft.com/en-us/library/windows/desktop/dd162897(v=vs.85).aspx (RECT structure)
-   ; LONG left;
-   ; LONG top;
-   ; LONG right;
-   ; LONG bottom;
-   ; Input
-   ; left       (x1)
-   ;   - The x-coordinate of the upper-left corner of the rectangle.
-   ; top        (y1)
-   ;   - The y-coordinate of the upper-left corner of the rectangle.
-   ; right      (x2)
-   ;    - The x-coordinate of the lower-right corner of the rectangle.
-   ; bottom   (y2)
-   ;   - The y-coordinate of the lower-right corner of the rectangle.
-   ; Call without any parameters to reset to default
-   setThumbnailClip(left:="",top:="",right:="",bottom:=""){
-      local rect
-      if (left="" || top="" || right="" || bottom=""){
-         this.thumbnailClipRect:=""
-         return this._setThumbnailClip(0)
-      }
-      this.thumbnailClipRect:=[left,top,right,bottom] ; For restoring
-      VarSetCapacity(rect,16,0)
-      Numput(left,rect,0,"Int") , Numput(top,rect,4,"Int")
-      Numput(right,rect,8,"Int"),   Numput(bottom,rect,12,"Int")
-      return this._setThumbnailClip(&rect)
-   }
-   static nCustomPreviews:=0      ; Number of custom thumbnail previews enabled. Used for tracking when to turn on / off message handling.
-   static nCustomPeekPreviews:=0   ; Number of custom peek previews enabled. Used for tracking when to turn on / off message handling.
-
-   disableCustomThumbnailPreview(){
-      static WM_DWMSENDICONICTHUMBNAIL:=0x323
-      local tf
-      if (!this.CustomThumbnailPreviewEnabled || !taskbarInterface.nCustomPreviews)
-         return
-      if (tf:=this.invalidateThumbTimerFn){
-         SetTimer, % tf, Delete
-         this.invalidateThumbTimerFn:=""
-      }
-      taskbarInterface.nCustomPreviews--
-      if !taskbarInterface.nCustomPreviews                                          ; Turn off message handler when the last custom preview has been disabled
-         OnMessage(WM_DWMSENDICONICTHUMBNAIL,taskbarInterface.WM_DWMSENDICONICTHUMBNAILfn,0), taskbarInterface.WM_DWMSENDICONICTHUMBNAILfn:=""
-      this.CustomThumbnailPreviewEnabled:=0
-      this.bitmapFunc:=""
-      if !this.CustomPeekPreviewEnabled {
-         this.Dwm_SetWindowAttributeHasIconicBitmap(this.hwnd,0)                           ; Restores the default preview, provided by the OS.
-         this.Dwm_SetWindowAttributeForceIconicRepresentaion(this.hwnd,0)
-      }
-      this.freeThumbnailPreviewBMP() ; Conditionally
-      return
-   }
-
-   disallowPeek(){   ; See dwm lib for details (Dwm_SetWindowAttributeDisallowPeek)
-      return this.Dwm_SetWindowAttributeDisallowPeek(this.hwnd,true)                           ; Disallow peek if no custom peekpreview
-   }
-   allowPeek(){   ; See dwm lib for details (Dwm_SetWindowAttributeDisallowPeek)
-      return this.Dwm_SetWindowAttributeDisallowPeek(this.hwnd,false)                           ; Do not disallow peek.
-   }
-   excludeFromPeek(){  ; See dwm lib for details (Dwm_SetWindowAttributeExcludeFromPeek)
-      return this.Dwm_SetWindowAttributeExcludeFromPeek(this.hwnd,true)
-   }
-   unexcludeFromPeek(){ ; See dwm lib for details (Dwm_SetWindowAttributeExcludeFromPeek)
-      return this.Dwm_SetWindowAttributeExcludeFromPeek(this.hwnd,false)
-   }
-   ; Misc
-   refreshButtons(){
-      ;
-      ; https://msdn.microsoft.com/en-us/library/windows/hardware/ff561808(v=vs.85).aspx
-      ;
-      ; Misnomer. refreshInterface might be more accurate. Leave for now...
-      if this.THUMBBUTTON {
-         if this.hImageList
-            this.ThumbBarSetImageList()
-         this.ThumbBarAddButtons()
-         this.ThumbBarUpdateButtons(1,7)
-      }
-      this._SetOverlayIcon()
-      if this.thumbnailClipRect
-         this.setThumbnailClip(this.thumbnailClipRect*)
-      if (this.tooltipText!="")
-         this._setThumbnailToolTip()
-      ; The following handles flashTimers and progress
-      if (this.progressValue!="" && !this.flashTimer)
-         this.SetProgressValue()
-      if (this.progressType!="" && !this.flashTimer)
-         this.setProgressState()
-      if this.flashesRemaining && IsObject(this.flashParams) {
-         this.flashParams[2]:=this.flashesRemaining
-         this.flashtaskbaricon(this.flashParams*)
-      }
-      return
-   }
-   restoreTaskbar(){
-      ; Restores the taskbar for the window. 
-      this.deleteTab()
-      Sleep,50
-      this.addTab()
-      this.disableCustomPeekPreview()
-      this.disableCustomThumbnailPreview()
-   }
-   stopThisButtonMonitor(){
-      ; This will dismiss the callback, the message monitor is still on. To turn off message monitor use stopAllButtonMonitor()
-      ; Default is message monitoring on
-      return this.isDisabled:=true
-   }
-   restartThisButtonMonitor(){
-      ; This will reenable the button click callbacks. 
-      ; If all message monitor is off, i.e., stopAllButtonMonitor() was called,
-      ; restart by calling restartAllButtonMonitor()
-      ; Default is message monitoring on
-      return this.isDisabled:=false
-   }
-   exemptFromHook(){
-      return this.allowHooking:=false
-   }
-   unexemptFromHook(){
-      return this.allowHooking:=true
-   }
-   getLastError(){
-      ; Returns the last error object from exception(...)
-      return this.lastError
-   }
-   ; Moved queryButtonIconSize to button method section, for convenience
-   ; Class methods, affects all interfaces
-   refreshAllButtons(){
-      local k, interface
-      for k, interface in taskbarInterface.allInterfaces
-         interface.refreshButtons()
-      return
-   }
-   clearAll(exiting:=false){
-      local k, interface
-      if !IsObject(taskbarInterface.allInterfaces)
-         return
-      for k, interface in taskbarInterface.allInterfaces
-         interface.clear()
-      if exiting
-         taskbarInterface.clearInterface()
-      return
-   }
-   static allDisabled:=true       ; All message monitor is disabled before any objects has been derived from this class.
-   stopAllButtonMonitor(){
-      ; turns off button message monitor, default is on.
-      if taskbarInterface.allDisabled
-         return
-      return taskbarInterface.turnOffButtonMessages(), taskbarInterface.allDisabled:=true
-   }
-   restartAllButtonMonitor(){
-      ; turns on button message monitor, deafult is on, hence no need to call if you didn't turn it off
-      if taskbarInterface.allDisabled
-         return taskbarInterface.turnOnButtonMessages(), taskbarInterface.startTaskbarMsgMonitor(), taskbarInterface.allDisabled:=false
-   }
-   static templates:=[] ; Holds all templates
-   static hasTemplates:=0
-
-   ;
-   ; End user methods
-   ;
-   ;
-   ; Internal methods
-   ; Meta functions 
-   ;
-   __Call(fn,p*){
-      ; For verifying correct input. maybe change this.
-      if InStr(      ",showButton,hideButton,setButtonImage,setButtonIcon,enableButton,disableButton"
-               . ",setButtonToolTip,dismissPreviewOnButtonClick,removeButtonBackground"
-               . ",reAddButtonBackground,setButtonNonInteractive,setButtonInteractive,", "," . fn . ",") {
-         if this.isFreed {
-            this.lastError:=Exception("This interface has freed its memory, it cannot be used.",-1) 
-            if this.mute
-               return this.lastError
-            else
-               throw this.lastError               ; If the user tries to alter the apperance or function of the interface after memory was free, throw an exception.
-         } else if (!this.THUMBBUTTON && taskbarInterface.init) {
-            this.createButtons()
-         }
-         this.verifyId(p[1])
-      }
-   }
-   __Delete(){
-      local bool
-      if !IsObject(taskbarInterface) ; We are probably exiting the script.
-         return
-      if (bool:=(!taskbarInterface.manualClearInterface && taskbarInterface.arrayIsEmpty(taskbarInterface.allInterfaces))) && !taskbarInterface.hasTemplates      ; If the last interface is released and no templates, release com.
-         taskbarInterface.clearInterface()
-      else if bool 
-         taskbarInterface.turnOffButtonMessages(), taskbarInterface.stopTaskbarMsgMonitor()
-      return
-   }
-   arrayIsEmpty(arr){
-      return !arr._NewEnum().next()
-   }
-   ; Internal methods for flashtaskbaricon():
-   ; flashOn(), flashOff()
-   flashOn(type,flashTime,offTime){
-      local fn
-      this.SetProgressType(type)                           ; Set progresstype according to color choise
-      this.setProgress(100)                              ; Set 100 progress to fill taskbar icon with the color
-      fn:=ObjBindMethod(this,"flashOff",type,flashTime,offTime)   ; Make a timer for turning off the color
-      this.flashTimer:=fn                                 ;
-      SetTimer, % fn, % -flashTime                        ;   
-      return
-   }
-   flashOff(type,flashTime,offTime){
-      local fn
-      this.SetProgressType("Off")                           ; Turn off the progress/color
-      if !(--this.flashesRemaining){                        ; Decrement flash count, return if appropriate
-         this.setProgressType(this.preFlashSettings[2])         ; For reference: this.preFlashSettings:=[this.progressValue,this.unmappedProgressType] 
-         this.setProgress(this.preFlashSettings[1])      
-         this.preFlashSettings:=""                               
-         return this.flashTimer:=""
-      }
-      fn:=ObjBindMethod(this,"flashOn",type,flashTime,offTime)   ; Make a timer for turning on the color
-      this.flashTimer:=fn                                 ;
-      SetTimer, % fn, % -offTime                           ;
-      return
-   }
-   stopTimer(){
-      ; Terminates the flashTimer when appropriate. 
-      ; Typically from refreshButtons() or clear()
-      local fn
-      if this.flashTimer {
-         fn:=this.flashTimer
-         SetTimer, % fn, Delete
-         this.flashTimer:=""
-         this.flashParams:=""
-         this.progressValue:=""
-         this.progessType:=""
-      }
-      return
-   }
-   ; End internal methods for flashTaskbarIcon()
-   clear(){
-      ; Edit: There is no need to manually call this. The taskbarInterface class will clear every thing for you.
-      ; Hence, this is developer notes:
-      ; Call this function before clearing your last reference to any object derived from this class.
-      ; Turn off timer if on.
-      this.stopTimer()
-      ; Disable (and free) custom preview bitmaps
-      this.disableCustomThumbnailPreview()
-      this.disableCustomPeekPreview()
-      this.destroyImageList()
-      ; Free memory
-      this.freeMemory()
-      ; Free thumbnail/peek preview bitmaps, if needed
-      this.freeThumbnailPreviewBMP()
-      this.freePeekPreviewBMP()
-      ; Remove from allInterfaces array
-      taskbarInterface.allInterfaces.Delete(this.hwnd)
-      return
-   }
-   freeMemory(){
-      if this.THUMBBUTTON
-         this.GlobalFree(this.THUMBBUTTON)
-      this.isFreed:=true, this.THUMBBUTTON:=""
-      return
-   }
-   ; Help functions for freeing preview bitmaps, called by clear and disable peek/thumb preview functions
-   freeThumbnailPreviewBMP(){
-      if (this.deleteBMPThumbnailPreview && this.thumbHbm)
-         this.freeBitmap(this.thumbHbm), this.thumbHbm:=""
-      return 
-   }
-   freePeekPreviewBMP(){
-      if (this.deleteBMPPeekPreview && this.peekHbm)
-         this.freeBitmap(this.peekHbm), this.peekHbm:=""
-      return
-   }
-   PostMessage(hWnd,Msg,wParam,lParam){
-      ; Url:
-      ;   - https://msdn.microsoft.com/en-us/library/windows/desktop/ms644944(v=vs.85).aspx
-      ; Used by setTaskbarIcon()
-      return DllCall("User32.dll\PostMessage", "Ptr", hWnd, "Uint", Msg, "Uptr", wParam, "Ptr", lParam)
-   }
-   verifyId(iId){
-   ; Ensures the button number iId, is in the correct range.
-   ; Avoids unexpected behaviour by passing an address outside of allocated memory in this.THUMBBUTTON
-   ; This is called when appropriate form __Call()
-      if (iId<1 || iId>7 || round(iId)!=iId) {
-         this.lastError:=Exception("Button number must be an integer in the in range 1 to 7 (inclusive)",-2)
-         if this.mute
-            Exit
-         else
-            throw this.lastError
-      }
-      return 1
-   }
-   createButtons(){
-      ; Creates 7 buttons. All hidden. This is because ThumbBarAddButtons() can only be called once, it seems. This is for convenience.
-      ; All buttons will have the THB_FLAGS mask.
-      static THB_FLAGS:=0x00000008
-      static THBF_HIDDEN:=0x8
-      local structOffset
-      if this.THUMBBUTTON {
-         this.lastError:=Exception("Buttons already created, clear this instance or make a refresh")
-         if this.mute
-            return this.lastError
-         else
-            throw this.lastError
-      }
-      this.THUMBBUTTON:=this.GlobalAlloc(this.thumbButtonSize*7)
-      
-      loop, 7 {
-         structOffset:=this.thumbButtonSize*(A_Index-1)
-         NumPut(A_Index,this.THUMBBUTTON+structOffset, 4, "Uint")               ; Specify the ids: 1,...,7
-         this.updateThumbButtonMask(A_Index,THB_FLAGS,0)                        ; update the mask: THB_FLAGS
-         this.updateThumbButtonFlags(A_Index,THBF_HIDDEN,0)                     ; Update flag: THBF_HIDDEN:=0x8
-      }
-      this.ThumbBarAddButtons()
-      return
-   }
-   ; Update/get/set methods for the THUMBBUTTON struct array.
-   ; The update functions call the get functions, modifies the values and then set.
-   ; The caller of update() then calls ThumbBarUpdateButtons() when finished
-
-   ; Update
-   /* 
-   Masks:
-   THB_BITMAP   = 0x00000001,
-   THB_ICON     = 0x00000002,
-   THB_TOOLTIP  = 0x00000004,
-   THB_FLAGS    = 0x00000008
-   */
-   updateThumbButtonMask(iId,add:=0,remove:=0){
-      local dwMask
-      dwMask:=this.getThumbButtonMask(iId)
-      dwMask&remove?dwMask-=remove:""
-      dwMask|=add
-      return this.setThumbButtonMask(iId,dwMask)
-   }
-   /*
-   Flags:
-   THBF_ENABLED         = 0x00000000,
-   THBF_DISABLED        = 0x00000001,
-   THBF_DISMISSONCLICK  = 0x00000002,
-   THBF_NOBACKGROUND    = 0x00000004,
-   THBF_HIDDEN          = 0x00000008,
-   THBF_NONINTERACTIVE  = 0x00000010
-   */
-   updateThumbButtonFlags(iId,add:=0,remove:=0){
-      local dwFlags
-      dwFlags:=this.getThumbButtonFlags(iId)
-      dwFlags&remove?dwFlags-=remove:""
-      dwFlags|=add
-      return this.setThumbButtonFlags(iId,dwFlags)
-   }
-   ; Item and struct offsets are specified for maintainabillity
-   ; Write values to adress at this.THUMBBUTTON + structOffset + itemOffset
-   ; Get
-   getThumbButtonMask(iId){
-      static   itemOffset      :=   0                                                      ; dwMask
-      local   structOffset   :=   this.thumbButtonSize*(iId-1)
-      return NumGet(this.THUMBBUTTON+itemOffset+structOffset, "Uint")
-   }
-   getThumbButtonFlags(iId){
-      static   itemOffset      :=   8+2*A_PtrSize+260*2                                          ; dwFlags
-      local   structOffset   :=   this.thumbButtonSize*(iId-1)   
-      return NumGet(this.THUMBBUTTON+itemOffset+structOffset,0,"Uint")
-   }
-   ; Set
-   setThumbButtonMask(iId,dwMask){
-      static   itemOffset      :=   0                                                      ; dwMask
-      local   structOffset   :=   this.thumbButtonSize*(iId-1)
-      return NumPut(dwMask, this.THUMBBUTTON+itemOffset+structOffset, "Uint")
-   }
-   setThumbButtoniBitmap(iId,iBitmap){
-      ; The imagelist index is zero base, hence iBitmap-1. User should supply 1-based index
-      static   itemOffset      :=   8                                                      ; iBitmap
-      local   structOffset   :=   this.thumbButtonSize*(iId-1)
-      return NumPut(iBitmap-1, this.THUMBBUTTON+itemOffset+structOffset, "Ptr")
-   }
-   setThumbButtonhIcon(iId,hIcon){
-      static   itemOffset      :=   8+A_PtrSize                                                ; hIcon
-      local   structOffset   :=   this.thumbButtonSize*(iId-1)
-      return NumPut(hIcon, this.THUMBBUTTON+itemOffset+structOffset, "Ptr")
-   }
-   
-   setThumbButtonToolTipText(iId,text:=""){
-      static   itemOffset      :=   8+2*A_PtrSize                                             ; szTip
-      local   structOffset   :=   this.thumbButtonSize*(iId-1)
-      return StrPut(SubStr(text,1,259), this.THUMBBUTTON+structOffset+itemOffset, 260, "UTF-16")         ; Make sure tooltip text isn't too long
-   }
-   setThumbButtonFlags(iId,dwFlags){
-      static   itemOffset      :=   8+2*A_PtrSize+260*2                                          ; dwFlags
-      local   structOffset   :=   this.thumbButtonSize*(iId-1)   
-      return NumPut(dwFlags, this.THUMBBUTTON+structOffset+itemOffset, "Uint")
-   }
-   
-   ;
-   ; Com Interface wrapper functions
-   ; The bound funcs are made in initInterface()
-   addTab(){
-      return taskbarInterface.vTable.addTabFn.Call("Ptr", this.hWnd) ; return 0 is ok!
-   }
-   deleteTab(){
-      return taskbarInterface.vTable.deleteTabFn.Call("Ptr", this.hWnd) ; return 0 is ok!
-   }
-   activateTab(){
-      return taskbarInterface.vTable.activateTabFn.Call("Ptr", this.hWnd) ; return 0 is ok!
-   }
-   setActiveAlt(){
-      return taskbarInterface.vTable.setActiveAltFn.Call("Ptr", this.hWnd) ; return 0 is ok!
-   }
-   clearActiveAlt(){
-      return taskbarInterface.vTable.setActiveAltFn.Call("Ptr", 0) ; return 0 is ok!
-   }
-   registerTab(){
-      return taskbarInterface.vTable.RegisterTabFn.Call("Ptr", this.hWnd, "Ptr", this.hWnd) ; return 0 is ok!
-   }
-   ThumbBarAddButtons(){
-      ; This function can only be called once it seems. Make one call and add all buttons hidden. Then use ThumbBarUpdateButtons() to "add" and "remove" buttons via the THBF_HIDDEN flag
-      ; Max buttons is 7
-      return taskbarInterface.vTable.ThumbBarAddButtonsFn.Call("Ptr", this.hWnd, "Uint", 7, "Ptr", this.THUMBBUTTON) ; return 0 is ok!
-   }
-   ThumbBarUpdateButtons(iId,n:=1){
-      return taskbarInterface.vTable.ThumbBarUpdateButtonsFn.Call("Ptr", this.hWnd, "Uint", 1*n, "Ptr", this.THUMBBUTTON+this.thumbButtonSize*(iId-1)) ; return 0 is ok!
-   }
-   ThumbBarSetImageList(){
-      return taskbarInterface.vTable.ThumbBarSetImageListFn.Call("Ptr", this.hWnd, "Ptr", this.hImageList)
-   }
-   _setThumbnailToolTip(){
-      return taskbarInterface.vTable.ThumbnailToolTipFn.Call("Ptr", this.hWnd, "Str", this.tooltipText)
-   }
-   setProgressState(){
-      return taskbarInterface.vTable.SetProgressStateFn.Call("Ptr", this.hWnd, "Uint", this.progressType)
-   }
-   setProgressValue(){
-      return taskbarInterface.vTable.SetProgressValueFn.Call("Ptr", this.hWnd, "Int64", this.progressValue, "Int64", 100) ; 100 is max progress (done)
-   }
-   _setOverlayIcon(){
-      return taskbarInterface.vTable.setOverlayIconFn.Call("Ptr", this.hWnd, "Ptr", this.overlayIconHandle, "Str", this.overlayIconDescription) 
-   }
-   _setThumbnailClip(rect){
-      return taskbarInterface.vTable.ThumbnailClipFn.Call("Ptr", this.hWnd, "Ptr", rect)
-   }
-                
-   ;
-   ; Static variables
-   ;
-   static allInterfaces:=[]                   ; Tracks all interfaces, for callbacks.
-   static init:=0                           ; For first time use initialising of the com object.
-   
-   ; THUMBBUTTON  struct:
-   static thumbButtonSize:=A_PtrSize=4?540:552      ; Size calculations according to:
-
-   initInterface(){
-      ; Url:
-      ;   -  https://msdn.microsoft.com/en-us/library/windows/desktop/bb774652(v=vs.85).aspx (ITaskbarList interface)
-      ; Initilises the com object.
-      static CLSID_TaskbarList := "{56FDF344-FD6D-11d0-958A-006097C9A090}"
-      static IID_ITaskbarList3 := "{EA1AFB91-9E28-4B86-90E9-9E9F8A5EEFAF}"
-      local hr
-      Try this.hComObj := ComObjCreate(CLSID_TaskbarList, IID_ITaskbarList3)
-      if !this.hComObj {
-         this.lastError:=Exception("ComObjCreate failed",-2)
-         if this.mute
-            return this.lastError
-         else
-            throw this.lastError
-      }
-      ; Get the address to the vTable.
-      this.vTablePtr:=NumGet(this.hComObj+0,0,"Ptr")
-      ; Create function objects for the interface, for convenience and clarity
-
-                    ; Name:                Number:
-      ; For convenience when freeing the interface, add all bound funcs to one array                                                                                                               
-       ;this.vTable:={}
-      this.vTable:=[]                                                                                                                                
-      this.vTable["HrInitFn"]               := Func("DllCall").Bind(NumGet(this.vTablePtr+ 3*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; HrInit               ( 3)
-      this.vTable["addTabFn"]               := Func("DllCall").Bind(NumGet(this.vTablePtr+ 4*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; AddTab               ( 4)
-      this.vTable["deleteTabFn"]            := Func("DllCall").Bind(NumGet(this.vTablePtr+ 5*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; DeleteTab               ( 5)
-      this.vTable["activateTabFn"]         := Func("DllCall").Bind(NumGet(this.vTablePtr+ 6*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; ActivateTab            ( 6)
-      this.vTable["setActiveAltFn"]         := Func("DllCall").Bind(NumGet(this.vTablePtr+ 7*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; SetActiveAlt            ( 7)
-      this.vTable["SetProgressValueFn"]      := Func("DllCall").Bind(NumGet(this.vTablePtr+ 9*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; SetProgressValue         ( 9)
-      this.vTable["SetProgressStateFn"]      := Func("DllCall").Bind(NumGet(this.vTablePtr+10*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; SetProgressState         (10)
-      this.vTable["RegisterTabFn"]         := Func("DllCall").Bind(NumGet(this.vTablePtr+11*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; RegisterTab            (11)
-      this.vTable["UnregisterTabFn"]         := Func("DllCall").Bind(NumGet(this.vTablePtr+12*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; UnregisterTab            (12)
-      this.vTable["SetTabOrderFn"]         := Func("DllCall").Bind(NumGet(this.vTablePtr+13*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; SetTabOrder            (13)
-      this.vTable["SetTabActiveFn"]         := Func("DllCall").Bind(NumGet(this.vTablePtr+14*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; SetTabActive            (14)
-      this.vTable["ThumbBarAddButtonsFn"]      := Func("DllCall").Bind(NumGet(this.vTablePtr+15*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; ThumbBarAddButtons      (15)
-      this.vTable["ThumbBarUpdateButtonsFn"]   := Func("DllCall").Bind(NumGet(this.vTablePtr+16*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; ThumbBarUpdateButtons      (16)
-      this.vTable["ThumbBarSetImageListFn"]   := Func("DllCall").Bind(NumGet(this.vTablePtr+17*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; ThumbBarSetImageList      (17)
-      this.vTable["SetOverlayIconFn"]         := Func("DllCall").Bind(NumGet(this.vTablePtr+18*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; SetOverlayIcon         (18)
-      this.vTable["ThumbnailToolTipFn"]      := Func("DllCall").Bind(NumGet(this.vTablePtr+19*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; SetThumbnailTooltip      (19)
-      this.vTable["ThumbnailClipFn"]         := Func("DllCall").Bind(NumGet(this.vTablePtr+20*A_PtrSize,0,"Ptr"), "Ptr", this.hComObj)                  ; SetThumbnailClip         (20)
-      
-      hr:=this.vTable.HrInitFn.Call()   ; Init the interface.
-      if hr {
-         this.lastError:=Exception("Com failed to initialise.",-2)
-         if this.mute
-            return this.lastError
-         else
-            throw this.lastError
-      }
-      this.CoInitialize()                                                      ; This might not be needed, it calls CoUnInitialize if needed.
-      this.startTaskbarMsgMonitor()
-      
-      ; Hook
-      this.SetWinEventHook()
-      this.init:=1   ; Success!
-      return   
-   }
-   clearInterface(){
-      local hr
-      this.turnOffButtonMessages()
-      hr := ObjRelease(this.hComObj)
-      if hr {
-         this.lastError:=Exception("Com realease failed",-2)
-         if this.mute
-            return this.lastError
-         else
-            throw this.lastError
-      }
-      ; Remove message handling
-      this.stopTaskbarMsgMonitor()
-      ; Clear all boundFuncs
-      this.vTable:=""
-      
-      this.hComObj:=""
-      this.vTablePtr:=""
-      if this.hHook   ; unHook
-         this.UnhookWinEvent()
-      if this.CoInitialised
-         this.CoUnInitialize()
-      this.init:=0            ; Indicate com is not initialised
-      return hr               ; returns 0 on success (released)
-      
-   }
-   ; CoInitialize/CoUnInitialize
-   ; Url:
-   ;   - https://msdn.microsoft.com/en-us/library/windows/desktop/ms678543(v=vs.85).aspx (CoInitialize function)
-   ;   - https://msdn.microsoft.com/en-us/library/windows/desktop/ms688715(v=vs.85).aspx (CoUninitialize function)
-   CoInitialize(){
-      static S_OK:=0      ; The COM library was initialized successfully on this thread.
-      static S_FALSE:=1   ; The COM library is already initialized on this thread.
-      local hr
-      hr:=DllCall("Ole32.dll\CoInitialize","Int",0)
-      if (hr == S_FALSE)
-         this.CoUnInitialize(false)
-      else if (hr == S_OK)
-         this.CoInitialised:=true
-      return
-   }
-   CoUnInitialize(count:=true){
-      DllCall("Ole32.dll\CoUninitialize")
-      if count
-         this.CoInitialised:=false
-      return
-   }
-   RegisterWindowMessage(msgName){
-      ; Url:
-      ;   - https://msdn.microsoft.com/en-us/library/windows/desktop/ms644947(v=vs.85).aspx (RegisterWindowMessage function)
-      ;  If the function fails, the return value is zero. To get extended error information, call GetLastError.
-      local msgn
-      if !(msgn:=DllCall("User32.dll\RegisterWindowMessage", "Str", msgName)){
-         this.lastError:=Exception("RegisterWindowMessage failed to register " msgName ".`nAdditional info: " A_LastError ".",-1)
-         if this.mute
-            return this.lastError
-         else
-            throw this.lastError
-      }
-      return msgn
-   }
-   taskbarButtonCreatedMsgHandler(wParam,lParam,msg,hwnd){   ; for message: "TaskbarCreated" -> this.taskbarButtonCreatedMsgId, set in initInterface()
-      Critical on
-      if this.allInterfaces.Haskey(hwnd)
-         return this.allInterfaces[hwnd].refreshButtons()
-      return
-   }
-   ; Hook functions
-   /*
-   SetWinEventHook function
-   Url:
-      - https://msdn.microsoft.com/en-us/library/windows/desktop/dd373640(v=vs.85).aspx
-   Sets an event hook function for a range of events.
-   HWINEVENTHOOK WINAPI SetWinEventHook(
-     _In_ UINT         eventMin,
-     _In_ UINT         eventMax,
-     _In_ HMODULE      hmodWinEventProc,
-     _In_ WINEVENTPROC lpfnWinEventProc,
-     _In_ DWORD        idProcess,
-     _In_ DWORD        idThread,
-     _In_ UINT         dwflags
-   )
-   ; For future reference and debug
-   EVENT_OBJECT_UNCLOAKED:=0x8018 
-   EVENT_OBJECT_SHOW:=0x8002
-   EVENT_OBJECT_HIDE:=0x8003
-   EVENT_OBJECT_CREATE:=0x8000
-   ;static min:=0x00000001, max:=0x7FFFFFFF
-   */
-   SetWinEventHook(){
-      static EVENT_OBJECT_DESTROY:=0x8001
-      static EVENT_OBJECT_SHOW:=0x8002
-      static idThread := DllCall("User32.dll\GetWindowThreadProcessId", "Ptr", A_ScriptHwnd, "Ptr", 0) ; Url: - https://msdn.microsoft.com/en-us/library/windows/desktop/ms633522(v=vs.85).aspx
-      if this.hHook
-         this.UnhookWinEvent()
-      if !(this.hookWindowClose || this.hasTemplates)
-         return
-      this.WinEventProcFn:=RegisterCallback(this.WinEventProc)
-      this.CoInitialize()
-      this.hHook:=DllCall("User32.dll\SetWinEventHook", "Uint", this.hookWindowClose ? EVENT_OBJECT_DESTROY : EVENT_OBJECT_SHOW, "Uint", this.hasTemplates ? EVENT_OBJECT_SHOW : EVENT_OBJECT_DESTROY, "Ptr", 0, "Ptr", this.WinEventProcFn, "Uint", this.ProcessExist(), "Uint", idThread, "Uint", 0, "Ptr")
-      if !this.hHook {
-         this.lastError:=Exception("SetWinEventHook failed",-1)
-         if this.mute
-            return
-         else
-            throw this.lastError
-      }
-      return
-   }
-   ProcessExist() { ; Used by SetWinEventHook(). Note: In v2 ProcessExist() is built-in, remove this then.
-      ; Url:
-      ;   - https://msdn.microsoft.com/en-us/library/windows/desktop/ms683180(v=vs.85).aspx (GetCurrentProcessId function)
-      return DllCall("Kernel32.dll\GetCurrentProcessId")
-   }
-   UnhookWinEvent(){
-      if !this.hHook
-         return
-      if !DllCall("User32.dll\UnhookWinEvent", "Ptr", this.hHook){
-         this.lastError:=Exception("UnhookWinEvent failed",-1)
-         if this.mute
-            return
-         else
-            throw this.lastError
-      }
-      this.GlobalFree(this.WinEventProcFn) ; Free callback function after hook is removed.
-      if !this.hComObj
-         this.CoUnInitialize(true)
-      return this.hHook:=""
-   }
-   WinEventProc(params*) {
-      ;(hWinEventHook, event, hwnd, idObject, idChild, dwEventThread, dwmsEventTime)
-      /*
-      Url:
-         - https://msdn.microsoft.com/en-us/library/windows/desktop/dd373885(v=vs.85).aspx (WinEventProc callback function)
-      void CALLBACK WinEventProc(
-         HWINEVENTHOOK hWinEventHook,
-         DWORD         event,
-         HWND          hwnd,
-         LONG          idObject,
-         LONG          idChild,
-         DWORD         dwEventThread,
-         DWORD         dwmsEventTime
-      );
-      */
-      static EVENT_OBJECT_DESTROY:=0x8001   
-      static EVENT_OBJECT_SHOW:=0x8002   
-      static OBJID_WINDOW:=0
-      local hWinEventHook,event,hwnd,idObject,idChild,dwEventThread,dwmsEventTime,i,template,cls ; Awkward.
-      local WinExistIncludeParams,WinExistExcludeParams
-      Critical, On
-      hWinEventHook   :=   NumGet(params+0,  -A_PtrSize, "Ptr" )
-      ,event         :=   NumGet(params+0,         0, "Uint")
-      ,hwnd         :=   NumGet(params+0,   A_PtrSize, "Ptr" )
-      ,idObject      :=   NumGet(params+0, 2*A_PtrSize, "Int" )
-      ,idChild      :=   NumGet(params+0, 3*A_PtrSize, "Int" )
-      ,dwEventThread   :=   NumGet(params+0, 4*A_PtrSize, "Uint")
-      ,dwmsEventTime   :=   NumGet(params+0, 5*A_PtrSize, "Uint")
-      if (idObject!=OBJID_WINDOW)
-         return
-      WinGetClass, cls, % "ahk_id" hwnd
-      if (cls = "tooltips_class32")      ; Do not consider tooltips created by the script.
-         return
-      if (event == EVENT_OBJECT_DESTROY) {
-         if taskbarInterface.allInterfaces.HasKey(hwnd)
-            taskbarInterface.allInterfaces[hwnd].clear()
-         return 
-      } else if (event == EVENT_OBJECT_SHOW && taskbarInterface.hasTemplates) {   ; Templates 
-         if taskbarInterface.allInterfaces.HasKey(hwnd) ; If the hwnd alredy has an interface, return
-            return
-         ; For reference:
-         ; template: {include:WinTitle,exclude:excludeWinTitle,templateFunction:templateFunction}
-         for i, template in taskbarInterface.templates {
-            WinExistIncludeParams:="",WinExistExcludeParams:="" ; For peace of mind
-            if template.include  {
-               WinExistIncludeParams:=template.include.clone()
-               WinExistIncludeParams[1]:=WinExistIncludeParams[1] . " ahk_id " hwnd
-            }
-            if template.exclude  {
-               WinExistExcludeParams:=template.exclude.clone()
-               WinExistExcludeParams[1]:=WinExistExcludeParams[1] . " ahk_id " hwnd
-            }
-            if (!template.include && !template.exclude) {                                                                            ; There is no include/exclude criteria, hence match any.
-               template.templateFunction.call(hwnd)
-               return
-            } else if (!template.include && !(template.exclude && hwnd == WinExist(WinExistExcludeParams*))) {                                    ; There is no include criteria and no match for an exclude criteria.
-               template.templateFunction.call(hwnd)
-               return
-            } else if (template.include && hwnd == WinExist(WinExistIncludeParams*)) && !(template.exclude && hwnd == WinExist(WinExistExcludeParams*)){   ; There is  an include  criteria and no match for an exclude criteria.
-               template.templateFunction.call(hwnd)
-               return
-            }
-         }
-      }
-      return
-   }
-   
-   ; Click on button message handling:
-   ; URL:
-   ;   - https://msdn.microsoft.com/en-us/library/windows/desktop/dd391703(v=vs.85).aspx (ITaskbarList3::ThumbBarAddButtons method, remarks)
-   ;      When a button in a thumbnail toolbar is clicked, the window associated with that thumbnail is sent a WM_COMMAND
-   ;      message with the HIWORD of its wParam parameter set to THBN_CLICKED and the LOWORD to the button ID.
-   ;
-   turnOffButtonMessages(){
-      static WM_COMMAND := 0x111
-      if this.buttonMessageFn
-         OnMessage(WM_COMMAND,this.buttonMessageFn,0)            ;   Turn off button message monitoring. 
-      return this.buttonMessageFn:=""
-   }
-   turnOnButtonMessages(){
-      static WM_COMMAND := 0x111
-      if this.buttonMessageFn
-         return
-      this.buttonMessageFn:=ObjBindMethod(this,"onButtonClick")   ;   The monitor function is kept for 
-      OnMessage(WM_COMMAND,this.buttonMessageFn)                   ;   When the buttons are clicked, a WM_COMMAND message is sent.
-      return
-   }
-   onButtonClick(wParam,lParam,msg,hWnd){
-      ; HIWORD of wParam is THBN_CLICKED when a button was clicked.     (wParam>>16)
-      ; LOWORD of wParam is the button number.                  (wParam&0xffff)
-      static THBN_CLICKED := 0x1800
-      local ref,buttonNumber
-      Critical, On
-      if (wParam >> 16 = THBN_CLICKED) && taskbarInterface.allInterfaces.HasKey(hWnd) {
-         ref:=taskbarInterface.allInterfaces[hWnd]                ;   The reference to the interface whose button was clicked
-         if (ref.isDisabled || !ref.callback)                  ;   If the reference is disabled of has no callback function. Return.
-            return 1
-         buttonNumber:= wParam&0xffff
-         ref.callback.Call(buttonNumber,ref)                   ;   The callback includes the button number and a reference to the interface. (Called in new thread)
-         return 1                                       ;   No further handling of this message is needed, assumption.
-      }
-      return
-   }
-   ; Taskbar messages - this is for restoring the interface in case the taskbar is destroyed or the 
-   ; taskbar icon is destroyed and remade. For example when a window is hidden and then shown.
-   startTaskbarMsgMonitor(){
-      if !this.taskbarCreatedMsgId
-         this.taskbarCreatedMsgId:=this.RegisterWindowMessage("TaskbarCreated")            ; This might be rarly needed. In case the taskbar is destroyed and created, the interface needs to be refreshed.
-      if !this.taskbarCreatedMsgFn
-         this.taskbarCreatedMsgFn:=ObjBindMethod(this,"refreshAllButtons")                  ; This is a misnomer, refreshAllButtons that is.
-      OnMessage(this.taskbarCreatedMsgId,this.taskbarCreatedMsgFn)                     ; Register the message callback.
-      if !this.taskbarButtonCreatedMsgId
-         this.taskbarButtonCreatedMsgId:=this.RegisterWindowMessage("TaskbarButtonCreated")   ; For keeping the interface "alive". Buttons, progress overlay icon, maybe more, are removed when the taskbar icon is removed, eg, if the window is hidden.
-      if !this.taskbarButtonCreatedMsgFn
-         this.taskbarButtonCreatedMsgFn:=ObjBindMethod(this,"taskbarButtonCreatedMsgHandler")   ; Monitor this message to automatically restore the interface when needed.
-      OnMessage(this.taskbarButtonCreatedMsgId,this.taskbarButtonCreatedMsgFn)
-      return
-   }
-   stopTaskbarMsgMonitor(){
-      if this.taskbarCreatedMsgFn
-         OnMessage(this.taskbarCreatedMsgId,this.taskbarCreatedMsgFn,0)
-      this.taskbarCreatedMsgFn:=""
-      if this.taskbarButtonCreatedMsgFn
-         OnMessage(this.taskbarButtonCreatedMsgId,this.taskbarButtonCreatedMsgFn,0)
-      this.taskbarButtonCreatedMsgFn:=""
-      return
-   }
-   ; Custom preview message handling
-   WM_DWMSENDICONICTHUMBNAIL(wParam, lParam, msg, hWnd) {
-      ;   Instructs a window to provide a static bitmap to use as a thumbnail representation of that window
-      ;   DWM sends this message to a window if all of the following situations are true:
-      ;      - DWM is displaying an iconic representation of the window.
-      ;      - The DWMWA_HAS_ICONIC_BITMAP attribute is set on the window.
-      ;      - The window did not set a cached bitmap.
-      ;      - There is room in the cache for another bitmap.
-      ;   Url:
-      ;      https://msdn.microsoft.com/en-us/library/windows/desktop/dd938875(v=vs.85).aspx
-      ;   Notes:
-      ;       Requested size of thumbnail, can be smaller, not bigger
-      local ref,w,h,tf
-      Critical, On
-      ref:=taskbarInterface.allInterfaces[hWnd]
-      if !ref
-         return
-      w:= lParam >> 16, h:= lParam & 0xFFFF                                                   ; Get the max width and height of the bitmap
-      if (ref.saveThumbBitmap && ref.thumbHbm) || (ref.thumbHbm && A_TickCount-ref.pThumbTic<ref.thumbrate)
-         return this.Dwm_SetIconicThumbnail(hWnd,ref.thumbHbm,false,ref.dwSITFlagsThumbnailPreview)         ; Set the old bitmap                                                               
-      ref.freeThumbnailPreviewBMP()                                                         ; Conditional: if (ref.thumbHbm && ref.deleteBMPThumbnailPreview)
-      ref.thumbHbm:=ref.bitmapFunc.call(w,h,ref)                                                ; Call the bitmapFunc to get the new bitmap
-      if !ref.thumbHbm
-         return
-      this.Dwm_SetIconicThumbnail(hWnd,ref.thumbHbm, false,ref.dwSITFlagsThumbnailPreview)               ; Set the new bitmap
-      if !ref.thumbrate                                                                  ; If rate is 0, the bitmap will not be invalidated, no more calls here will be made.
-         return         
-      ref.pThumbTic:=A_TickCount
-      tf:=ref.invalidateThumbTimerFn:=ObjBindMethod(ref,"InvalidateIconicBitmaps")                     ; The bitmap will be invalidated after rate ms.
-      SetTimer, % tf, % -abs(ref.thumbrate)
-      return
-   }
-   WM_DWMSENDICONICLIVEPREVIEWBITMAP(wParam, lParam, msg, hwnd){
-      ;   Instructs a window to provide a static bitmap to use as a live preview (also known as a Peek preview) of that window.
-      ;   Desktop Window Manager (DWM) sends this message to a window if all of the following situations are true:
-      ;      - Live preview has been invoked on the window.
-      ;      - The DWMWA_HAS_ICONIC_BITMAP attribute is set on the window.
-      ;      - An iconic representation is the only one that exists for this window.
-      ;   wParam,lParam not used.
-      ;    
-      ;   Url:
-      ;      https://msdn.microsoft.com/en-us/library/windows/desktop/dd938874(v=vs.85).aspx
-      ;
-      ;   Notes: The size of the bitmap should (perhaps must) fit the client rectangle.
-      ;
-      local ref,w,h,tf
-      Critical, On
-      ref:=taskbarInterface.allInterfaces[hWnd]
-      if !ref
-         return
-      this.GetClientRect(hwnd,w,h)                                                                     ; Get the max width and height of the bitmap
-      if (ref.savePeekBitmap && ref.peekHbm) || (ref.peekHbm && A_TickCount-ref.ppeekTic<ref.peekrate)
-         return this.Dwm_SetIconicLivePreviewBitmap(hWnd,ref.peekHbm,ref.peekX,ref.peekY, false,ref.dwSITFlagsPeekPreview)   ; Set the new bitmap
-      ref.freePeekPreviewBMP()                                                                        ; Conditional: if (ref.peekHbm && ref.deleteBMPPeekPreview)
-      ref.peekhbm:=ref.peekbitmapFunc.call(w,h,ref)                                                         ; Call the bitmapFunc to get the new bitmap
-      if !ref.peekhbm
-         return
-      this.Dwm_SetIconicLivePreviewBitmap(hWnd,ref.peekhbm,ref.peekX,ref.peekY,false,ref.dwSITFlagsPeekPreview)            ; Set the new bitmap
-      if !ref.peekrate                                                                              ; If rate is 0, the bitmap will not be invalidated, no more calls here will be made.
-         return
-      ref.ppeekTic:=A_TickCount
-      tf:=ref.invalidatePeekTimerFn:=ObjBindMethod(ref,"InvalidateIconicBitmaps")                                    ; The bitmap will be invalidated after rate ms.
-      SetTimer, % tf, % -abs(ref.peekrate)
-      return
-   }
-
-   ;   NOTE: End context: this=taskbarInterface
-   ;       
-   ;
-   InvalidateIconicBitmaps(){
-      taskbarInterface.Dwm_InvalidateIconicBitmaps(this.hWnd)
-      return
-   }
-   ; DWM library
-   Dwm_SetWindowAttributeHasIconicBitmap(hwnd,onOff){
-      ;   DWMWA_HAS_ICONIC_BITMAP=10
-      ;   Use with DwmSetWindowAttribute. The window will provide a bitmap for use by DWM as an iconic thumbnail or peek representation
-      ;   (a static bitmap) for the window. DWMWA_HAS_ICONIC_BITMAP can be specified with DWMWA_FORCE_ICONIC_REPRESENTATION.
-      ;   DWMWA_HAS_ICONIC_BITMAP normally is set during a window's creation and not changed throughout the window's lifetime.
-      ;   Some scenarios, however, might require the value to change over time. The pvAttribute parameter points to a value of TRUE
-      ;   to inform DWM that the window will provide an iconic thumbnail or peek representation; otherwise, it points to FALSE.
-      ;   Windows Vista and earlier:  This value is not supported.
-      ;
-      static dwAttribute:=10
-      static cbAttribute:=4
-      local pvAttribute, hr
-      VarSetCapacity(pvAttribute,4,0)
-      NumPut(onOff,pvAttribute,0,"Int")
-      hr:=DllCall("Dwmapi.dll\DwmSetWindowAttribute", "Ptr", hwnd, "Uint", dwAttribute, "Ptr", &pvAttribute, "Uint", cbAttribute)
-      return hr
-   }
-   Dwm_SetWindowAttributeForceIconicRepresentaion(hwnd,onOff){
-      ;
-      ;   DWMWA_FORCE_ICONIC_REPRESENTATION=7
-      ;   Use with DwmSetWindowAttribute. Forces the window to display an iconic thumbnail or peek representation (a static bitmap),
-      ;   even if a live or snapshot representation of the window is available. This value normally is set during a window's creation 
-      ;   and not changed throughout the window's lifetime. Some scenarios, however, might require the value to change over time.
-      ;   The pvAttribute parameter points to a value of TRUE to require a iconic thumbnail or peek representation; otherwise, it points to FALSE.
-      ;
-      static dwAttribute:=7
-      static cbAttribute:=4
-      local pvAttribute, hr
-      VarSetCapacity(pvAttribute,4,0)
-      NumPut(onOff,pvAttribute,0,"Int")
-      hr:=DllCall("Dwmapi.dll\DwmSetWindowAttribute", "Ptr", hwnd, "Uint", dwAttribute, "Ptr", &pvAttribute, "Uint", cbAttribute)
-      return hr
-   }
-   Dwm_SetWindowAttributeDisallowPeek(hwnd,disallow:=1){
-      ;
-      ;   DWMWA_DISALLOW_PEEK=11
-      ;   Do not show peek preview for the window. The peek view shows a full-sized preview of the window when the mouse hovers over the window's thumbnail in the taskbar.
-      ;   If this attribute is set, hovering the mouse pointer over the window's thumbnail dismisses peek (in case another window in the group has a peek preview showing).
-      ;   The pvAttribute parameter points to a value of TRUE to prevent peek functionality or FALSE to allow it.
-      ;   Windows Vista and earlier:  This value is not supported.
-      ;   Input:
-      ;         disallow, 1 to disallow peek preview, 0 to allow
-      ;   Output:
-      ;         hresult, error msg. 0 is ok!
-      ;   Url:
-      ;         https://msdn.microsoft.com/en-us/library/windows/desktop/aa969530(v=vs.85).aspx - DWMWINDOWATTRIBUTE enumeration
-      static dwAttribute:=11
-      static cbAttribute:=4
-      local pvAttribute, hr
-      VarSetCapacity(pvAttribute,4,0)
-      NumPut(disallow,pvAttribute,0,"Int")
-      hr:=DllCall("Dwmapi.dll\DwmSetWindowAttribute", "Ptr", hwnd, "Uint", dwAttribute, "Ptr", &pvAttribute, "Uint", cbAttribute)
-      return hr ; 0 is ok!
-   }
-   Dwm_SetWindowAttributeExcludeFromPeek(hwnd,exclude:=1){
-      ;
-      ;   DWMWA_EXCLUDED_FROM_PEEK=12
-      ;   Use with DwmSetWindowAttribute. Prevents a window from fading to a glass sheet when peek is invoked.
-      ;   The pvAttribute parameter points to a value of TRUE to prevent the window from fading during another window's peek or FALSE for normal behavior.
-      ;   Windows Vista and earlier:  This value is not supported.
-      ;   Input:
-      ;         exclude, 1 to prevent window from fading to a glass sheet when peek is invoked, 0 from normal behavior
-      ;   Output:
-      ;         hresult, error msg. 0 is ok!
-      ;   Url:
-      ;         https://msdn.microsoft.com/en-us/library/windows/desktop/aa969530(v=vs.85).aspx - DWMWINDOWATTRIBUTE enumeration
-      static dwAttribute:=12
-      static cbAttribute:=4
-      local pvAttribute, hr
-      VarSetCapacity(pvAttribute,4,0)
-      NumPut(exclude,pvAttribute,0,"Int")
-      hr:=DllCall("Dwmapi.dll\DwmSetWindowAttribute", "Ptr", hwnd, "Uint", dwAttribute, "Ptr", &pvAttribute, "Uint", cbAttribute)
-      return hr ; 0 is ok!
-   }
-   ;   Note, the deleteBMP function is not used here, but it is handled in the message functions, clear() and disableCustomXPreview
-   Dwm_SetIconicThumbnail(hwnd,hBITMAP,deleteBMP:=true,dwSITFlags:=0){
-      ;   Sets a static, iconic bitmap on a window or tab to use as a thumbnail representation.
-      ;   The taskbar can use this bitmap as a thumbnail switch target for the window or tab.
-      ;
-      ;   Input:
-      ;         hwnd, A handle to the window or tab. This window must belong to the calling process.
-      ;         hBITMAP, A handle to the bitmap to represent the window that hwnd specifies.
-      ;         deleteBMP, option to delete the bitmap after it's been set as thumbnail, 1 - delete, 0 - don't delete.
-      ;         dwSITFlags, The display options for the thumbnail. One of the following values:
-      ;                  0, No frame is displayed around the provided thumbnail.
-      ;                  1, Displays a frame around the provided thumbnail.      
-      ;    Output:
-      ;         hr, if this function succeeds, it returns S_OK. Otherwise, it returns an HRESULT error code.
-      ;   Url:
-      ;         https://msdn.microsoft.com/en-us/library/windows/desktop/dd389411(v=vs.85).aspx
-      ;   Notes:
-      ;         The bitmap must not be bigger than the requested size from DWM, the requested size is in x=HIWORD(lParam) (sic!), y=LOWORD(lParam) (sic!) from WM_DWMSENDICONICTHUMBNAIL=0x0323.
-      ;         Yes, the x,y are unconventinally stored in lParam. See example message monitor functions.
-      local hr
-      hr:=DllCall("Dwmapi.dll\DwmSetIconicThumbnail", "Ptr", hwnd, "Ptr", hBITMAP, "Uint", dwSITFlags)
-      ; Clean up
-      if deleteBMP
-         DllCall("Gdi32.dll\DeleteObject", "Ptr", hBITMAP)
-      return hr ; 0 is ok.
-   }
-   Dwm_SetIconicLivePreviewBitmap(hwnd,hBITMAP,x:="",y:="",deleteBMP:=true,dwSITFlags:=0){
-      ;   Sets a static, iconic bitmap to display a live preview (also known as a Peek preview) of a window or tab.
-      ;   The taskbar can use this bitmap to show a full-sized preview of a window or tab.
-      ;
-      ;   Input:
-      ;         hwnd, A handle to the window or tab. This window must belong to the calling process.
-      ;         hBITMAP, A handle to the bitmap to represent the window that hwnd specifies.
-      ;         x,y, The offset of a tab window's client region (the content area inside the client window frame) from the host window's frame.
-      ;             This offset enables the tab window's contents to be drawn correctly in a live preview when it is drawn without its frame.
-      ;         deleteBMP, option to delete the bitmap after it's been set as thumbnail, 1 - delete, 0 - don't delete. DWM doesn't need it after it's been set, so delete if you don't need it anymore.
-      ;         dwSITFlags, The display options for the thumbnail. One of the following values:
-      ;                  0, No frame is displayed around the provided thumbnail.
-      ;                  1, Displays a frame around the provided thumbnail.      
-      ;    Output:
-      ;         hr, if this function succeeds, it returns S_OK. Otherwise, it returns an HRESULT error code.
-      ;   Url:
-      ;         https://msdn.microsoft.com/en-us/library/windows/desktop/dd389410(v=vs.85).aspx
-      ;   Notes:
-      ;         The size of the bitmap should (perhaps must) fit the (hwnds) client rectangle.
-      
-      ; offset point from x,y
-      local ppt,pt,hr
-      if (x="" || y="") {
-         ppt:=0
-      } else {
-         VarSetCapacity(pt,8,0)
-         NumPut(x,pt,0,"Int")
-         NumPut(y,pt,4,"Int")
-         ppt:=&pt
-      }
-      hr:=DllCall("Dwmapi.dll\DwmSetIconicLivePreviewBitmap", "Ptr", hwnd, "Ptr", hBITMAP, "Ptr", ppt, "Uint", dwSITFlags)
-      ; Clean up
-      if deleteBMP
-         DllCall("Gdi32.dll\DeleteObject", "Ptr", hBITMAP)
-      return hr ; 0 is ok.
-   }
-   Dwm_InvalidateIconicBitmaps(hwnd){
-      ;   Called by an application to indicate that all previously provided iconic bitmaps from a window,
-      ;   both thumbnails and peek representations, should be refreshed.
-      ;
-      ;   Input:
-      ;         hwnd, A handle to the window or tab whose bitmaps are being invalidated through this call. 
-      ;              This window must belong to the calling process.
-      ;    Output:
-      ;         hr, if this function succeeds, it returns S_OK. Otherwise, it returns an HRESULT error code.
-      ;   Url:
-      ;         https://msdn.microsoft.com/en-us/library/windows/desktop/dd389409(v=vs.85).aspx - DwmInvalidateIconicBitmaps function
-      return DllCall("Dwmapi.dll\DwmInvalidateIconicBitmaps", "Ptr", hwnd) ; 0 is ok
-   }
-   ; Memory allocation/free methods.
-   GlobalAlloc(dwBytes){
-      ; URL:
-      ;   - https://msdn.microsoft.com/en-us/library/windows/desktop/aa366574(v=vs.85).aspx (GlobalAlloc function)
-      static GMEM_ZEROINIT:=0x0040   ; Zero fill memory
-      static uFlags:=GMEM_ZEROINIT   ; For clarity.
-      local h
-      h:=DllCall("Kernel32.dll\GlobalAlloc", "Uint", uFlags, "Ptr", dwBytes, "Ptr")
-      if !h {
-         this.lastError:=Exception("Memory alloc failed.",-1)
-         if this.mute
-            return this.lastError
-         else
-            throw this.lastError
-      }
-      
-      return h
-   }
-   GlobalFree(hMem){
-      ; URL:
-      ;   - https://msdn.microsoft.com/en-us/library/windows/desktop/aa366579(v=vs.85).aspx (GlobalFree function)
-      local h
-      h:=DllCall("Kernel32.dll\GlobalFree", "Ptr", hMem, "Ptr")
-      if h {
-         this.lastError:=Exception("Memory free failed",-1)
-         if this.mute
-            return
-         else
-            throw this.lastError
-      }
-      return h
-   }
-   freeBitmap(hbm){
-      return DllCall("Gdi32.dll\DeleteObject", "Ptr", hbm)
-   }
-
-   ; Misc:
-   GetClientRect(hwnd,ByRef X2, ByRef Y2){
-      local rc
-      VarSetCapacity(rc,16)
-      DllCall("GetClientRect", "Ptr", hwnd, "Ptr", &rc)
-      X2:=NumGet(rc,8,"Int")
-      Y2:=NumGet(rc,12,"Int")
-      rc := ""
-   }
-}
-
-repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:="") {
-    If !winPos
-    {
-       SysGet, MonitorCount, 80
-       ActiveMonDetails := calcScreenLimits(referencePoint)
-       ResWidth := ActiveMonDetails.w, ResHeight:= ActiveMonDetails.h
-       mCoordLeft := ActiveMonDetails.mCLeft
-       mCoordTop := ActiveMonDetails.mCTop
-    }
-
-    If (MonitorCount>1 && !winPos && A_OSVersion!="WIN_XP")
-    {
-       ; center window on the monitor/screen where the mouse cursor is
-       semiFinal_x := mCoordLeft + 2
-       semiFinal_y := mCoordTop + 2
-       If !semiFinal_y
-          semiFinal_y := 1
-       If !semiFinal_x
-          semiFinal_x := 1
-
-       Gui, %whichGUI%: Show, Hide AutoSize x%semiFinal_x% y%semiFinal_y%, % winTitle
-       Sleep, 25
-       GetWinClientSize(msgWidth, msgHeight, hwndGUI, 1)
-       If !msgWidth
-          msgWidth := 1
-       If !msgHeight
-          msgHeight := 1
-
-       Final_x := Round(mCoordLeft + ResWidth/2 - msgWidth/2)
-       Final_y := Round(mCoordTop + ResHeight/2 - msgHeight/2)
-       If (!Final_x) || (Final_x + 1<mCoordLeft)
-          Final_x := mCoordLeft + 1
-       If (!Final_y) || (Final_y + 1<mCoordTop)
-          Final_y := mCoordTop + 1
-       If !Final_y
-          Final_y := A_ScreenHeight//3
-       If !Final_x
-          Final_x := A_ScreenWidth//3
-       Gui, %whichGUI%: Show, x%Final_x% y%Final_y%, % Chr(160) winTitle
-    } Else Gui, %whichGUI%: Show, AutoSize %winPos%, % Chr(160) winTitle
-
-}
-
-MWAGetMonitorMouseIsIn(coordX:=0,coordY:=0) {
-; function from: https://autohotkey.com/boards/viewtopic.php?f=6&t=54557
-; by Maestr0
-
-  ; get the mouse coordinates first
-  If (coordX && coordY)
-  {
-     Mx := coordX
-     My := coordY
-  } Else GetPhysicalCursorPos(mX, mY)
-
-  SysGet, MonitorCount, 80  ; monitorcount, so we know how many monitors there are, and the number of loops we need to do
-  Loop, %MonitorCount%
-  {
-    SysGet, mon%A_Index%, Monitor, %A_Index%  ; "Monitor" will get the total desktop space of the monitor, including taskbars
-    If (Mx>=mon%A_Index%left) && (Mx<mon%A_Index%right)
-    && (My>=mon%A_Index%top) && (My<mon%A_Index%bottom)
-    {
-       ActiveMon := A_Index
-       Break
-    }
-  }
-  Return ActiveMon
-}
-
-GetWindowBounds(hWnd) {
-   ; function by GeekDude: https://gist.github.com/G33kDude/5b7ba418e685e52c3e6507e5c6972959
-   ; W10 compatible function to find a window's visible boundaries
-   ; modified by Marius Șucan to return an array
-
-   size := VarSetCapacity(rect, 16, 0)
-   er := DllCall("dwmapi\DwmGetWindowAttribute"
-      , "UPtr", hWnd  ; HWND  hwnd
-      , "UInt", 9     ; DWORD dwAttribute (DWMWA_EXTENDED_FRAME_BOUNDS)
-      , "UPtr", &rect ; PVOID pvAttribute
-      , "UInt", size  ; DWORD cbAttribute
-      , "UInt")       ; HRESULT
-
-   If er
-      DllCall("GetWindowRect", "UPtr", hwnd, "UPtr", &rect, "UInt")
-
-   r := []
-   r.x1 := NumGet(rect, 0, "Int"), r.y1 := NumGet(rect, 4, "Int")
-   r.x2 := NumGet(rect, 8, "Int"), r.y2 := NumGet(rect, 12, "Int")
-   r.w := Abs(max(r.x1, r.x2) - min(r.x1, r.x2))
-   r.h := Abs(max(r.y1, r.y2) - min(r.y1, r.y2))
-   ; ToolTip, % r.w " --- " r.h , , , 2
-   Return r
-}
-
-GetWinClientSize(ByRef w, ByRef h, hwnd, mode) {
-; by Lexikos http://www.autohotkey.com/forum/post-170475.html
-; modified by Marius Șucan
-    Static prevW, prevH, prevHwnd, lastInvoked := 1
-    If (A_TickCount - lastInvoked<95) && (prevHwnd=hwnd "-" mode)
-    {
-       W := prevW, H := prevH
-       Return
-    }
-
-    prevHwnd := hwnd "-" mode
-    VarSetCapacity(rc, 16, 0)
-    If (mode=1)
-    {
-       r := GetWindowBounds(hwnd)
-       prevW := W := r.w
-       prevH := H := r.h
-       lastInvoked := A_TickCount
-       Return
-    } Else DllCall("GetClientRect", "uint", hwnd, "uint", &rc)
-
-    prevW := W := NumGet(rc, 8, "int")
-    prevH := H := NumGet(rc, 12, "int")
-    lastInvoked := A_TickCount
-} 
-
-MDMF_FromHWND(HWND, Flag := 0) {
-   Return DllCall("User32.dll\MonitorFromWindow", "Ptr", HWND, "UInt", Flag, "Ptr")
-}
-
-MDMF_FromPoint(ByRef X := "", ByRef Y := "", Flag := 0) {
-   If (X = "") || (Y = "") {
-      VarSetCapacity(PT, 8, 0)
-      DllCall("User32.dll\GetCursorPos", "Ptr", &PT, "Int")
-      If (X = "")
-         X := NumGet(PT, 0, "Int")
-      If (Y = "")
-         Y := NumGet(PT, 4, "Int")
-   }
-   Return DllCall("User32.dll\MonitorFromPoint", "Int64", (X & 0xFFFFFFFF) | (Y << 32), "UInt", Flag, "Ptr")
-}
-
-MDMF_GetInfo(HMON) {
-   NumPut(VarSetCapacity(MIEX, 40 + (32 << !!A_IsUnicode)), MIEX, 0, "UInt")
-   If DllCall("User32.dll\GetMonitorInfo", "Ptr", HMON, "Ptr", &MIEX, "Int")
-      Return {Name:      (Name := StrGet(&MIEX + 40, 32))  ; CCHDEVICENAME = 32
-            , Num:       RegExReplace(Name, ".*(\d+)$", "$1")
-            , Left:      NumGet(MIEX, 4, "Int")    ; display rectangle
-            , Top:       NumGet(MIEX, 8, "Int")    ; "
-            , Right:     NumGet(MIEX, 12, "Int")   ; "
-            , Bottom:    NumGet(MIEX, 16, "Int")   ; "
-            , WALeft:    NumGet(MIEX, 20, "Int")   ; work area
-            , WATop:     NumGet(MIEX, 24, "Int")   ; "
-            , WARight:   NumGet(MIEX, 28, "Int")   ; "
-            , WABottom:  NumGet(MIEX, 32, "Int")   ; "
-            , Primary:   NumGet(MIEX, 36, "UInt")} ; contains a non-zero value for the primary monitor.
-   Return False
-}
-
-Acc_ObjectFromWindow(hWnd, idObject = 0) {
-  SendMessage, WM_GETOBJECT, 0, 1, Chrome_RenderWidgetHostHWND1, % "ahk_id " hwnd
-  If DllCall("oleacc\AccessibleObjectFromWindow", "Ptr", hWnd, "UInt", idObject&=0xFFFFFFFF
-    , "Ptr", -VarSetCapacity(IID,16)+NumPut(idObject==0xFFFFFFF0?0x46000000000000C0:0x719B3800AA000C81
-    ,NumPut(idObject==0xFFFFFFF0?0x0000000000020400:0x11CF3C3D618736E0,IID,"Int64"),"Int64"), "Ptr*", pacc)=0
-    Return ComObjEnwrap(9,pacc,1)
-}
-
-AccFromFocused(hwnd, byref val, byref name, byref RoleChild, byref RoleParent, byref styleu, byref strstyles, byref shortcut, byref coords) {
-  Static WM_GETOBJECT := 0x003D, hLibrary := 0
-  If !hLibrary
-     hLibrary := DllCall("LoadLibrary", "Str", "oleacc", "Ptr")
-
-  SendMessage, WM_GETOBJECT, 0, 1, Chrome_RenderWidgetHostHWND1, % "ahk_id " hwnd
-  AccObj := Acc_ObjectFromWindow(hwnd)
-  Try While IsObject(AccObj.accFocus)
-  {
-    AccObj := AccObj.accFocus
-  }
-
-  Try
-  {
-     child := AccObj.accFocus
-     ; ChildCount := AccObj.accChildCount
-     Name := AccObj.accName(child)
-     Val := AccObj.accValue(child)
-     RoleChild := AccObj.accRole(child)
-     shortcut := AccObj.accKeyboardShortCut(child)
-     AccState(AccObj, child, styleu, strstyles)
-     coords := AccGetLocation(AccObj, child)
-     ; ToolTip, % coords.x "==" coords.y , , , 2
-  }
-}
-
-Acc_ObjectFromPoint(ByRef idChild:="", mx:="", my:="") {
-    Try z := DllCall("oleacc\AccessibleObjectFromPoint", "Int64", mx & 0xFFFFFFFF | my << 32, "Ptr*", pacc, "Ptr", VarSetCapacity(varChild,8+2*A_PtrSize,0)*0+&varChild)
-    If (z=0)
-    {
-       Try g := ComObjEnwrap(9,pacc,1)
-       idChild := NumGet(varChild,8,"UInt")
-    }
-    Return g
-}
-
-AccInfoUnderMouse(mx, my, byref val, byref name, byref RoleChild, byref RoleParent, byref styleu, byref strstyles, byref shortcut, byref coords) {
-  Static hLibrary, WM_GETOBJECT := 0x003D  
-  If !hLibrary
-     hLibrary := DllCall("LoadLibrary", "Str", "oleacc", "Ptr")
-
-  AccObj := Acc_ObjectFromPoint(child, mx, my)
-  If !IsObject(AccObj)
-     Return
-
-  ; SendMessage, WM_GETOBJECT, 0, 1, Chrome_RenderWidgetHostHWND1, % "ahk_id " WinID
-  Try
-  {
-     ; ChildCount := AccObj.accChildCount
-     Name := AccObj.accName(child)
-     Val := AccObj.accValue(child)
-     RoleChild := AccObj.accRole(child)
-     shortcut := AccObj.accKeyboardShortCut(child)
-     AccState(AccObj, child, styleu, strstyles)
-     coords := AccGetLocation(AccObj, child)
-     ; ToolTip, % coords.x "==" coords.y , , , 2
-  }
-  ; RoleParent := AccObj.accRole()
-  Return ; ChildCount name val RoleChild RoleParent
-}
-
-AccGetLocation(Acc, ChildId=0) {
-  Static x := 0, y := 0, w := 0, h := 0
-  coord := []
-  try Acc.accLocation(ComObj(0x4003,&x), ComObj(0x4003,&y), ComObj(0x4003,&w), ComObj(0x4003,&h), ChildId)
-  coord.x := NumGet(x,0,"int"),  coord.y := NumGet(y,0,"int")
-  coord.w := NumGet(w,0,"int"),  coord.h := NumGet(h,0,"int")
-  ; AccCoord[1]:=NumGet(x,0,"int"), AccCoord[2]:=NumGet(y,0,"int"), AccCoord[3]:=NumGet(w,0,"int"), AccCoord[4]:=NumGet(h,0,"int")
-  Return coord
-}
-
-AccState(Acc, child, byref style, byref str, i := 1) {
-  ;;  https://docs.microsoft.com/ru-ru/windows/desktop/WinAuto/object-state-constants
-  ;;  http://forum.script-coding.com/viewtopic.php?pid=130762#p130762
-  style := Format("0x{1:08X}", Acc.accState(child))
-  If (style=0)
-     Return AccGetStateText(0)
-
-  While (i <= style)
-  {
-    if (i & style)
-      str .= AccGetStateText(i) "=" Format("0x{1:08X}", i) "`n"
-    i <<= 1
-  }
-}
-
-AccGetStateText(nState) {
-  nSize := DllCall("oleacc\GetStateText", "UInt", nState, "Ptr", 0, "UInt", 0)
-  VarSetCapacity(sState, (A_IsUnicode?2:1)*nSize)
-  DllCall("oleacc\GetStateText", "UInt", nState, "str", sState, "UInt", nSize+1)
-  Return sState
-}
-
-setMenusTheme(modus) {
-   If (A_OSVersion="WIN_7" || A_OSVersion="WIN_XP")
-      Return
-
-   uxtheme := DllCall("GetModuleHandle", "str", "uxtheme", "uptr")
-   SetPreferredAppMode := DllCall("GetProcAddress", "uptr", uxtheme, "ptr", 135, "uptr")
-   global AllowDarkModeForWindow := DllCall("GetProcAddress", "uptr", uxtheme, "ptr", 133, "uptr")
-   FlushMenuThemes := DllCall("GetProcAddress", "uptr", uxtheme, "ptr", 136, "uptr")
-   DllCall(SetPreferredAppMode, "int", modus) ; Dark
-   DllCall(FlushMenuThemes)
-   ; interfaceThread.ahkPostFunction("setMenusTheme", modus)
-}
-
-
-WinMoveZ(hWnd, C, X, Y, W, H, Redraw:=0) {
-  ; WinMoveZ v0.5 by SKAN on D35V/D361 - https://www.autohotkey.com/boards/viewtopic.php?f=6&t=76745
-  ; modified by Marius Șucan
-
-  ; If Redraw=2, the new coordinates will be returned
-  ; Moves a window to given coordinates, but confines the window within the work area of the target monitor.
-  ; Which target monitor? : Whichever monitor POINT (X, Y) belongs to
-  ; What if POINT doesn't belong to any monitor? : The monitor nearest to the POINT will house the window.
-
-  Local V := VarSetCapacity(R, 48, 0), TPM_WORKAREA := 0x10000
-      , A := &R + 16, S := &R + 24, E := &R, NR := &R + 32
-
-  C := ( C:=Abs(C) ) ? DllCall("SetRect", "Ptr",&R, "Int",X-C, "Int",Y-C, "Int",X+C, "Int",Y+C) : 0
-  DllCall("SetRect", "Ptr",&R+16, "Int",X, "Int",Y, "Int",W, "Int",H)
-  DllCall("CalculatePopupWindowPosition", "Ptr",A, "Ptr",S, "UInt",TPM_WORKAREA, "Ptr",E, "Ptr",NR)
-  X := NumGet(NR+0,"Int")
-  Y := NumGet(NR+4,"Int")
-  If (Redraw=2)
-     Return [X, Y]
-  Else 
-     Return DllCall("MoveWindow", "Ptr",hWnd, "Int",X, "Int",Y, "Int",W, "Int",H, "Int",Redraw)
-}
-
-JEE_ClientToScreen(hWnd, vPosX, vPosY, ByRef vPosX2, ByRef vPosY2) {
-; function by jeeswg found on:
-; https://autohotkey.com/boards/viewtopic.php?t=38472
-
-  VarSetCapacity(POINT, 8)
-  NumPut(vPosX, &POINT, 0, "Int")
-  NumPut(vPosY, &POINT, 4, "Int")
-  DllCall("user32\ClientToScreen", "UPtr", hWnd, "UPtr", &POINT)
-  vPosX2 := NumGet(&POINT, 0, "Int")
-  vPosY2 := NumGet(&POINT, 4, "Int")
-}
-
-JEE_ScreenToClient(hWnd, vPosX, vPosY, ByRef vPosX2, ByRef vPosY2) {
-; function by jeeswg found on:
-; https://autohotkey.com/boards/viewtopic.php?t=38472
-  VarSetCapacity(POINT, 8)
-  NumPut(vPosX, &POINT, 0, "Int")
-  NumPut(vPosY, &POINT, 4, "Int")
-  DllCall("user32\ScreenToClient", "UPtr", hWnd, "UPtr", &POINT)
-  vPosX2 := NumGet(&POINT, 0, "Int")
-  vPosY2 := NumGet(&POINT, 4, "Int")
-  POINT := ""
-}
-
-GetWindowPlacement(hWnd) {
-    Local WINDOWPLACEMENT, Result := {}
-    NumPut(VarSetCapacity(WINDOWPLACEMENT, 44, 0), WINDOWPLACEMENT, 0, "UInt")
-    r := DllCall("GetWindowPlacement", "UPtr", hWnd, "UPtr", &WINDOWPLACEMENT)
-    If (r=0)
-    {
-       WINDOWPLACEMENT := ""
-       Return 0
-    }
-    Result.x := NumGet(WINDOWPLACEMENT, 28, "Int")
-    Result.y := NumGet(WINDOWPLACEMENT, 32, "Int")
-    Result.w := NumGet(WINDOWPLACEMENT, 36, "Int") - Result.x
-    Result.h := NumGet(WINDOWPLACEMENT, 40, "Int") - Result.y
-    Result.flags := NumGet(WINDOWPLACEMENT, 4, "UInt") ; 2 = WPF_RESTORETOMAXIMIZED
-    Result.showCmd := NumGet(WINDOWPLACEMENT, 8, "UInt") ; 1 = normal, 2 = minimized, 3 = maximized
-    WINDOWPLACEMENT := ""
-    Return Result
-}
-
-GetWinHwndAtPoint(nX, nY) {
-    a := DllCall("WindowFromPhysicalPoint", "Uint64", nX|(nY << 32), "Ptr")
-    a := Format("{1:#x}", a)
-    WinGetClass, h, ahk_id %a%
-    Return [a, h]
-}
-
-GetClientSize(ByRef w, ByRef h, hwnd) {
-; by Lexikos http://www.autohotkey.com/forum/post-170475.html
-    Static prevW, prevH, lastInvoked := 1
-    If (A_TickCount - lastInvoked<95)
-    {
-       W := prevW
-       H := prevH
-       Return
-    }
-
-    VarSetCapacity(rc, 16, 0)
-    DllCall("GetClientRect", "uint", hwnd, "uint", &rc)
-    prevW := W := NumGet(rc, 8, "int")
-    prevH := H := NumGet(rc, 12, "int")
-    lastInvoked := A_TickCount
-} 
-
-GetPhysicalCursorPos(ByRef mX, ByRef mY) {
-; function from: https://github.com/jNizM/AHK_DllCall_WinAPI/blob/master/src/Cursor%20Functions/GetPhysicalCursorPos.ahk
-; by jNizM, modified by Marius Șucan
-    Static lastMx, lastMy, lastInvoked := 1
-    If (A_TickCount - lastInvoked<70)
-    {
-       mX := lastMx
-       mY := lastMy
-       Return
-    }
-
-    lastInvoked := A_TickCount
-    Static POINT
-         , init := VarSetCapacity(POINT, 8, 0) && NumPut(8, POINT, "Int")
-    If !isWinXP
-       GPC := DllCall("user32.dll\GetPhysicalCursorPos", "Ptr", &POINT)
-
-    If (!GPC || isWinXP=1)
-    {
-       MouseGetPos, mX, mY
-       lastMx := mX
-       lastMy := mY
-       Return
-     ; Return DllCall("kernel32.dll\GetLastError")
-    }
-
-    lastMx := mX := NumGet(POINT, 0, "Int")
-    lastMy := mY := NumGet(POINT, 4, "Int")
-    Return
-}
-
-SetMenuInfo(hMenu, maxHeight:=0, autoDismiss:=0, modeLess:=0, noCheck:=0) {
-   cbSize := (A_PtrSize=8) ? 40 : 28
-   VarSetCapacity(MENUINFO, cbSize)
-   fMaskFlags := 0x80000000         ; MIM_APPLYTOSUBMENUS
-   cyMax := maxHeight ? maxHeight : 0
-   If maxHeight
-      fMaskFlags |= 0x00000001      ; MIM_MAXHEIGHT
-
-   If (autoDismiss=1 || modeLess=1 || noCheck=1)
-      fMaskFlags |= 0x00000010      ; MIM_STYLE
-
-   dwStyle := 0
-   If (autoDismiss=1)
-      dwStyle |= 0x10000000         ; MNS_AUTODISMISS
-
-   If (modeLess=1)
-      dwStyle |= 0x40000000         ; MNS_MODELESS
-
-   If (noCheck=1)
-      dwStyle |= 0x80000000         ; MNS_NOCHECK
-
-   NumPut(cbSize, MENUINFO, 0, "UInt") ; DWORD
-   NumPut(fMaskFlags, MENUINFO, 4, "UInt") ; DWORD
-   NumPut(dwStyle, MENUINFO, 8, "UInt") ; DWORD
-   NumPut(cyMax, MENUINFO, 12, "UInt") ; UINT
-   ; NumPut(hbrBack, MENUINFO, 16, "Ptr") ; HBRUSH
-   ; NumPut(dwContextHelpID, MENUINFO, 20, "UInt") ; DWORD
-   ; NumPut(dwMenuData, MENUINFO, 24, "UPtr") ; ULONG_PTR
-
-   Return DllCall("User32\SetMenuInfo","Ptr", hMenu, "Ptr", &MENUINFO)
-}
-
-GetWindowFromPos(X, Y, hwnd:=0, DetectHidden:=0) {
-   ; by just me https://www.autohotkey.com/boards/viewtopic.php?p=80118
-   ; CWP_ALL = 0x0000, CWP_SKIPINVISIBLE = 0x0001
-   hwnd := (hwnd=0) ? DllCall("GetDesktopWindow", "UPtr") : hwnd
-   Return DllCall("ChildWindowFromPointEx", "UPtr", hwnd
-                                          , "Int64", (X & 0xFFFFFFFF) | ((Y & 0xFFFFFFFF) << 32)
-                                          , "UInt", !DetectHidden, "UPtr")
-}
-

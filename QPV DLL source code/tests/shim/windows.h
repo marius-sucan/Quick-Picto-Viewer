@@ -25,6 +25,7 @@ typedef long long          INT64;
 typedef unsigned long long UINT64;
 typedef int                INT;
 typedef int                LONG;      // Windows LONG is 32-bit; "long" here is 64-bit
+typedef short              SHORT;
 typedef const wchar_t*     LPCWSTR;
 
 #define __cdecl

@@ -63,20 +63,28 @@ Class screenQPVimage {
       }
    }
 
+   DetachImage() {
+      obj := [This.imgHandle, This.FimBuffer]
+      This.imgHandle := ""
+      This.FimBuffer := ""
+      Return obj
+   }
+
    FimGetRect(x, y, w, h, newW, newH, highQuality) {
      ; mgpx := Round((w * h)/1000000, 1)
      ; FreeImage_GetImageDimensions(This.imgHandle, zw, zh)
      ; fnOutputDebug(A_ThisFunc "(): " zw "|" zh "||" x2 "|" y2 "||" x "|" y "|" mgpx)
      thisStartZeit := A_TickCount
-     interpo := (highQuality=1) ? 3 : 0
+     interpoFIM := (highQuality=1) ? 3 : -1
      FreeImage_GetImageDimensions(this.imgHandle, ow, oh)
      ay := oh - y
      by := oh - (y + h)
      ny := min(ay, by)
-     hFIFimgZ := OpenCV_FimResizeBitmap(This.imgHandle, newW, newH, x, ny, w, h, interpo)
-     If !hFIFimgZ
-        hFIFimgZ := FreeImage_RescaleRect(This.imgHandle, newW, newH, x, y, w, h, interpo)
-     ; fnOutputDebug(A_ThisFunc "(): " A_TickCount - thisStartZeit)
+     ; interpoOCV := (highQuality=1) ? 3 : 0
+     ; hFIFimgZ := OpenCV_FimResizeBitmap(This.imgHandle, newW, newH, x, ny, w, h, interpoOCV)
+     ; If !hFIFimgZ
+        hFIFimgZ := FreeImage_RescaleRect(This.imgHandle, newW, newH, x, y, w, h, interpoFIM)
+     ; fnOutputDebug(A_ThisFunc "(dev-fim): " A_TickCount - thisStartZeit)
      If !hFIFimgZ
         Return 0
 
@@ -133,14 +141,19 @@ Class screenQPVimage {
      changeMcursor()
      If (externMode=0)
      {
-         If ((GFT=18 || GFT=25) && noBMP=0)
-         {
-            ; open multi-page GIF and TIFFs
-            multiFlags := (GFT=25) ? 2 : 0
-            hMultiBMP := FreeImage_OpenMultiBitmap(imgPath, GFT, 0, 1, 1, multiFlags)
-         }
+        If (isVarEqualTo(GFT, 6, 18, 25, 35, 37, 38, 39) && noBMP=0)
+        {
+           ; open multi-page MNG, GIF, WEBP, APNG, AVIF, HEIC and TIFFs
+           multiFlags := isVarEqualTo(GFT, 25, 37, 39) ? 2 : 0
+           If (GFT=35)
+              multiFlags := 1
+           If (userPerformColorManagement=1)
+              multiFlags := multiFlags | 0x4000
 
-         If StrLen(hMultiBMP)>1
+           hMultiBMP := FreeImage_OpenMultiBitmap(imgPath, GFT, 0, 1, 1, multiFlags)
+        }
+
+         If (StrLen(hMultiBMP)>1)
          {
             hasOpenedMulti := 1
             tFrames := FreeImage_GetPageCount(hMultiBMP)
@@ -150,7 +163,6 @@ Class screenQPVimage {
             If (tFrames>1)
             {
                This.Frames := tFrames
-               fimMultiPage := (GFT=18) ? "tiff" : "gif"
                frameu := clampInRange(frameu, 0, tFrames - 1)
                hPage := FreeImage_LockPage(hMultiBMP, frameu)
                If (hPage!="")
@@ -174,7 +186,7 @@ Class screenQPVimage {
      {
          hFIFimgA := externHandle[1]
          This.ActiveFrame := frameu
-         This.Frames := (externHandle[2]>1) ? externHandle[2] : 0
+         This.Frames := (externHandle[2]>0) ? externHandle[2] : 0
      }
 
      If !hFIFimgA
@@ -189,18 +201,19 @@ Class screenQPVimage {
      imgType := FreeImage_GetImageType(hFIFimgA, 1)
      ; msgbox, % GFT "=l=" mustApplyToneMapping
      ; fnOutputDebug(A_ThisFunc "(): " imgBPP "|" ColorsType "|" imgType "|" mustApplyToneMapping "|" GFT "|" imgPath)
+     imgTypeID := FreeImage_GetImageType(hFIFimgA, 0) ; before FIMapplyToneMapper() scales the one-channel types into 8 bits
      If (noBMP=0)
-        hFIFimgA := FIMapplyToneMapper(hFIFimgA, GFT, imgBPP, ColorsType, 1, toneMapped)
+        hFIFimgA := FIMapplyToneMapper(hFIFimgA, GFT, imgBPP, ColorsType, 1, toneMapped, externHandle[5])
 
      fileType := FreeImage_GetFileType(imgPath, 1)
      If (fileType="raw" && qualityRaw!=1)
      {
         fileType .= " [LOW QUALITY]"
-        If !toneMapped
+        ; tone mappable once loaded at high quality, unless color management would make it display encoded on load
+        If (!toneMapped && FIMdisplayICCmode(34, 0)!=1) ; FIF_RAW, RAW_DEFAULT
            toneMapped := " (TONE-MAPPABLE)"
      }
 
-     imgTypeID := FreeImage_GetImageType(hFIFimgA, 0)
      If isInRange(imgTypeID, 2, 8)
         Channels := 1
      Else If InStr(ColorsType, "rgba")

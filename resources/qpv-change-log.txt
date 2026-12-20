@@ -4,6 +4,25 @@
 // Project began in early May 2019.
 // Related: general-code-overview.txt
 
+- v6.3.50 (2026-12-20)
+  - [new] extract texts from images with the OCR engine preinstalled on Windows 10 / 11
+  - [new] blur selected image area on bitmaps larger than 536 megapixels
+  - [new] join images as animated JXL, WEBP, APNG or MNG, in addition to the GIF, TIFF and PDF formats
+  - [new] set delay per frame when creating animated images
+  - [new] added support for JPEG XL (JXL), APNG, MNG, HEIC and AVIF images and animations, in addition to WEBP and GIF
+  - [new] option to have dynamic number of columns in thumbnails mode
+  - [new] new image duplicates detection methods: pHash 8-way dihedral, wHash and Zero-mean Normalized Cross-Correlation (ZNCC) filtering
+  - color management now works through FreeImage loaded files as well 
+  - fixed bugs in convert image file formats and extract frames from multi-page image files
+  - fixed the brushes not painting correctly in selection areas
+  - fixed animations playback
+  - PDF joiner much improved
+  - faster files sorting and image duplicates detection
+  - fixed many bugs in every major file management tool and image editing tool
+  - new artsy patterns on the welcome screen
+  - no longer using AHK-H, it is now all in AHK-L v1.1
+  - no longer using cImg for image processing
+
 - v6.3.00 (2026-08-31)
   - [new] rotational/spin blur mode in the «Radial Blur» panel
   - [new] pen pressure support for brushes

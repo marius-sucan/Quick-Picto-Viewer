@@ -3309,7 +3309,9 @@ Gdip_GetFrameDelay(pBitmap, FrameIndex) {
      If R
         Return -1
      Else
-        FrameDelay := ((g := NumGet(NumGet(item, 8 + A_PtrSize, "UPtr")+0, (FrameIndex - 1)*4, "UInt") * 10 ) ? g : 100)
+        ; the value holds one UInt per frame, in hundredths of a second, indexed
+        ; from zero just like FrameIndex
+        FrameDelay := ((g := NumGet(NumGet(item, 8 + A_PtrSize, "UPtr")+0, FrameIndex*4, "UInt") * 10 ) ? g : 100)
      item := ""
      Return FrameDelay
 }
@@ -3326,9 +3328,9 @@ Gdip_BitmapSelectActiveFrame(pBitmap, FrameIndex) {
     VarSetCapacity(dIDs, 16, 0)
     DllCall("gdiplus\GdipImageGetFrameDimensionsList", "UPtr", pBitmap, "UPtr", &dIDs, "UInt", Countu)
     DllCall("gdiplus\GdipImageGetFrameCount", "UPtr", pBitmap, "UPtr", &dIDs, "UInt*", CountFrames)
-    If (FrameIndex>CountFrames)
-       FrameIndex := CountFrames
-    Else If (FrameIndex<1)
+    If (FrameIndex>CountFrames - 1)   ; the last frame is CountFrames - 1
+       FrameIndex := CountFrames - 1
+    If (FrameIndex<1)
        FrameIndex := 0
 
     gdipLastError := DllCall("gdiplus\GdipImageSelectActiveFrame", "UPtr", pBitmap, "UPtr", &dIDs, "UInt", FrameIndex)
@@ -3430,7 +3432,7 @@ Gdip_RotateBitmapAtCenter(pBitmap, Angle, pBrush:=0, InterpolationMode:=7, Pixel
     } Else
     {
        If (PixelFormat=-1)
-          PixelFormat := "0xE200B"
+          PixelFormat := "0x26200A" ; PixelFormat32bppARGB
 
        newBitmap := Gdip_CreateBitmap(RWidth, RHeight, PixelFormat)
        If (StrLen(newBitmap)>1)
@@ -3507,11 +3509,11 @@ Gdip_ResizeBitmap(pBitmap, givenW, givenH, KeepRatio, InterpolationMode:="", Kee
     If (KeepPixelFormat=1)
        PixelFormat := Gdip_GetImagePixelFormat(pBitmap, 1)
     Else If (KeepPixelFormat=-1)
-       PixelFormat := "0xE200B"
+       PixelFormat := "0x26200A" ; PixelFormat32bppARGB
     Else If (Strlen(KeepPixelFormat)>3)
        PixelFormat := KeepPixelFormat
 
-    If ((mpx>536.4 && (!PixelFormat || PixelFormat=0x22009 || PixelFormat=0xE200B)) || (mpx>715.3 && PixelFormat=0x21808) || max(ResizedW, ResizedH)>32750 && checkTooLarge=1)
+    If ((mpx>536.4 && (!PixelFormat || PixelFormat=0x22009 || PixelFormat=0x26200A || PixelFormat=0xE200B)) || (mpx>715.3 && PixelFormat=0x21808) || max(ResizedW, ResizedH)>32750 && checkTooLarge=1)
        Return
 
     If (ResizedW=Width && ResizedH=Height)
@@ -3540,7 +3542,11 @@ Gdip_ResizeBitmap(pBitmap, givenW, givenH, KeepRatio, InterpolationMode:="", Kee
        {
           If pBrush
              Gdip_FillRectangle(G, pBrush, 0, 0, ResizedW, ResizedH)
-          r := Gdip_DrawImage(G, pBitmap, 0, 0, ResizedW, ResizedH)
+          ; mirrored wrapping keeps GDI+ from blending the resampled edge pixels with the transparent outside
+          ImageAttr := Gdip_CreateImageAttributes()
+          Gdip_SetImageAttributesWrapMode(ImageAttr, 3) ; WrapModeTileFlipXY
+          r := Gdip_DrawImage(G, pBitmap, 0, 0, ResizedW, ResizedH,,,,,,, ImageAttr)
+          Gdip_DisposeImageAttributes(ImageAttr)
        }
 
        newBitmap := !r ? Gdip_CreateBitmapFromHBITMAP(hbm) : ""
@@ -3562,7 +3568,10 @@ Gdip_ResizeBitmap(pBitmap, givenW, givenH, KeepRatio, InterpolationMode:="", Kee
           {
              If pBrush
                 Gdip_FillRectangle(G, pBrush, 0, 0, ResizedW, ResizedH)
-             r := Gdip_DrawImage(G, pBitmap, 0, 0, ResizedW, ResizedH)
+             ImageAttr := Gdip_CreateImageAttributes()
+             Gdip_SetImageAttributesWrapMode(ImageAttr, 3) ; WrapModeTileFlipXY
+             r := Gdip_DrawImage(G, pBitmap, 0, 0, ResizedW, ResizedH,,,,,,, ImageAttr)
+             Gdip_DisposeImageAttributes(ImageAttr)
           }
 
           Gdip_DeleteGraphics(G)
@@ -9323,7 +9332,7 @@ Gdip_BitmapConvertGray(pBitmap, hue:=0, vibrance:=-40, brightness:=1, contrast:=
     If (StrLen(KeepPixelFormat)>3)
        PixelFormat := KeepPixelFormat
     Else If (KeepPixelFormat=-1)
-       PixelFormat := "0xE200B"
+       PixelFormat := "0x26200A" ; PixelFormat32bppARGB
 
     newBitmap := Gdip_CreateBitmap(Width, Height, PixelFormat)
     G := Gdip_GraphicsFromImage(newBitmap, InterpolationMode)
@@ -9486,12 +9495,11 @@ Gdip_BitmapConvertFormat(pBitmap, PixelFormat, DitherType, DitherPaletteType, Pa
 ; Ordered4x4 = 2
 ; Ordered8x8 = 3
 ; Ordered16x16 = 4
-; Ordered91x91 = 5
-; Spiral4x4 = 6
-; Spiral8x8 = 7
-; DualSpiral4x4 = 8
-; DualSpiral8x8 = 9
-; ErrorDiffusion = 10   ; may be used with any palette
+; Spiral4x4 = 5
+; Spiral8x8 = 6
+; DualSpiral4x4 = 7
+; DualSpiral8x8 = 8
+; ErrorDiffusion = 9   ; may be used with any palette
 ; Return 0 = OK - Success
 
    VarSetCapacity(hPalette, 4 * PaletteEntries + 8, 0)

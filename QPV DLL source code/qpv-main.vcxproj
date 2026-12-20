@@ -94,7 +94,7 @@
       <PreprocessorDefinitions>WIN32;_DEBUG;QPVMAIN_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeader>Use</PrecompiledHeader>
-      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderFile>lib/qpv-main.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp17</LanguageStandard>
     </ClCompile>
     <Link>
@@ -112,7 +112,7 @@
       <PreprocessorDefinitions>WIN32;NDEBUG;QPVMAIN_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeader>Use</PrecompiledHeader>
-      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderFile>lib/qpv-main.h</PrecompiledHeaderFile>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
       <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
@@ -139,7 +139,7 @@
       <PreprocessorDefinitions>_DEBUG;QPVMAIN_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeader>Use</PrecompiledHeader>
-      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderFile>lib/qpv-main.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp17</LanguageStandard>
     </ClCompile>
     <Link>
@@ -157,7 +157,7 @@
       <PreprocessorDefinitions>NDEBUG;QPVMAIN_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeader>Use</PrecompiledHeader>
-      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderFile>lib/qpv-main.h</PrecompiledHeaderFile>
       <Optimization>Full</Optimization>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
       <OpenMPSupport>true</OpenMPSupport>
@@ -170,6 +170,7 @@
       <LanguageStandard>stdcpp17</LanguageStandard>
       <DisableSpecificWarnings>4996 </DisableSpecificWarnings>
       <AdditionalOptions>/openmp:experimental %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory)\includes;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -177,7 +178,7 @@
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
-      <AdditionalDependencies>kernel32.lib;user32.lib;WindowsApp.lib;D3D11.lib;shlwapi.lib;d2d1.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;gdiplus.lib;odbc32.lib;Windowscodecs.lib;odbccp32.lib;%(AdditionalDependencies);$(MSBuildProjectDirectory)\includes\_libs\opencv_world4100.lib;$(MSBuildProjectDirectory)\includes\_libs\pdfium.lib</AdditionalDependencies>
+      <AdditionalDependencies>kernel32.lib;user32.lib;WindowsApp.lib;D3D11.lib;shlwapi.lib;d2d1.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;gdiplus.lib;odbc32.lib;Windowscodecs.lib;odbccp32.lib;%(AdditionalDependencies);$(MSBuildProjectDirectory)\includes\_libs\opencv_world4140.lib;$(MSBuildProjectDirectory)\includes\_libs\pdfium.lib</AdditionalDependencies>
       <AdditionalLibraryDirectories>
       </AdditionalLibraryDirectories>
     </Link>
@@ -186,18 +187,29 @@
     <None Include="cpp.hint" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="dupes-pixels.h" />
-    <ClInclude Include="dupes-search.h" />
-    <ClInclude Include="framework.h" />
-    <ClInclude Include="freeimage-dynamic.h" />
-    <ClInclude Include="pch.h" />
-    <ClInclude Include="qpv-main.h" />
-    <ClInclude Include="sqlite-dynamic.h" />
-    <ClInclude Include="thumbs-pool.h" />
+    <ClInclude Include="lib\blend-modes.h" />
+    <ClInclude Include="lib\busy-monitor.h" />
+    <ClInclude Include="lib\callwndproc-hook.h" />
+    <ClInclude Include="lib\color-adjust.h" />
+    <ClInclude Include="lib\dupes-pixels.h" />
+    <ClInclude Include="lib\dupes-search.h" />
+    <ClInclude Include="lib\flood-fill.h" />
+    <ClInclude Include="lib\framework.h" />
+    <ClInclude Include="lib\freeimage-dynamic.h" />
+    <ClInclude Include="lib\paint-brush.h" />
+    <ClInclude Include="lib\pdf-writer.h" />
+    <ClInclude Include="lib\pdfium-reader.h" />
+    <ClInclude Include="lib\plasma-noise.h" />
+    <ClInclude Include="lib\qpv-main.h" />
+    <ClInclude Include="lib\selection-mask.h" />
+    <ClInclude Include="lib\sqlite-dynamic.h" />
+    <ClInclude Include="lib\svg-render.h" />
+    <ClInclude Include="lib\thumbs-pool.h" />
+    <ClInclude Include="lib\wic-loader.h" />
+    <ClInclude Include="lib\open-cv-func.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="dllmain.cpp" />
-    <ClCompile Include="pch.cpp">
+    <ClCompile Include="dllmain.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>

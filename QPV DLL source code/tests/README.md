@@ -6,10 +6,10 @@ that carry the meaning are self-contained, though, so these tests slice the func
 test straight out of the shipped sources and compile *those* against minimal Windows shims.
 
 Most of the suite covers the duplicate-identification pipeline, which is what it was written
-for; `pdf_document.cpp` covers the PDF exporter.
+for; `pdf_writer.cpp` covers the PDF writer of "Join images into a single file".
 
 The slicing is the point. A scratch copy of an algorithm drifts from the shipped one and
-then proves nothing; `run-tests.sh` re-extracts from `../dupes-search.h` on every run and
+then proves nothing; `run-tests.sh` re-extracts from `../lib/dupes-search.h` on every run and
 fails loudly if an anchor stops matching. The markers it anchors on
 (`qpv-dupes-block-end`, `qpv-dupes-query-begin`, `qpv-dupes-state-end`, `qpv-dct-block-end`,
 `qpv-job-slot-end` and friends) are comments in the sources; leave them there.
@@ -31,12 +31,13 @@ skipped rather than failed. Exits non-zero if anything fails.
 
 ## What is covered
 
-**`msd_oracle.cpp`** — the shipped `msdScore()` / `decodeFingerprintBlob()` against a
-reimplementation of the AHK they replaced (`calcMSDvalues()` and
-`processPixArrayCharsAsSTR()`). ~3 600 randomised fingerprint pairs per seed across all nine
-`graylevelCompressor` levels, over five distributions, plus explicit boundary cases. Every
-value must match exactly — MSD scores are compared against user thresholds that were
-calibrated on the old numbers.
+**`msd_oracle.cpp`** — the shipped `msdScore()`, `znccScore()`, and `decodeFingerprintBlob()`
+against independent references: a reimplementation of the retired AHK MSD (`calcMSDvalues()` and
+`processPixArrayCharsAsSTR()`) and a two-pass float64 Pearson ZNCC mapped onto `[0..400]`
+(`round((1 - zncc) * 200)`). ~3 600 randomised fingerprint pairs per seed across all nine
+`graylevelCompressor` levels, over five distributions, plus explicit boundary, linear
+brightness/contrast invariance, colour-negative, and degenerate flat cases. Every value must
+match exactly — MSD/ZNCC scores are compared against user thresholds on the `[0..400]` scale.
 
 Three details that are easy to get wrong and that this pins down:
 
@@ -66,6 +67,12 @@ cursor that is a plain candidate-row index; the only thing keeping that arithmet
 that it must produce, **byte for byte**, what the simple one-group-per-call
 `dupesSweepPairs()` produces. That is why `dupesSweepPairs()` is still exported even though
 AHK no longer calls it.
+
+The inverted check compares against the hashes of the images' colour negatives that the
+caller hands over, the way the flipped hashes are handed over.
+`invertedUsesTheGivenNegatives()` pins that both entry points use them and that the check is
+off without them, and the large-group cases give negatives that are not plain complements, so
+the multi-index probe is held to brute force for them as well.
 
 Two more stages belong to the parallel sweep, which fans a block of candidate rows out
 across every core on `std::thread` — not OpenMP; the note above `DupesSweepCtx` says why,
@@ -113,16 +120,31 @@ cannot depend on pair arrival order) and the `BreakDupesGroups=1` incremental pa
 deliberately re-labels a group by the distance of the pair being walked and *is* order
 dependent.
 
-**`hash_oracle.cpp`** — dHash, lHash and pHash against a transcription of
-`generateSQLimageFingerPrintHash()`, `calcLhashAlgo()` and `calcDLLpHashAlgo()`, across every
-compressor level and all three pHash compare modes. The stakes are the highest here: every
-hash already in every user's database was computed the old way, so a one-bit difference is
-not a wrong answer, it is a *different* answer. Two traps it pins:
+**`hash_oracle.cpp`** — `dHash`, `pHash`, `wHash` (Haar 32×32, replacing legacy `lHash`), and
+`d2Hash` (2D Double-Gradient 32×32) across every compressor level and all three pHash compare
+modes, against independent references:
 
-- `discretizeValue()` returns `Round(v/L)*L` — the **product**, unlike the MSD path — and
-  `calcDLLpHashAlgo()` wrote those through `NumPut(..., "UChar")`, so a 256 became 0.
-- `lHash` compares each pixel against the exact float mean, never a rounded one; rounding
-  first creates ties between the pixel and its threshold.
+- `pHash` uses pure AC frequencies `(1..8 × 1..8)` (matching `pHash.org` / Meta PDQ): bit 0 has
+  balanced entropy rather than being pinned to `1` by DC `(0,0)`, mean mode averages all 64 AC
+  terms, and the hash is strictly invariant to constant brightness offsets and 1D ramps.
+  `calcPHashDihedral()` and single-DCT `dupesPHashDihedralPosNeg()` are checked bit-for-bit
+  against all 8 spatial D4 transforms (`dupesTransform32()`) and their colour negatives
+  (`255 - I`) in both median and mean modes, and `dupesCalcGradientQuality()` is checked across
+  flat, noisy-flat, ramp, checkerboard, dihedral, and colour-inverted inputs.
+- `wHash` (`dupesWHash()`, `hashKind=4`, from `32×32` `big`, packed LSB-first with radial bit 0
+  at `(0,0)` and finest level-1 scales at high bits matching `pHash`) is checked bit-for-bit
+  against an independent float64 5-level orthonormal Haar DWT + radial center-vs-border
+  reference, plus brightness/contrast invariance and 64-bit entropy.
+- `d2Hash` (`dupesDHash2D()`, `hashKind=5`, from `32×32` `big`) is checked bit-for-bit against an
+  independent continuous area-integral `9×4` + `4×9` double-gradient reference, plus
+  brightness/contrast invariance, 64-bit entropy, and horizontal/vertical gradient separation.
+- Five mutation checks in `run-tests.sh` catch `u=0` leakage, skipped index `0` in mean mode,
+  swapped Rot90/Rot270 dihedral orientations, dropped `wHash` radial bit 0, and dropped `d2Hash`
+  vertical gradients.
+- `discretizeValue()` returns `Round(v/L)*L` — the **product**, unlike the MSD path — so a
+  near-white grey can reach 256 or 258. pHash clamps it to 255 on the way into its byte;
+  wrapped, white would hash as black, which a 2D white/black quadrant image checks at levels 2
+  to 8.
 
 **`pixels_smoke.cpp`** — `dupes-pixels.h`, the parallel fingerprint / histogram collector,
 compiled **verbatim** against `shim/pixels-env.h`. In the real build that header is
@@ -135,6 +157,10 @@ around the compile cover everything that is not an image decoder:
   histogram shapes so the median, mode and rarest-level branches all get walked. Those
   eight numbers are stored, `Round()`ed and then GROUPed on by the duplicate finder, so a
   difference in the last decimal changes which images are called duplicates.
+- **perceptual luminance (`dpToLuminance()`)**: BT.709 weights (`0.2126 R + 0.7152 G + 0.0722 B`,
+  exact integer rounding) on primaries, secondaries, and neutral greys `0..255` with alpha
+  preserved, native `PixelFormat32bppPARGB` zero-copy locking, and fused single-pass 256-bin
+  histogram tallying without invoking `GdipBitmapGetHistogram()`.
 - **the blue-channel dump**, at the right stride, and `RotateNoneFlipX` mirroring each row.
   The flipped fingerprint is taken from a flipped *bitmap* rather than by reversing the
   unflipped fingerprint, because no resampler that samples at fixed offsets is
@@ -146,6 +172,10 @@ around the compile cover everything that is not an image decoder:
   handed to a decoder, a file every loader refuses is a decode failure, and the blur is
   applied as the two passes `Gdip_GaussianBlur()` applied. Which loader a file reaches
   decides what its fingerprints are measured on, so this is where a reordering shows up.
+- **a high bit depth TIFF FreeImage cannot read**, in both pools: `tpRunJob()` is sliced out
+  of `thumbs-pool.h` and runs on the same stand-ins. FreeImage first, WIC is told FreeImage
+  had its turn and keeps the file; WIC first, it hands the file over, FreeImage fails, and WIC
+  decodes it after all.
 - **the properties of the original file** — `imgwidth`, `imgheight`, `imgframes`, `imgdpi`
   and `imgpixfmt` — taken before anything is scaled or converted, and named with the tables
   the interpreter sends through `qpvSetPixelFormatNames()`. The stubbed loaders report a
@@ -236,6 +266,65 @@ function: the bitmap handed back is a **copy** and the file-backed original is d
 bitmap a GIF decodes into into the 32bpp one the effects and the histogram need), and the
 frame is selected *before* the size is read, because the frames of an animated GIF need not
 all be the size of the first. The mutation check hands the file-backed bitmap straight back.
+It also checks that `useICM=1` opens the file through `GdipCreateBitmapFromFileICM()`.
+
+**`fim_thumb.cpp`** — `tpFIMthumb()`, the FreeImage loader both pools share, sliced out of the
+shipped `thumbs-pool.h` and run against the **real** FreeImage: the Linux build of the fork
+QPV ships, bound by the shipped `freeimage-dynamic.h` through `dlopen()` (`shim/fim/windows.h`),
+on the fork's own sample images. It runs when the fork is checked out and built next to this
+repository, or where `QPV_FREEIMAGE_DIR` points, and is skipped otherwise.
+
+It pins the decision `FIMapplyToneMapper()` makes in the viewer, and where in the loader it
+can be made. `FreeImage_MustTonemap()` has to be asked about the bitmap *as loaded*: the
+rescale keeps neither the ICC profile nor, through OpenCV, the CICP tag, so asked afterwards a
+PQ AVIF reads as display encoded and is shown as its code values, and a RAW that colour
+management made display encoded on load is tone mapped a second time. The PQ thumbnail must
+equal the one tone mapped from linear light, which is measured, as is the brightness a RAW
+gains from the display's colours. `shim/fim-env.h` resizes like OpenCV does, keeping nothing
+but the pixels, because a stand-in that kept the metadata would hide exactly that mistake.
+The PQ image is linearised in sRGB's primaries: left in BT.2020's and shown as sRGB it loses a
+quarter of its colourfulness, which is what the chroma comparison catches, since the channel
+means barely move. With colour management on, a RAW decoded at high quality is loaded as
+linear light and tone mapped first; `FreeImage_ApplyDisplayICCProfile()` then gives the
+thumbnail the display's colours, or, when it is not tone mapped, gives them to the full-size
+bitmap before the rescale drops its ICC profile, matching what `FIF_LOAD_DISPLAY_ICC` gives
+a library without the function. With a Display P3 display set, the PQ image must still be
+tone mapped - the fork's `FIF_LOAD_DISPLAY_ICC` leaves PQ alone - and the tone mapped
+thumbnails of the PQ image, the OpenEXR image and the RAW must then be converted to it. Float and integer one-channel images that
+are not tone mapped must come back as an even grey ramp: handed on as they are, GDI+ reads
+their bytes as colours. The ` (TONE-MAPPABLE)` marker follows the verdict too: a RAW colour
+managed on load carries none, because no option tone maps it, and a low quality RAW is marked
+unless colour management could only come on load. The eleven mutants take the verdict from the
+thumbnail, skip the linearisation, give UINT16 a verdict, leave `FIF_LOAD_DISPLAY_ICC` out,
+linearise in BT.2020's primaries, hand float images on unconverted, mark by format and bit
+depth, leave a colour managed low quality RAW unmarked, colour manage a linear RAW on load,
+leave tone mapped thumbnails in sRGB's colours, and leave a linear RAW that is not tone mapped
+without the display's colours.
+
+It also counts the pages of the eight formats `LoadFimFile()` opens as multi-page: a TIFF, a
+GIF, a WebP, an MNG, an AVIF sequence, a HEIF collection, a JPEG XL animation and an APNG it
+writes, with a still JPEG XL and a single HEIF image as controls. A JPEG is never opened as
+multi-page, and a failed load is not counted. A JPEG of Exif orientation 6 keeps its stored
+600x400, loaded without `JPEG_EXIFROTATE`. Three more mutants leave the pages uncounted,
+leave APNG out of the multi-page formats, and turn a JPEG by its Exif orientation.
+
+**`wic_icm.cpp`** — the colour transform `tpWICload()` builds when colour management is on,
+sliced out of `thumbs-pool.h` together with the WIC guards of `wic-loader.h` and
+`adaptImageGivenSize()`, and compiled against `shim/wic-env.h`: the WIC interfaces with the
+SDK's signatures, and fakes behind them that keep real reference counts (`HRESULT` is 32 bits
+there, or every `FAILED()` is false under LP64). Colour fidelity needs Windows; what is pinned
+is the rest. Which frames get a transform: an embedded profile, a non-sRGB EXIF colour space,
+the fallbacks `applyColorManagement()` applies, not EXIF sRGB. Where it sits: on the frame,
+read by the scaler, never under a scaler that interpolates. That every failure, including
+a transform that only fails in `CopyPixels()`, ends as a plain thumbnail rather than a failed
+or a full size one. And that each decode releases every object it made, exactly once. The
+viewer's own `applyColorManagement()` is sliced in too, with `wic-loader.h`'s `SafeRelease()`,
+and driven the way `LoadWICimage()` drives it, cleanup call included: an untagged RGB image is
+sRGB and gets no transform, and a failed `CreateColorContext()` leaves nothing to fall back
+on, which the code it replaced dereferenced. The mutants drop the plain retry, let the scaler
+read the frame past the transform, leak the transform, give EXIF sRGB a transform, restore
+that dereference (caught by the crash), and take untagged RGB for Adobe RGB in the viewer and
+in the pool.
 
 **`thumbs_record.cpp`** — the layout of `ThumbResult` and `ThumbsPoolState`, sliced out of
 the shipped `thumbs-pool.h`. Nothing else pins them: `thumbsPoolFetch()` fills an array of
@@ -247,33 +336,39 @@ literal in `quick-picto-viewer.ahk`; when this test fails, the AHK is what has t
 and `initThumbsPool()` refuses a `qpvmain.dll` that predates the current record, because a
 version mismatch is the same corruption from the other side.
 
-**`pdf_document.cpp`** — the PDF exporter's page geometry and document structure. This one
-does not slice: `Jpeg2PDF.cpp` is `#include`d into `qpv-main.cpp` rather than compiled on its
-own and needs nothing from `windows.h` beyond `UINT32`, `IDOK` and `ERROR`, so the whole
-shipped file is compiled **verbatim** — no anchors, nothing to drift.
+**`pdf_writer.cpp`** — the PDF writer behind "Join images into a single file". This one does
+not slice: `pdf-writer.h` is `#include`d into `qpv-main.cpp` rather than compiled on its own,
+and all it needs from `windows.h` is a handful of file calls, which `shim/pdf-env.h` maps onto
+POSIX. So the whole shipped file is compiled **verbatim** — no anchors, nothing to drift. The
+GDI+ and OpenCV half of `PdfWriterAddBitmap()` stays in `qpv-main.cpp` and is not covered; the
+page it hands over, `pdfwAddJpegData()`, is.
 
-What it pins is a unit that is invisible in the output. `MediaBox` is written in PDF user
-space units, which the spec fixes at 1/72 inch, but the file emits bare integers — so when
-`Jpeg2PDF_BeginDocument()` scaled the page by the DPI the pages were *rasterised* at, every
-exported page came out `(dpi/72)` times too large and nothing looked wrong: a Letter page
-measured 22.7 × 29.3 in at the high quality setting, while the layout stayed correct because
-the image placement matrix is driven by the same two fields. Only a reader's page properties
-showed it. Hence the checks that Letter, A4 and landscape land on their canonical point
-sizes, that the placement matrix agrees with `MediaBox`, and that the render DPI still comes
-out as the printed resolution via the embedded JPEG's own pixel count.
+The writer streams: every page goes to `<destination>.part` as it is added, and only a
+finished document replaces the destination. What the test pins:
 
-Two more things it guards:
+- the file a reader walks: every xref offset lands on its own object, every stream is as long
+  as its `/Length` says, the page tree counts every page. Offsets are kept in 64 bits; an
+  offset past 4 GiB still fits the ten digits of an xref entry, and one past them makes the
+  document fail rather than come out corrupt;
+- rollback: a page that fails half way — a JPEG without EOI, 3 MB of scan data of which part
+  had already been flushed to disk — leaves no byte and no object behind;
+- kept JPEGs are embedded byte for byte, minus what a decoder does not need: Exif, XMP,
+  comments and Photoshop segments are dropped, an ICC profile becomes an `ICCBased` colour
+  space written once per document, and the copy stops at EOI, so a video or a second image
+  appended to the file stays out. Arithmetic, lossless and 12-bit coding, CMYK, and RGB that
+  only the component IDs mark as such are refused, so AHK decodes those files instead;
+- the eight EXIF orientations are drawn with the right matrix, and with `pdftoppm` installed
+  the pages are rendered and their four coloured quadrants checked;
+- the destination: left alone when the document is abandoned or the disk fills up, refused
+  up front when another program holds it open, and replaced only by a complete file.
 
-- A4 is 8.27 × 11.69 in, so its height is 841.68 pt. The cast to `UINT32` truncates, which
-  gives a page one point short of the canonical 842 — the rounding is deliberate.
-- the xref offsets are accumulated by hand from `sprintf` return values, and the fix changed
-  the page size's digit count. The test walks the table the way a reader does and requires
-  every offset to land on its own object.
+The JPEGs come from a small encoder in the test itself — baseline, progressive, greyscale and
+with restart markers — so no image library is needed.
 
-**The mutation check** — `run-tests.sh` restores both bugs in *copies* of the shipped sources
-(the DPI-scaled page box, and the truncating cast) and requires the test to fail. The
-`QPV_JPEG2PDF_HEADER` / `QPV_JPEG2PDF_SOURCE` defines exist for that; they default to the
-shipped files.
+**The mutation check** — `run-tests.sh` puts five mistakes into a *copy* of `pdf-writer.h`
+(orientation 6 drawn as 8, an xref offset one byte off, EOI not recognised, no rollback, Exif
+kept) and requires the test to fail on each. The `QPV_PDF_WRITER_SOURCE` define exists for
+that; it defaults to the shipped file.
 
 **`import_merge.py`** — the database import, executed by SQLite rather than simulated.
 `importSLDBintoSLDB()` renumbers every `imgidu`, so fingerprints keyed by it have to be
@@ -305,7 +400,16 @@ and the shipped engine runs against the genuine article — nothing about it is 
 the loader underneath. Covers the grouping equivalence again (this time through the actual
 C++), the row/path/fingerprint/hash round trip through the `imagesPixels` join, the
 keep-mask recut, cancellation, and the hash-generation loop end to end: the values land on
-the right rows and the batch loop terminates.
+the right rows and the batch loop terminates. Cancellation is covered both ways: through
+`dupesEngineCancel()`, and through the Escape key that `dupesProgressCB()` polls while
+SQLite sorts (the shim's `GetAsyncKeyState` answers its `qpvT_escapeDown` flag), checking
+the phase -1 / lastError 0 pair the interpreter uses to tell that stop from a failure.
+
+The colour negatives run end to end as well: images and their exact negatives, hashed by the
+generation loop, must meet at distance 0 through the engine's negatives column and the sweep,
+for dHash, pHash, wHash and d2Hash at compressor levels 1 and 4, and once more with the flipped hash
+and the MSD fingerprint in the same query; a keep mask has to close the negatives' hashes up
+with the rows it keeps.
 
 Every hash case runs **twice**, once per query shape, because one `qpvmain.dll` has to serve
 both. `generateSQLimageFingerPrintHash()` sends a keyset cursor — `AND images.imgidu>?2
@@ -361,7 +465,7 @@ and a number in a comment that nobody can reproduce is a number that drifts:
   for, and why it must survive anyone tidying the SQL.
 - **the crew.** `dupesSweepSetThreads()` pins the width from outside, so the same pHash run
   is measured on one worker and on all of them: 8.0 s against 2.7 s. Beside it, what one
-  image costs each hash — 0.06 µs for dHash, 0.12 µs for lHash, 38 µs for pHash — against
+  image costs each hash — dHash, wHash, d2Hash and pHash — against
   0.15 ms to start and join a crew at all, which is the whole of the argument behind
   `dupesParallelFor()`'s `worthATeam`.
 - **the fingerprint decode**, at `graylevelCompressor` 1 and 9. They cost the same now, which

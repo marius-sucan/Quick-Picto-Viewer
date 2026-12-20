@@ -1,747 +1,339 @@
-﻿
-SelectFolderEx(StartingFolder:="", DlgTitle:="", OwnerHwnd:=0, OkBtnLabel:="", comboList:="", desiredDefault:=1, comboLabel:="", CustomPlaces:="", pickFoldersOnly:=1, usrFilters:="", defIndexFilter:=1, FileMustExist:=1, defaultEditField:="") {
-; ==================================================================================================================================
-; Shows a dialog to select a folder.
-; Depending on the OS version the function will use either the built-in FileSelectFolder command (XP and previous)
-; or the Common Item Dialog (Vista and later).
-;
-; Parameter:
-;     StartingFolder -  the full path of a folder which will be preselected.
-;     DlgTitle       -  a text used as window title (Common Item Dialog) or as text displayed withing the dialog.
-;     FileMustExist  -  [bool] to allow or not opening files that do not exist
-;     ----------------  Common Item Dialog only:
-;     OwnerHwnd      -  HWND of the Gui which owns the dialog. If you pass a valid HWND the dialog will become modal.
-;     BtnLabel       -  a text to be used as caption for the apply button.
-;     comboList      -  a string with possible drop-down options, separated by `n [new line]
-;     desiredDefault -  the default selected drop-down row
-;     comboLabel     -  the drop-down label to display
-;     CustomPlaces   -  custom directories that will be displayed in the left pane of the dialog; missing directories will be omitted; a string separated by `n [newline]
-;     pickFoldersOnly - boolean option [0, 1]
-;     defaultEditField - the text to display in the edit field by default when the open dialog shows up
-;
-;  Return values:
-;     On success the function returns an object with the full path of the selected/file folder
-;     and combobox selected [if any]; otherwise it returns an empty string.
-;
-; MSDN:
-;     Common Item Dialog -> msdn.microsoft.com/en-us/library/bb776913%28v=vs.85%29.aspx
-;     IFileDialog        -> msdn.microsoft.com/en-us/library/bb775966%28v=vs.85%29.aspx
-;     IShellItem         -> msdn.microsoft.com/en-us/library/bb761140%28v=vs.85%29.aspx
-; ==================================================================================================================================
-; Source https://www.autohotkey.com/boards/viewtopic.php?f=6&t=18939
-; by «just me»
-; modified by Marius Șucan on jeudi 7 mai 2020
-; to allow ComboBox and CustomPlaces
-;
-; options flags
-; FOS_OVERWRITEPROMPT  = 0x2,
-; FOS_STRICTFILETYPES  = 0x4,
-; FOS_NOCHANGEDIR  = 0x8,
-; FOS_PICKFOLDERS  = 0x20,
-; FOS_FORCEFILESYSTEM  = 0x40,
-; FOS_ALLNONSTORAGEITEMS  = 0x80,
-; FOS_NOVALIDATE  = 0x100,
-; FOS_ALLOWMULTISELECT  = 0x200,
-; FOS_PATHMUSTEXIST  = 0x800,
-; FOS_FILEMUSTEXIST  = 0x1000,
-; FOS_CREATEPROMPT  = 0x2000,
-; FOS_SHAREAWARE  = 0x4000,
-; FOS_NOREADONLYRETURN  = 0x8000,
-; FOS_NOTESTFILECREATE  = 0x10000,
-; FOS_HIDEMRUPLACES  = 0x20000,
-; FOS_HIDEPINNEDPLACES  = 0x40000,
-; FOS_NODEREFERENCELINKS  = 0x100000,
-; FOS_OKBUTTONNEEDSINTERACTION  = 0x200000,
-; FOS_DONTADDTORECENT  = 0x2000000,
-; FOS_FORCESHOWHIDDEN  = 0x10000000,
-; FOS_DEFAULTNOMINIMODE  = 0x20000000,
-; FOS_FORCEPREVIEWPANEON  = 0x40000000,
-; FOS_SUPPORTSTREAMABLEITEMS  = 0x80000000
+﻿ShellFileDialog(dlgMode, ownerHwnd:=0, dlgTitle:="", startPath:="", fileName:="", filters:="", typeIndex:=1, fileMustExist:=1, recentFolders:="", sidePlaces:=6, okChoices:="") {
+; The Common Item Dialog [Windows Vista and later], with a "Recent folders" menu that moves
+; the dialog to the folder picked.
+;    dlgMode        - "open", "multi" [several files], "save" or "folder"
+;    startPath      - the folder to open; for "save" and "multi" it may end with a file name
+;    fileName       - the text of the file name box; it replaces the name from startPath
+;    filters        - "Text files (*.txt)|All files (*.*)" or an object {"Text files": "*.txt"}
+;    typeIndex      - the file type selected, 1-based
+;    recentFolders  - `n separated folders for the menu; the first sidePlaces also go in the navigation pane
+;    okChoices      - `n separated items of a drop-down on the OK button; the first one is the button's label
+; Returns {path, type, choice} or "" when cancelled; "multi" gives the paths `n separated.
+; Without the Common Item Dialog [Windows XP] it falls back to FileSelectFile / FileSelectFolder.
 
-; IFileDialog vtable offsets
-; 0   QueryInterface
-; 1   AddRef 
-; 2   Release 
-; 3   Show 
-; 4   SetFileTypes 
-; 5   SetFileTypeIndex 
-; 6   GetFileTypeIndex 
-; 7   Advise 
-; 8   Unadvise 
-; 9   SetOptions 
-; 10  GetOptions 
-; 11  SetDefaultFolder 
-; 12  SetFolder 
-; 13  GetFolder 
-; 14  GetCurrentSelection 
-; 15  SetFileName 
-; 16  GetFileName 
-; 17  SetTitle 
-; 18  SetOkButtonLabel 
-; 19  SetFileNameLabel 
-; 20  GetResult 
-; 21  AddPlace 
-; 22  SetDefaultExtension 
-; 23  Close 
-; 24  SetClientGuid 
-; 25  ClearClientData 
-; 26  SetFilter
-
-
-   Static IID_IShellItem := 0
-        , InitIID := 0
-        , ShowDialog := A_PtrSize * 3
-        , SetFileTypes := A_PtrSize * 4
-        , SetFileTypeIndex := A_PtrSize * 5
-        , SetOptions := A_PtrSize * 9
-        , SetFolder := A_PtrSize * 12
-        , SetDefaultEdit := A_PtrSize * 15 ; SetFileName
-        , SetWinTitle := A_PtrSize * 17
-        , SetOkButtonLabel := A_PtrSize * 18
-        , GetResult := A_PtrSize * 20
-        , AddPlaces := A_PtrSize * 21
-        , ComDlgObj := {COMDLG_FILTERSPEC: ""}
-
-   If !InitIID
+   Static dlgCount := 0
+   names := [], specs := []
+   If IsObject(filters)
    {
-      InitIID := 1
-      VarSetCapacity(IID_IShellItem, 16, 0)
-      DllCall("Ole32.dll\IIDFromString", "WStr", "{43826d1e-e718-42ee-bc55-a1e261c37bfe}", "Ptr", &IID_IShellItem)
-   }
-
-   SelectedFolder := ""
-   OwnerHwnd := DllCall("IsWindow", "Ptr", OwnerHwnd, "UInt") ? OwnerHwnd : 0
-   Try FileDialog := ComObjCreate("{DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7}", "{42f85136-db7e-439c-85f1-e4075d135fc8}")
-   If !FileDialog
+      For desc, spec in filters
+         names.Push(Trim(desc)), specs.Push(Trim(StrReplace(spec, "`n")))
+   } Else
    {
-      thisOption := (FileMustExist=1) ? 3 : 2
-      FileSelectFolder, SelectedFolder, *%StartingFolder%, % thisOption, % DlgTitle
-      Return SelectedFolder
-   }
-
-   VTBL := NumGet(FileDialog + 0, "UPtr") ; virtual table addresses
-   dialogOptions := 0x8 | 0x800  ;  FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST
-   If (pickFoldersOnly=1)
-      dialogOptions |= 0x20      ; FOS_PICKFOLDERS
-
-   If (FileMustExist=1)
-      dialogOptions |=  0x1000   ; FOS_FILEMUSTEXIST
-
-   DllCall(NumGet(VTBL + SetOptions, "UPtr"), "Ptr", FileDialog, "UInt", dialogOptions, "UInt")
-   If StartingFolder
-   {
-      If !DllCall("Shell32.dll\SHCreateItemFromParsingName", "WStr", StartingFolder, "Ptr", 0, "Ptr", &IID_IShellItem, "PtrP", FolderItem)
-         DllCall(NumGet(VTBL + SetFolder, "UPtr"), "Ptr", FileDialog, "Ptr", FolderItem, "UInt")
-   }
-
-   If DlgTitle
-      DllCall(NumGet(VTBL + SetWinTitle, "UPtr"), "Ptr", FileDialog, "WStr", DlgTitle, "UInt")
-   If OkBtnLabel
-      DllCall(NumGet(VTBL + SetOkButtonLabel, "UPtr"), "Ptr", FileDialog, "WStr", OkBtnLabel, "UInt")
-
-   If (pickFoldersOnly!=1)
-   {
-       Filters := IsObject(usrFilters) ? usrFilters : {"All files": "*.*"}
-       ObjSetCapacity(ComDlgObj, "COMDLG_FILTERSPEC", 2*Filters.Count() * A_PtrSize)
-       for Description, FileTypes in Filters
-       {
-           ObjRawSet(ComDlgObj, "#" . A_Index, Trimmer(Description))
-           , ObjRawSet(ComDlgObj, "@" . A_Index, Trimmer(StrReplace(FileTypes,"`n")))
-           , NumPut(ObjGetAddress(ComDlgObj,"#" . A_Index)
-           , ObjGetAddress(ComDlgObj,"COMDLG_FILTERSPEC") + A_PtrSize * 2*(A_Index-1))        ; COMDLG_FILTERSPEC.pszName
-           , NumPut(ObjGetAddress(ComDlgObj,"@" . A_Index)
-           , ObjGetAddress(ComDlgObj,"COMDLG_FILTERSPEC") + A_PtrSize * (2*(A_Index-1)+1))    ; COMDLG_FILTERSPEC.pszSpec
-       }
-
-       ; IFileDialog::SetFileName method 
-       ; https://docs.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ifiledialog-setfilename
-       If defaultEditField
-          DllCall(NumGet(VTBL + SetDefaultEdit), "UPtr", FileDialog, "WStr", defaultEditField)
-
-       ; IFileDialog::SetFileTypes method
-       ; https://msdn.microsoft.com/en-us/library/windows/desktop/bb775980(v=vs.85).aspx
-       DllCall(NumGet(VTBL + SetFileTypes), "UPtr", FileDialog, "UInt", Filters.Count(), "UPtr", ObjGetAddress(ComDlgObj,"COMDLG_FILTERSPEC"))
-
-       ; IFileDialog::SetFileTypeIndex method
-       ; https://msdn.microsoft.com/en-us/library/windows/desktop/bb775978(v=vs.85).aspx
-       If defIndexFilter
-          DllCall(NumGet(VTBL + SetFileTypeIndex), "UPtr", FileDialog, "UInt", defIndexFilter)
-   }
-
-   If CustomPlaces
-   {
-      Loop, Parse, CustomPlaces, `n
+      Loop, Parse, filters, |
       {
-          Directory := Trim(A_LoopField, "`r `n `t`f`v`b")
-          If FolderExist(Directory)
-          {
-             foo := 1
-             DllCall("Shell32.dll\SHParseDisplayName", "UPtr", &Directory, "Ptr", 0, "UPtrP", PIDL, "UInt", 0, "UInt", 0)
-             DllCall("Shell32.dll\SHCreateShellItem", "Ptr", 0, "Ptr", 0, "UPtr", PIDL, "UPtrP", IShellItem)
-             ObjRawSet(ComDlgObj, IShellItem, PIDL)
-             ; IFileDialog::AddPlace method
-             ; https://msdn.microsoft.com/en-us/library/windows/desktop/bb775946(v=vs.85).aspx
-             DllCall(NumGet(VTBL + AddPlaces), "UPtr", FileDialog, "UPtr", IShellItem, "UInt", foo)
-          }
+         If RegExMatch(Trim(A_LoopField), "\(([^()]+)\)$", m)
+            names.Push(Trim(A_LoopField)), specs.Push(Trim(m1))
       }
    }
 
-   If (comboList && comboLabel)
+   If !specs.Length()
+      names.Push("All files (*.*)"), specs.Push("*.*")
+   typeIndex := (typeIndex>=1 && typeIndex<=specs.Length()) ? Round(typeIndex) : 1
+
+   If RegExMatch(startPath, "^[a-zA-Z]:$")
+      startPath .= "\"
+   startDir := startPath
+   If (dlgMode="save" || dlgMode="multi") && !InStr(FileExist(startPath), "D")
+      SplitPath, startPath, startName, startDir
+   If (fileName="")
+      fileName := startName
+
+   clsid := (dlgMode="save") ? "{C0B4E2F3-BA21-4773-8DBA-335EC946EB8B}" : "{DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7}" ; CLSID_FileSaveDialog, CLSID_FileOpenDialog
+   iid := (dlgMode="multi") ? "{d57c7288-d4ad-4768-be02-9d969532d960}" : "{42f85136-db7e-439c-85f1-e4075d135fc8}" ; IID_IFileOpenDialog, IID_IFileDialog
+   Try pDlg := ComObjCreate(clsid, iid)
+   If !pDlg
    {
-      Try If ((FileDialogCustomize := ComObjQuery(FileDialog, "{e6fdd21a-163f-4975-9c8c-a69f1ba37034}")))
+      If (dlgMode="folder")
       {
-         groupId := 616 ; arbitrarily chosen IDs
-         comboboxId := 93270
-         DllCall(NumGet(NumGet(FileDialogCustomize+0)+26*A_PtrSize), "Ptr", FileDialogCustomize, "UInt", groupId, "WStr", comboLabel) ; IFileDialogCustomize::StartVisualGroup
-         DllCall(NumGet(NumGet(FileDialogCustomize+0)+6*A_PtrSize), "Ptr", FileDialogCustomize, "UInt", comboboxId) ; IFileDialogCustomize::AddComboBox
-         ; DllCall(NumGet(NumGet(FileDialogCustomize+0)+19*A_PtrSize), "Ptr", FileDialogCustomize, "UInt", comboboxId, "UInt", itemOneId, "WStr", "Current folder") ; IFileDialogCustomize::AddControlItem
-         
-         entriesArray := []
-         Loop, Parse, comboList,`n
-         {
-             elementu := Trim(A_LoopField, "`r `n `t`f`v`b")
-             If elementu
-             {
-                Random, varA, 2, 900
-                Random, varB, 2, 900
-                thisID := varA varB
-                If (A_Index=desiredDefault)
-                   desiredIDdefault := thisID
-
-                entriesArray[thisId] := elementu
-                DllCall(NumGet(NumGet(FileDialogCustomize+0)+19*A_PtrSize), "Ptr", FileDialogCustomize, "UInt", comboboxId, "UInt", thisID, "WStr", elementu)
-             }
-         }
-
-         DllCall(NumGet(NumGet(FileDialogCustomize+0)+25*A_PtrSize), "Ptr", FileDialogCustomize, "UInt", comboboxId, "UInt", desiredIDdefault) ; IFileDialogCustomize::SetSelectedControlItem
-         DllCall(NumGet(NumGet(FileDialogCustomize+0)+27*A_PtrSize), "Ptr", FileDialogCustomize) ; IFileDialogCustomize::EndVisualGroup
-      }
-
-   }
-
-   If !DllCall(NumGet(VTBL + ShowDialog, "UPtr"), "Ptr", FileDialog, "Ptr", OwnerHwnd, "UInt")
-   {
-      If !DllCall(NumGet(VTBL + GetResult, "UPtr"), "Ptr", FileDialog, "PtrP", ShellItem, "UInt")
+         FileSelectFolder, picked, *%startDir%, 3, %dlgTitle%
+      } Else
       {
-         GetDisplayName := NumGet(NumGet(ShellItem + 0, "UPtr"), A_PtrSize * 5, "UPtr")
-         If !DllCall(GetDisplayName, "Ptr", ShellItem, "UInt", 0x80028000, "PtrP", StrPtr) ; SIGDN_DESKTOPABSOLUTEPARSING
+         filter := InStr(names[typeIndex], "(") ? names[typeIndex] : names[typeIndex] " (" specs[typeIndex] ")"
+         opts := ((dlgMode="save") ? "S" : (dlgMode="multi") ? "M" : "") . ((dlgMode="save" || !fileMustExist) ? 2 : 3) ; 1 = file must exist, 2 = path must exist
+         FileSelectFile, picked, %opts%, % startDir ((fileName!="") ? "\" fileName : ""), %dlgTitle%, %filter%
+         If (dlgMode="multi" && InStr(picked, "`n"))
          {
-            SelectedFolder := StrGet(StrPtr, "UTF-16")
-            DllCall("Ole32.dll\CoTaskMemFree", "Ptr", StrPtr)
-         }
-
-         ObjRelease(ShellItem)
-         if (FileDialogCustomize && entriesArray.Count())
-         {
-            if (DllCall(NumGet(NumGet(FileDialogCustomize+0)+24*A_PtrSize), "Ptr", FileDialogCustomize, "UInt", comboboxId, "UInt*", selectedItemId) == 0)
-            { ; IFileDialogCustomize::GetSelectedControlItem
-               if selectedItemId
-                  thisComboSelected := entriesArray[selectedItemId]
-            }   
+            ; the folder comes first, then the file names
+            files := ""
+            Loop, Parse, picked, `n, `r
+            {
+               If (A_Index=1)
+                  folder := RTrim(A_LoopField, "\") "\"
+               Else If (A_LoopField!="")
+                  files .= ((files="") ? "" : "`n") folder A_LoopField
+            }
+            picked := files
          }
       }
+      Return (picked!="") ? {path: picked, type: typeIndex, choice: ""} : ""
    }
-   If (FolderItem)
-      ObjRelease(FolderItem)
 
-   if (FileDialogCustomize)
-      ObjRelease(FileDialogCustomize)
+   vt := NumGet(pDlg+0, "UPtr")
+   opts := 0x848 ; FOS_NOCHANGEDIR | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST
+   If (dlgMode="folder")
+      opts |= 0x1020 ; FOS_PICKFOLDERS | FOS_FILEMUSTEXIST
+   Else If (dlgMode!="save" && fileMustExist)
+      opts |= 0x1000 ; FOS_FILEMUSTEXIST
+   If (dlgMode="multi")
+      opts |= 0x200 ; FOS_ALLOWMULTISELECT
+   DllCall(NumGet(vt+9*A_PtrSize, "UPtr"), "UPtr", pDlg, "UInt", opts) ; IFileDialog::SetOptions
 
-   ObjRelease(FileDialog)
-   r := []
-   r.SelectedDir := SelectedFolder
-   r.SelectedCombo := thisComboSelected
+   VarSetCapacity(iidItem, 16, 0)
+   DllCall("ole32\IIDFromString", "WStr", "{43826d1e-e718-42ee-bc55-a1e261c37bfe}", "UPtr", &iidItem) ; IID_IShellItem
+   If (startDir!="" && !DllCall("shell32\SHCreateItemFromParsingName", "WStr", startDir, "UPtr", 0, "UPtr", &iidItem, "Ptr*", pItem))
+   {
+      DllCall(NumGet(vt+12*A_PtrSize, "UPtr"), "UPtr", pDlg, "UPtr", pItem) ; IFileDialog::SetFolder
+      ObjRelease(pItem)
+   }
+
+   If (dlgMode!="folder" && fileName!="")
+      DllCall(NumGet(vt+15*A_PtrSize, "UPtr"), "UPtr", pDlg, "WStr", fileName) ; IFileDialog::SetFileName
+   If (dlgTitle!="")
+      DllCall(NumGet(vt+17*A_PtrSize, "UPtr"), "UPtr", pDlg, "WStr", dlgTitle) ; IFileDialog::SetTitle
+
+   If (dlgMode!="folder")
+   {
+      ; COMDLG_FILTERSPEC array {pszName, pszSpec}, the strings in strBuf
+      chars := 0
+      For i, spec in specs
+         chars += StrLen(names[i]) + StrLen(spec) + 2
+      VarSetCapacity(strBuf, chars*2, 0), VarSetCapacity(specBuf, 2*A_PtrSize*specs.Length(), 0)
+      p := &strBuf
+      For i, spec in specs
+      {
+         NumPut(p, specBuf, (2*i - 2)*A_PtrSize, "UPtr")
+         p += 2*StrPut(names[i], p, "UTF-16")
+         NumPut(p, specBuf, (2*i - 1)*A_PtrSize, "UPtr")
+         p += 2*StrPut(spec, p, "UTF-16")
+      }
+      DllCall(NumGet(vt+4*A_PtrSize, "UPtr"), "UPtr", pDlg, "UInt", specs.Length(), "UPtr", &specBuf) ; IFileDialog::SetFileTypes
+      DllCall(NumGet(vt+5*A_PtrSize, "UPtr"), "UPtr", pDlg, "UInt", typeIndex) ; IFileDialog::SetFileTypeIndex
+      If (dlgMode="save")
+      {
+         ; names typed without an extension get the one of the chosen file type
+         If !RegExMatch(specs[typeIndex], "^\*\.(\w+)", m)
+         {
+            For i, spec in specs
+               If RegExMatch(spec, "^\*\.(\w+)", m)
+                  Break
+         }
+         If (m1!="")
+            DllCall(NumGet(vt+22*A_PtrSize, "UPtr"), "UPtr", pDlg, "WStr", m1) ; IFileDialog::SetDefaultExtension
+      }
+   }
+
+   folders := [], choices := []
+   Loop, Parse, recentFolders, `n, `r
+   {
+      If (A_LoopField!="")
+         folders.Push(A_LoopField)
+   }
+
+   Loop, Parse, okChoices, `n, `r
+   {
+      If (Trim(A_LoopField)!="")
+         choices.Push(Trim(A_LoopField))
+   }
+
+   placesCount := (sidePlaces>0) ? Min(sidePlaces, folders.Length()) : 0
+   If placesCount
+   {
+      ; labelled "name (parent)" through PKEY_ItemNameDisplay; each FDAP_TOP place goes above the previous one
+      VarSetCapacity(pkey, 20, 0), VarSetCapacity(pv, 24, 0)
+      DllCall("ole32\IIDFromString", "WStr", "{B725F130-47EF-101A-A5F1-02608C9EEBAC}", "UPtr", &pkey) ; FMTID_Storage
+      NumPut(10, pkey, 16, "UInt") ; PKEY_ItemNameDisplay = FMTID_Storage, PID 10
+      Loop, % placesCount
+      {
+         folder := folders[placesCount - A_Index + 1]
+         If DllCall("shell32\SHCreateItemFromParsingName", "WStr", folder, "UPtr", 0, "UPtr", &iidItem, "Ptr*", pItem)
+            Continue
+
+         SplitPath, folder, leaf, parent
+         If (leaf!="" && parent!="")
+         {
+            label := leaf " (" parent ((SubStr(parent, 0)=":") ? "\" : "") ")"
+            NumPut(31, pv, 0, "UShort"), NumPut(&label, pv, 8, "UPtr") ; VT_LPWSTR
+            DllCall("shell32\SHSetTemporaryPropertyForItem", "UPtr", pItem, "UPtr", &pkey, "UPtr", &pv)
+         }
+         DllCall(NumGet(vt+21*A_PtrSize, "UPtr"), "UPtr", pDlg, "UPtr", pItem, "Int", 1) ; IFileDialog::AddPlace, FDAP_TOP
+         ObjRelease(pItem)
+      }
+   }
+
+   If (folders.Length() || choices.Length())
+      Try pCust := ComObjQuery(pDlg, "{e6fdd21a-163f-4975-9c8c-a69f1ba37034}") ; IID_IFileDialogCustomize
+   If pCust
+   {
+      cv := NumGet(pCust+0, "UPtr")
+      If choices.Length()
+      {
+         ; picking an item closes the dialog like the button itself does
+         DllCall(NumGet(cv+3*A_PtrSize, "UPtr"), "UPtr", pCust, "UInt", 2) ; IFileDialogCustomize::EnableOpenDropDown
+         For i, item in choices
+            DllCall(NumGet(cv+19*A_PtrSize, "UPtr"), "UPtr", pCust, "UInt", 2, "UInt", i, "WStr", item) ; IFileDialogCustomize::AddControlItem
+      }
+
+      If folders.Length()
+      {
+         ; unique per dialog: the menus of nested dialogs share the event sink
+         menuId := 1000 + (++dlgCount)
+         DllCall(NumGet(cv+4*A_PtrSize, "UPtr"), "UPtr", pCust, "UInt", menuId, "WStr", "Recent folders") ; IFileDialogCustomize::AddMenu
+         VarSetCapacity(buf, 404, 0)
+         For i, folder in folders
+         {
+            label := folder
+            If (StrLen(label)>100 && DllCall("shlwapi\PathCompactPathExW", "UPtr", &buf, "WStr", label, "UInt", 101, "UInt", 0))
+               label := StrGet(&buf, "UTF-16")
+            DllCall(NumGet(cv+19*A_PtrSize, "UPtr"), "UPtr", pCust, "UInt", menuId, "UInt", i, "WStr", StrReplace(label, "&", "&&")) ; IFileDialogCustomize::AddControlItem
+         }
+         DllCall(NumGet(cv+28*A_PtrSize, "UPtr"), "UPtr", pCust, "UInt", menuId) ; IFileDialogCustomize::MakeProminent
+         sink := ShellFileDialogSink(0, menuId, {dlg: pDlg, folders: folders})
+         If !DllCall(NumGet(vt+7*A_PtrSize, "UPtr"), "UPtr", pDlg, "UPtr", sink, "UInt*", cookie) ; IFileDialog::Advise
+            advised := 1
+      }
+   }
+
+   If !DllCall("IsWindow", "UPtr", ownerHwnd)
+      ownerHwnd := 0
+
+   r := ""
+   If !DllCall(NumGet(vt+3*A_PtrSize, "UPtr"), "UPtr", pDlg, "UPtr", ownerHwnd) ; IModalWindow::Show
+   {
+      paths := ""
+      If (dlgMode="multi")
+      {
+         If !DllCall(NumGet(vt+27*A_PtrSize, "UPtr"), "UPtr", pDlg, "Ptr*", pItems) ; IFileOpenDialog::GetResults
+         {
+            av := NumGet(pItems+0, "UPtr")
+            DllCall(NumGet(av+7*A_PtrSize, "UPtr"), "UPtr", pItems, "UInt*", count) ; IShellItemArray::GetCount
+            Loop, % count
+            {
+               If DllCall(NumGet(av+8*A_PtrSize, "UPtr"), "UPtr", pItems, "UInt", A_Index - 1, "Ptr*", pItem) ; IShellItemArray::GetItemAt
+                  Continue
+
+               path := ShellItemFileSysPath(pItem)
+               ObjRelease(pItem)
+               If (path!="")
+                  paths .= ((paths="") ? "" : "`n") path
+            }
+            ObjRelease(pItems)
+         }
+      } Else If !DllCall(NumGet(vt+20*A_PtrSize, "UPtr"), "UPtr", pDlg, "Ptr*", pItem) ; IFileDialog::GetResult
+      {
+         paths := ShellItemFileSysPath(pItem)
+         ObjRelease(pItem)
+      }
+
+      If (paths!="")
+      {
+         r := {path: paths, type: typeIndex, choice: ""}
+         If (dlgMode!="folder" && !DllCall(NumGet(vt+6*A_PtrSize, "UPtr"), "UPtr", pDlg, "UInt*", idx)) ; IFileDialog::GetFileTypeIndex
+            r.type := idx
+         If (choices.Length() && pCust)
+         {
+            ; the button itself stands for the first item
+            If (DllCall(NumGet(cv+24*A_PtrSize, "UPtr"), "UPtr", pCust, "UInt", 2, "UInt*", sel) || !choices.HasKey(sel)) ; IFileDialogCustomize::GetSelectedControlItem
+               sel := 1
+            r.choice := choices[sel]
+         }
+      }
+   }
+
+   If advised
+      DllCall(NumGet(vt+8*A_PtrSize, "UPtr"), "UPtr", pDlg, "UInt", cookie) ; IFileDialog::Unadvise
+   If menuId
+      ShellFileDialogSink(0, menuId, "")
+   If pCust
+      ObjRelease(pCust)
+   ObjRelease(pDlg)
    Return r
 }
 
-;------------------------------
-;
-; Function: Dlg_OpenSaveFile
-;
-; Description:
-;
-;   Internal function used by <Dlg_OpenFile> and <Dlg_SaveFile> to create an
-;   Open or Save dialog.
-;
-; Type:
-;
-;   Internal function.  Subject to change.  Do not call directly.
-;
-; Parameters:
-;
-;   p_Type - [Internal function only] Set to "O" or "Open" to create a Open
-;       dialog.  Set to "S" or "Save" to create a Save dialog.
-;
-;   hOwner - A handle to the window that owns the dialog box.  This parameter
-;       can be any valid window handle or it can be set to 0 or null if the
-;       dialog box has no owner.  Note: A valid window handle must be specified
-;       if the OFN_SHOWHELP flag is included (explicitly or implicitly).
-;
-;   p_Title - A string to be placed in the title bar of the dialog box.  If set
-;       to null (the default), the system uses the default title (that is,
-;       "Open" or "Save As").
-;
-;   p_Filter - One or more filter strings that determine which files are
-;       displayed. [Optional] Each filter string is composed of two parts.
-;       The first part describes the filter.  For example: "Text Files".  The
-;       second part specifies the filter pattern and must be enclosed in
-;       parenthesis.  For example "(*.txt)".  To specify multiple filter
-;       patterns for a single display string, use a semicolon to separate the
-;       patterns.  For example: "(*.txt;*.doc;*.bak)".  A pattern string can be
-;       a combination of valid file name characters and the asterisk ("*")
-;       wildcard character.  Do not include spaces in the pattern string.
-;       Multiple filter strings are delimited by the "|" character.  For
-;       example: "Text Files (*.txt)|Backup Files (*.bak)".
-;
-;   p_FilterIndex - 1-based filter index.  If set to null (the default), 1 is
-;       used.  The index determines which filter string is pre-selected in the
-;       "File Types" control.
-;
-;   p_Root - Root (startup) directory and/or default file name.  To specify a
-;       root directory only, include the full path of the directory with a
-;       trailing "\" character.  Ex: "C:\Program Files\".  To specify a startup
-;       directory and a default file, include the full path of the default file.
-;       Ex: "C:\My Stuff\My Program.html".  To specify a default file only,
-;       include the file name without the path.  Ex: "My Program.html".  If a
-;       default file name is included, the file name (sans the path) is shown in
-;       the dialog's "File name:" edit field. If this parameter is set to null
-;       (the default), the startup directory will be set using the OS default
-;       for this dialog.  See the documentation for the OPENFILENAME structure
-;       (lpstrInitialDir member) for more information.
-;
-;   p_DfltExt - Extension to append when none is given.  Ex: "txt".  The string
-;       should not contain a period (".").  If this parameter is null (the
-;       default) and the user fails to type an extension, no extension is
-;       appended.
-;
-;   r_Flags - Flags used to initialize the dialog. [Optional, Input/Output] See
-;       the *Flags* section for the details.
-;
-;   p_HelpHandler - Name of a developer-created function that is called when the
-;       the user presses the Help button on the dialog. [Optional] See the *Help
-;       Handler* section for the details.  Note: The OFN_SHOWHELP flag is
-;       automatically added if this parameter contains a valid function name.
-;
-; Flags:
-;
-;   On input, the r_Flags parameter contains flags that are used to initialize
-;   and/or determine the behavior of the dialog.  If set to 0 or null and
-;   p_Type="O" (Open dialog), the OFN_FILEMUSTEXIST and OFN_HIDEREADONLY flags
-;   are added automatically.  If r_Flag contains an interger value, the
-;   parameter is assumed to contain bit flags.  See the function's static
-;   variables for a list a valid bit flags.  Otherwise, text flags are assumed.
-;   The following space-delimited text flags can be used.
-;
-;   AllowMultiSelect - Specifies that the File Name list box allows multiple
-;       selections.
-;
-;   CreatePrompt - [Open dialog only] If the user specifies a file that does not
-;       exist, this flag causes the dialog to prompt the user for permission to
-;       create the file.
-;
-;   DontAddToRecent - Prevents the system from adding a link to the selected
-;       file in the file system directory that contains the user's most recently
-;       used documents.
-;
-;   Ex_NoPlacesBar - If specified, the places bar is not displayed.  If not
-;       specified, Explorer-style dialog boxes include a places bar containing
-;       icons for commonly-used folders, such as Favorites and Desktop.
-;
-;   FileMustExist - [Open dialog only (with implicit exceptions)] This flag
-;       ensures that the user can only type names of existing files in the File
-;       Name entry.  A message box is generated if an invalid file is entered.
-;       Opinion: This flag should be specified in most circumstances.
-;       IMPORTANT: If this flag is specified (explicitly or implicitly), the
-;       PathMustExist flag is also used.  See the PathMustExist flag for the
-;       rules that are enforced for both the Open and Save dialogs.
-;
-;   ForceShowHidden - Forces the showing of system and hidden files, thus
-;       overriding the user setting to show or not show hidden files.  However,
-;       a file that is marked both system and hidden is not shown.  Observation:
-;       This flag does not work as expected on Windows XP (may also occur on
-;       other (or all) versions of Windows).  When a directory that includes a
-;       hidden file is first displayed (including the initial directory), hidden
-;       files are not shown.  Clicking on the "Open" or "Save" button without
-;       selecting a file will redisplay the list of files to include the hidden
-;       file(s).
-;
-;   HideReadOnly - [Open dialog only] Hides the Read Only check box.  This flag
-;       should be specified in most circumstances.
-;
-;   NoChangeDir - Restores the current directory to its original value if the
-;       user changed the directory while searching for files.
-;
-;   NoDereferenceLinks - Directs the dialog box to return the path and file name
-;       of the selected shortcut (.LNK) file.  If this value is not specified,
-;       the dialog box returns the path and file name of the file referenced by
-;       the shortcut.  Observation: For shortcuts to OS files, this works as
-;       expected.  However, for other types of shortcuts, Ex: shortcuts to a web
-;       site, the return value may not be what is expected.  Test thoroughly
-;       before using.
-;
-;   NoReadOnlyReturn - [Save dialog only] Prevents the dialog from returning
-;       names of existing files that have the read-only attribute.  If a
-;       read-only file is selected, a message dialog is generated.  The dialog
-;       will persist until the selection does not include a file with read-only
-;       attribute.
-;
-;   NoTestFileCreate - By default, the dialog box creates a zero-length test
-;       file to determine whether a new file can be created in the selected
-;       directory.  Set this flag to prevent the creation of this test file.
-;       This flag should be specified if the application saves the file on a
-;       network drive with Create but no Modify privileges.
-;
-;   NoValidate - Specifies that the common dialog boxes allow invalid characters
-;       in the returned file name.
-;
-;   OverwritePrompt - [Save dialog only] Causes the dialog to generate a message
-;       box if the selected file already exists.  The user must confirm whether
-;       to overwrite the file.
-;
-;   PathMustExist - Specifies that the user can type only existing paths in the
-;       File Name entry.  A message box is generated if an invalid path is
-;       entered.  Note: This flag is automatically added if the FileMustExist
-;       flag is used.
-;
-;   ReadOnly - [Open dialog only] Causes the Read Only check box to be selected
-;       initially when the dialog box is created.
-;
-;   ShowHelp - Causes the dialog to display the Help button.
-;
-;   On output, the r_Flag parameter may contain bit flags that inform the
-;   developer of conditions of the dialog at the time the dialog was closed.
-;   The following bit flags can be set.
-;
-;   OFN_READONLY (0x1) - [Open dialog only] This flag is set if the Read Only
-;       check box was checked when the dialog was closed.
-;
-;   OFN_EXTENSIONDIFFERENT (0x400) - This flag is set if the p_DfltExt parameter
-;       is not null and the user selected or typed a file name extension that
-;       differs from the p_DfltExt parameter.  Exception: This flag is not set
-;       if multiple files are selected.
-;
-; Returns:
-;
-;   Selected file name(s) or null if cancelled.  If more then one file is
-;   selected, each file is delimited by a new line ("`n") character.
-;
-; Remarks:
-;
-;   If the user changes the directory while using the Open or Save dialog, the
-;   script's working directory will also be changed.  If desired, use the
-;   "NoChangeDir" flag (r_Flags parameter) to prevent this from occurring or use
-;   the *SetWorkingDir* command to restore the working directory after calling
-;   this function.
-;
-; Help Handler:
-;
-;   The "Help Handler" is an optional developer-created function that is called
-;   when the user presses the Help button on the dialog.
-;
-;   The handler function must have at least 2 parameters.  Additional parameters
-;   are allowed but must be optional (defined with a default value).  The
-;   required parameters are defined/used as follows, and in the following order:
-;
-;       hDialog - The handle to the dialog window.
-;
-;       lpInitStructure - A pointer to the initialization structure for the
-;           common dialog box. For this handler, the pointer is to a
-;           OPENFILENAME structure.
-;
-;   It's up to the developer to determine what commands are performed in this
-;   function but displaying some sort of help message/document is what is
-;   expected.
-;
-;   To avoid interference with the operation of the dialog, the handler should
-;   either 1) finish quickly or 2) any dialogs displayed via the handler should
-;   be modal.  See the scripts included with this project for an example.
-;
-;-------------------------------------------------------------------------------
-Dlg_OpenSaveFile(p_Type,hOwner:=0,p_Title:="",p_Filter:="",p_FilterIndex:="",p_Root:="",p_DfltExt:="",ByRef r_Flags:=0,p_HelpHandler:="") {
-; function source: https://www.autohotkey.com/boards/viewtopic.php?f=6&t=462
-; by jballi
-; modified by Marius Șucan
+ShellFileDialogSink(this, a:=0, b:=0, c:=0) {
+; The IFileDialogEvents + IFileDialogControlEvents object of ShellFileDialog(); A_EventInfo tells the method.
+; Called with this=0, it registers b [{dlg, folders}] for the menu ID a, or removes it when b is not an
+; object, and returns the object. The dialog calls it only inside DllCalls, as a fast callback: it must
+; not touch Critical.
+   Static sink := 0, mem, iidItem, menus := {}, unk1, unk2, ev1, ev2, ct1, ct2
+   If !this
+   {
+      If !sink
+      {
+         VarSetCapacity(iidItem, 16, 0)
+         DllCall("ole32\IIDFromString", "WStr", "{43826d1e-e718-42ee-bc55-a1e261c37bfe}", "UPtr", &iidItem) ; IID_IShellItem
+         VarSetCapacity(guid, 16, 0)
+         DllCall("ole32\IIDFromString", "WStr", "{00000000-0000-0000-C000-000000000046}", "UPtr", &guid) ; IID_IUnknown
+         unk1 := NumGet(guid, 0, "Int64"), unk2 := NumGet(guid, 8, "Int64")
+         DllCall("ole32\IIDFromString", "WStr", "{973510db-7d7f-452b-8975-74a85828d354}", "UPtr", &guid) ; IID_IFileDialogEvents
+         ev1 := NumGet(guid, 0, "Int64"), ev2 := NumGet(guid, 8, "Int64")
+         DllCall("ole32\IIDFromString", "WStr", "{36116642-d713-4b97-9b83-7484a9d00433}", "UPtr", &guid) ; IID_IFileDialogControlEvents
+         ct1 := NumGet(guid, 0, "Int64"), ct2 := NumGet(guid, 8, "Int64")
 
-    Static Dummy16963733
-          ,s_strFileMaxSize:=932768 ; ansi limit 32768
-                ;-- This is the ANSI byte limit.  For consistency, this value
-                ;   is also used to set the the maximum number characters that
-                ;   used in Unicode.  Note: Only the first entry contains the
-                ;   folder name so 32K characters can hold a very large number
-                ;   of file names.
+         fn := A_ThisFunc
+         qi := RegisterCallback(fn, "F", 3, 1), ref := RegisterCallback(fn, "F", 1, 2)
+         ok2 := RegisterCallback(fn, "F", 2, 0), ok3 := RegisterCallback(fn, "F", 3, 0), ok4 := RegisterCallback(fn, "F", 4, 0)
+         notImpl := RegisterCallback(fn, "F", 4, 3), itemSel := RegisterCallback(fn, "F", 4, 4)
+         ; [IFileDialogEvents vtable ptr][IFileDialogControlEvents vtable ptr][10 + 7 vtable slots]
+         VarSetCapacity(mem, 19*A_PtrSize, 0)
+         sink := &mem
+         NumPut(sink + 2*A_PtrSize, mem, 0, "UPtr"), NumPut(sink + 12*A_PtrSize, mem, A_PtrSize, "UPtr")
+         For i, p in [qi, ref, ref, ok2, ok3, ok2, ok2, notImpl, ok2, notImpl, qi, ref, ref, itemSel, ok3, ok4, ok3]
+            NumPut(p, mem, (i + 1)*A_PtrSize, "UPtr")
+      }
 
-          ,HELPMSGSTRING:="commdlg_help"
-                ;-- Registered message string for the Help button on common
-                ;   dialogs
+      If IsObject(b)
+         menus[a] := b
+      Else
+         menus.Delete(a)
+      Return sink
+   }
 
-          ,OPENFILENAME
-                ;-- Static OPENFILENAME structure.  Also used by the hook
-                ;   callback and the help message.
+   evt := A_EventInfo
+   If (evt=1)      ; QueryInterface: a = riid, b = ppv
+   {
+      i1 := NumGet(a+0, 0, "Int64"), i2 := NumGet(a+0, 8, "Int64")
+      If (i1=unk1 && i2=unk2) || (i1=ev1 && i2=ev2)
+      {
+         NumPut(sink, b+0, "UPtr")
+      } Else If (i1=ct1 && i2=ct2)
+      {
+         NumPut(sink + A_PtrSize, b+0, "UPtr")
+      } Else
+      {
+         NumPut(0, b+0, "UPtr")
+         Return 0x80004002 ; E_NOINTERFACE
+      }
+   } Else If (evt=2) ; AddRef, Release: the object is static
+   {
+      Return 1
+   } Else If (evt=3) ; OnShareViolation, OnOverwrite: the dialog's default answer
+   {
+      Return 0x80004001 ; E_NOTIMPL
+   } Else If (evt=4) ; OnItemSelected: b = control ID, c = item ID
+   {
+      entry := menus[b & 0xFFFFFFFF]
+      If !IsObject(entry)
+         Return 0
 
-          ;-- Open File Name flags
-          ,OFN_ALLOWMULTISELECT    :=0x200
-          ,OFN_CREATEPROMPT        :=0x2000
-          ,OFN_DONTADDTORECENT     :=0x2000000
-          ,OFN_ENABLEHOOK          :=0x20
+      folder := entry.folders[c & 0xFFFFFFFF]
+      pDlg := entry.dlg
+      If (folder!="" && !DllCall("shell32\SHCreateItemFromParsingName", "WStr", folder, "UPtr", 0, "UPtr", &iidItem, "Ptr*", pItem))
+      {
+         ; SetFolder moves a dialog already on screen
+         DllCall(NumGet(NumGet(pDlg+0, "UPtr")+12*A_PtrSize, "UPtr"), "UPtr", pDlg, "UPtr", pItem) ; IFileDialog::SetFolder
+         ObjRelease(pItem)
+      } Else SoundBeep, 300, 100
+   }
+   Return 0
+}
 
-          ,OFN_EXPLORER            :=0x80000
-                ;-- This flag is set by default.  This function does not work
-                ;   with the old-style dialog box.
+ShellItemFileSysPath(pItem) {
+   If DllCall(NumGet(NumGet(pItem+0, "UPtr")+5*A_PtrSize, "UPtr"), "UPtr", pItem, "UInt", 0x80058000, "Ptr*", pStr) ; IShellItem::GetDisplayName, SIGDN_FILESYSPATH
+      Return
 
-          ,OFN_EXTENSIONDIFFERENT  :=0x400
-                ;-- Output flag only.
-
-          ,OFN_FILEMUSTEXIST       :=0x1000
-          ,OFN_FORCESHOWHIDDEN     :=0x10000000
-          ,OFN_HIDEREADONLY        :=0x4
-
-          ,OFN_NOCHANGEDIR         :=0x8
-          ,OFN_NODEREFERENCELINKS  :=0x100000
-
-          ,OFN_NOREADONLYRETURN    :=0x8000
-          ,OFN_NOTESTFILECREATE    :=0x10000
-          ,OFN_NOVALIDATE          :=0x100
-          ,OFN_OVERWRITEPROMPT     :=0x2
-          ,OFN_PATHMUSTEXIST       :=0x800
-          ,OFN_READONLY            :=0x1
-          ,OFN_SHOWHELP            :=0x10
-
-          ;-- Open File Name extended flags
-          ,OFN_EX_NOPLACESBAR      :=0x1
-                ;-- Note: This flag is only available as a text flag, i.e.
-                ;   "NoPlacesBar".
-
-          ;-- Misc.
-          ,TCharSize:=A_IsUnicode ? 2:1
-
-    ;[==============]
-    ;[  Parameters  ]
-    ;[==============]
-    ;-- Type
-    p_Type:=SubStr(p_Type,1,1)
-    StringUpper p_Type,p_Type
-        ;-- Convert to uppercase to simplify processing
-
-    if p_Type not in O,S
-        p_Type:="O"
-
-    ;-- Filter
-    if p_Filter is Space
-        p_Filter:="All Files (*.*)"
-
-    ;-- Flags
-    l_Flags  :=OFN_EXPLORER
-    l_FlagsEx:=0
-    if not r_Flags  ;-- Zero, blank, or null
-    {
-        if (p_Type="O")  ;-- Open dialog only
-            l_Flags|=OFN_FILEMUSTEXIST|OFN_HIDEREADONLY
-    } else
-    {
-        ;-- Bit flags
-        if r_Flags is Integer
-        {
-            l_Flags|=r_Flags
-        } else
-        {
-            ;-- Convert text flags into bit flags
-            Loop Parse,r_Flags,%A_Tab%%A_Space%,%A_Tab%%A_Space%
-            {
-                if A_LoopField is not Space
-                {
-                    if OFN_%A_LoopField% is Integer
-                    {
-                        if InStr(A_LoopField,"ex_")
-                            l_FlagsEx|=OFN_%A_LoopField%
-                        else
-                            l_Flags|=OFN_%A_LoopField%
-                    }
-                }
-            }
-        }
-    }
-
-    if IsFunc(p_HelpHandler)
-        l_Flags|=OFN_SHOWHELP
-
-    ; if (p_Type="O") and (l_Flags & OFN_ALLOWMULTISELECT)
-    ;     l_Flags|=OFN_ENABLEHOOK
-
-    ;-- Create and, if needed, populate the buffer used to initialize the
-    ;   File Name Edit control.  The dialog will also use this buffer to return
-    ;   the file(s) selected.
-    VarSetCapacity(strFile,s_strFileMaxSize*TCharSize,0)
-    SplitPath p_Root,l_RootFileName,l_RootDir
-    if l_RootFileName is not Space
-    {
-        DllCall("RtlMoveMemory"
-            ,"Str",strFile
-            ,"Str",l_RootFileName
-            ,"UInt",(StrLen(l_RootFileName)+1)*TCharSize)
-    }
-
-    ;-- Convert p_Filter into the format required by the API
-    VarSetCapacity(strFilter,StrLen(p_Filter)*(A_IsUnicode ? 5:3),0)
-        ;-- Enough space for the full description _and_ file pattern(s) of all
-        ;   filter strings (ANSI and Unicode) plus null characters between all
-        ;   of the pieces and a double null at the end.
-
-    l_Offset:=&strFilter
-    Loop Parse,p_Filter,|
-    {
-        ;-- Break the filter string into 2 parts
-        l_LoopField:=Trim(A_LoopField," `f`n`r`t`v")
-            ;-- Assign and remove all leading/trailing white space
-
-        l_Part1:=l_LoopField
-            ;-- Part 1: The entire filter string which includes the description
-            ;   and the file pattern(s) in parenthesis.  This is what is
-            ;   displayed in  the "File Of Types" or the "Save As Type"
-            ;   drop-down.
-
-        l_Part2:=SubStr(l_LoopField,InStr(l_LoopField,"(")+1,-1)
-            ;-- Part 2: File pattern(s) sans parenthesis.  The dialog uses this
-            ;   to filter the files that are displayed.
-
-        ;-- Calculate the length of the pieces
-        l_lenPart1:=(StrLen(l_LoopField)+1)*TCharSize
-            ;-- Size includes terminating null
-
-        l_lenPart2:=(StrLen(l_Part2)+1)*TCharSize
-            ;-- Size includes terminating null
-
-        ;-- Copy the pieces to the filter string.  Each piece includes a
-        ;   terminating null character.
-        DllCall("RtlMoveMemory","Ptr",l_Offset,"Str",l_Part1,"UInt",l_lenPart1)
-        DllCall("RtlMoveMemory","Ptr",l_Offset+l_lenPart1,"Str",l_Part2,"UInt",l_lenPart2)                          ;-- Length
-
-        ;-- Calculate the offset of the next filter string
-        l_Offset+=l_lenPart1+l_lenPart2
-    }
-
-    ;[==================]
-    ;[  Pre-Processing  ]
-    ;[==================]
-    ;-- Create and populate the OPENFILENAME structure
-    lStructSize:=VarSetCapacity(OPENFILENAME,(A_PtrSize=8) ? 152:88,0)
-    NumPut(lStructSize,OPENFILENAME,0,"UInt")
-        ;-- lStructSize
-    NumPut(hOwner,OPENFILENAME,(A_PtrSize=8) ? 8:4,"Ptr")
-        ;-- hwndOwner
-    NumPut(&strFilter,OPENFILENAME,(A_PtrSize=8) ? 24:12,"Ptr")
-        ;-- lpstrFilter
-    NumPut(p_FilterIndex,OPENFILENAME,(A_PtrSize=8) ? 44:24,"UInt")
-        ;-- nFilterIndex
-    NumPut(&strFile,OPENFILENAME,(A_PtrSize=8) ? 48:28,"Ptr")
-        ;-- lpstrFile
-    NumPut(s_strFileMaxSize,OPENFILENAME,(A_PtrSize=8) ? 56:32,"UInt")
-        ;-- nMaxFile
-    NumPut(&l_RootDir,OPENFILENAME,(A_PtrSize=8) ? 80:44,"Ptr")
-        ;-- lpstrInitialDir
-    NumPut(&p_Title,OPENFILENAME,(A_PtrSize=8) ? 88:48,"Ptr")
-        ;-- lpstrTitle
-    NumPut(l_Flags,OPENFILENAME,(A_PtrSize=8) ? 96:52,"UInt")
-        ;-- Flags
-    NumPut(&p_DfltExt,OPENFILENAME,(A_PtrSize=8) ? 104:60,"Ptr")
-        ;-- lpstrDefExt
-    NumPut(l_FlagsEx,OPENFILENAME,(A_PtrSize=8) ? 148:84,"UInt")
-        ;-- FlagsEx
-
-    ;[===============]
-    ;[  Show dialog  ]
-    ;[===============]
-    if (p_type="O")
-        RC:=DllCall("comdlg32\GetOpenFileName" . (A_IsUnicode ? "W":"A"),"Ptr",&OPENFILENAME)
-    else
-        RC:=DllCall("comdlg32\GetSaveFileName" . (A_IsUnicode ? "W":"A"),"Ptr",&OPENFILENAME)
-
-    ;[===================]
-    ;[  Post-Processing  ]
-    ;[===================]
-    ;-- If needed, turn off monitoring of help message
-    if l_HelpMsg
-        OnMessage(l_HelpMsg,"")  ;-- Turn off monitoring
-
-    ;-- Dialog canceled?
-    if (RC=0)
-        Return
-
-    ;-- Rebuild r_Flags for output
-    r_Flags  :=0
-    l_Flags:=NumGet(OPENFILENAME,(A_PtrSize=8) ? 96:52,"UInt")
-    ; n_FilterIndex := NumGet(OPENFILENAME,(A_PtrSize=8) ? 44:24,"UInt")
-    ;-- Flags
-
-    if p_DfltExt is not Space  ;-- Flag is ignored unless p_DfltExt contains a value
-    {
-        if l_Flags & OFN_EXTENSIONDIFFERENT
-            r_Flags|=OFN_EXTENSIONDIFFERENT
-    }
-
-    if (p_Type="O")  ;-- i.e. flag is ignored if using the Save dialog
-    {
-        if l_Flags & OFN_ALLOWMULTISELECT
-        {
-            ; Hook was used to collect ReadOnly status.  Collect the ReadOnly
-            ; status from the hook function.
-            Sleep, 1
-            ; if Dlg_OFNHookCallback("GetReadOnly","","","")
-            ; r_Flags|=OFN_READONLY
-        } else
-        {
-            ;-- Hook was NOT used to collect ReadOnly status.  Determine status from l_Flags
-            if l_Flags & OFN_READONLY
-                r_Flags|=OFN_READONLY
-        }
-    }
-
-    ;-- Extract file(s) from the buffer
-    l_FileList:=""
-    l_Offset  :=&strFile
-    Loop
-    {
-        ;-- Get next
-        l_Next:=StrGet(l_Offset,-1)
-
-        ;-- End of list?
-        if not StrLen(l_Next)
-        {
-            ;-- If end-of-list occurs on the 2nd iteration, it means that only
-            ;   one file was selected
-            if (A_Index=2)
-                l_FileList:=l_FileName
-            Break
-        }
-
-        ;-- Assign to working variable
-        l_FileName:=l_Next
-
-        ;-- Update the offset for the next iteration
-        l_Offset+=(StrLen(l_FileName)+1)*TCharSize
-
-        ;-- If this is the first iteration, we have to wait until the next loop
-        ;   before we can determine if this is a directory or file and if a
-        ;   file, if it is the only file selected.
-        if (A_Index=1)
-        {
-            l_Dir:=l_FileName
-            ;-- Windows adds "\" character when in root of the drive but doesn't
-            ;   add it otherwise.  Adjust if needed.
-            if (StrLen(l_Dir)<>3 && p_Type="O")
-                l_Dir.="\"
-
-            ;-- Continue to next
-            Continue
-        }
-
-        ;-- Add the file to the list
-        if (p_Type="O")
-           l_FileList.=(StrLen(l_FileList) ? "`n":"") . l_Dir . l_FileName
-        else
-           l_FileList := Trim(Trim(l_Dir, "\"))
-    }
-
-    Return l_FileList
+   path := StrGet(pStr, "UTF-16")
+   DllCall("ole32\CoTaskMemFree", "UPtr", pStr)
+   Return path
 }
 
 SHGetKnownFolderPath(FOLDERID, KF_FLAG:=0) {                  ;   By SKAN on D356 @ tiny.cc/t-75602 
@@ -872,10 +464,10 @@ SHGetKnownFolderPath(FOLDERID, KF_FLAG:=0) {                  ;   By SKAN on D35
    ; function by Skan: https://www.autohotkey.com/boards/viewtopic.php?f=6&t=75602&sid=f29192e2e8a74e847f62a152afa55aa1
    Local CLSID, pPath:=""                                        ; Thanks teadrinker @ tiny.cc/p286094
    Return Format("{4:}", VarSetCapacity(CLSID, 16, 0)
-        , DllCall("ole32\CLSIDFromString", "Str",FOLDERID, "Ptr",&CLSID)
-        , DllCall("shell32\SHGetKnownFolderPath", "Ptr",&CLSID, "UInt",KF_FLAG, "Ptr",0, "PtrP",pPath)
+        , DllCall("ole32\CLSIDFromString", "Str",FOLDERID, "UPtr",&CLSID)
+        , DllCall("shell32\SHGetKnownFolderPath", "UPtr",&CLSID, "UInt",KF_FLAG, "UPtr",0, "PtrP",pPath)
         , StrGet(pPath, "utf-16")
-        , DllCall("ole32\CoTaskMemFree", "Ptr",pPath))
+        , DllCall("ole32\CoTaskMemFree", "UPtr",pPath))
 
 }
 
@@ -1006,9 +598,9 @@ invokeSHopenWith(givenFile) {
   ; OAIF_REGISTER_EXT         0x00000002 - Do the registration after the user hits the OK button.
   ; OAIF_EXEC                 0x00000004 - Execute file after registering.
   VarSetCapacity(OPENASINFO, A_PtrSize * 3, 0)
-  NumPut(&givenFile, OPENASINFO, 0, "Ptr")
+  NumPut(&givenFile, OPENASINFO, 0, "UPtr")
   NumPut(0x04, OPENASINFO, A_PtrSize * 2, "UInt") ; OAIF_EXEC
-  DllCall("Shell32.dll\SHOpenWithDialog", "Ptr", 0, "Ptr", &OPENASINFO)
+  DllCall("Shell32.dll\SHOpenWithDialog", "UPtr", 0, "UPtr", &OPENASINFO)
 }
 
 ; ==================================================================================================================================
@@ -1055,9 +647,9 @@ CreateOpenWithMenu(FilePath, Recommended := 1, ShowMenu := 0, MenuName := "OpenW
       VarSetCapacity(IID_IShellItem, 16, 0)
       VarSetCapacity(BHID_DataObject, 16, 0)
       VarSetCapacity(IID_IDataObject, 16, 0)
-      DllCall("Ole32.dll\IIDFromString", "WStr", "{43826d1e-e718-42ee-bc55-a1e261c37bfe}", "Ptr", &IID_IShellItem)
-      DllCall("Ole32.dll\IIDFromString", "WStr", "{B8C0BD9F-ED24-455c-83E6-D5390C4FE8C4}", "Ptr", &BHID_DataObject)
-      DllCall("Ole32.dll\IIDFromString", "WStr", "{0000010e-0000-0000-C000-000000000046}", "Ptr", &IID_IDataObject)
+      DllCall("Ole32.dll\IIDFromString", "WStr", "{43826d1e-e718-42ee-bc55-a1e261c37bfe}", "UPtr", &IID_IShellItem)
+      DllCall("Ole32.dll\IIDFromString", "WStr", "{B8C0BD9F-ED24-455c-83E6-D5390C4FE8C4}", "UPtr", &BHID_DataObject)
+      DllCall("Ole32.dll\IIDFromString", "WStr", "{0000010e-0000-0000-C000-000000000046}", "UPtr", &IID_IDataObject)
    }
 
    ; -------------------------------------------------------------------------------------------------------------------------------
@@ -1066,10 +658,10 @@ CreateOpenWithMenu(FilePath, Recommended := 1, ShowMenu := 0, MenuName := "OpenW
       AssocHandlers := A_ThisMenu = ThisMenuName ? RecommendedHandlers : OtherHandlers
       If (AssocHandler := AssocHandlers[A_ThisMenuItemPos]) && FileExist(FilePath) {
          AssocHandlerInvoke := NumGet(NumGet(AssocHandler + 0, "UPtr"), A_PtrSize * 8, "UPtr")
-         If !DllCall("Shell32.dll\SHCreateItemFromParsingName", "WStr", FilePath, "Ptr", 0, "Ptr", &IID_IShellItem, "PtrP", Item) {
+         If !DllCall("Shell32.dll\SHCreateItemFromParsingName", "WStr", FilePath, "UPtr", 0, "UPtr", &IID_IShellItem, "PtrP", Item) {
             BindToHandler := NumGet(NumGet(Item + 0, "UPtr"), A_PtrSize * 3, "UPtr")
-            If !DllCall(BindToHandler, "Ptr", Item, "Ptr", 0, "Ptr", &BHID_DataObject, "Ptr", &IID_IDataObject, "PtrP", DataObj) {
-               DllCall(AssocHandlerInvoke, "Ptr", AssocHandler, "Ptr", DataObj)
+            If !DllCall(BindToHandler, "UPtr", Item, "UPtr", 0, "UPtr", &BHID_DataObject, "UPtr", &IID_IDataObject, "PtrP", DataObj) {
+               DllCall(AssocHandlerInvoke, "UPtr", AssocHandler, "UPtr", DataObj)
                ObjRelease(DataObj)
             }
             ObjRelease(Item)
@@ -1102,7 +694,7 @@ CreateOpenWithMenu(FilePath, Recommended := 1, ShowMenu := 0, MenuName := "OpenW
    Try Menu, %ThisOthers%, DeleteAll
    ; Try to get the default association
    Size := VarSetCapacity(FriendlyName, 520, 0) // 2
-   DllCall("Shlwapi.dll\AssocQueryString", "UInt", 0, "UInt", 4, "Str", "." . Ext, "Ptr", 0, "Str", FriendlyName, "UIntP", Size)
+   DllCall("Shlwapi.dll\AssocQueryString", "UInt", 0, "UInt", 4, "Str", "." . Ext, "UPtr", 0, "Str", FriendlyName, "UIntP", Size)
    HandlerID := A_TickCount
    HandlerFunc := Func(A_ThisFunc).Bind(FilePath, HandlerID)
    Filter := !!Recommended ; ASSOC_FILTER_NONE = 0, ASSOC_FILTER_RECOMMENDED = 1
@@ -1110,65 +702,92 @@ CreateOpenWithMenu(FilePath, Recommended := 1, ShowMenu := 0, MenuName := "OpenW
    If DllCall("Shell32.dll\SHAssocEnumHandlers", "WStr", "." . Ext, "UInt", Filter, "PtrP", EnumHandler)
       Return 0
 
+   Apps := []
+   NameCounts := {}
    EnumHandlerNext := NumGet(NumGet(EnumHandler + 0, "UPtr"), A_PtrSize * 3, "UPtr")
-   While (!DllCall(EnumHandlerNext, "Ptr", EnumHandler, "UInt", 1, "PtrP", AssocHandler, "UIntP", Fetched) && Fetched)
+   While (!DllCall(EnumHandlerNext, "UPtr", EnumHandler, "UInt", 1, "PtrP", AssocHandler, "UIntP", Fetched) && Fetched)
    {
       VTBL := NumGet(AssocHandler + 0, "UPtr")
+      AssocHandlerGetName := NumGet(VTBL + 0, A_PtrSize * 3, "UPtr")
       AssocHandlerGetUIName := NumGet(VTBL + 0, A_PtrSize * 4, "UPtr")
       AssocHandlerGetIconLocation := NumGet(VTBL + 0, A_PtrSize * 5, "UPtr")
       AssocHandlerIsRecommended := NumGet(VTBL + 0, A_PtrSize * 6, "UPtr")
       UIName := ""
-      If !DllCall(AssocHandlerGetUIName, "Ptr", AssocHandler, "PtrP", StrPtr, "UInt")
+      If !DllCall(AssocHandlerGetUIName, "UPtr", AssocHandler, "PtrP", StrPtr, "UInt")
       {
          UIName := StrGet(StrPtr, "UTF-16")
-         DllCall("Ole32.dll\CoTaskMemFree", "Ptr", StrPtr)
-      } Else UIName := AssocHandler
+         DllCall("Ole32.dll\CoTaskMemFree", "UPtr", StrPtr)
+      }
 
-      If (UIName!="")
+      ProgName := ""
+      If !DllCall(AssocHandlerGetName, "UPtr", AssocHandler, "PtrP", StrPtr, "UInt")
       {
-         If !DllCall(AssocHandlerGetIconLocation, "Ptr", AssocHandler, "PtrP", StrPtr, "IntP", IconIndex := 0, "UInt")
-         {
-            IconPath := StrGet(StrPtr, "UTF-16")
-            DllCall("Ole32.dll\CoTaskMemFree", "Ptr", StrPtr)
-         }
+         ProgPath := StrGet(StrPtr, "UTF-16")
+         DllCall("Ole32.dll\CoTaskMemFree", "UPtr", StrPtr)
+         SplitPath, ProgPath, ProgName
+      }
 
-         If (SubStr(IconPath, 1, 1) = "@")
-         {
-            VarSetCapacity(Resource, 4096, 0)
-            If !DllCall("Shlwapi.dll\SHLoadIndirectString", "WStr", IconPath, "Ptr", &Resource, "UInt", 2048, "PtrP", 0)
-               IconPath := StrGet(&Resource, "UTF-16")
-         }
-         ItemName := StrReplace(UIName, "&", "&&")
-         If (Recommended || !DllCall(AssocHandlerIsRecommended, "Ptr", AssocHandler, "UInt"))
-         {
-            If (UIName=FriendlyName)
-            {
-               If RecommendedHandlers.Count()
-               {
-                  Menu, %ThisMenuName%, Insert, 1&, %ItemName%, % HandlerFunc
-                  RecommendedHandlers.InsertAt(1, AssocHandler)
-               } Else
-               {
-                  Menu, %ThisMenuName%, Add, %ItemName%, % HandlerFunc
-                  RecommendedHandlers.Push(AssocHandler)
-               }
-         ;      Menu, %ThisMenuName%, Default, %ItemName%
-            } Else
-            {
-               Menu, %ThisMenuName%, Add, %ItemName%, % HandlerFunc
-               RecommendedHandlers.Push(AssocHandler)
-            }
-            Try Menu, %ThisMenuName%, Icon, %ItemName%, %IconPath%, %IconIndex%
-         } Else
-         {
-            Menu, %ThisOthers%, Add, %ItemName%, % HandlerFunc
-            OtherHandlers.Push(AssocHandler)
-            Try Menu, %ThisOthers%, Icon, %ItemName%, %IconPath%, %IconIndex%
-         }
-      } Else ObjRelease(AssocHandler)
+      If (UIName="")
+         UIName := ProgName
+
+      If (UIName="")
+      {
+         ObjRelease(AssocHandler)
+         Continue
+      }
+
+      IconPath := ""
+      If !DllCall(AssocHandlerGetIconLocation, "UPtr", AssocHandler, "PtrP", StrPtr, "IntP", IconIndex := 0, "UInt")
+      {
+         IconPath := StrGet(StrPtr, "UTF-16")
+         DllCall("Ole32.dll\CoTaskMemFree", "UPtr", StrPtr)
+      }
+
+      If (SubStr(IconPath, 1, 1) = "@")
+      {
+         VarSetCapacity(Resource, 4096, 0)
+         If !DllCall("Shlwapi.dll\SHLoadIndirectString", "WStr", IconPath, "UPtr", &Resource, "UInt", 2048, "PtrP", 0)
+            IconPath := StrGet(&Resource, "UTF-16")
+      } Else If (IconIndex>0)
+      {
+         IconIndex++ ; Menu Icon counts icons from 1, GetIconLocation from 0
+      }
+
+      InMain := (Recommended || !DllCall(AssocHandlerIsRecommended, "UPtr", AssocHandler, "UInt"))
+      NameKey := (InMain ? "r" : "o") Format("{:L}", UIName)
+      NameCounts[NameKey] := NameCounts.HasKey(NameKey) ? NameCounts[NameKey] + 1 : 1
+      Apps.Push({handler: AssocHandler, name: UIName, prog: ProgName, icon: IconPath, index: IconIndex, main: InMain, key: NameKey})
    }
-
    ObjRelease(EnumHandler)
+
+   DefaultsCount := 0
+   For Each, App In Apps
+   {
+      ItemName := App.name
+      If (NameCounts[App.key]>1 && App.prog!="" && App.prog!=App.name)
+         ItemName .= " (" App.prog ")"
+
+      ItemName := StrReplace(ItemName, "&", "&&")
+      ; Insert never merges items with the same name, unlike Add
+      If !App.main
+      {
+         Menu, %ThisOthers%, Insert, , %ItemName%, % HandlerFunc
+         OtherHandlers.Push(App.handler)
+         Try Menu, %ThisOthers%, Icon, % OtherHandlers.Count() "&", % App.icon, % App.index
+      } Else If (App.name=FriendlyName)
+      {
+         DefaultsCount++
+         Menu, %ThisMenuName%, Insert, %DefaultsCount%&, %ItemName%, % HandlerFunc
+         RecommendedHandlers.InsertAt(DefaultsCount, App.handler)
+         Try Menu, %ThisMenuName%, Icon, %DefaultsCount%&, % App.icon, % App.index
+         ;      Menu, %ThisMenuName%, Default, %ItemName%
+      } Else
+      {
+         Menu, %ThisMenuName%, Insert, , %ItemName%, % HandlerFunc
+         RecommendedHandlers.Push(App.handler)
+         Try Menu, %ThisMenuName%, Icon, % RecommendedHandlers.Count() "&", % App.icon, % App.index
+      }
+   }
    ; All done
    If !RecommendedHandlers.Count() && !OtherHandlers.Count()
       Return 0
@@ -1192,15 +811,26 @@ CreateOpenWithMenu(FilePath, Recommended := 1, ShowMenu := 0, MenuName := "OpenW
 ; Links.........: http://msdn.microsoft.com/en-us/library/windows/desktop/ms683198(v=vs.85).aspx
 ; =================================================================================================
 
-GetModuleFileNameEx(PID) {
+GetModuleFileNameEx(PID:=0) {
 ; found on: https://autohotkey.com/board/topic/109557-processid-a-scriptfullpath/
 
-    hProcess := DllCall("Kernel32.dll\OpenProcess", "UInt", 0x001F0FFF, "UInt", 0, "UInt", PID)
-    If (ErrorLevel || hProcess = 0)
-       Return
-    Static lpFilename, nSize := 2260, int := VarSetCapacity(lpFilename, nSize, 0)
-    DllCall("Psapi.dll\GetModuleFileNameEx", "Ptr", hProcess, "Ptr", 0, "Str", lpFilename, "UInt", nSize)
-    DllCall("Kernel32.dll\CloseHandle", "Ptr", hProcess)
+    curPID := DllCall("Kernel32.dll\GetCurrentProcessId")
+    If (!PID || PID = curPID)
+    {
+        If A_AhkPath
+           Return A_AhkPath
+        VarSetCapacity(lpFilename, 2048, 0)
+        DllCall("Kernel32.dll\GetModuleFileName", "UPtr", 0, "Str", lpFilename, "UInt", 1024)
+        Return lpFilename
+    }
+    hProcess := DllCall("Kernel32.dll\OpenProcess", "UInt", 0x1410, "UInt", 0, "UInt", PID, "UPtr")
+    If (!hProcess)
+       hProcess := DllCall("Kernel32.dll\OpenProcess", "UInt", 0x001FFFFF, "UInt", 0, "UInt", PID, "UPtr")
+    If (ErrorLevel || !hProcess)
+       Return ""
+    VarSetCapacity(lpFilename, 2048, 0)
+    DllCall("Psapi.dll\GetModuleFileNameEx", "UPtr", hProcess, "UPtr", 0, "Str", lpFilename, "UInt", 1024)
+    DllCall("Kernel32.dll\CloseHandle", "UPtr", hProcess)
     Return lpFilename
 }
 
@@ -1313,66 +943,6 @@ ShellFileAssociate(Label,Ext,Cmd,batchMode,storePath, bonusArg:=0) {
   Return 1
 }
 
-GetRes(ByRef bin, lib, res, type) {
-  If !A_IsCompiled
-     Return 0
-
-  hL := 0
-  If lib
-     hM := DllCall("kernel32\GetModuleHandleW", "Str", lib, "Ptr")
-
-  If !lib
-  {
-     hM := 0  ; current module
-  } Else If !hM
-  {
-     If (!hL := hM := DllCall("kernel32\LoadLibraryW", "Str", lib, "Ptr"))
-        Return
-  }
-
-  dt := (type+0 != "") ? "UInt" : "Str"
-  hR := DllCall("kernel32\FindResourceW"
-      , "Ptr" , hM
-      , "Str" , res
-      , dt , type
-      , "Ptr")
-
-  If !hR
-  {
-     fnOutputDebug("GetRes() ERR " FormatMessage(A_ThisFunc "(" lib ", " res ", " type ", " l ")", A_LastError))
-     Return
-  }
-
-  hD := DllCall("kernel32\LoadResource"
-      , "Ptr" , hM
-      , "Ptr" , hR
-      , "Ptr")
-  hB := DllCall("kernel32\LockResource"
-      , "Ptr" , hD
-      , "Ptr")
-  sz := DllCall("kernel32\SizeofResource"
-      , "Ptr" , hM
-      , "Ptr" , hR
-      , "UInt")
-  If !sz
-  {
-     fnOutputDebug("Error: resource size 0 in  " A_ThisFunc " ( " lib " ,  " res " ,  " type " )")
-     DllCall("kernel32\FreeResource", "Ptr" , hD)
-     If hL
-        DllCall("kernel32\FreeLibrary", "Ptr", hL)
-     Return
-  }
-
-  VarSetCapacity(bin, 0),     VarSetCapacity(bin, sz, 0)
-  DllCall("ntdll\RtlMoveMemory", "Ptr", &bin, "Ptr", hB, "UInt", sz)
-  DllCall("kernel32\FreeResource", "Ptr" , hD)
-
-  If hL
-     DllCall("kernel32\FreeLibrary", "Ptr", hL)
-
-  Return sz
-}
-
 FormatMessage(ctx, msg, arg="") {
   Global
   Local txt, buf
@@ -1381,7 +951,7 @@ FormatMessage(ctx, msg, arg="") {
   SetFormat, Integer, D
   frmMsg := DllCall("kernel32\FormatMessageW"
           , "UInt" , 0x1100 ; FORMAT_MESSAGE_FROM_SYSTEM/ALLOCATE_BUFFER
-          , "Ptr"  , 0      ; lpSource
+          , "UPtr"  , 0      ; lpSource
           , "UInt" , msg    ; dwMessageId
           , "UInt" , 0      ; dwLanguageId (0x0418=RO)
           , "PtrP" , buf    ; lpBuffer
@@ -1389,7 +959,7 @@ FormatMessage(ctx, msg, arg="") {
           , "Str"  , arg)   ; Arguments
 
   txt := StrGet(buf, "UTF-16")
-  lF := DllCall("kernel32\LocalFree", "Ptr", buf)
+  lF := DllCall("kernel32\LocalFree", "UPtr", buf)
   Result := "Error " msg " in " ctx ":`n" txt
   Return Result
 }
@@ -1540,18 +1110,12 @@ SetMenuInfo(hMenu, maxHeight:=0, autoDismiss:=0, modeLess:=0, noCheck:=0) {
    NumPut(fMaskFlags, MENUINFO, 4, "UInt") ; DWORD
    NumPut(dwStyle, MENUINFO, 8, "UInt") ; DWORD
    NumPut(cyMax, MENUINFO, 12, "UInt") ; UINT
-   ; NumPut(hbrBack, MENUINFO, 16, "Ptr") ; HBRUSH
+   ; NumPut(hbrBack, MENUINFO, 16, "UPtr") ; HBRUSH
    ; NumPut(dwContextHelpID, MENUINFO, 20, "UInt") ; DWORD
    ; NumPut(dwMenuData, MENUINFO, 24, "UPtr") ; ULONG_PTR
 
-   Return DllCall("User32\SetMenuInfo","Ptr", hMenu, "Ptr", &MENUINFO)
+   Return DllCall("User32\SetMenuInfo", "UPtr", hMenu, "UPtr", &MENUINFO)
 }
-
-
-
-
-
-
 
 ; ==================================================================
 ; Dlg_FontSelect() by TheArkive
@@ -1655,20 +1219,20 @@ CalcAddrHash(addr, length, algid, byref hash = 0, byref hashlength = 0) {
     Static h := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, "a", "b", "c", "d", "e", "f"]
          , b := h.minIndex()
     hProv := hHash := o := ""
-    CAC := DllCall("advapi32\CryptAcquireContext", "Ptr*", hProv, "Ptr", 0, "Ptr", 0, "UInt", 24, "UInt", 0xf0000000)
+    CAC := DllCall("advapi32\CryptAcquireContext", "Ptr*", hProv, "UPtr", 0, "UPtr", 0, "UInt", 24, "UInt", 0xf0000000)
     If CAC
     {
-       CCH := DllCall("advapi32\CryptCreateHash", "Ptr", hProv, "UInt", algid, "UInt", 0, "UInt", 0, "Ptr*", hHash)
+       CCH := DllCall("advapi32\CryptCreateHash", "UPtr", hProv, "UInt", algid, "UInt", 0, "UInt", 0, "Ptr*", hHash)
        If CCH
        {
-          CHD := DllCall("advapi32\CryptHashData", "Ptr", hHash, "Ptr", addr, "UInt", length, "UInt", 0)
+          CHD := DllCall("advapi32\CryptHashData", "UPtr", hHash, "UPtr", addr, "UInt", length, "UInt", 0)
           If CHD
           {
-             CGP := DllCall("advapi32\CryptGetHashParam", "Ptr", hHash, "UInt", 2, "Ptr", 0, "UInt*", hashlength, "UInt", 0)
+             CGP := DllCall("advapi32\CryptGetHashParam", "UPtr", hHash, "UInt", 2, "UPtr", 0, "UInt*", hashlength, "UInt", 0)
              If CGP
              {
                 VarSetCapacity(hash, hashlength, 0)
-                CGHP := DllCall("advapi32\CryptGetHashParam", "Ptr", hHash, "UInt", 2, "Ptr", &hash, "UInt*", hashlength, "UInt", 0)
+                CGHP := DllCall("advapi32\CryptGetHashParam", "UPtr", hHash, "UInt", 2, "UPtr", &hash, "UInt*", hashlength, "UInt", 0)
                 If CGHP
                 {
                    Loop, %hashlength%
@@ -1679,9 +1243,9 @@ CalcAddrHash(addr, length, algid, byref hash = 0, byref hashlength = 0) {
                 }
              }
           }
-          CDH := DllCall("advapi32\CryptDestroyHash", "Ptr", hHash)
+          CDH := DllCall("advapi32\CryptDestroyHash", "UPtr", hHash)
        }
-       CRC := DllCall("advapi32\CryptReleaseContext", "Ptr", hProv, "UInt", 0)
+       CRC := DllCall("advapi32\CryptReleaseContext", "UPtr", hProv, "UInt", 0)
     }
     Return o
 }
@@ -1690,13 +1254,15 @@ setMenusTheme(modus) {
    If (A_OSVersion="WIN_7" || A_OSVersion="WIN_XP")
       Return
 
-   uxtheme := DllCall("GetModuleHandle", "str", "uxtheme", "uptr")
-   SetPreferredAppMode := DllCall("GetProcAddress", "uptr", uxtheme, "ptr", 135, "uptr")
-   global AllowDarkModeForWindow := DllCall("GetProcAddress", "uptr", uxtheme, "ptr", 133, "uptr")
-   FlushMenuThemes := DllCall("GetProcAddress", "uptr", uxtheme, "ptr", 136, "uptr")
+   Static uxtheme, SetPreferredAppMode, FlushMenuThemes
+   If (uxtheme="")
+   {
+      uxtheme := DllCall("GetModuleHandle", "str", "uxtheme", "uptr")
+      SetPreferredAppMode := DllCall("GetProcAddress", "uptr", uxtheme, "Uptr", 135, "uptr")
+      FlushMenuThemes := DllCall("GetProcAddress", "uptr", uxtheme, "Uptr", 136, "uptr")
+   }
    DllCall(SetPreferredAppMode, "int", modus) ; Dark
    DllCall(FlushMenuThemes)
-   interfaceThread.ahkPostFunction("setMenusTheme", modus)
 }
 
 setDarkWinAttribs(hwndGUI, modus:=2) {
@@ -1710,6 +1276,14 @@ setDarkWinAttribs(hwndGUI, modus:=2) {
           DWMWA_USE_IMMERSIVE_DARK_MODE := 20
        DllCall("dwmapi\DwmSetWindowAttribute", "UPtr", hwndGUI, "int", DWMWA_USE_IMMERSIVE_DARK_MODE, "int*", modus, "int", 4)
    }
+
+   Static uxtheme, AllowDarkModeForWindow
+   If (uxtheme="")
+   {
+      uxtheme := DllCall("GetModuleHandle", "str", "uxtheme", "uptr")
+      AllowDarkModeForWindow := DllCall("GetProcAddress", "uptr", uxtheme, "Uptr", 133, "uptr")
+   }
+
    DllCall(AllowDarkModeForWindow, "UPtr", hwndGUI, "int", modus) ; Dark
 }
 
@@ -1718,7 +1292,7 @@ LinkUseDefaultColor(hLink, Use, whichGui) {
    NumPut(0x03, LITEM, "UInt")               ; LIF_ITEMINDEX (0x01) | LIF_STATE (0x02)
    NumPut(Use ? 0x10 : 0, LITEM, 8, "UInt")  ; ? LIS_DEFAULTCOLORS : 0
    NumPut(0x10, LITEM, 12, "UInt")           ; LIS_DEFAULTCOLORS
-   While DllCall("SendMessage", "UPtr", hLink, "UInt", 0x0702, "Ptr", 0, "UPtr", &LITEM, "UInt") ; LM_SETITEM
+   While DllCall("SendMessage", "UPtr", hLink, "UInt", 0x0702, "UPtr", 0, "UPtr", &LITEM, "UInt") ; LM_SETITEM
          NumPut(A_Index, LITEM, 4, "Int")
    GuiControl, %whichGUI%: +Redraw, %hLink%
 }
@@ -1747,7 +1321,7 @@ GetScreenResInfos(disp:=0) {
     Static kk := {0:"Landscape", 1:"Portrait", 2:"Landscape (flipped)", 3:"Portrait (flipped)"}
 
     local dm,n:=varSetCapacity(dm,220,0)
-    dllCall("EnumDisplaySettingsW",(disp=0?"Ptr":"WStr"),disp,"Int",-1,"Ptr",&dm)
+    dllCall("EnumDisplaySettingsW",(disp=0?"UPtr":"WStr"),disp,"Int",-1,"UPtr",&dm)
     orr := numGet(dm,84,"UShort")
     ll := kk[orr]
     p := {w:numGet(dm,172,"UInt"),h:numGet(dm,176,"UInt"),hz:numGet(dm,184,"UInt"),o:orr,l:ll}
@@ -1796,9 +1370,9 @@ ChangeDisplaySettings(cD, sW, sH, rR, Perm="")   {
    }
    
    If (Perm=1) ;Resolution change will continue after exiting program.
-      Return DllCall("User32.dll\ChangeDisplaySettings", "Ptr", dmAddr, "UInt", 0, "Int")
+      Return DllCall("User32.dll\ChangeDisplaySettings", "UPtr", dmAddr, "UInt", 0, "Int")
    else ;Resolution change will revert to original after exiting program. 
-      Return DllCall("User32.dll\ChangeDisplaySettings", "Ptr", dmAddr, "UInt", 4, "Int")
+      Return DllCall("User32.dll\ChangeDisplaySettings", "UPtr", dmAddr, "UInt", 4, "Int")
 }
 
 UnregisterTouchWindow(hwnd) {
@@ -1829,10 +1403,10 @@ ClipboardGetDropEffect() {
       Return -2
 
    h := DllCall("User32.dll\GetClipboardData", "UInt", 15, "UPtr") ; CF_HDROP = 15
-   z := DllCall("Kernel32.dll\GlobalLock", "Ptr", h, "Ptr")
+   z := DllCall("Kernel32.dll\GlobalLock", "UPtr", h, "UPtr")
    If z
       r := NumGet(z, 0, "Int")
-   g := DllCall("Kernel32.dll\GlobalUnlock", "Ptr", h, "Ptr")
+   g := DllCall("Kernel32.dll\GlobalUnlock", "UPtr", h, "UPtr")
    DllCall("CloseClipboard")
    Return r
 }
@@ -1894,16 +1468,16 @@ ShowTrackPopupMenu(HMENU, X, Y, HWND, Flags:=0) {
    ; Y-position: TPM_BOTTOMALIGN := 0x0020, TPM_TOPALIGN := 0x0000, TPM_VCENTERALIGN := 0x0010
   
    ; Retrieve the number of items in a menu.
-   item_count := DllCall("GetMenuItemCount", "ptr", MenuGetHandle("MyMenu"))
+   item_count := DllCall("GetMenuItemCount", "Uptr", MenuGetHandle("MyMenu"))
 
    ; Retrieve the ID of the last item.
-   last_id := DllCall("GetMenuItemID", "ptr", MenuGetHandle("MyMenu"), "int", item_count-1)
+   last_id := DllCall("GetMenuItemID", "Uptr", MenuGetHandle("MyMenu"), "int", item_count-1)
    Return DllCall("User32.dll\TrackPopupMenu", "UPtr", HMENU, "UInt", Flags, "Int", X, "Int", Y, "Int", 0
-                                             , "UPtr", HWND, "Ptr", 0, "UInt")
+                                             , "UPtr", HWND, "UPtr", 0, "UInt")
 } 
 
 GetWinHwndAtPoint(nX, nY) {
-    a := DllCall("WindowFromPhysicalPoint", "Uint64", nX|(nY << 32), "Ptr")
+    a := DllCall("WindowFromPhysicalPoint", "Uint64", nX|(nY << 32), "UPtr")
     a := Format("{1:#x}", a)
     WinGetClass, h, ahk_id %a%
     Return [a, h]
@@ -1944,7 +1518,7 @@ TabCtrl_GetItemText(HWND, Index:=0) {
 
    VarSetCapacity(TCITEM, (5 * 4) + (2 * A_PtrSize) + (A_PtrSize - 4), 0)
    NumPut(TCIF_TEXT, TCITEM, 0, "UInt")
-   NumPut(&TCTEXT, TCITEM, TCTXTP, "Ptr")
+   NumPut(&TCTEXT, TCITEM, TCTXTP, "UPtr")
    NumPut(256, TCITEM, TCTXLP, "Int")
 
    SendMessage, % TCM_GETITEM, % Index - 1, &TCITEM, , ahk_id %HWND%
@@ -1986,7 +1560,7 @@ BalloonTip(sText, sTitle:="BalloonTip", Options:="", darkMode:=0) {
         Return
   }
 
-  X:=Y:="", T:=W:=0, I:=C:=Q:=1, Ptr:=(A_PtrSize ? "Ptr" : "UInt"), sTitle:=((StrLen(sTitle)<99) ? sTitle : (SubStr(sTitle,1,95) . " ..."))
+  X:=Y:="", T:=W:=0, I:=C:=Q:=1, Ptr:=(A_PtrSize ? "UPtr" : "UInt"), sTitle:=((StrLen(sTitle)<99) ? sTitle : (SubStr(sTitle,1,95) . " ..."))
   Loop, Parse, Options, %A_Space%=, %A_Space%%A_Tab%`r`n
       A_Index & 1  ? (Var:=A_LoopField) : (%Var%:=A_LoopField)
 
@@ -1995,7 +1569,7 @@ BalloonTip(sText, sTitle:="BalloonTip", Options:="", darkMode:=0) {
   VarSetCapacity(ti,(A_PtrSize ? 28+A_PtrSize*3 : 40),0), ti:=Chr((A_PtrSize ? 28+A_PtrSize*3 : 40)), NumPut(0x20,ti,4,"UInt"), NumPut(&sText,&ti,(A_PtrSize ? 24+A_PtrSize*3 : 36))
   hWnd:=DllCall("CreateWindowEx",Ptr,0x8,"str","tooltips_class32","str","",Ptr,0xC3,"int",0,"int",0,"int",0,"int",0,Ptr,0,Ptr,0,Ptr,0,Ptr,0,Ptr)
   If (darkMode=1)
-     DllCall("uxtheme\SetWindowTheme", "ptr", hwnd, "str", "DarkMode_Explorer", "ptr", 0)
+     DllCall("uxtheme\SetWindowTheme", "Uptr", hwnd, "str", "DarkMode_Explorer", "Uptr", 0)
 
   a:=(Q ? DllCall("SendMessage","UPtr",hWnd,Ptr,0x200b,Ptr,0,Ptr,"") : DllCall("uxtheme\SetWindowTheme","UPtr",hWnd,Ptr,0,"UintP",0)) ; TTM_SETWINDOWTHEME
 
@@ -2024,22 +1598,22 @@ BalloonTip_Kill() {
 }
 
 EM_ISIME(hCtrl) {
-  result := DllCall("SendMessage", "Ptr", hCtrl, "UInt", 0x4F3, "Int", 0, "Int", 0)
+  result := DllCall("SendMessage", "UPtr", hCtrl, "UInt", 0x4F3, "Int", 0, "Int", 0)
   Return result
 }
 
 EM_CANREDO(hCtrl) {
-  result := DllCall("SendMessage", "Ptr", hCtrl, "UInt", 0x0455, "Int", 0, "Int", 0)
+  result := DllCall("SendMessage", "UPtr", hCtrl, "UInt", 0x0455, "Int", 0, "Int", 0)
   Return result
 }
 
 EM_CANUNDO(hCtrl) {
-  result := DllCall("SendMessage", "Ptr", hCtrl, "UInt", 0x00C6, "Int", 0, "Int", 0)
+  result := DllCall("SendMessage", "UPtr", hCtrl, "UInt", 0x00C6, "Int", 0, "Int", 0)
   Return result
 }
 
 EM_GETLINECOUNT(hCtrl) {
-  result := DllCall("SendMessage", "Ptr", hCtrl, "UInt", 0x00BA, "Int", 0, "Int", 0)
+  result := DllCall("SendMessage", "UPtr", hCtrl, "UInt", 0x00BA, "Int", 0, "Int", 0)
   Return result
 }
 
@@ -2065,26 +1639,26 @@ EM_CHARFROMPOS(hEdit, X, Y, linePos:=0) {
 }
 
 EM_POSFROMCHAR(hCtrl, s1:=0, h:=0) {
-   x := result := DllCall("SendMessage", "Ptr", hCtrl, "UInt", 0xD6, "Int", s1, "UInt", 0)  ; EM_POSFROMCHAR
+   x := result := DllCall("SendMessage", "UPtr", hCtrl, "UInt", 0xD6, "Int", s1, "UInt", 0)  ; EM_POSFROMCHAR
    If (h=1)
       y := result := (result >> 16) & 0xffff   ; HIWORD
    Return result
 }
 
 WM_GETTEXTLENGTH(hCtrl) {
-  result := DllCall("SendMessage", "Ptr", hCtrl, "UInt", 0xE, "Ptr", 0, "Ptr", 0)  ; WM_GETTEXTLENGTH
+  result := DllCall("SendMessage", "UPtr", hCtrl, "UInt", 0xE, "UPtr", 0, "UPtr", 0)  ; WM_GETTEXTLENGTH
   Return result
 }
 
 EM_GETSEL(hCtrl, opt:="b") {
 ; options: [s]tart, [e]nd, [b]oth
-   r := DllCall("SendMessage", "Ptr", hCtrl, "UInt", 0xB0, "IntP", s1, "IntP", s2)     ; EM_GETSEL
+   r := DllCall("SendMessage", "UPtr", hCtrl, "UInt", 0xB0, "IntP", s1, "IntP", s2)     ; EM_GETSEL
    Return (opt="s" ? s1 : opt="e" ? s2 : s1|(s2<<32))
 }
 
 EM_SETSEL(hCtrl, s1:=0, s2:="") {
    s2 := (s2="") ? s1 : s2
-   r:= DllCall("SendMessage", "Ptr", hCtrl, "UInt", 0xB1, "Int", s1, "Int", s2)      ; EM_SETSEL
+   r:= DllCall("SendMessage", "UPtr", hCtrl, "UInt", 0xB1, "Int", s1, "Int", s2)      ; EM_SETSEL
    Return r
 }
 
@@ -2100,28 +1674,28 @@ EM_SETCUEBANNER(handle, string, option := true) {
 ; ===============================================================================================================================
    static ECM_FIRST       := 0x1500 
         , EM_SETCUEBANNER := ECM_FIRST + 1
-   if (DllCall("user32\SendMessage", "Ptr", handle, "UInt", EM_SETCUEBANNER, "Int", option, "Str", string, "Int"))
+   if (DllCall("user32\SendMessage", "UPtr", handle, "UInt", EM_SETCUEBANNER, "Int", option, "Str", string, "Int"))
       return 1
    return 0
 }
 
 EM_UNDO(hCtrl) {
-  result := DllCall("SendMessage", "Ptr", hCtrl, "UInt", 0xC7, "Int", 0, "Int", 0)
+  result := DllCall("SendMessage", "UPtr", hCtrl, "UInt", 0xC7, "Int", 0, "Int", 0)
   Return result
 }
 
 EM_REDO(hCtrl) {
-  result := DllCall("SendMessage", "Ptr", hCtrl, "UInt", 0x454, "Int", 0, "Int", 0)
+  result := DllCall("SendMessage", "UPtr", hCtrl, "UInt", 0x454, "Int", 0, "Int", 0)
   Return result
 }
 
 WM_COPY(hCtrl) {
-  result := DllCall("SendMessage", "Ptr", hCtrl, "UInt", 0x301, "Int", 0, "Int", 0)
+  result := DllCall("SendMessage", "UPtr", hCtrl, "UInt", 0x301, "Int", 0, "Int", 0)
   Return result
 }
 
 WM_CUT(hCtrl) {
-  result := DllCall("SendMessage", "Ptr", hCtrl, "UInt", 0x300, "Int", 0, "Int", 0)
+  result := DllCall("SendMessage", "UPtr", hCtrl, "UInt", 0x300, "Int", 0, "Int", 0)
   Return result
 }
 
@@ -2377,16 +1951,16 @@ AddTooltip2Ctrl(p1, p2:="", p3="", darkMode:=0, largeFont:=0) {
         hTT:=DllCall("CreateWindowEx"
             ,"UInt",WS_EX_TOPMOST                       ;-- dwExStyle
             ,"Str","TOOLTIPS_CLASS32"                   ;-- lpClassName
-            ,"Ptr",0                                    ;-- lpWindowName
+            ,"UPtr",0                                    ;-- lpWindowName
             ,"UInt",TTS_ALWAYSTIP|TTS_NOPREFIX          ;-- dwStyle
             ,"UInt",CW_USEDEFAULT                       ;-- x
             ,"UInt",CW_USEDEFAULT                       ;-- y
             ,"UInt",CW_USEDEFAULT                       ;-- nWidth
             ,"UInt",CW_USEDEFAULT                       ;-- nHeight
-            ,"Ptr",HWND_DESKTOP                         ;-- hWndParent
-            ,"Ptr",0                                    ;-- hMenu
-            ,"Ptr",0                                    ;-- hInstance
-            ,"Ptr",0                                    ;-- lpParam
+            ,"UPtr",HWND_DESKTOP                         ;-- hWndParent
+            ,"UPtr",0                                    ;-- hMenu
+            ,"UPtr",0                                    ;-- hInstance
+            ,"UPtr",0                                    ;-- lpParam
             ,"UPtr")                                     ;-- Return type
 
         ;-- Disable visual style
@@ -2394,10 +1968,10 @@ AddTooltip2Ctrl(p1, p2:="", p3="", darkMode:=0, largeFont:=0) {
         ;   remove the window theme, from the tooltip control.  Since this
         ;   function only uses one tooltip control, all tooltips created by this
         ;   function will be affected.
-        ;   DllCall("uxtheme\SetWindowTheme","Ptr",hTT,"Ptr",0,"UIntP",0)
+        ;   DllCall("uxtheme\SetWindowTheme","UPtr",hTT,"UPtr",0,"UIntP",0)
 
         If (darkMode=1)
-           DllCall("uxtheme\SetWindowTheme", "uptr", HTT, "str", "DarkMode_Explorer", "ptr", 0)
+           DllCall("uxtheme\SetWindowTheme", "uptr", HTT, "str", "DarkMode_Explorer", "Uptr", 0)
         ;-- Set the maximum width for the tooltip window
         ;   Note: This message makes multi-line tooltips possible
         SendMessage, % TTM_SETMAXTIPWIDTH, 0, A_ScreenWidth,, ahk_id %hTT%
@@ -2446,8 +2020,8 @@ AddTooltip2Ctrl(p1, p2:="", p3="", darkMode:=0, largeFont:=0) {
     cbSize := VarSetCapacity(TOOLINFO,(A_PtrSize=8) ? 64:44,0)
     NumPut(cbSize,      TOOLINFO,0,"UInt")              ;-- cbSize
     NumPut(uFlags,      TOOLINFO,4,"UInt")              ;-- uFlags
-    NumPut(HWND_DESKTOP,TOOLINFO,8,"Ptr")               ;-- hwnd
-    NumPut(p1,          TOOLINFO,(A_PtrSize=8) ? 16:12,"Ptr")
+    NumPut(HWND_DESKTOP,TOOLINFO,8,"UPtr")               ;-- hwnd
+    NumPut(p1,          TOOLINFO,(A_PtrSize=8) ? 16:12,"UPtr")
         ;-- uId
 
     ;-- Check to see if tool has already been registered for the control
@@ -2456,7 +2030,7 @@ AddTooltip2Ctrl(p1, p2:="", p3="", darkMode:=0, largeFont:=0) {
     l_RegisteredTool := ErrorLevel
 
     ;-- Update the TOOLTIP structure
-    NumPut(&p2, TOOLINFO, (A_PtrSize=8) ? 48 : 36,"Ptr")
+    NumPut(&p2, TOOLINFO, (A_PtrSize=8) ? 48 : 36,"UPtr")
         ;-- lpszText
 
     ;-- Add, Update, or Delete tool
@@ -2504,7 +2078,7 @@ WinEnumChild(hwnd:=0, lParam:=0) {
      if hwnd
      {
        ;// not a window handle, could be a WinTitle parameter
-       if !DllCall("IsWindow", "Ptr", hwnd)
+       if !DllCall("IsWindow", "UPtr", hwnd)
        {
           prev_DHW := A_DetectHiddenWindows
           prev_TMM := A_TitleMatchMode
@@ -2517,9 +2091,9 @@ WinEnumChild(hwnd:=0, lParam:=0) {
     }
     out := []
     if hwnd
-       DllCall("EnumChildWindows", "Ptr", hwnd, "Ptr", pWinEnum, "Ptr", &out)
+       DllCall("EnumChildWindows", "UPtr", hwnd, "UPtr", pWinEnum, "UPtr", &out)
     else
-       DllCall("EnumWindows", "Ptr", pWinEnum, "Ptr", &out)
+       DllCall("EnumWindows", "UPtr", pWinEnum, "UPtr", &out)
     return out
   }
 
@@ -2547,7 +2121,7 @@ Win_ShowSysMenu(Hwnd, x, y) {
 GetClientPos(hwnd, ByRef left, ByRef top, ByRef w, ByRef h) {
   ; source http://forum.script-coding.com/viewtopic.php?pid=81833#p81833
   Static r := VarSetCapacity(pwi, 60, 0)
-  s := DllCall("GetWindowInfo", "Ptr", hwnd, "Ptr", &pwi)
+  s := DllCall("GetWindowInfo", "UPtr", hwnd, "UPtr", &pwi)
   left := NumGet(pwi, 20, "Int") - NumGet(pwi, 4, "Int")
   top := NumGet(pwi, 24, "Int") - NumGet(pwi, 8, "Int")
   w := NumGet(pwi, 28, "Int") - NumGet(pwi, 20, "Int")
@@ -2666,9 +2240,9 @@ WinMoveZ(hWnd, C, X, Y, W, H, Redraw:=0) {
   Local V := VarSetCapacity(R, 48, 0), TPM_WORKAREA := 0x10000
       , A := &R + 16, S := &R + 24, E := &R, NR := &R + 32
 
-  C := ( C:=Abs(C) ) ? DllCall("SetRect", "Ptr",&R, "Int",X-C, "Int",Y-C, "Int",X+C, "Int",Y+C) : 0
-  DllCall("SetRect", "Ptr",&R+16, "Int",X, "Int",Y, "Int",W, "Int",H)
-  DllCall("CalculatePopupWindowPosition", "Ptr",A, "Ptr",S, "UInt",TPM_WORKAREA, "Ptr",E, "Ptr",NR)
+  C := ( C:=Abs(C) ) ? DllCall("SetRect", "UPtr",&R, "Int",X-C, "Int",Y-C, "Int",X+C, "Int",Y+C) : 0
+  DllCall("SetRect", "UPtr",&R+16, "Int",X, "Int",Y, "Int",W, "Int",H)
+  DllCall("CalculatePopupWindowPosition", "UPtr",A, "UPtr",S, "UInt",TPM_WORKAREA, "UPtr",E, "UPtr",NR)
   X := NumGet(NR+0,"Int")
   Y := NumGet(NR+4,"Int")
   If (Redraw=2)
@@ -2682,6 +2256,20 @@ GetWinParent(hwnd) {
    Return DllCall("GetParent", "UPtr", hwnd)
 }
 
+SetParentID(Window_ID, theOther) {
+  r := DllCall("SetParent", "uint", theOther, "uint", Window_ID) ; success = handle to previous parent, failure =null 
+  Return r
+}
+
+disableWindowPenServices(hwnd) {
+   If !hwnd
+      Return
+
+   ; TABLET_DISABLE_PRESSANDHOLD 0x1 | PENTAPFEEDBACK 0x8 | PENBARRELFEEDBACK 0x10 | TOUCHUIFORCEON 0x100
+   ; | FLICKS 0x10000 | SMOOTHSCROLLING 0x80000 | FLICKFALLBACKKEYS 0x100000 [tpcshrd.h]
+   Return DllCall("user32\SetPropW", "UPtr", hwnd, "WStr", "MicrosoftTabletPenServiceProperty", "UPtr", 0x190119)
+}
+
 ModifyMenuItem(hMenu, Pos, hSubMenu) {
     ; If the function succeeds, the return value is nonzero.
     res := DllCall("ModifyMenu"
@@ -2691,12 +2279,11 @@ ModifyMenuItem(hMenu, Pos, hSubMenu) {
          , "UPtr", hSubMenu
          , "UPtr", 0)
     Return res
-
 }
 
 GetMenuItemRect(hwnd, hMenu, nPos) {
     VarSetCapacity(RECT, 16, 0)
-    if DllCall("User32.dll\GetMenuItemRect", "UPtr", hwnd, "UPtr", hMenu, "UInt", nPos, "UPtr", &RECT)
+    If DllCall("User32.dll\GetMenuItemRect", "UPtr", hwnd, "UPtr", hMenu, "UInt", nPos, "UPtr", &RECT)
     {
        objRect := { left   : numget( RECT,  0, "UInt" )
                   , top    : numget( RECT,  4, "UInt" )
@@ -2707,11 +2294,11 @@ GetMenuItemRect(hwnd, hMenu, nPos) {
     }
 
     rect:= ""
-    return 0
+    Return 0
 }
 
 doSetCursorPos(pX, pY) {
-  DllCall("user32\SetCursorPos", "Int", pX, "Int", pY)
+  Return DllCall("user32\SetCursorPos", "Int", pX, "Int", pY)
 }
 
 JEE_ClientToScreen(hWnd, vPosX, vPosY, ByRef vPosX2, ByRef vPosY2) {
@@ -2790,7 +2377,7 @@ GetPhysicalCursorPos(ByRef mX, ByRef mY) {
     lastInvoked := A_TickCount
     Static POINT
          , init := VarSetCapacity(POINT, 8, 0) && NumPut(8, POINT, "Int")
-    GPC := DllCall("user32.dll\GetPhysicalCursorPos", "Ptr", &POINT)
+    GPC := DllCall("user32.dll\GetPhysicalCursorPos", "UPtr", &POINT)
     If (!GPC || A_OSVersion="WIN_XP")
     {
        MouseGetPos, mX, mY
@@ -2866,18 +2453,86 @@ Edit_ShowBalloonTip(hEdit, Text, Title := "", Icon := 0) {
 
     Local EDITBALLOONTIP
     NumPut(VarSetCapacity(EDITBALLOONTIP, 4 * A_PtrSize, 0), EDITBALLOONTIP)
-    NumPut(&Title, EDITBALLOONTIP, A_PtrSize, "Ptr")
-    NumPut(&Text, EDITBALLOONTIP, A_PtrSize * 2, "Ptr")
+    NumPut(&Title, EDITBALLOONTIP, A_PtrSize, "UPtr")
+    NumPut(&Text, EDITBALLOONTIP, A_PtrSize * 2, "UPtr")
     NumPut(Icon, EDITBALLOONTIP, A_PtrSize * 3, "UInt")
     SendMessage, % EM_SHOWBALLOONTIP, 0, &EDITBALLOONTIP,, ahk_id %hEdit%
     Return ErrorLevel
 }
 
 SetWindowRegion(hwnd, x:=0, y:=0, w:=0, h:=0, r:=1) {
-  hR1 := DllCall("gdi32\CreateRoundRectRgn", "Int", x, "Int", y, "Int", w, "Int", h, "Int", r, "Int", r, "Ptr")
+  hR1 := DllCall("gdi32\CreateRoundRectRgn", "Int", x, "Int", y, "Int", w, "Int", h, "Int", r, "Int", r, "UPtr")
   Result := DllCall("user32\SetWindowRgn", "UPtr", hwnd, "UPtr", hR1, "UInt", 1)
-  DllCall("gdi32\DeleteObject", "Ptr", hR1)
+  DllCall("gdi32\DeleteObject", "UPtr", hR1)
   Return Result
+}
+
+resolveFullPath(givenPath) {
+; the absolute path as Windows reads it: . and .. resolved, / and repeated backslashes as one backslash
+   If (StrLen(givenPath)=2 && SubStr(givenPath, 2, 1)=":")
+      givenPath .= "\"
+
+   VarSetCapacity(buf, 65536, 0)
+   If !DllCall("GetFullPathNameW", "WStr", givenPath, "UInt", 32767, "UPtr", &buf, "UPtr", 0)
+      Return
+
+   Return StrGet(&buf, "UTF-16")
+}
+
+ProbeDirEnumClass(dirPath, ByRef nameOffset) {
+/*
+  Finds out which bulk directory information class the file system under
+  [dirPath] is willing to serve, and returns it, together with the offset
+  at which the file name sits inside one of its records:
+
+    14 = FileFullDirectoryInfo    Windows 8 and above; the leanest records,
+                                  so the most entries fit in one buffer
+    10 = FileIdBothDirectoryInfo  Windows Vista and above
+     0 = neither one of them; the caller has to fall back on FindFirstFile
+
+  The folder is opened and closed again here, on purpose: the probe is what
+  brings the first index blocks of the folder into the cache, so the real
+  pass that follows immediately does not pay for them twice.
+*/
+   Static probeBuf, probeAddr := 0
+   If !probeAddr
+   {
+      VarSetCapacity(probeBuf, 4096 + 16, 0)
+      probeAddr := (&probeBuf + 15) & -16
+   }
+
+   nameOffset := 0
+   openPath := (StrLen(dirPath)=2 && SubStr(dirPath, 2, 1)=":") ? dirPath "\" : dirPath
+   zPath := PathToExtendedPath(openPath)
+   If !zPath
+      zPath := openPath
+
+   hDir := DllCall("CreateFileW", "WStr", zPath, "UInt", 0x1, "UInt", 0x7, "UPtr", 0
+                 , "UInt", 3, "UInt", 0x02000000, "UPtr", 0, "UPtr")
+   ; -1 on a 64 bit build, 0xFFFFFFFF on a 32 bit one; see GetFilesList()
+   If (!hDir || hDir=-1 || hDir=0xFFFFFFFF)
+      Return 0
+
+   r := 0
+   Loop, 2
+   {
+       thisClass := (A_Index=1) ? 14 : 10
+       ok := DllCall("GetFileInformationByHandleEx", "UPtr", hDir, "Int", thisClass
+                   , "UPtr", probeAddr, "UInt", 4096)
+       ; ErrorLevel is not zero when the call itself could not be made at all,
+       ; which is what happens on Windows XP; A_LastError means nothing then.
+       ; 18 = ERROR_NO_MORE_FILES, an empty folder on a file system that has
+       ; no "." and ".." entries; the class is supported all the same.
+       If (ok || (!ErrorLevel && A_LastError=18))
+       {
+          r := thisClass
+          nameOffset := (thisClass=14) ? 68 : 104
+          Break
+       }
+   }
+
+   DllCall("CloseHandle", "UPtr", hDir)
+   Return r
 }
 
 PathToExtendedPath(inFile) {
@@ -2956,7 +2611,7 @@ GetFileAttributesEx(inFile, getAttributes:=0, getAccessTime:=0) {
 
     VarSetCapacity(bFileAttribs,((A_PtrSize=8)?40:36),0) ; AHK v1
     p2 := &bFileAttribs
-    r := DllCall("GetFileAttributesExW", "Str", zFile,"Int", 0, "Ptr", p2)
+    r := DllCall("GetFileAttributesExW", "Str", zFile,"Int", 0, "UPtr", p2)
     If !r
     {
        ; the structure was left untouched by the API; returning it would
@@ -2997,7 +2652,7 @@ FileTimeToSystemTime(ptr) {
        Return
 
     VarSetCapacity(SYSTIME2, 16, 0)
-    r := DllCall("SystemTimeToTzSpecificLocalTime","UPtr",0,"UPtr",&SYSTEMTIME,"Ptr",&SYSTIME2) ; https://docs.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-systemtimetotzspecificlocaltime
+    r := DllCall("SystemTimeToTzSpecificLocalTime","UPtr",0,"UPtr",&SYSTEMTIME,"UPtr",&SYSTIME2) ; https://docs.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-systemtimetotzspecificlocaltime
     If !r
        Return
 
@@ -3030,9 +2685,13 @@ Return values:
  1 = file found in recycle bin and restored to userFileFullPath
 -1 = file found in recycle bin but failed to restore
 -2 = COM object error occured
+-3 = a file or folder is already at userFileFullPath; nothing restored
 
 ; function by Marius Șucan
 */
+
+   If FileExist(userFileFullPath)
+      Return -3
 
    shellObj := ComObjCreate("Shell.Application")
    If !IsObject(shellObj)

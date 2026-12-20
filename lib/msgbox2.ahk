@@ -69,6 +69,7 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
 
   MsgBox2hwnd := 0
   MsgBox2Result := ""
+  UsrCheckBoxu := DropListuChoice := 2ndDropListuChoice := EditUserMsg := ""
   If (btnList=-1)
      btnList := ""
   Else If (btnList=0)
@@ -105,8 +106,6 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
  
         btnText := Trim(A_LoopField)
         newBtnList .= btnText "|"
-        If (A_Index=btnDefault)
-           textbtnDefault := btnText
         btnCount++
         btnDimensions[btnCount] := GetMsgDimensions(btnText, fontFace, fontSize, rMaxW, rMaxH, 1, doBold)
         btnTotalWidth += btnDimensions[btnCount].w + bH
@@ -150,7 +149,7 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
         {
            2ndlistRows++
            listDim := GetMsgDimensions(A_LoopField, fontFace, fontSize, rMaxW, rMaxH, 1, doBold)
-           2ndlistWidth := max(listDim.w, listWidth, btnDim.w)
+           2ndlistWidth := max(listDim.w, 2ndlistWidth, btnDim.w)
         }
      }
      2ndlistWidth += bH
@@ -170,21 +169,6 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
   marginsGui := bH//2
   marginz := bH//3
 
-  msg := GetMsgDimensions(sMsg, fontFace, fontSize, rMaxW - bH//2, rMaxH - bH*2, 0, doBold)
-  msgW := (icon && btnCount>0) ? msg.w - bH : msg.w
-  If (msgW<btnTotalWidth)
-     msgW := btnTotalWidth + bH//2
-
-  If (Abs(setWidth)>bH)
-     msgW := Abs(setWidth)
-
-  If (DropListMode=1)
-     2ndlistWidth := listWidth := msgW
-  Else
-     2ndlistWidth := listWidth := max(listWidth, 2ndlistWidth, btnTotalWidth)
-
-  msgH := msg.h - bH//2
-  msgH := (msgH>rMaxH) ? "h" maxH : ""
   thisBold := (doBold=1) ? " Bold " : ""
   Gui, WinMsgBox: Default
   Gui, WinMsgBox: -MinimizeBox -DPIScale +HwndMsgBox2hwnd
@@ -242,11 +226,11 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
        iconLabel := "Search icon."
      } Else If (icon="checkbox")
      {
-       iconFile := "imagres.dll", iconNum := 233
+       iconFile := "imageres.dll", iconNum := 233
        iconLabel := "Checkbox icon."
      } Else If (icon="cloud")
      {
-       iconFile := "imagres.dll", iconNum := 232
+       iconFile := "imageres.dll", iconNum := 232
        iconLabel := "Cloud icon."
      } Else If (icon="recycle" || icon="refresh")
      {
@@ -312,18 +296,45 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
 
    If (iconFile)
    {
-      If (iconLabel)
-         Try Gui, Add, Text, x%marginsGui% y%marginsGui% h1 w1, % iconLabel
-      If (iconHandle)
-         Try Gui, Add, Picture, AltSubmit x%marginsGui% y%marginsGui% h%bH% w-1 vBoxIcon, %iconFile%
-      Else If (iconNum)
-         Try Gui, Add, Picture, AltSubmit x%marginsGui% y%marginsGui% h%bH% vBoxIcon Icon%iconNum% w-1, %iconFile%
-      Else
-         Try Gui, Add, Picture, AltSubmit x%marginsGui% y%marginsGui% h%bH% vBoxIcon w-1  %iconFile%
-      Catch wasError
-         Sleep, 1
-      If wasError
+      iconOpts := "w-1 h" bH " GDI+" ((iconHandle || !iconNum) ? "" : " Icon" iconNum)
+      hIconImg := 0, iconImgType := 0
+      Try hIconImg := LoadPicture(iconFile, iconOpts, iconImgType)
+      If !hIconImg
+      {
          iconFile := ""
+      } Else
+      {
+         If (iconLabel)
+            Try Gui, Add, Text, x%marginsGui% y%marginsGui% h1 w1, % iconLabel
+         Try Gui, Add, Picture, x%marginsGui% y%marginsGui% vBoxIcon, % ((iconImgType=0) ? "HBITMAP:" : "HICON:") hIconImg
+         Catch wasError
+            iconFile := ""
+      }
+  }
+
+  msg := GetMsgDimensions(sMsg, fontFace, fontSize, rMaxW - bH//2, rMaxH - bH*2, 0, doBold)
+  msgW := (iconFile && btnCount>0) ? msg.w - bH : msg.w ; iconFile, not icon: an icon that failed to load must not reserve space
+  If (msgW<btnTotalWidth)
+     msgW := btnTotalWidth + bH//2
+
+  If (Abs(setWidth)>bH)
+     msgW := Abs(setWidth)
+
+  If (DropListMode=1)
+     2ndlistWidth := listWidth := msgW
+  Else
+     2ndlistWidth := listWidth := max(listWidth, 2ndlistWidth, btnTotalWidth)
+
+  msgH := "", msgScroll := "-VScroll"
+  If (btnCount>0)
+  {
+     msgDim := GetStringSize(fontFace, fontSize, doBold, sMsg, 1, msgW)
+     maxMsgH := Round((rMaxH - bH*2)*0.9)
+     If (msgDim.h>maxMsgH)
+     {
+        msgH := "h" maxMsgH
+        msgScroll := "+VScroll"
+     }
   }
 
   yPos := iconFile ? "" : "y+" marginsGui
@@ -332,7 +343,7 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
   {
      moar := InStr(iconLabel, "message box") ? StrReplace(iconLabel, ".") " prompt." : "Message box prompt."
      Gui, Add, Text, %xPos% %yPos% w1 h1, %moar%
-     Gui, Add, Edit, %xPos% %yPos% w%msgW% %msgH% ReadOnly -WantReturn vprompt -E0x200 -HScroll -VScroll, %sMsg%
+     Gui, Add, Edit, %xPos% %yPos% w%msgW% %msgH% ReadOnly -WantReturn vprompt -E0x200 -HScroll %msgScroll%, %sMsg%
   } Else
      Gui, Add, Text, %xPos% %yPos% w%msgW% %msgH% vprompt gKillMsgbox2Win, %sMsg%
 
@@ -345,10 +356,12 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
   If editOptions
      Gui, Add, Edit, xp y+%marginz% wp %addLabelu% -WantReturn r1 -multi -HScroll -VScroll %editOptions% vEditUserMsg, %editDefaultLine%
 
+  checkBoxState := (checkBoxState=1) ? 1 : 0
   If checkBoxCaption
      Gui, Add, Checkbox, xp y+%marginz% wp Checked%checkBoxState% vUsrCheckBoxu, %checkBoxCaption%
 
   multiSel := (DropListMode=3) ? 8 : " gMsgBox2ListBoxEvent "
+  2ndMultiSel := (2ndDropListMode=3) ? 8 : " gMsgBox2ListBoxEvent "
   If (dropListu || 2ndDropListu)
      Gui, +Delimiter`f
 
@@ -362,7 +375,7 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
   If (dropListu && DropListMode=0)
      Gui, Add, DropDownList, xp y+%marginz% w%listWidth% AltSubmit vDropListuChoice, % dropListu
   Else If (dropListu && DropListMode=1)
-     Gui, Add, ComboBox, xp y+%marginz% w%listWidth% gUIgenericComboAction vDropListuChoice, % dropListu
+     Gui, Add, ComboBox, xp y+%marginz% w%listWidth% gUIgenericComboAction vDropListuChoice, % LTrim(dropListu, "`f")
   Else If (dropListu && (DropListMode=2 || DropListMode=3))
      Gui, Add, ListBox, xp y+%marginz% r%listRows% w%listWidth% AltSubmit %multisel% vDropListuChoice, % dropListu
 
@@ -380,7 +393,7 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
   Else If (2ndDropListu && (2ndDropListMode=2 || 2ndDropListMode=3))
      Gui, Add, ListBox, xp y+%marginz% r%2ndlistRows% w%2ndlistWidth% AltSubmit %2ndmultisel% v2ndDropListuChoice, % 2ndDropListu
 
-  hDefBtn := ""
+  hDefBtn := textbtnDefault := ""
   ledH := (PrefsLargeFonts=1) ? 10 : 6
   Loop, Parse, btnList, | ; list specified buttons
   {
@@ -389,6 +402,9 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
 
       btnText := A_LoopField
       def := (A_Index=btnDefault) ? " +Default +hwndhDefBtn" : ""
+      If (A_Index=btnDefault)
+         textbtnDefault := btnText
+
       thisBW := btnDimensions[A_Index].w + bH
       If (thisBW<minBW)
          thisBW := minBW
@@ -403,12 +419,10 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
       If RegExMatch(StrReplace(btnText, "&"), "i)(discard|remove|delete|erase|wipe)")
       {
          Gui, Add, Text, xp+0 y+0 wp h%ledH% -border +0xE +hwndhTemp +Disabled, Destructive option indicator
-         ; oldupdateColoredRectCtrl("FF5500", hTemp)
          addedLine := 1
       } Else If InStr(def, "+def")
       {
          Gui, Add, Text, xp+0 y+0 wp h%ledH% -border +0xE +hwndhTemp +Disabled, Default option indicator
-         ; oldupdateColoredRectCtrl("2288FF", hTemp)
          addedLine := 1
       }
   }
@@ -417,7 +431,7 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
      Gui, Add, Button, gMsgBox2event x+0 w1 h1 Default, --
 
   Gui, Add, Text, xp yp w1 h1 BackgroundTrans,% A_Space
-  If StrLen(ownerHwnd)>1
+  If (StrLen(ownerHwnd)>1)
      Try Gui, +Owner%ownerHwnd%
 
   If modalHwnd
@@ -440,7 +454,7 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
   SetTimer, WatchMsgBox2Win, 300
   lastMsgBox2win := [modalHwnd, thisHwnd]
   Gui, WinMsgBox: Default
-  MsgBox2InputHook := InputHook("V") ; "V" for not blocking input
+  MsgBox2InputHook := InputHook("V L0") ; "V" for not blocking input; "L0" collects no text, so the [system-wide] hook can never end by itself at the default 1023-character limit and close the box with a blank answer; OnKeyDown still fires for the KeyOpt keys
   MsgBox2InputHook.KeyOpt("{BackSpace}{Delete}{PgUp}{PgDn}{Enter}{Escape}{F4}{NumpadEnter}","N")
   MsgBox2InputHook.OnKeyDown := Func("MsgBox2InputHookKeyDown")
   MsgBox2InputHook.Start()
@@ -456,7 +470,7 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
   If (MsgBox2Result="usr-dbl-clk")
      r.btn := StrReplace(textbtnDefault, "&")
 
-  r.check := !checkBoxCaption ? 0 : UsrCheckboxu
+  r.check := (checkBoxCaption && UsrCheckBoxu=1) ? 1 : 0
   r.list := !dropListu ? 0 : DropListuChoice
   r.2ndlist := !2ndDropListu ? 0 : 2ndDropListuChoice
   r.edit := !editOptions ? 0 : EditUserMsg
@@ -476,6 +490,15 @@ MsgBox2(sMsg, title, btnList:=0, btnDefault:=1, icon:="", fontFace:="", doBold:=
 }
 
 KillMsgbox2Win() {
+   Global UsrCheckBoxu, DropListuChoice, 2ndDropListuChoice, EditUserMsg
+   If (MsgBox2hwnd && WinExist("ahk_id " MsgBox2hwnd))
+   {
+      GuiControlGet, UsrCheckBoxu, WinMsgBox:
+      GuiControlGet, DropListuChoice, WinMsgBox:
+      GuiControlGet, 2ndDropListuChoice, WinMsgBox:
+      GuiControlGet, EditUserMsg, WinMsgBox:
+   }
+
    modalHwnd := lastMsgBox2win[1]
    If modalHwnd
       WinSet, Enable,, ahk_id %modalHwnd%
@@ -553,7 +576,6 @@ GetMsgDimensions(sString, FaceName, FontSize, maxW, maxH, btnMode:=0, bBold:=0) 
     dims := GetStringSize(FaceName, FontSize, bBold, sString, mustWrap, maxW + 100)
     ctlSizeW := dims.w
     ctlSizeH := dims.h
-
     thisFontSize := !fontSize ? 8 : fontSize
     r := []
     r.l := ctlSizeH ; line height
@@ -596,8 +618,9 @@ GetMsgDimensions(sString, FaceName, FontSize, maxW, maxH, btnMode:=0, bBold:=0) 
     Else If (ctlSizeH>maxH*0.9 && modifiedW=1)
        r.w := maxW
 
+    r.w := Round(r.w)
     If (btnMode!=1)
-       dimz := GetStringSize(FaceName, FntSize, bBold, sString, mustWrap, r.w)
+       dimz := GetStringSize(FaceName, FontSize, bBold, sString, mustWrap, r.w)
 
     scaledH := Round((ctlSizeW / r.w) * ctlSizeH)
     If (scaledH>maxH*0.9) || (dimz.h>maxH*0.9)
@@ -657,9 +680,6 @@ GetStringSize(FontFace, fontSize, doBold, p_String, mustWrap, l_Width:=0) {
 
     Fnt_GetSizeForEdit(hFont, p_String, l_Width, r_Width, r_Height, mustWrap)
     Fnt_DeleteFont(hFont)
-    ; If (r_Height>15*fontSize && mustWrap!=1)
-    ;    r_Height := fontSize * 3
-
     result := []
     result.w := (mustWrap=1) ? r_Width + Round(fontSize*1.5) : r_Width
     result.h := r_Height ? r_Height : fontSize * 2
@@ -676,9 +696,14 @@ calcScreenLimits(whichHwnd:="main") {
     whichHwnd := (whichHwnd="main") ? PVhwnd : whichHwnd
     If (whichHwnd="mouse")
     {
+       MouseGetPos, OutputVarX, OutputVarY
        GetPhysicalCursorPos(mainX, mainY)
+       If !mainX
+          mainX := OutputVarX
+       If !mainY
+          mainY := OutputVarY
        hMon := MDMF_FromPoint(mainX, mainY, 2)
-    } Else
+    } Else 
     {
        hMon := MDMF_FromHWND(whichHwnd, 2)
        WinGetPos, mainX, mainY,, , ahk_id %whichHwnd%
@@ -722,4 +747,3 @@ calcScreenLimits(whichHwnd:="main") {
     ; ToolTip, % ActiveMon "`n" pActiveMon "`n" hMon , , , 2
     Return prevActiveMon
 }
-

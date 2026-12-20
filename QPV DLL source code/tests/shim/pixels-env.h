@@ -34,7 +34,7 @@
 #include <chrono>
 #include <algorithm>
 
-// ---- odds and ends from framework.h / qpv-main.h --------------------------------------
+// ---- odds and ends from framework.h / qpv-main.cpp ------------------------------------
 #define DLL_API
 #define DLL_CALLCONV
 #ifndef TRUE
@@ -52,6 +52,7 @@ typedef unsigned long long ULONGLONG;
 struct GUID { unsigned int Data1; unsigned short Data2, Data3; unsigned char Data4[8]; };
 
 static inline void fnOutputDebug(std::string s) { (void)s; }
+#define QPV_DBG(...) fnOutputDebug(__VA_ARGS__)
 static inline std::string WideCharToString(const wchar_t *w) {
     std::string o;
     for (; w && *w; w++) o.push_back((char)(*w & 0x7F));
@@ -112,7 +113,11 @@ static inline HRESULT CoCreateInstance(GUID&, void*, int, void**) { return E_FAI
 static IWICImagingFactory *m_pIWICFactory = NULL;
 
 // ---- GDI+ ------------------------------------------------------------------------------
-//
+
+// set by a test: GdipCreateEffect() fails; GdipSetEffectParameters() fails; GdipBitmapApplyEffect() fails for the
+// blur [2] effect; the mirroring GdipImageRotateFlip() fails; GdipBitmapLockBits() fails for ReadWrite [1]
+static int gShimEffectCreateFails = 0, gShimEffectParamsFails = 0, gShimEffectApplyFails = 0, gShimFlipFails = 0, gShimLockBitsFails = 0;
+
 // One synthetic bitmap type. It carries real pixels, so dpDumpBlue() and the resize can be
 // checked; the effects and the histogram are driven from the test rather than computed.
 namespace Gdiplus {
@@ -125,13 +130,16 @@ namespace Gdiplus {
     enum RotateFlipType { RotateNoneFlipNone = 0, Rotate90FlipNone = 1, Rotate270FlipNone = 3, RotateNoneFlipX = 4 };
     class CGpEffect { public: int kind = 0; };
 
+    typedef int PixelFormat;
+
     struct GpBitmap {
         int w = 0, h = 0;
+        PixelFormat fmt = 0x0026200A;       // PixelFormat32bppARGB
         std::vector<unsigned char> bgra;    // w*h*4
         int flips = 0, blurs = 0, grays = 0;
         // Set by the synthetic decoders for a path the test wants to fail AFTER the
-        // decode, which is the only way to reach DP_ERR_PROCESS: the histogram stub
-        // below refuses a poisoned bitmap the way GDI+ refuses one when memory is gone.
+        // decode, which is the only way to reach DP_ERR_PROCESS: LockBits / histogram
+        // stubs refuse a poisoned bitmap the way GDI+ refuses one when memory is gone.
         bool poisoned = false;
     };
     struct GpGraphics { GpBitmap *target = NULL; int interp = -1, smooth = -1, offset = -1; };
@@ -142,8 +150,14 @@ namespace Gdiplus {
     // where the real SDK puts them: gdiplus.h includes gdipluseffects.h outside the
     // namespace DllExports { #include "gdiplusflat.h" } block. GdipBitmapApplyEffect(),
     // which does come from gdiplusflat.h, stays in DllExports.
-    static inline Status GdipCreateEffect(const GUID, CGpEffect **fx) { *fx = new CGpEffect(); return Ok; }
+    static inline Status GdipCreateEffect(const GUID, CGpEffect **fx) {
+        if (gShimEffectCreateFails) { *fx = NULL; return GenericError; }
+        *fx = new CGpEffect();
+        return Ok;
+    }
     static inline Status GdipSetEffectParameters(CGpEffect *fx, const void *p, unsigned int size) {
+        if (gShimEffectParamsFails)
+           return GenericError;
         // 12 bytes is the hue/saturation/lightness struct, 8 the blur one
         if (fx!=NULL) fx->kind = (size==12) ? 1 : 2;
         (void)p;
@@ -162,12 +176,17 @@ static int           gShimGrayCalls = 0;
 static int           gShimBlurCalls = 0;
 static int           gShimResizeCalls = 0;
 static int           gShimFlipCalls = 0;
+static PixelFormat   gShimLastLockFmt = 0;
+// run by the luminance / histogram stub when a test sets it; runs after the decode,
+// so this is where a test sees what a job still holds by then
+static void        (*gShimHistogramHook)(void*) = NULL;
+static void         *gShimHistogramHookArg = NULL;
 
 namespace Gdiplus { namespace DllExports {
 
-static inline Status GdipCreateBitmapFromScan0(int w, int h, int, PixelFormat, BYTE*, GpBitmap **out) {
+static inline Status GdipCreateBitmapFromScan0(int w, int h, int, PixelFormat fmt, BYTE*, GpBitmap **out) {
     GpBitmap *b = new GpBitmap();
-    b->w = w; b->h = h;
+    b->w = w; b->h = h; b->fmt = fmt;
     b->bgra.assign((size_t)w*h*4, 0);
     *out = b;
     return Ok;
@@ -175,11 +194,26 @@ static inline Status GdipCreateBitmapFromScan0(int w, int h, int, PixelFormat, B
 static inline Status GdipDisposeImage(GpBitmap *b) { delete b; return Ok; }
 static inline Status GdipGetImageWidth(GpBitmap *b, unsigned int *w)  { *w = (unsigned int)(b ? b->w : 0); return Ok; }
 static inline Status GdipGetImageHeight(GpBitmap *b, unsigned int *h) { *h = (unsigned int)(b ? b->h : 0); return Ok; }
+static inline Status GdipGetImagePixelFormat(GpBitmap *b, PixelFormat *fmt) {
+    if (b==NULL || fmt==NULL)
+       return GenericError;
+    *fmt = b->fmt;
+    return Ok;
+}
 
-static inline Status GdipBitmapLockBits(GpBitmap *b, Rect *r, int, PixelFormat, BitmapData *bd) {
+static inline Status GdipBitmapLockBits(GpBitmap *b, Rect *r, unsigned int flags, PixelFormat fmt, BitmapData *bd) {
     if (b==NULL || bd==NULL || r==NULL)
        return GenericError;
 
+    if ((flags & ImageLockModeWrite)!=0)
+    {
+       if (b->poisoned || gShimLockBitsFails)
+          return GenericError;
+       if (gShimHistogramHook!=NULL)
+          gShimHistogramHook(gShimHistogramHookArg);
+    }
+
+    gShimLastLockFmt = fmt;
     bd->Width = (unsigned int)b->w;
     bd->Height = (unsigned int)b->h;
     bd->Stride = b->w*4;
@@ -197,12 +231,15 @@ static inline Status GdipBitmapGetHistogram(GpBitmap *b, HistogramFormat, unsign
        return GenericError;
 
     gShimHistogramCalls++;
+    if (gShimHistogramHook!=NULL)
+       gShimHistogramHook(gShimHistogramHookArg);
+
     memcpy(c0, gShimHistogram, sizeof(gShimHistogram));
     return Ok;
 }
 
 static inline Status GdipBitmapApplyEffect(GpBitmap *b, CGpEffect *fx, void*, BOOL, void**, int*) {
-    if (b==NULL || fx==NULL)
+    if (b==NULL || fx==NULL || fx->kind==gShimEffectApplyFails)
        return GenericError;
 
     if (fx->kind==1) { b->grays++; gShimGrayCalls++; }
@@ -210,7 +247,7 @@ static inline Status GdipBitmapApplyEffect(GpBitmap *b, CGpEffect *fx, void*, BO
     return Ok;
 }
 static inline Status GdipImageRotateFlip(GpBitmap *b, RotateFlipType t) {
-    if (b==NULL)
+    if (b==NULL || (gShimFlipFails && t==RotateNoneFlipX))
        return GenericError;
 
     if (t==RotateNoneFlipX)
@@ -262,7 +299,14 @@ struct QpvFIMstub { bool ok = false; };
 static QpvFIMstub FIM;
 static inline void bindFreeImageOnce() { }
 
-#define TP_ERR_LOAD 1
+#define TP_ERR_LOAD    1
+#define TP_ERR_RESIZE  2
+#define TP_ERR_CONVERT 3
+#define TP_ERR_TONEMAP 4
+
+static int gShimCVclampCount = 0;
+static inline void tpCVclampAcquire() { gShimCVclampCount++; }
+static inline void tpCVclampRelease() { if (gShimCVclampCount > 0) gShimCVclampCount--; }
 // mirrors TpSrcMeta of thumbs-pool.h; the stubbed loaders below fill it the way the real
 // ones do, so the collector's imgframes/imgdpi/imgpixfmt path is exercised here too
 #define FIC_RGBALPHA 4
@@ -279,7 +323,7 @@ struct ThumbsConfig {
     int thumbSize = 250, timePerImg = 25, enableCaching = 1, userHQraw = 1, allowToneMapping = 1;
     int allowWIC = 1, allowFIM = 1, imgQuality = 5, toneMapAlgo = 0;
     float tmParamA = 0, tmParamB = 0, tmParamC = 0, tmParamD = 0, tmOCVparamA = 0, tmOCVparamB = 0;
-    int tmAltExpo = 0, wantBitmap = 1, alwaysSave = 0;
+    int tmAltExpo = 0, wantBitmap = 1, alwaysSave = 0, firstFIM = 0, colorManage = 0;
 };
 
 static std::unordered_set<std::wstring> tpWicExts;
@@ -327,6 +371,15 @@ static inline bool tpTryTakeJobSlot() {
     }
 }
 
+// The shipped one refuses a newly arrived worker while anybody is queued for a slot. A test
+// says somebody is by raising tpSlotWaiters; gShimSlotWaits counts the trips through
+// tpWaitForJobSlot().
+static std::atomic<LONG> tpSlotWaiters(0);
+static std::atomic<int>  gShimSlotWaits(0);
+static inline bool tpTryTakeJobSlotNow() {
+    return tpSlotWaiters.load(std::memory_order_acquire)==0 && tpTryTakeJobSlot();
+}
+
 static inline void tpReleaseJobSlot() {
     tpActiveJobs.fetch_sub(1, std::memory_order_acq_rel);
 }
@@ -337,6 +390,7 @@ struct TpJobSlot {
 
 template <class QuitFn>
 static inline bool tpWaitForJobSlot(QuitFn shouldQuit) {
+    gShimSlotWaits++;
     for (;;)
     {
         if (shouldQuit())
@@ -371,6 +425,7 @@ static inline std::wstring tpFileExtension(const std::wstring &path) {
 // fallbacks down the chain get exercised; every one of them records what it was asked for.
 static int gShimWicFails = 0;
 static int gShimFimFails = 0;
+static int gShimFimFailStatus = TP_ERR_LOAD;
 static int gShimWicCalls = 0;
 static int gShimFimCalls = 0;
 static int gShimDecodeW = 40, gShimDecodeH = 30;
@@ -425,10 +480,33 @@ static Gdiplus::GpBitmap *shimMakeBitmap(int w, int h, unsigned char seed) {
     return b;
 }
 
-static inline Gdiplus::GpBitmap* tpWICload(IWICImagingFactory*, const wchar_t *path, int, int, int, int, int,
-                                           int &srcW, int &srcH, TpSrcMeta *meta = NULL) {
+// the isFIMokay of each WIC call, oldest first: '1' while FreeImage would still come after it.
+// The pool tests call the loaders from several workers at once.
+static std::string gShimWicFimOkay;
+static std::mutex  gShimWicFimOkayLock;
+
+static inline Gdiplus::GpBitmap* tpWICload(IWICImagingFactory*, const wchar_t *path, int, int, int, int, int isFIMokay,
+                                           int &srcW, int &srcH, TpSrcMeta *meta = NULL, int = 0) {
     gShimWicCalls++;
+    {
+       std::lock_guard<std::mutex> lk(gShimWicFimOkayLock);
+       gShimWicFimOkay += (isFIMokay==1) ? '1' : '0';
+    }
     shimFakeDiskDelay(path);
+    // "hdr.tif" is a high bit depth TIFF: the real loader reads its header, then hands it over
+    // to FreeImage when FreeImage comes next
+    if (isFIMokay==1 && path!=NULL && shimPathHas(path, L"hdr.tif"))
+    {
+       srcW = gShimDecodeW*4;
+       srcH = gShimDecodeH*4;
+       if (meta!=NULL)
+       {
+          meta->frames = 3;
+          meta->wicFmt = 15;
+       }
+       return NULL;
+    }
+
     if (gShimWicFails)
     {
        // a failed WIC attempt still touches the record, which is what dpDecodeFile() has
@@ -469,6 +547,7 @@ static inline Gdiplus::GpBitmap* tpFIMthumb(const ThumbsConfig*, const std::wstr
     // GIFs its plugin chokes on does; gShimFimFails is the same thing for every file
     if (gShimFimFails || shimPathHas(path.c_str(), L"nofim"))
     {
+       status = gShimFimFailStatus;
        // a failed attempt still touches the record, which is what dpDecodeFile() has to
        // clear before it hands the file to the loader after it
        if (meta!=NULL)
@@ -514,12 +593,13 @@ static inline HRESULT D2D1CreateFactory(int, ID2D1Factory **f) {
     return S_OK;
 }
 
-// the real one lives in thumbs-pool.h and is shared BETWEEN the two pools, because PDFium
-// keeps global state
-static std::mutex tpPdfMutex;
+// the real one lives in pdfium-reader.h, ahead of the PDF exports, and every PDFium caller of
+// the DLL takes it, because PDFium keeps global state
+static std::timed_mutex pdfiumMutex;
 
 static int gShimSvgCalls = 0, gShimPdfCalls = 0, gShimGdipCalls = 0;
 static int gShimSvgFails = 0, gShimPdfFails = 0, gShimGdipFails = 0;
+static int gShimPdfError = 4;    // what a failed render reports: PDFium's 4 is a password
 
 static inline Gdiplus::GpBitmap* tpRenderSVG(const std::wstring &path, int, int, int &srcW, int &srcH,
                                              ID2D1Factory*, IWICImagingFactory*) {
@@ -533,13 +613,13 @@ static inline Gdiplus::GpBitmap* tpRenderSVG(const std::wstring &path, int, int,
     return shimMakeBitmap(gShimDecodeW, gShimDecodeH, (unsigned char)(path.size() & 0xFF));
 }
 
-static inline Gdiplus::GpBitmap* RenderPdfPageAsBitmap(const wchar_t *path, int, float, int *givenW, int *givenH,
-                                                       int, int, int *varOut, int *errorType, const wchar_t*, int) {
+static inline Gdiplus::GpBitmap* coreRenderPdfPageAsBitmap(const wchar_t *path, int, float, int *givenW, int *givenH,
+                                                           int, int, int *varOut, int *errorType, const wchar_t*, int) {
     gShimPdfCalls++;
     *errorType = 0;
     if (gShimPdfFails)
     {
-       *errorType = 4;            // FPDF: the document wants a password
+       *errorType = gShimPdfError;
        return NULL;
     }
 
@@ -550,7 +630,7 @@ static inline Gdiplus::GpBitmap* RenderPdfPageAsBitmap(const wchar_t *path, int,
 }
 
 static inline Gdiplus::GpBitmap* tpGDIPload(const std::wstring &path, int, int, int, int,
-                                            int &srcW, int &srcH, TpSrcMeta *meta = NULL) {
+                                            int &srcW, int &srcH, TpSrcMeta *meta = NULL, int = 0) {
     gShimGdipCalls++;
     if (gShimGdipFails)
        return NULL;
@@ -567,9 +647,9 @@ static inline Gdiplus::GpBitmap* tpGDIPload(const std::wstring &path, int, int, 
 }
 
 // ---- the two names dupes-pixels.h borrows from the query engine ------------------------
-#include "../../sqlite-dynamic.h"
+#include "../../lib/sqlite-dynamic.h"
 static std::wstring dupesEngineError;
 static std::atomic<int> dupesPixCancel(0);
-static inline void dupesSetError(const wchar_t *what) { dupesEngineError = (what!=NULL) ? what : L""; }
+static inline void dupesSetError(const wchar_t *what, sqlite3 *) { dupesEngineError = (what!=NULL) ? what : L""; }
 
 #endif // QPV_TEST_PIXELS_ENV_H

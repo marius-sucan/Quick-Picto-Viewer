@@ -32,14 +32,12 @@ typedef unsigned long long UINT64;
 typedef long long          INT64;
 typedef int                INT;
 typedef int                LONG;
-typedef void*              HWND;
-typedef const wchar_t*     LPCWSTR;
 #define DLL_API extern "C"
 #define DLL_CALLCONV
 #define QPV_FORCEINLINE inline __attribute__((always_inline))
 
 __attribute__((unused)) static void fnOutputDebug(std::string) {}
-static void SetWindowText(HWND, LPCWSTR) {}
+#define QPV_DBG(...) fnOutputDebug(__VA_ARGS__)
 
 #include "header_extract.h"
 void dupesQueryFreeRows() {}
@@ -53,7 +51,12 @@ void dupesQueryFreeRows() {}
 
 struct RefRow { std::string gid; long long ham; long long mse; };
 
-static bool isInRange(long long v, long long lo, long long hi) { return (v >= lo && v <= hi); }
+// AHK's isInRange(): the two bounds may come in either order
+static bool isInRange(long long v, long long a, long long b) {
+    if (v==a || v==b)
+       return true;
+    return (v >= std::min(a, b) && v <= std::max(a, b));
+}
 
 static long long refFindRoot(std::map<long long,long long> &parentu, long long x) {
     long long r = x;
@@ -76,9 +79,9 @@ static std::string gidRoot(const std::string &gid) {
 // Returns the final ordered list of (imgIndex, gid, col33, col34).
 static std::vector< std::pair<long long, RefRow> >
 refFilter(const std::vector<DupePairRec> &pairs, int hamLo, int hamHi, int mseLo, int mseHi,
-          int breakGroups, int remSingles, const std::vector<unsigned char> &imgKeep) {
-    // allowMSE := testWasMSEdupes()
-    const bool allowMSE = (pairs.size() >= 2 && pairs[0].mse < 2500 && pairs[1].mse < 2500);
+          int breakGroups, int remSingles, const std::vector<unsigned char> &imgKeep, bool msd) {
+    // allowMSE: whether the sweep computed MSD scores, what dupesHaveMSD() answers
+    const bool allowMSE = msd;
     const bool doUnion = (breakGroups!=1);
 
     std::map<long long, RefRow> newArrayu;   // newArrayu[idu]
@@ -92,8 +95,9 @@ refFilter(const std::vector<DupePairRec> &pairs, int hamLo, int hamHi, int mseLo
         const long long hamDist = pairs[i].hamDist, MSE = pairs[i].mse;
         if (!isInRange(hamDist, hamLo, hamHi)) continue;
         if (allowMSE && !isInRange(MSE, mseLo, mseHi)) continue;
+        // bit 1 of imgKeep: coreSearchIndex() on the first image's path
         if (!imgKeep.empty()) {
-            if ((size_t)idRa >= imgKeep.size() || imgKeep[idRa]==0) continue;
+            if ((size_t)idRa >= imgKeep.size() || (imgKeep[idRa] & 1)==0) continue;
         }
 
         if (doUnion) {
@@ -162,6 +166,8 @@ refFilter(const std::vector<DupePairRec> &pairs, int hamLo, int hamHi, int mseLo
     for (std::map<long long, RefRow>::const_iterator it = newArrayu.begin(); it != newArrayu.end(); ++it) {
         const std::string &gid = it->second.gid;
         if (gid.empty() || gid.find('_')==std::string::npos) continue;
+        // bit 2 of imgKeep: a deleted entry, its path marked "||"; fnewArrayu was built without it
+        if (!imgKeep.empty() && (size_t)it->first < imgKeep.size() && (imgKeep[it->first] & 2)) continue;
         index++;
         const std::string tg = gidRoot(gid);
         grpIDv[tg]++;
@@ -247,8 +253,9 @@ static bool sameResult(const std::vector<std::pair<long long, RefRow> > &ref,
 static std::vector<DupeResultRow> runShipped(const std::vector<DupePairRec> &pairs,
                                              int hamLo, int hamHi, int mseLo, int mseHi,
                                              int breakGroups, int remSingles,
-                                             const std::vector<unsigned char> &imgKeep) {
+                                             const std::vector<unsigned char> &imgKeep, int msd) {
     dupesPairsList = pairs;
+    dupesPairsMSD = msd;
     dupesPairsRead = 0;
     dupesApplyFilter(hamLo, hamHi, mseLo, mseHi, breakGroups, remSingles,
                      imgKeep.empty() ? NULL : imgKeep.data(), (UINT)imgKeep.size());
@@ -263,7 +270,7 @@ int main() {
 
     int cases = 0, mismatches = 0, nonEmpty = 0, totalRows = 0;
     std::string why;
-    for (UINT64 seed = 1; seed <= 40; seed++)
+    for (UINT64 seed = 1; seed <= 48; seed++)
     {
         const bool withMSD = (seed % 3)!=0;
         const UINT images = 4 + (UINT)(seed % 22);
@@ -274,8 +281,14 @@ int main() {
         for (int variant = 0; variant < 6; variant++)
         {
             rngSeed(seed * 31 + variant);
-            const int hamLo = 0, hamHi = (int)rndBelow(13);
-            const int mseLo = 0, mseHi = (int)(50 + rndBelow(400));
+            int hamLo = 0, hamHi = (int)rndBelow(13);
+            int mseLo = 0, mseHi = (int)(50 + rndBelow(400));
+            // the panel's Lower/Upper fields can be typed the wrong way round
+            if ((seed + variant) & 1)
+            {
+               std::swap(hamLo, hamHi);
+               std::swap(mseLo, mseHi);
+            }
             const int breakGroups = (variant & 1);
             const int remSingles = (variant >> 1) & 1;
 
@@ -284,12 +297,13 @@ int main() {
             {
                keep.assign(images + 2, 1);
                for (size_t i = 0; i < keep.size(); i += 3) keep[i] = 0;
+               for (size_t i = 1; i < keep.size(); i += 5) keep[i] |= 2;   // deleted entries
             }
 
             const std::vector<std::pair<long long, RefRow> > ref =
-                refFilter(pairs, hamLo, hamHi, mseLo, mseHi, breakGroups, remSingles, keep);
+                refFilter(pairs, hamLo, hamHi, mseLo, mseHi, breakGroups, remSingles, keep, withMSD);
             const std::vector<DupeResultRow> got =
-                runShipped(pairs, hamLo, hamHi, mseLo, mseHi, breakGroups, remSingles, keep);
+                runShipped(pairs, hamLo, hamHi, mseLo, mseHi, breakGroups, remSingles, keep, withMSD);
 
             cases++;
             totalRows += (int)ref.size();
@@ -310,6 +324,57 @@ int main() {
     check(nonEmpty > cases / 2, "most cases actually produce a filtered list");
     check(totalRows > 2000, "enough rows compared to be worth something");
 
+    // a deleted entry still links its group but is not listed: A~B and B~C with B deleted give {A, C}
+    {
+        std::vector<DupePairRec> pairs;
+        DupePairRec a = {2, 1, 1, 2500}; pairs.push_back(a);
+        DupePairRec b = {3, 2, 1, 2500}; pairs.push_back(b);
+        const std::vector<unsigned char> keep = {1, 1, 1 | 2, 1};
+        const std::vector<DupeResultRow> got = runShipped(pairs, 0, 12, 0, 400, 0, 1, keep, 0);
+        bool ok = got.size()==2 && got[0].imgIndex==1 && got[1].imgIndex==3 && got[0].groupRoot==1 && got[1].groupRoot==1;
+        check(ok, "a deleted image links its group but is not listed: {A, C}");
+        const std::vector<unsigned char> keep2 = {1, 1, 1, 1 | 2};
+        const std::vector<DupeResultRow> got2 = runShipped(pairs, 0, 12, 0, 400, 0, 1, keep2, 0);
+        check(got2.size()==2 && got2[0].imgIndex==1 && got2[1].imgIndex==2, "deleting C instead leaves {A, B}");
+        DupePairRec c = {4, 3, 1, 2500};
+        std::vector<DupePairRec> one = {c};
+        const std::vector<unsigned char> keep3 = {1, 1, 1, 1, 1 | 2};
+        check(runShipped(one, 0, 12, 0, 400, 0, 1, keep3, 0).empty(), "a pair whose other image was deleted is a single, hidden as one");
+    }
+
+    // unscored leading pairs must not switch the MSD bounds off for the rest of the list
+    {
+        std::vector<DupePairRec> pairs;
+        DupePairRec a = {2, 1, 1, 2500}; pairs.push_back(a);
+        DupePairRec b = {4, 3, 1, 2500}; pairs.push_back(b);
+        DupePairRec c = {6, 5, 1, 300};  pairs.push_back(c);
+        DupePairRec d = {8, 7, 1, 30};   pairs.push_back(d);
+        DupePairRec e = {10, 9, 1, 40};  pairs.push_back(e);
+        DupePairRec f = {12, 11, 1, 50}; pairs.push_back(f);
+        DupePairRec g = {14, 13, 1, 60}; pairs.push_back(g);
+        DupePairRec h = {16, 15, 1, 70}; pairs.push_back(h);   // two scored pairs in the first half
+        const std::vector<unsigned char> none;
+        const std::vector<DupeResultRow> got = runShipped(pairs, 0, 12, 0, 100, 0, 1, none, 1);
+        bool has5 = false, has7 = false, has1 = false;
+        for (const DupeResultRow &r : got) { has5 |= (r.imgIndex==5); has7 |= (r.imgIndex==7); has1 |= (r.imgIndex==1); }
+        check(!has5 && !has1 && has7, "unscored leading pairs leave the MSD bounds on: 300 and 2500 out, 30 in");
+    }
+
+    // the search's own MSD threshold holds whenever the sweep computed MSD, however few pairs it scored
+    {
+        const std::vector<unsigned char> none;
+        const std::vector<DupePairRec> one = {{2, 1, 1, 900}};
+        check(runShipped(one, 0, 12, 0, 300, 0, 0, none, 1).empty(), "a single pair at MSD 900 is filtered out by a threshold of 300");
+        check(runShipped(one, 0, 12, 0, 300, 0, 0, none, 0).size()==2, "and listed when the sweep computed no MSD");
+        const std::vector<DupePairRec> unscored = {{2, 1, 1, 2500}, {4, 3, 1, 2500}, {6, 5, 1, 2500}};
+        check(runShipped(unscored, 0, 12, 0, 300, 0, 0, none, 1).empty(), "pairs without a fingerprint fail the MSD bounds even when none is scored");
+        dupesPairsList = one;
+        dupesPairsMSD = 1;
+        const int before = dupesHaveMSD();
+        dupesClearPairs();
+        check(before==1 && dupesHaveMSD()==0, "dupesHaveMSD() follows the sweep, and dupesClearPairs() resets it");
+    }
+
     // the mutation check: a union-find that does not force the smaller index to be the
     // root still groups correctly but labels the groups differently, and the oracle has
     // to notice. Done by hand rather than by sed because it is a semantic change.
@@ -318,10 +383,21 @@ int main() {
         DupePairRec a = {5, 9, 1, 2500}; pairs.push_back(a);
         DupePairRec b = {9, 2, 1, 2500}; pairs.push_back(b);
         const std::vector<unsigned char> none;
-        const std::vector<std::pair<long long, RefRow> > ref = refFilter(pairs, 0, 12, 0, 2500, 0, 0, none);
-        const std::vector<DupeResultRow> got = runShipped(pairs, 0, 12, 0, 2500, 0, 0, none);
+        const std::vector<std::pair<long long, RefRow> > ref = refFilter(pairs, 0, 12, 0, 2500, 0, 0, none, false);
+        const std::vector<DupeResultRow> got = runShipped(pairs, 0, 12, 0, 2500, 0, 0, none, 0);
         check(sameResult(ref, got, why), "A~B then B~C makes ONE group of three");
         check(got.size()==3 && got[0].groupRoot==2, "and its ID is the smallest image index");
+    }
+
+    // Lower 5 / Upper 2 filters 2..5, as the AHK did
+    {
+        const std::vector<DupePairRec> pairs = makePairs(4242, 20, true);
+        const std::vector<unsigned char> none;
+        const std::vector<DupeResultRow> fwd = runShipped(pairs, 2, 5, 0, 2500, 0, 0, none, 1);
+        const std::vector<DupeResultRow> rev = runShipped(pairs, 5, 2, 2500, 0, 0, 0, none, 1);
+        check(!fwd.empty() && fwd.size()==rev.size() &&
+              memcmp(fwd.data(), rev.data(), fwd.size()*sizeof(DupeResultRow))==0,
+              "reversed bounds (Lower 5, Upper 2) give the 2..5 list");
     }
 
     // re-filtering must be repeatable: the same bounds twice give the same list, and a
@@ -329,14 +405,88 @@ int main() {
     {
         const std::vector<DupePairRec> pairs = makePairs(777, 20, true);
         const std::vector<unsigned char> none;
-        const std::vector<DupeResultRow> wide = runShipped(pairs, 0, 12, 0, 2500, 0, 0, none);
-        const std::vector<DupeResultRow> again = runShipped(pairs, 0, 12, 0, 2500, 0, 0, none);
-        const std::vector<DupeResultRow> tight = runShipped(pairs, 0, 2, 0, 2500, 0, 0, none);
+        const std::vector<DupeResultRow> wide = runShipped(pairs, 0, 12, 0, 2500, 0, 0, none, 1);
+        const std::vector<DupeResultRow> again = runShipped(pairs, 0, 12, 0, 2500, 0, 0, none, 1);
+        const std::vector<DupeResultRow> tight = runShipped(pairs, 0, 2, 0, 2500, 0, 0, none, 1);
         check(wide.size()==again.size() &&
               (wide.empty() || memcmp(wide.data(), again.data(), wide.size()*sizeof(DupeResultRow))==0),
               "the same thresholds twice give byte-identical results");
         check(tight.size() <= wide.size(), "a narrower threshold cannot add rows");
         check(dupesPairsList.size()==pairs.size(), "the pair list survives being filtered");
+    }
+
+    // S2 + S9 + S11 regressions
+    {
+        // S9: id == UINT_MAX must not wrap maxId+1 or infinite-loop, and must restore saved pairs
+        dupesClearPairs();
+        const std::vector<DupePairRec> saved = {{2, 1, 0, 2500}, {3, 2, 1, 2500}};
+        dupesSavedPairs = saved;
+        dupesSavedMSD = 1;
+        dupesHasSavedPairs = true;
+        dupesPairsList = {{0xFFFFFFFFu, 1, 0, 2500}};
+        dupesPairsMSD = 0;
+        const UINT gotWrap = dupesApplyFilter(0, 12, 0, 400, 0, 0, NULL, 0);
+        check(gotWrap == 0 && dupesFilterRowCount() == 0 &&
+              dupesPairsList.size() == 2 && dupesHaveMSD() == 1 && !dupesHasSavedPairs,
+              "S9: UINT_MAX image ID fails cleanly and restores saved pairs");
+
+        // S11: a failed second search leaving 1 surviving row must clear dupesFilterRows on restore
+        dupesClearPairs();
+        dupesSavedPairs = saved;
+        dupesSavedMSD = 1;
+        dupesHasSavedPairs = true;
+        dupesPairsList = {{2, 1, 0, 2500}};
+        dupesPairsMSD = 0;
+        const unsigned char keepDel[3] = {1, 1, 1 | 2};   // image 2 deleted -> 1 surviving row
+        const UINT gotOne = dupesApplyFilter(0, 12, 0, 400, 0, 0, keepDel, 3);
+        check(gotOne == 0 && dupesFilterRowCount() == 0 &&
+              dupesPairsList.size() == 2 && dupesHaveMSD() == 1 && !dupesHasSavedPairs,
+              "S11: 1-row failed search clears dupesFilterRows when restoring saved pairs");
+
+        // S2: BreakDupesGroups=1 lexicographic tag ordering ("10z" < "2z" and "10z" < "1z")
+        dupesClearPairs();
+        const std::vector<DupePairRec> tagOrder = {
+            {2, 1, 1, 2500}, {3, 1, 10, 2500}, {4, 1, 2, 2500}, {5, 1, 11, 2500}
+        };
+        const std::vector<unsigned char> none;
+        const std::vector<std::pair<long long, RefRow> > refTag =
+            refFilter(tagOrder, 0, 12, 0, 2500, /*breakGroups*/ 1, 0, none, false);
+        const std::vector<DupeResultRow> gotTag =
+            runShipped(tagOrder, 0, 12, 0, 2500, /*breakGroups*/ 1, 0, none, 0);
+        check(sameResult(refTag, gotTag, why),
+              "S2: integer sort preserves BreakDupesGroups lex tag order (10z < 1z < 2z)");
+
+        // O4: BreakDupesGroups=0 counting-bucket scatter with high idBase, stale maxId hint,
+        // deleted entries, and remSingles=0/1/2; BreakDupesGroups=1 with tags > 64 and <= 64.
+        dupesClearPairs();
+        const std::vector<DupePairRec> hiBase = {
+            {100005, 100001, 2, 2500}, {100009, 100005, 1, 2500},
+            {100020, 100012, 3, 2500}, {100030, 100025, 0, 2500}
+        };
+        std::vector<unsigned char> hiKeep(100031, 1);
+        hiKeep[100005] |= 2;   // deleted bridge inside {100001, 100005, 100009}
+        hiKeep[100020] |= 2;   // leaves {100012} as a singleton
+        dupesPairsMaxId = 5;   // intentionally stale hint to verify dynamic growth
+        dupesPairsMaxIdCount = hiBase.size();
+        bool o4Ok = true;
+        for (int rem = 0; rem <= 2; rem++)
+        {
+            const auto r0 = refFilter(hiBase, 0, 12, 0, 2500, 0, rem, hiKeep, false);
+            const auto g0 = runShipped(hiBase, 0, 12, 0, 2500, 0, rem, hiKeep, 0);
+            if (!sameResult(r0, g0, why)) o4Ok = false;
+        }
+        check(o4Ok, "O4: BreakDupesGroups=0 scatter handles high idBase, stale hint, deleted bridge");
+
+        dupesClearPairs();
+        const std::vector<DupePairRec> bigTags = {
+            {2, 1, 9, 2500}, {3, 1, 70, 2500}, {4, 1, 100, 2500}, {5, 1, 64, 2500}, {6, 1, 65, 2500}
+        };
+        const auto refBig0 = refFilter(bigTags, 0, 120, 0, 2500, 1, 0, none, false);
+        const auto gotBig0 = runShipped(bigTags, 0, 120, 0, 2500, 1, 0, none, 0);
+        const auto refBig2 = refFilter(bigTags, 0, 120, 0, 2500, 1, 2, none, false);
+        const auto gotBig2 = runShipped(bigTags, 0, 120, 0, 2500, 1, 2, none, 0);
+        check(sameResult(refBig0, gotBig0, why) && sameResult(refBig2, gotBig2, why),
+              "O4: BreakDupesGroups=1 LUT + fallback (>64) matches at remSingles=0 and 2");
     }
 
     printf("\n  %s\n", failures ? "FILTER ORACLE FAILED" : "filter oracle passed");

@@ -35,7 +35,7 @@ CREATE TABLE images (imgidu NUMERIC PRIMARY KEY NOT NULL, imgfile TEXT COLLATE N
  fmodified INT, fcreated INT, imgwidth INT, imgheight INT, imgframes INT, imgdpi INT,
  imgpixfmt TEXT COLLATE NOCASE, imgmedian FLOAT, imgavg FLOAT, imghpeak FLOAT, imghlow FLOAT,
  imghmode FLOAT, imghrms FLOAT, imghminu FLOAT, imghrange FLOAT,
- dHash TEXT, pHash TEXT, lHash TEXT, isDeleted INT DEFAULT 0, UNIQUE (fullPath));
+ dHash TEXT, pHash TEXT, wHash TEXT, d2Hash TEXT, isDeleted INT DEFAULT 0, UNIQUE (fullPath));
 CREATE TABLE imagesPixels (imgidu INTEGER PRIMARY KEY NOT NULL, small BLOB, big BLOB,
  smallH BLOB, bigH BLOB);
 CREATE TABLE settings (paramz TEXT COLLATE NOCASE NOT NULL ON CONFLICT REPLACE,

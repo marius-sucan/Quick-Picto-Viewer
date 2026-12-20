@@ -47,14 +47,12 @@ typedef unsigned long long UINT64;
 typedef long long          INT64;
 typedef int                INT;
 typedef int                LONG;      // Windows LONG is 32-bit; "long" here is 64-bit
-typedef void*              HWND;
-typedef const wchar_t*     LPCWSTR;
 #define DLL_API extern "C"
 #define DLL_CALLCONV
 #define QPV_FORCEINLINE inline __attribute__((always_inline))
 
 __attribute__((unused)) static void fnOutputDebug(std::string) {}
-static void SetWindowText(HWND, LPCWSTR) {}
+#define QPV_DBG(...) fnOutputDebug(__VA_ARGS__)
 
 #include "header_extract.h"    // verbatim from dupes-search.h
 
@@ -217,7 +215,7 @@ static void feedCase(const BenchCase &K) {
                blob[i] = (wchar_t)(161 + src[i]);
         }
 
-        dupesScanFeed(first, count, &K.hashes[first], NULL, &K.ids[first],
+        dupesScanFeed(first, count, &K.hashes[first], NULL, NULL, &K.ids[first],
                       K.doMSD ? blob.data() : NULL);
     }
 }

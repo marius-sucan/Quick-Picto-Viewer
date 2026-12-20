@@ -27,7 +27,7 @@
 
 #include "shim/gdip-env.h"
 
-// sliced out of ../thumbs-pool.h by run-tests.sh
+// sliced out of ../lib/thumbs-pool.h by run-tests.sh
 #include "calc_dims.part"
 #include "gdip_loader.part"
 
@@ -150,6 +150,23 @@ int main() {
         meta = TpSrcMeta();
         out = tpGDIPload(L"C:\\p\\dpi.emf", 250, 250, 0, 6, srcW, srcH, &meta);
         check(meta.dpi==150, "a real one is rounded, not truncated");
+        if (out!=NULL) Gdiplus::DllExports::GdipDisposeImage(out);
+    }
+
+    // ---- colour management -----------------------------------------------------------------
+    printf("  colour management\n");
+    {
+        gShimReset();
+        int srcW = 0, srcH = 0;
+        Gdiplus::GpBitmap *out = tpGDIPload(L"C:\\p\\photo.gif", 250, 250, 0, 6, srcW, srcH, NULL);
+        check(out!=NULL && gShimOpenedICM==0, "left out by default, as the collection pool calls it");
+        if (out!=NULL) Gdiplus::DllExports::GdipDisposeImage(out);
+
+        gShimReset();
+        out = tpGDIPload(L"C:\\p\\photo.gif", 250, 250, 0, 6, srcW, srcH, NULL, 1);
+        check(out!=NULL && gShimOpenedICM==1 && gShimCreatedFromFile==1,
+              "useICM=1 opens through GdipCreateBitmapFromFileICM(), once");
+        check(gShimLiveCount()==1, "and lets go of the file just the same");
         if (out!=NULL) Gdiplus::DllExports::GdipDisposeImage(out);
     }
 
