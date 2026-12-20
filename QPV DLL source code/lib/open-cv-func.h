@@ -252,6 +252,7 @@ static struct HugeBlurJob {
     int byColumns = 0;                     // the lines of tiles run down the columns
     int modus = 0, kx = 0, ky = 0, avg = 0, circle = 0, premultiply = 0;
     int cellX = 1, cellY = 1;              // the cells of the Gaussian's reduced copy, 1 x 1 for none
+    const char *stage = "";                // the step a tile has reached, for the debug log
     unsigned int seed = 0;
     int opacity = 0, blendMode = 0, flipLayers = 0, keepAlpha = 0, linearGamma = 0;
     int fx = 0, invertColors = 0, altSat = 0, saturation = 0, altBright = 0, brightness = 0, contrast = 0, hue = 0, noClamping = 0;
@@ -497,23 +498,29 @@ static void hugeBlurMedianBands(cv::Mat &image, const int ksize) {
     const int S = 512/image.channels();
     const int stripes = (image.cols + S - 1)/S;
     const int bands = max(1, min(stripes, omp_get_max_threads()));
+    QPV_DBG("hugeBlurMedianBands: window " + std::to_string(image.cols) + " x " + std::to_string(image.rows) + " | channels = " + std::to_string(image.channels()) + " | kernel = " + std::to_string(ksize) + " | stripes = " + std::to_string(stripes) + " | bands = " + std::to_string(bands) + " | threads = " + std::to_string(omp_get_max_threads()));
     cv::Mat out(image.size(), image.type());
     std::atomic<int> failed(0);
     #pragma omp parallel for schedule(dynamic, 1)
     for (int b = 0; b < bands; b++)
     {
+        const int x0 = min(image.cols, (int)((INT64)stripes*b/bands)*S);
+        const int x1 = min(image.cols, (int)((INT64)stripes*(b + 1)/bands)*S);
+        const int a = (x0 - r>0) ? ((x0 - r)/S)*S : 0;
+        const int e = min(image.cols, x1 + r);
         try
         {
-            const int x0 = min(image.cols, (int)((INT64)stripes*b/bands)*S);
-            const int x1 = min(image.cols, (int)((INT64)stripes*(b + 1)/bands)*S);
-            const int a = (x0 - r>0) ? ((x0 - r)/S)*S : 0;
-            const int e = min(image.cols, x1 + r);
             cv::Mat dst;
             cv::medianBlur(image(cv::Rect(a, 0, e - a, image.rows)), dst, ksize);
             dst(cv::Rect(x0 - a, 0, x1 - x0, image.rows)).copyTo(out(cv::Rect(x0, 0, x1 - x0, image.rows)));
+        } catch (const std::exception &ex)
+        {
+            failed = 1;
+            QPV_DBG("hugeBlurMedianBands: band " + std::to_string(b) + " (columns " + std::to_string(x0) + "-" + std::to_string(x1) + ", read " + std::to_string(a) + "-" + std::to_string(e) + ") failed: " + ex.what());
         } catch (...)
         {
             failed = 1;
+            QPV_DBG("hugeBlurMedianBands: band " + std::to_string(b) + " (columns " + std::to_string(x0) + "-" + std::to_string(x1) + ", read " + std::to_string(a) + "-" + std::to_string(e) + ") failed: unknown exception");
         }
     }
     if (failed==1)
@@ -524,6 +531,7 @@ static void hugeBlurMedianBands(cv::Mat &image, const int ksize) {
 static void hugeBlurFilter(HugeBlurJob &j, const int wx0, const int wy0, const int ww, const int wh, const int cx, const int cy, const int cw, const int ch) {
     unsigned char *win = j.window.data();
     const INT64 stride = (INT64)ww * j.winBpc;
+    QPV_DBG("hugeBlurFilter: " + std::string((j.modus==8) ? "dissolve" : (j.cellX*j.cellY>1) ? "reduced copy" : (j.modus==3) ? "median bands" : "OpenCV") + " | window " + std::to_string(ww) + " x " + std::to_string(wh) + " | premultiply = " + std::to_string(j.premultiply));
     if (j.modus==8)
     {
        if (dissolveBitmapSeeded((int*)win, (int*)j.window2.data(), ww, wh, j.kx, j.ky, j.seed, wx0, wy0)!=1)
@@ -579,6 +587,7 @@ static void hugeBlurWriteBack(const HugeBlurJob &j, const int tx0, const int ty0
 }
 
 static void hugeBlurTile(HugeBlurJob &j) {
+    j.stage = "buffers";
     if (j.window.empty())
     {
        INT64 s[5];
@@ -604,6 +613,7 @@ static void hugeBlurTile(HugeBlurJob &j) {
     const int wy1 = min(j.h, ty1 + j.hy);
     const INT64 winStride = (INT64)(wx1 - wx0) * j.winBpc;
     const INT64 lineStride = (INT64)((j.byColumns==1) ? j.hx : j.x2 - j.x1) * j.bpc;
+    QPV_DBG("hugeBlurTile " + std::to_string(j.next) + ": tile " + std::to_string(tx0) + "," + std::to_string(ty0) + " - " + std::to_string(tx1) + "," + std::to_string(ty1) + " | window " + std::to_string(wx0) + "," + std::to_string(wy0) + " - " + std::to_string(wx1) + "," + std::to_string(wy1) + " | line " + std::to_string(line) + " | step " + std::to_string(step));
 
     // the side is at least the halo: a window reaches only into the previous tile and the previous line
     HugeBlurRect carry[2];
@@ -616,10 +626,12 @@ static void hugeBlurTile(HugeBlurJob &j) {
                                      : HugeBlurRect{j.stepCarry.data(), (INT64)j.hx * j.bpc, tx0 - j.hx, ty0, j.hx, ty1 - ty0};
 
     unsigned char *win = j.window.data();
+    j.stage = "gather";
     #pragma omp parallel for schedule(static)
     for (int y = wy0; y < wy1; y++)
         hugeBlurGatherRow(j, carry, n, y, wx0, wx1, win + (INT64)(y - wy0) * winStride);
 
+    j.stage = "carries";
     if (line<lines - 1)
     {
        if (step>0)
@@ -640,7 +652,9 @@ static void hugeBlurTile(HugeBlurJob &j) {
           hugeBlurCopyRect(j.stepCarry.data(), (INT64)j.hx * j.bpc, j.bits + (INT64)ty0 * j.stride + (INT64)(tx1 - j.hx) * j.bpc, j.stride, (INT64)j.hx * j.bpc, ty1 - ty0);
     }
 
+    j.stage = "filter";
     hugeBlurFilter(j, wx0, wy0, wx1 - wx0, wy1 - wy0, tx0 - wx0, ty0 - wy0, tx1 - tx0, ty1 - ty0);
+    j.stage = "write-back";
     hugeBlurWriteBack(j, tx0, ty0, tx1, ty1, wx0, wy0, winStride);
     if (step==steps - 1 && line<lines - 1)
        hugeBlurCommitPending(j, lineStride);
@@ -661,7 +675,10 @@ DLL_API int DLL_CALLCONV BlurHugeBitmapBegin(unsigned char *imageData, int w, in
     x2 = min(w, x2);
     y2 = min(h, y2);
     if (imageData==NULL || (bpp!=24 && bpp!=32) || x1>=x2 || y1>=y2 || modus<0 || modus>8 || intensityX<0 || intensityY<0 || tileSide<1)
+    {
+       QPV_DBG("BlurHugeBitmapBegin: refused | bpp = " + std::to_string(bpp) + " | box = " + std::to_string(x1) + "," + std::to_string(y1) + " - " + std::to_string(x2) + "," + std::to_string(y2) + " | modus = " + std::to_string(modus) + " | intensities = " + std::to_string(intensityX) + " x " + std::to_string(intensityY) + " | tile side = " + std::to_string(tileSide));
        return 0;
+    }
 
     HugeBlurJob &j = hugeBlur;
     j.kx = intensityX;
@@ -762,7 +779,7 @@ DLL_API int DLL_CALLCONV BlurHugeBitmapBegin(unsigned char *imageData, int w, in
        info[3] = j.hy;
     }
 
-    QPV_DBG("BlurHugeBitmapBegin: tiles = " + std::to_string(j.tilesX) + " x " + std::to_string(j.tilesY) + " | side = " + std::to_string(j.side) + " | halo = " + std::to_string(j.hx) + " x " + std::to_string(j.hy) + " | by columns = " + std::to_string(j.byColumns) + " | premultiply = " + std::to_string(j.premultiply));
+    QPV_DBG("BlurHugeBitmapBegin: tiles = " + std::to_string(j.tilesX) + " x " + std::to_string(j.tilesY) + " | side = " + std::to_string(j.side) + " | halo = " + std::to_string(j.hx) + " x " + std::to_string(j.hy) + " | by columns = " + std::to_string(j.byColumns) + " | premultiply = " + std::to_string(j.premultiply) + " | modus = " + std::to_string(modus) + " | kernel = " + std::to_string(j.kx) + " x " + std::to_string(j.ky) + " (median " + std::to_string(j.avg) + ") | cells = " + std::to_string(j.cellX) + " x " + std::to_string(j.cellY) + " | bpp = " + std::to_string(bpp) + " | box = " + std::to_string(x1) + "," + std::to_string(y1) + " - " + std::to_string(x2) + "," + std::to_string(y2) + " | image = " + std::to_string(w) + " x " + std::to_string(h) + " | bytes = " + std::to_string((info!=NULL) ? info[0] : 0) + " | threads = " + std::to_string(omp_get_max_threads()));
     return j.tilesX * j.tilesY;
 }
 
@@ -770,16 +787,26 @@ DLL_API int DLL_CALLCONV BlurHugeBitmapBegin(unsigned char *imageData, int w, in
 DLL_API int DLL_CALLCONV BlurHugeBitmapTile(int index) {
     HugeBlurJob &j = hugeBlur;
     if (j.bits==NULL || index!=j.next || index>=j.tilesX * j.tilesY)
+    {
+       QPV_DBG("BlurHugeBitmapTile " + std::to_string(index) + ": out of turn | next = " + std::to_string(j.next) + " | tiles = " + std::to_string(j.tilesX * j.tilesY));
        return -1;
+    }
 
+    const auto started = std::chrono::steady_clock::now();
     try
     {
        hugeBlurTile(j);
+    } catch (const std::exception &e)
+    {
+       QPV_DBG("BlurHugeBitmapTile " + std::to_string(index) + " failed at " + j.stage + ": " + e.what());
+       return 0;
     } catch (...)
     {
+       QPV_DBG("BlurHugeBitmapTile " + std::to_string(index) + " failed at " + j.stage + ": unknown exception");
        return 0;
     }
 
+    QPV_DBG("BlurHugeBitmapTile " + std::to_string(index) + " done in " + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count()) + " ms");
     j.next++;
     return 1;
 }

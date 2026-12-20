@@ -23268,8 +23268,12 @@ HugeImagesApplyBlurFilters() {
       done := 0
       Loop, % tiles
       {
-         If (DllCall("qpvmain.dll\BlurHugeBitmapTile", "int", A_Index - 1)!=1)
+         tileResult := DllCall("qpvmain.dll\BlurHugeBitmapTile", "int", A_Index - 1)
+         If (tileResult!=1)
+         {
+            fnOutputDebug(A_ThisFunc "(): tile " (A_Index - 1) " / " tiles " returned " tileResult)
             Break
+         }
 
          done++
          If (A_TickCount - prevMSGdisplay>450)
