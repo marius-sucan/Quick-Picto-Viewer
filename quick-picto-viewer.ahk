@@ -53919,7 +53919,7 @@ PanelFillSelectedArea(dummy:=0, which:=0) {
     GuiAddColor("x+5 hp w" sml, "FillArea2ndColor")
     GuiAddSlider("FillArea2ndOpacity", 1,255, 255, "Opacity", "updateUIfillPanel", 1, "x+5 w" wml " hp")
     GuiAddSlider("FillAreaGradientAngle", -180,180, "0f", "Angle: $€°", "updateUIfillPanel", 2, "xs y+15 w" slideWid " h" ha)
-    GuiAddDropDownList("xp yp wp AltSubmit gupdateUIfillPanel Choose" FillAreaWelcomePattern " vFillAreaWelcomePattern", "Horizontal lines|Random squares|Random circles|Corner anchored circles|Vertical lines|Randomly anchored circles|Maurer rose|Truchet arcs|Isometric cubes|Op-art checkerboard|Halftone dots|Phyllotaxis|Spirograph|Harmonograph|Moiré rings|Mondrian grid|Fractal tree|Kaleidoscope|Constellations|Sunburst rays|Memphis confetti|Circuit traces|Stacked ridgelines", "Pattern generator type")
+    GuiAddDropDownList("xp yp wp AltSubmit gupdateUIfillPanel Choose" FillAreaWelcomePattern " vFillAreaWelcomePattern", "Horizontal lines|Random squares|Random circles|Corner anchored circles|Vertical lines|Randomly anchored circles|Maurer rose|Truchet arcs|Isometric cubes|Op-art checkerboard|Halftone dots|Phyllotaxis|Spirograph|Seigaiha waves|Moiré rings|Mondrian grid|Fractal tree|Kaleidoscope|Constellations|Sunburst rays|Memphis confetti|Circuit traces|Stacked ridgelines", "Pattern generator type")
     GuiAddSlider("FillAreaGradientScale", 1,300, 100, "Scale: $€%", "updateUIfillPanel", 1, "x+5 wp h" ha)
     GuiAddSlider("FillAreaGradientPosA", 0,200, 0, "Position A", "updateUIfillPanel", 3, "xs y+15 wp hp")
     GuiAddSlider("FillAreaGradientPosB", 0,200, 200, "Position B", "updateUIfillPanel", 3, "x+5 wp hp")
@@ -76924,7 +76924,7 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
     ; ToolTip, % modelu "|" moduz "|" iterations , , , 2
     kimgSelW := max(ImgSelX1, ImgSelX2) - min(ImgSelX1, ImgSelX2)
     kimgSelH := max(ImgSelY1, ImgSelY2) - min(ImgSelY1, ImgSelY2)
-    bgrKey := (modelu=24) ? FillArea2ndColor : ""     ; the ridgelines mix their bands with the second colour
+    bgrKey := (modelu=15 || modelu=24) ? FillArea2ndColor : ""     ; seigaiha and the ridgelines mix their fills with the second colour
     thisState := "a" kimgSelW kimgSelH AnyWindowOpen VPselRotation FillAreaInverted FillAreaWelcomePattern modelu iterations moduz sweepRand minX minY startMode previewMode usePrevious bgrKey
     If (thisState=prevState && previewMode=1 && validBMP(prevBMPu))
        Return trGdip_CloneBitmap(A_ThisFunc, prevBMPu)
@@ -77068,7 +77068,7 @@ coredrawWelcomeImg(modelu, iterations, moduz, sweepRand, mainWidth, mainHeight, 
     Else If (modelu=14)
        welcomePatternSpirograph(G, p)
     Else If (modelu=15)
-       welcomePatternHarmonograph(G, p)
+       welcomePatternSeigaiha(G, p)
     Else If (modelu=16)
        welcomePatternMoire(G, p)
     Else If (modelu=17)
@@ -77719,42 +77719,60 @@ welcomePatternSpirograph(G, p) {
    }
 }
 
-welcomePatternHarmonograph(G, p) {
-   Static ratios := [[1, 1], [1, 2], [2, 3], [3, 4], [1, 3], [2, 5], [3, 5], [4, 5], [1, 4], [3, 2]]
-   Random, curves, 1, 2
-   cycles := welcomeKnob(p, 1, 20.0, 32.0, 6.0, 64.0)
-   pick := ratios[welcomeKnob(p, 2, 1, 10)]
-   detune := welcomeKnob(p, 3, 0.0, 0.03, 0.0, 0.08)
-   steps := Min(Round(cycles * 100), 6000)
-   Loop, % curves
+welcomePatternSeigaiha(G, p) {
+   r := (p.w + p.h) / welcomeKnob(p, 1, 12.0, 40.0, 6.0, 64.0)
+   style := welcomeKnob(p, 2, 1, 4)
+   rings := welcomeKnob(p, 3, 3, 5, 2, 9)
+   Random, k, 1, 3
+   ox := p.x0 - r * welcomeRand(1, 3)
+   rows := Ceil(2 * (p.y1 - p.y0) / r) + 3
+   lw := r / rings * 0.1    ; half the line width of the outlined styles
+   pPath := Gdip_CreatePath()
+   Loop, % rows
    {
-      fq := []
-      ph := []
-      Loop, 4
+      ; the next rows hide the lower half of each scale; the alternate fill mode turns nested pies into bands
+      i := A_Index
+      cy := p.y0 + (i - 2) * r/2
+      depth := 0.15 + 0.3 * i/rows
+      brushes := []
+      cx := ox + (i & 1) * r
+      While (cx - r<p.x1)
       {
-         Random, f, 1, 4
-         If (A_Index=1 || A_Index=3)
-            f := pick[(A_Index + 1)//2]
-         fq.Push(f + detune * welcomeRand(-1, 1))
-         ph.Push(welcomeRand(0, 6.28))
+         c := Mod(k + Floor(i*3/rows) - 1, 3) + 1
+         If (style=2 || style=4)
+            Random, c, 1, 3
+         If !brushes[c]
+         {
+            pBrush := Gdip_BrushCreateSolid("0xFF" MixRGBcolrs(p.palette[c], p.bgr, depth))
+            If (style>2)
+               zBrush := welcomePatternBrush(p, c, 3)
+            Else
+               zBrush := Gdip_BrushCreateSolid("0xFF" MixRGBcolrs(p.palette[c], p.bgr, depth * 0.4))
+            brushes[c] := [pBrush, zBrush]
+         }
+         Gdip_FillPie(G, brushes[c, 1], cx - r, cy - r, 2*r, 2*r, 175, 190)
+         Gdip_ResetPath(pPath)
+         Loop, % rings
+         {
+            rj := r * (rings - A_Index + 1) / rings
+            If (style>2)
+            {
+               Gdip_AddPathPie(pPath, cx - rj - lw, cy - rj - lw, 2*(rj + lw), 2*(rj + lw), 175, 190)
+               Gdip_AddPathPie(pPath, cx - rj + lw, cy - rj + lw, 2*(rj - lw), 2*(rj - lw), 175, 190)
+            } Else If (A_Index>1)
+               Gdip_AddPathPie(pPath, cx - rj, cy - rj, 2*rj, 2*rj, 175, 190)
+         }
+         Gdip_FillPath(G, brushes[c, 2], pPath)
+         cx += 2*r
       }
-      ax1 := p.w * welcomeRand(0.15, 0.3)
-      ax2 := p.w * welcomeRand(0.08, 0.2)
-      ay1 := p.h * welcomeRand(0.15, 0.3)
-      ay2 := p.h * welcomeRand(0.08, 0.2)
-      tEnd := 6.2831853 * cycles
-      damp := 2.5 / tEnd
-      pts := []
-      Loop, % steps
+
+      For c, pair in brushes
       {
-         t := (A_Index - 1) * tEnd / steps
-         e := Exp(-damp * t)
-         pts.Push(p.cx + e*(ax1*Sin(fq[1]*t + ph[1]) + ax2*Sin(fq[2]*t + ph[2])), p.cy + e*(ay1*Sin(fq[3]*t + ph[3]) + ay2*Sin(fq[4]*t + ph[4])))
+         Gdip_DeleteBrush(pair[1])
+         Gdip_DeleteBrush(pair[2])
       }
-      pPen := welcomePatternPen(p, A_Index, p.u * welcomeRand(0.9, 1.5), 3)
-      Gdip_DrawLines(G, pPen, pts)
-      Gdip_DeletePen(pPen)
    }
+   Gdip_DeletePath(pPath)
 }
 
 welcomePatternMoire(G, p) {
