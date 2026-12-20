@@ -216,7 +216,7 @@ Global previnnerSelectionCavityX := 0, previnnerSelectionCavityY := 0, prevNameS
    , lastInfoBoxZeitToggle := 1, prevHistoBoxString := "", menuHotkeys, lastMenuZeit := 1, viewportPDFbookMarks := []
    , userExtractFramesFmt := 3, maxMultiPagesAllowed := 2048, maxMemLimitMultiPage := 2198765648, alphaMaskCoffsetX := 0
    , userImgClrMtrxBrightness, userImgClrMtrxContrast, userImgClrMtrxSaturation, userImgVPthreshold, userImgVPgammaLevel
-   , tabzDarkModus := 0, maxRecentOpenedFolders := 6, UIuserToneMapParamA := 210, UIuserToneMapParamB := 160
+   , maxRecentOpenedFolders := 6, UIuserToneMapParamA := 210, UIuserToneMapParamB := 160
    , userImgChannelRlvl, userImgChannelGlvl, userImgChannelBlvl, userImgChannelAlvl, prevAlphaMaskCoordsPreview := []
    , sillySeparator :=  "▪", menuCustomNames := new hashtable(), clrGradientCoffX := 0, clrGradientCoffY := 0
    , userBlendModesList := "Darken*|Multiply*|Linear burn*|Colour burn|Lighten*|Screen*|Linear dodge* [Add]|Hard light|Soft light|Overlay|Hard mix*|Linear light|Colour dodge|Vivid light|Average*|Divide|Exclusion*|Difference*|Subtract|Luminosity|Ghosting|Inverted difference*|Clip to alpha*|Replace*|Behind*"
@@ -29030,7 +29030,7 @@ repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:=
     {
        setDarkWinAttribs(hwndGUI)
        WinGet, strControlList, ControlListHwnd, ahk_id %hwndGUI%
-       Static clrBG := "303030"
+       Static clrBG := "303030", tabPage := 0x2B2B2B, tabLine := 0x303030, tabAccent := 0x1E98A6, tabDimText := 0xA6A6A6, tabHot := 0x292929
        clrTX := SubStr(darkControlColor, 3)
        For strKey, strControlHwnd in StrSplit(strControlList,"`n","`r`n")
        {
@@ -29042,9 +29042,7 @@ repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:=
            If InStr(CtrlClass, "systab")
            {
               doAttachCtlColor := -2
-              GetWinClientSize(w, h, strControlHwnd, 1)
-              WinSet, Region, % "4-5 w" w - 8 " h" h - 25, ahk_id %strControlhwnd%
-              ; ToolTip, % w "|" h "`n" nX "|" nY , , , 2
+              DllCall("qpvmain.dll\qpvDarkTabControl", "UPtr", strControlHwnd, "UInt", darkWindowColor, "UInt", tabPage, "UInt", tabLine, "UInt", tabAccent, "UInt", darkControlColor, "UInt", tabDimText, "UInt", tabHot)
            } Else If InStr(CtrlClass, "progress")
            {
               doAttachCtlColor := -2
@@ -29301,7 +29299,7 @@ PanelSeenStats() {
     }
 
     changeMcursor()
-    Gui, Add, Tab3, %tabzDarkModus% gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Daily|Monthly|Hourly|Options
+    Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Daily|Monthly|Hourly|Options
     Gui, Tab, 1 ; Daily
     GuiAddListView("x+15 y+15 w" lstWid " +LV0x10000 r" uLVr " Grid vLViewMetaD AltSubmit -multi gSeenStatsLVaction", "#|Date|Images|%", "Seen images per day")
     Gui, Tab, 2 ; Monthly
@@ -29349,7 +29347,7 @@ PanelIndexedImagesStats() {
 
     changeMcursor()
     showTOOLtip("Generating image files statistics, please wait")
-    Gui, Add, Tab3, %tabzDarkModus% gBtnTabsInfoUpdate AltSubmit vCurrentPanelTab Choose%thisPanelTab% hwndhCurrTab, Megapixels|Aspect ratios|DPI|Frames|Pixel formats|Histogram
+    Gui, Add, Tab3, gBtnTabsInfoUpdate AltSubmit vCurrentPanelTab Choose%thisPanelTab% hwndhCurrTab, Megapixels|Aspect ratios|DPI|Frames|Pixel formats|Histogram
     Gui, Tab, 1
     GuiAddListView("x+15 y+15 w" lstWid " +LV0x10000 r" uLVr " Grid vLViewMetaD -multi AltSubmit gIndexStatsLVaction", "#|MPx|Images|%", "Megapixels")
     Gui, Tab, 2
@@ -29446,7 +29444,7 @@ PanelIndexedFilesStats() {
     changeMcursor()
     RegAction(0, "uiPreferedFileStats",, 1)
     showTOOLtip("Generating statistics, please wait")
-    Gui, Add, Tab3, %tabzDarkModus% gBtnTabsInfoUpdate AltSubmit vCurrentPanelTab Choose%thisPanelTab% hwndhCurrTab, Days|Months|Years|Sizes|Types
+    Gui, Add, Tab3, gBtnTabsInfoUpdate AltSubmit vCurrentPanelTab Choose%thisPanelTab% hwndhCurrTab, Days|Months|Years|Sizes|Types
     Gui, Tab, 1 ; Daily
     GuiAddListView("x+15 y+15 w" lstWid " +LV0x10000 r" uLVr " Grid vLViewMetaD -multi AltSubmit gIndexStatsLVaction", "#|Date|Images|%", "Files per day")
     Gui, Tab, 2 ; Monthly
@@ -31708,7 +31706,7 @@ PanelImageInfos() {
     }
 
     thisPanelTab := (CurrentPanelTab=1 && thumbsDisplaying=1) ? 2 : clampInRange(CurrentPanelTab, 1, 3)
-    Gui, Add, Tab3, %tabzDarkModus% AltSubmit gBtnTabsInfoUpdate hwndhCurrTab vCurrentPanelTab Choose%thisPanelTab%, General|System|Metadata
+    Gui, Add, Tab3, AltSubmit gBtnTabsInfoUpdate hwndhCurrTab vCurrentPanelTab Choose%thisPanelTab%, General|System|Metadata
     Gui, Tab, 1 
     GuiAddListView("x+15 y+15 w" lstWid " +LV0x10000 r" uLVr " Grid -multi vLViewMetaD", "Property|Data", "General")
     Gui, Tab, 2
@@ -34298,7 +34296,7 @@ PanelEnableFilesFilter(modus:="") {
 
     InitialFilterSettingsPanel(isRebuild ? 3 : 1)
     Gui, SettingsGUIA: +Delimiter`n
-    Gui, Add, Tab3, %tabzDarkModus%, Text`nFile and image
+    Gui, Add, Tab3,, Text`nFile and image
     Gui, Tab, 1
     Gui, Add, Checkbox, x+15 y+15 Section gupdateUIFiltersPanel Checked%userFilterDoString% vuserFilterDoString, Filter files list with given string
     Gui, Add, Text, y+7 w1 h1, String filter
@@ -46506,7 +46504,7 @@ PanelCombineImagesMultipage() {
     thisWid := (PrefsLargeFonts=1) ? 70 : 45
     ml := (PrefsLargeFonts=1) ? 275 : 175
 
-    Gui, Add, Tab3, %tabzDarkModus% gBtnTabsInfoUpdate AltSubmit vCurrentPanelTab Choose%thisPanelTab% hwndhCurrTab, General|PDF options
+    Gui, Add, Tab3, gBtnTabsInfoUpdate AltSubmit vCurrentPanelTab Choose%thisPanelTab% hwndhCurrTab, General|PDF options
     Gui, Tab, 1
     Gui, Add, Text, x+15 y+15 Section, Please choose the multi-page format.`nThe newly created file will contain the selected images.
     Gui, Add, Text, xs y+10 w%ml% +0x200 +hwndhTemp, File format on save:
@@ -47330,7 +47328,7 @@ PanelCreateIMGthumbsSheet() {
     mk := groupDigits(filesElected)
     Global PickuUserThumbsSheetBgrColor
     ReadSettingsThumbsSheetPanel()
-    Gui, Add, Tab3, %tabzDarkModus% AltSubmit gBtnTabsInfoUpdate hwndhCurrTab vCurrentPanelTab, Grid options|Labels
+    Gui, Add, Tab3, AltSubmit gBtnTabsInfoUpdate hwndhCurrTab vCurrentPanelTab, Grid options|Labels
     Gui, Tab, 1
     Gui, Add, Text, x+15 y+15 Section +0x200 w%slideWid2% +hwndhTemp, Grid columns:
     GuiAddEdit("x+10 w70 number -multi limit3 gupdateUIthumbsSheet vEditF1", userThumbsSheetColumns)
@@ -47833,7 +47831,7 @@ PanelBrushTool(dummy:=0, modus:=0) {
     smudgeIntensitySeed(BrushToolType)
     sml := (PrefsLargeFonts=1) ? 30 : 20
     hasa := (PrefsLargeFonts=1) ? 27 : 18
-    Gui, Add, Tab3, %tabzDarkModus% AltSubmit Choose%thisPanelTab% vCurrentPanelTab gBtnTabsInfoUpdate hwndhCurrTab, General|Effects|Randomize|Pen pressure
+    Gui, Add, Tab3, AltSubmit Choose%thisPanelTab% vCurrentPanelTab gBtnTabsInfoUpdate hwndhCurrTab, General|Effects|Randomize|Pen pressure
     Gui, Tab, 1 ; general
     GuiAddDropDownList("x+15 y+15 w" slideWid " Section AltSubmit gupdateUIbrushTool Choose" BrushToolType " vBrushToolType", "Simple solid colour|Soft edges brush|Cloner|Eraser|Effects|Smudge|Pinch|Bulge", "Brush type")
     wo := (PrefsLargeFonts=1) ? slideWid // 2 + 75 : slideWid // 2 + 30
@@ -51019,7 +51017,7 @@ MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
        trGdip_GetImageDimensions(userClipBMPpaste, imgW, imgH)
 
     bonusTabs := (viewportQPVimage.imgHandle) ? "" : "|Alpha mask|Paint alpha mask"
-    Gui, Add, Tab3, %tabzDarkModus% gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Main|Crop|Adjust colours%bonusTabs%
+    Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Main|Crop|Adjust colours%bonusTabs%
     Gui, Tab, 1 ; general
     fr :=  (toolu="transform") ? "Transformed" : "Clipboard"
     Gui, Add, Text, x+15 y+15 Section w%txtWid%, Canvas: %oImgW% x %oImgH% px.`n%fr% object: %imgW% x %imgH% px.
@@ -53108,7 +53106,7 @@ PanelManageVectorShapes() {
     }
 
     thumbSize := (PrefsLargeFonts=1) ? 96 : 64
-    Gui, Add, Tab3, %tabzDarkModus% AltSubmit gBtnTabsInfoUpdate hwndhCurrTab vCurrentPanelTab Choose1, Shapes gallery|Detailed list
+    Gui, Add, Tab3, AltSubmit gBtnTabsInfoUpdate hwndhCurrTab vCurrentPanelTab Choose1, Shapes gallery|Detailed list
     Gui, Tab, 2
     Gui, Add, Text, x+15 y+15 Section +hwndhTmpTxtu, Saved freeform vector shapes
     hLVmainu := GuiAddListView("xs y+10 w" lstWid " +LV0x10000 +LV0x400 r" uLVr " Grid gBTNlvCustomShapes -multi AltSubmit vLViewDynas", "Name|Date|#", "Saved vector shapes")
@@ -53866,7 +53864,7 @@ PanelFillSelectedArea(dummy:=0, which:=0) {
     userUIshapeCavity := Round((innerSelectionCavityX + innerSelectionCavityY) / 2 * 400)
     ha := (PrefsLargeFonts=1) ? 27 : 18
     bonusTabs := !(viewportQPVimage.imgHandle) ? "|Alpha mask|Paint mask" : ""
-    Gui, Add, Tab3, %tabzDarkModus% gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Main|Fill|Adjust colours%bonusTabs%
+    Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Main|Fill|Adjust colours%bonusTabs%
 
     Gui, Tab, 1 ; main options
     ml := (PrefsLargeFonts=1) ? 35 : 25
@@ -53981,7 +53979,7 @@ PanelSoloAlphaMasker() {
     minislideWid := slideWid//2
     Global PickuFillAreaColor, PickuFillArea2ndColor, txtLine4, uiPasteInPlaceAlphaDrawMode
 
-    Gui, Add, Tab3, %tabzDarkModus% gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Alpha mask|Painting mode
+    Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Alpha mask|Painting mode
     Gui, Tab, 1
     ; Gui, Add, Text, x+10 y+10 Section w%slideWid%, Hello vorld
 
@@ -54399,7 +54397,7 @@ PanelDrawParametricLines() {
     BtnHeight := thisBtnHeight - 5
     Global PickuDrawLineAreaColor
     ; Gui, Add, Text, x15 y15 Section, Please configure what lines to draw and how.
-    Gui, Add, Tab3, %tabzDarkModus% gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Style
+    Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Style
 
     Gui, Tab, 1
     Gui, Add, Checkbox, x+15 y+15 w%btnWid% Section gupdateUIdrawParamLinesPanel Checked%DrawLineAreaLineGenerator% vDrawLineAreaLineGenerator, Line generator
@@ -54597,7 +54595,7 @@ PanelSymmetricaImage() {
     tinyPrevAreaCoordY := lastSymmetryCoords[2] ? lastSymmetryCoords[2] : imgSelY1 + 125
 
     btnWid2 := (PrefsLargeFonts=1) ? btnWid + 60 : btnWid + 20
-    Gui, Add, Tab3, %tabzDarkModus% y+15 gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Colour options
+    Gui, Add, Tab3, y+15 gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Colour options
     Gui, Tab, 1
     Gui, Add, Text, x+15 y+15 Section +0x200 +hwndhTemp, Symmetry mode:
     GuiAddDropDownList("x+10 w" btnWid2 " AltSubmit gupdateUIsymmetricaPanel Choose" UserSymmetricaMode " vUserSymmetricaMode", "X|Y|Both X/Y|X/Y and diagonal", [hTemp])
@@ -55443,7 +55441,7 @@ PanelZoomBlurSelectedArea() {
     If (InStr(infoMask, "inexistent") || InStr(infoMask, "none"))
        BlurAreaAlphaMask := 0
 
-    Gui, Add, Tab3, %tabzDarkModus% x+20 ys gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Colour options
+    Gui, Add, Tab3, x+20 ys gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Colour options
     Gui, Tab, 1
     Gui, Add, Text, x+10 y+10 w%thisW% Section +hwndhTemp, Blur mode: 
     GuiAddDropDownList("x+5 wp gupdateUIzoomBlurPanel AltSubmit Choose" zoomBlurMode " vzoomBlurMode", "Zoom H/V|Horizontal|Vertical|Rotate / spin", [hTemp])
@@ -55546,7 +55544,7 @@ PanelPixelizeSelectedArea() {
        maxu := 3000
 
     Gui, SettingsGUIA: +DPIScale
-    Gui, Add, Tab3, %tabzDarkModus% x+20 ys gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Colour options
+    Gui, Add, Tab3, x+20 ys gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Colour options
     Gui, Tab, 1
     Gui, Add, Text, x+10 y+10 Section w%thisW%, Pixelation mode:
     listu := (viewportQPVimage.imgHandle) ? "Rescale (Nearest neighbour)|Rescale (Bicubic)|Rescale (Bilinear)" : "Loose fitting|Rescale (Nearest neighbour)|Rescale (Bicubic)"
@@ -55656,7 +55654,7 @@ PanelBlurSelectedArea() {
 
     Global mainBtnACT
     Gui, SettingsGUIA: +DPIScale
-    Gui, Add, Tab3, %tabzDarkModus% x+20 ys gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Colour options
+    Gui, Add, Tab3, x+20 ys gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Colour options
     Gui, Tab, 1
     Gui, Add, Checkbox, x+10 y+10 w%thisW% Section Checked%blurAreaSoftEdges% vblurAreaSoftEdges gupdateUIblurPanel +hwndhTemp, &Soft edges
     GuiAddDropDownList("x+5 w60 AltSubmit Choose" blurAreaSoftLevel " gupdateUIblurPanel vblurAreaSoftLevel", "0.3x|0.6x|1x|2x|3x|4x", "Edge softness level")
@@ -56348,7 +56346,7 @@ PanelPrintImage() {
     Gui, Add, Text, x20 y20 w%gW% h%gH% Section -Border +0xE +hwndhCropCornersPic gUIresponderPrintPreview, Print preview
     ToolTip2ctrl(hCropCornersPic, "Click to set the image position on the page.`nCtrl+click to set its size.")
     Gui, Add, Text, xp y+10 wp Center vPrinterPageInfos, -`n-`n-`n-
-    Gui, Add, Tab3, %tabzDarkModus% x+20 ys Section, General|Text line
+    Gui, Add, Tab3, x+20 ys Section, General|Text line
 
     Gui, Tab, 1
     Gui, Add, Text, x+15 y+15 Section, Please choose a printer:
@@ -59340,7 +59338,7 @@ PanelPDFreadTexts() {
     txtWid := Round(editWid*6.25)
     Global EditPDFtexts, UserPDFtextExtractMode, LViewPDFlink, LViewPDFbookmarks
     pp := (filesElected>1) ? "|Batch extraction" : ""
-    Gui, Add, Tab3, %tabzDarkModus% AltSubmit vCurrentPanelTab, Text|Links|Bookmarks%pp%
+    Gui, Add, Tab3, AltSubmit vCurrentPanelTab, Text|Links|Bookmarks%pp%
     Gui, Tab, 1
     Gui, Add, Button, x+15 y+15 w1 h1 gBtnCloseWindow Default, Clo&se
     GuiAddEdit("x+0 y+0 Section w" txtWid " r15 vEditPDFtexts", "", "")
@@ -60224,7 +60222,7 @@ PanelJournalWindow(tabu:=1) {
     showTOOLtip("Please wait... opening " A_ThisFunc)
     errList := SubStr(errList, 1, 65530)
     textList := SubStr("WinTitle: " thisTitle "`n`n" textList, 1, 65100)
-    Gui, Add, Tab3, %tabzDarkModus% AltSubmit gBtnTabsInfoUpdate hwndhCurrTab vCurrentPanelTab Choose%thisPanelTab%, Journal|Errors|Seen images
+    Gui, Add, Tab3, AltSubmit gBtnTabsInfoUpdate hwndhCurrTab vCurrentPanelTab Choose%thisPanelTab%, Journal|Errors|Seen images
     Gui, Tab, 1
     Gui, Add, Button, x+15 y+15 w1 h1 gBtnCloseWindow Default, Clo&se
     GuiAddEdit("x+0 y+0 Section ReadOnly w" txtWid " r15", textList, "QPV events journal")
@@ -60405,7 +60403,7 @@ PanelInsertTextArea() {
     widu := (PrefsLargeFonts=1) ? 55 : 40
     ml := (PrefsLargeFonts=1) ? 35 : 24
     bonusTabs := (viewportQPVimage.imgHandle) ? "" : "|Alpha mask|Paint mask"
-    Gui, Add, Tab3, %tabzDarkModus% gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Text|Styling|Colours%bonusTabs%
+    Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Text|Styling|Colours%bonusTabs%
     Gui, Tab, 1
     hEditField := GuiAddEdit("x+15 y+15 Section w" txtWid " r10 gupdateUIInsertTextPanel vUserTextArea", UserTextArea, "Text to draw")
     Gui, Add, Button, gBtnFntDlgInsertText, Font &picker
@@ -60759,7 +60757,7 @@ PanelPreferencesWindow() {
     }
 
     Global editF4, editF5, editF6, PickuWindowBGRcolor, PickuOSDbgrColor, PickuOSDtextColor
-    Gui, SettingsGUIA: Add, Tab3, %tabzDarkModus% gBtnTabsInfoUpdate hwndhCurrTab AltSubmit Choose1 vCurrentPanelTab, Interface|Performance|Viewport|Others|Experimental
+    Gui, SettingsGUIA: Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit Choose1 vCurrentPanelTab, Interface|Performance|Viewport|Others|Experimental
 
     Gui, Tab, 1
     Gui, Add, Text, x+15 y+15 Section, Font name
@@ -62813,7 +62811,7 @@ PanelCustomizeToolbar() {
     If (pp="disabled")
        k := "not customizable"
 
-    Gui, SettingsGUIA: Add, Tab3, %tabzDarkModus% gBtnTabsInfoUpdate hwndhCurrTab AltSubmit Choose1 vCurrentPanelTab, Icons list|General
+    Gui, SettingsGUIA: Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit Choose1 vCurrentPanelTab, Icons list|General
 
     Gui, Tab, 1
     Gui, Add, Text, x+10 y+15 w%txtWid% Section , Active toolbar mode: %k%.
@@ -63241,7 +63239,7 @@ PanelSharpenImage() {
     thisW := (PrefsLargeFonts=1) ? 68 : 48
     Gui, SettingsGUIA: +DPIScale
     CurrentPanelTab := 1  ; this panel must always opens on its first tab, the live preview relies on it
-    Gui, Add, Tab3, %tabzDarkModus% x+20 ys gBtnUiSharpenTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab, General|Edges filter
+    Gui, Add, Tab3, x+20 ys gBtnUiSharpenTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab, General|Edges filter
     Gui, Tab, 1
     Gui, Add, Text, x+10 y+10 Section +hwndhTemp, Sharpen mode:
     GuiAddDropDownList("x+5 wp gupdateUIsharpenPanel AltSubmit Choose" ImageSharpenMode " vImageSharpenMode", "Default|GDI+|Advanced", [hTemp])
@@ -76246,7 +76244,6 @@ ToggleDarkModus() {
        SetTimer, PanelQuickSearchMenuOptions, -200
     }
 
-    ; tabzDarkModus := (uiUseDarkMode=1) ? "-Border +Buttons cFFFFaa" : ""
     If (AnyWindowOpen=6)
     {
        BtnCloseWindow()
@@ -93904,7 +93901,7 @@ PanelHelpWindow(dummy:=0) {
        tabu := 4
     rz := (PrefsLargeFonts=1) ? 15 : 17
     rx := rz - 5
-    Gui, Add, Tab3, %tabzDarkModus% x15 y15 Choose%tabu%, Philosophy|Shortcuts|Command line|Change log|Features
+    Gui, Add, Tab3, x15 y15 Choose%tabu%, Philosophy|Shortcuts|Command line|Change log|Features
     Gui, Tab, 1 ; general
 
     FileRead, cmdHelp, % mainExecPath "\resources\general-help.txt"
@@ -94251,7 +94248,7 @@ PanelFindDupes(dummy:=0) {
        dupesFilterWhat := 1
 
     col := (PrefsLargeFonts=1) ? 285 : 190
-    Gui, Add, Tab3, %tabzDarkModus% gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Image hashes|Collect data|Filtering
+    Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Image hashes|Collect data|Filtering
     Gui, Tab, 1 ; general
     GuiAddDropDownList("x+15 y+15 Section w" txtWid " gupdateUIdupesPanel AltSubmit Choose" userFindDupePresets " vuserFindDupePresets", "Image content fingerprint (dHash 8x8)|Image histogram data|Image resolution and file size|Image histogram, resolution and file size|Identical file names|Identical file names and file sizes|Custom mode", "Duplicates detection presets")
     Gui, Add, Checkbox, xs y+7 w%col% -wrap gUIfindDupesChecksu Checked%UIcheckimgfile% vUIcheckimgfile, File name and its extension
@@ -95534,7 +95531,7 @@ coreColorsAdjusterWindow(modus:=0) {
     moru := (idu=10) ? "|Other options" : "|Alpha mask|Paint mask"
     slide3wid := slide2wid - 40
     thisW := (idu=10) ? txtWid : slide3wid
-    Gui, Add, Tab3, %tabzDarkModus% gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Colour matrix|More adjustments%moru%
+    Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Colour matrix|More adjustments%moru%
     Gui, Tab, 1 ; general
     GuiAddDropDownList("x+15 y+15 Section w" thisW " gUpdateUIadjustVPcolors AltSubmit Choose" UIimgFxMode " vUIimgFxMode", "Original image colours|Personalized colours|Greyscale|Red channel|Green channel|Blue channel|Alpha channel|Inverted colours|Sepia", "Colour mode")
     If (idu!=10)
@@ -95760,7 +95757,7 @@ PanelAdjustColorsSimpleWindow() {
        RegAction(0, "userImgAdjustConvertDepth",, 1)
     }
 
-    Gui, Add, Tab3, %tabzDarkModus% gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Colours|Threshold%bonusTabs%
+    Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Colours|Threshold%bonusTabs%
     Gui, Tab, 1 ; general
     If (toneMapPanelApplies() && testWasImageEditedInVP())
        Gui, Add, Button, x+15 y+15 Section h%thisBtnHeight% w%thisW% gBtnOpenPanelAdjustToneMapping, &HDR tone-mapping
@@ -96812,7 +96809,7 @@ PanelResizeImageWindow() {
     If (resetImageViewOnChange=1)
        ResizeApplyEffects := 0
 
-    Gui, Add, Tab3, %tabzDarkModus% , General|File(s) destination
+    Gui, Add, Tab3,, General|File(s) destination
     Gui, Tab, 1
     If (multipleFilesMode=1)
     {
@@ -103727,7 +103724,6 @@ CloseWindow(forceIT:=0, cleanCaches:=1) {
     createGUItoolbar("state")
     BalloonTip_Kill()
     endCaptureCloneBrush()
-    ; tabzDarkModus := (uiUseDarkMode=1) ? "-Border +Buttons cFFFFaa" : ""
     fnOutputDebug("Close window: " prevOpenedWindow[1] "---" prevOpenedWindow[2])
     If (isNowFakeWinOpen=1 && AnyWindowOpen)
     {

@@ -45,6 +45,9 @@
     <ClInclude Include="lib\busy-monitor.h">
       <Filter>Header file</Filter>
     </ClInclude>
+    <ClInclude Include="lib\ui-theme.h">
+      <Filter>Header file</Filter>
+    </ClInclude>
     <ClInclude Include="lib\pdf-writer.h">
       <Filter>Header file</Filter>
     </ClInclude>

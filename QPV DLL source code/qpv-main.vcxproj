@@ -205,6 +205,7 @@
     <ClInclude Include="lib\sqlite-dynamic.h" />
     <ClInclude Include="lib\svg-render.h" />
     <ClInclude Include="lib\thumbs-pool.h" />
+    <ClInclude Include="lib\ui-theme.h" />
     <ClInclude Include="lib\wic-loader.h" />
     <ClInclude Include="lib\open-cv-func.h" />
   </ItemGroup>
