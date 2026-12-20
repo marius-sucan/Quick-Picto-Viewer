@@ -180,9 +180,9 @@ static void openCVblurKernel(int &intensityX, int &intensityY, int &avg) {
        intensityX = intensityY = min(intensityX, intensityY);
 }
 
-// the median of kernels past 255, where the 16-bit counts of OpenCV's medianBlur_8u_O1() overflow and its assertion
-// b < 16 fails: the same constant-time method (Perreault and Hebert) with 32-bit counts for the window, in column
-// stripes of each channel on every thread; the edges replicate, as in cv::medianBlur()
+// the median from kernel 7 by the constant-time method (Perreault and Hebert) of OpenCV's medianBlur_8u_O1(), which runs on
+// one thread and whose 16-bit counts overflow past kernel 255 (its assertion b < 16 fails): 32-bit counts for the window,
+// column stripes of each channel on every thread, one bordered copy of the image; the edges replicate, as in cv::medianBlur()
 static void medianBlurLarge(cv::Mat &image, const int ksize) {
     const int r = ksize/2;
     const int cn = image.channels();
@@ -451,44 +451,6 @@ static void gaussianBlurReduced(unsigned char *win, const INT64 stride, const in
     }
 }
 
-// cv::medianBlur() runs on one thread: bands of columns on several, for kernels up to 255 (medianBlurLarge() takes the
-// larger ones); a band starts on the grid of the column stripes of medianBlur_8u_O1(), 512/cn px, at least the kernel
-// radius before its first column
-static void medianBlurBands(cv::Mat &image, const int ksize) {
-    const int r = ksize/2;
-    const int S = 512/image.channels();
-    const int stripes = (image.cols + S - 1)/S;
-    const int bands = max(1, min(stripes, omp_get_max_threads()));
-    QPV_DBG("medianBlurBands: " + std::to_string(image.cols) + " x " + std::to_string(image.rows) + " | channels = " + std::to_string(image.channels()) + " | kernel = " + std::to_string(ksize) + " | stripes = " + std::to_string(stripes) + " | bands = " + std::to_string(bands) + " | threads = " + std::to_string(omp_get_max_threads()));
-    cv::Mat out(image.size(), image.type());
-    std::atomic<int> failed(0);
-    #pragma omp parallel for schedule(dynamic, 1)
-    for (int b = 0; b < bands; b++)
-    {
-        const int x0 = min(image.cols, (int)((INT64)stripes*b/bands)*S);
-        const int x1 = min(image.cols, (int)((INT64)stripes*(b + 1)/bands)*S);
-        const int a = (x0 - r>0) ? ((x0 - r)/S)*S : 0;
-        const int e = min(image.cols, x1 + r);
-        try
-        {
-            cv::Mat dst;
-            cv::medianBlur(image(cv::Rect(a, 0, e - a, image.rows)), dst, ksize);
-            dst(cv::Rect(x0 - a, 0, x1 - x0, image.rows)).copyTo(out(cv::Rect(x0, 0, x1 - x0, image.rows)));
-        } catch (const std::exception &ex)
-        {
-            failed = 1;
-            QPV_DBG("medianBlurBands: band " + std::to_string(b) + " (columns " + std::to_string(x0) + "-" + std::to_string(x1) + ", read " + std::to_string(a) + "-" + std::to_string(e) + ") failed: " + ex.what());
-        } catch (...)
-        {
-            failed = 1;
-            QPV_DBG("medianBlurBands: band " + std::to_string(b) + " (columns " + std::to_string(x0) + "-" + std::to_string(x1) + ", read " + std::to_string(a) + "-" + std::to_string(e) + ") failed: unknown exception");
-        }
-    }
-    if (failed==1)
-       throw std::bad_alloc();
-    out.copyTo(image);
-}
-
 // large Gaussian kernels blur a copy reduced by cells of a fifth of the sigma; an axis whose kernel size stops short of
 // 2.5 sigma keeps its pixels, as cells would round the corners of the cut; 0 and cells of 1 x 1 when no axis gets 3 px
 static int gaussianReducedCells(const int kx, const int ky, double &sigma, int &cellX, int &cellY) {
@@ -521,10 +483,10 @@ static void openCVblurMat(cv::Mat &image, int intensityX, int intensityY, int av
        } else
           cv::GaussianBlur(image, image, cv::Size(intensityX, intensityY), sigma);
     } else if (modus==3) {
-       if (avg>255)
+       if (avg>=7)
           medianBlurLarge(image, avg);
        else
-          medianBlurBands(image, avg);
+          cv::medianBlur(image, image, avg);
     } else if (modus==4) {
        cv::Mat shape = cv::getStructuringElement(type, cv::Size(intensityX, intensityY));
        cv::dilate(image, image, shape);
@@ -685,7 +647,7 @@ static QPV_FORCEINLINE void hugeBlurAdjustColors(const AdjustColorsFXplan &p, RG
 static void hugeBlurFilter(HugeBlurJob &j, const int wx0, const int wy0, const int ww, const int wh, const int cx, const int cy, const int cw, const int ch) {
     unsigned char *win = j.window.data();
     const INT64 stride = (INT64)ww * j.winBpc;
-    QPV_DBG("hugeBlurFilter: " + std::string((j.modus==8) ? "dissolve" : (j.cellX*j.cellY>1) ? "reduced copy" : (j.modus==3) ? ((j.avg<=255) ? "median bands" : "QPV median") : "OpenCV") + " | window " + std::to_string(ww) + " x " + std::to_string(wh) + " | premultiply = " + std::to_string(j.premultiply));
+    QPV_DBG("hugeBlurFilter: " + std::string((j.modus==8) ? "dissolve" : (j.cellX*j.cellY>1) ? "reduced copy" : (j.modus==3 && j.avg>=7) ? "QPV median" : "OpenCV") + " | window " + std::to_string(ww) + " x " + std::to_string(wh) + " | premultiply = " + std::to_string(j.premultiply));
     if (j.modus==8)
     {
        if (dissolveBitmapSeeded((int*)win, (int*)j.window2.data(), ww, wh, j.kx, j.ky, j.seed, wx0, wy0)!=1)
