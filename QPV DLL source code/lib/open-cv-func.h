@@ -164,8 +164,7 @@ static int gdipRowsAlphaNot(const unsigned char *data, INT64 stride, int w, int 
 static void gdipPremultiplyRows(const unsigned char *src, INT64 srcStride, unsigned char *dst, INT64 dstStride, int w, int h);
 static int dissolveBitmapSeeded(int *imageData, int *newData, int Width, int Height, int rx, int ry, unsigned int nTime, unsigned int originX, unsigned int originY);
 
-// the kernel sizes the blur filters take: odd ones; the median's is the mean of the two, at most 359, as
-// cv::medianBlur() throws above that
+// the kernel sizes the blur filters take: odd ones; the median's is the mean of the two
 static void openCVblurKernel(int &intensityX, int &intensityY, int &avg) {
     bool equal = (intensityX == intensityY) ? 1 : 0;
     if (intensityX % 2 != 1)
@@ -176,10 +175,140 @@ static void openCVblurKernel(int &intensityX, int &intensityY, int &avg) {
     avg = (intensityX + intensityY)/2;
     if (avg % 2 != 1)
        avg++;
-    avg = min(avg, 359);
 
     if (equal==1)
        intensityX = intensityY = min(intensityX, intensityY);
+}
+
+// the median of kernels past 255, where the 16-bit counts of OpenCV's medianBlur_8u_O1() overflow and its assertion
+// b < 16 fails: the same constant-time method (Perreault and Hebert) with 32-bit counts for the window, in column
+// stripes of each channel on every thread; the edges replicate, as in cv::medianBlur()
+static void medianBlurLarge(cv::Mat &image, const int ksize) {
+    const int r = ksize/2;
+    const int cn = image.channels();
+    const int W = image.cols;
+    const int H = image.rows;
+    cv::Mat src;
+    cv::copyMakeBorder(image, src, 0, 0, r, r, cv::BORDER_REPLICATE);
+    const int threads = omp_get_max_threads();
+    const int S = max(64, (W*cn + 2*threads - 1)/(2*threads));
+    const int stripes = (W + S - 1)/S;
+    const UINT t = (UINT)(2*r*r + 2*r);
+    QPV_DBG("medianBlurLarge: " + std::to_string(W) + " x " + std::to_string(H) + " | channels = " + std::to_string(cn) + " | kernel = " + std::to_string(ksize) + " | stripes = " + std::to_string(stripes) + " of " + std::to_string(S) + " px | threads = " + std::to_string(threads));
+    std::atomic<int> failed(0);
+    // channel by channel, so that the stripes at work at once write to rows of their own
+    #pragma omp parallel for schedule(dynamic, 1)
+    for (int item = 0; item < stripes*cn; item++)
+    {
+        try
+        {
+            const int c = item/stripes;
+            const int x0 = (item % stripes)*S;
+            const int sw = min(S, W - x0);
+            const int n = sw + 2*r;
+            std::vector<unsigned short> hc((size_t)n*16, 0), hf((size_t)n*256, 0);
+            for (int q = -r; q <= r; q++)
+            {
+                const unsigned char *p = src.ptr(min(H - 1, max(0, q))) + (size_t)x0*cn + c;
+                for (int j = 0; j < n; j++)
+                {
+                    const int v = p[(size_t)j*cn];
+                    hc[(size_t)j*16 + (v >> 4)]++;
+                    hf[(size_t)j*256 + v]++;
+                }
+            }
+
+            for (int y = 0; y < H; y++)
+            {
+                if (y>0)
+                {
+                   const unsigned char *po = src.ptr(max(0, y - r - 1)) + (size_t)x0*cn + c;
+                   const unsigned char *pi = src.ptr(min(H - 1, y + r)) + (size_t)x0*cn + c;
+                   for (int j = 0; j < n; j++)
+                   {
+                       const int vo = po[(size_t)j*cn];
+                       const int vi = pi[(size_t)j*cn];
+                       hc[(size_t)j*16 + (vo >> 4)]--;
+                       hf[(size_t)j*256 + vo]--;
+                       hc[(size_t)j*16 + (vi >> 4)]++;
+                       hf[(size_t)j*256 + vi]++;
+                   }
+                }
+
+                // the window of output x is the stripe's columns x .. x + 2r; kf[k] holds the fine counts of coarse bin k
+                // for the window that ends before column luc[k], 0 when it holds none
+                UINT kc[16] = {0};
+                UINT kf[16][16];
+                int luc[16] = {0};
+                for (int j = 0; j <= 2*r; j++)
+                    for (int k = 0; k < 16; k++)
+                        kc[k] += hc[(size_t)j*16 + k];
+
+                unsigned char *out = image.ptr(y) + (size_t)x0*cn + c;
+                for (int x = 0; x < sw; x++)
+                {
+                    if (x>0)
+                    {
+                       const unsigned short *a = &hc[(size_t)(x + 2*r)*16];
+                       const unsigned short *d = &hc[(size_t)(x - 1)*16];
+                       for (int k = 0; k < 16; k++)
+                           kc[k] += a[k] - d[k];
+                    }
+
+                    UINT sum = 0;
+                    int k = 0;
+                    for (; k < 15; k++)
+                    {
+                        if (sum + kc[k]>t)
+                           break;
+                        sum += kc[k];
+                    }
+
+                    UINT *f = kf[k];
+                    if (luc[k]<=x)
+                    {
+                       for (int b = 0; b < 16; b++)
+                           f[b] = 0;
+                       for (int j = x; j <= x + 2*r; j++)
+                       {
+                           const unsigned short *a = &hf[(size_t)j*256 + k*16];
+                           for (int b = 0; b < 16; b++)
+                               f[b] += a[b];
+                       }
+                    } else
+                    {
+                       for (int j = luc[k]; j <= x + 2*r; j++)
+                       {
+                           const unsigned short *a = &hf[(size_t)j*256 + k*16];
+                           const unsigned short *d = &hf[(size_t)(j - 2*r - 1)*256 + k*16];
+                           for (int b = 0; b < 16; b++)
+                               f[b] += a[b] - d[b];
+                       }
+                    }
+                    luc[k] = x + 2*r + 1;
+
+                    int b = 0;
+                    for (; b < 15; b++)
+                    {
+                        if (sum + f[b]>t)
+                           break;
+                        sum += f[b];
+                    }
+                    out[(size_t)x*cn] = (unsigned char)(16*k + b);
+                }
+            }
+        } catch (const std::exception &ex)
+        {
+            failed = 1;
+            QPV_DBG("medianBlurLarge: stripe " + std::to_string(item % stripes) + " of channel " + std::to_string(item/stripes) + " failed: " + ex.what());
+        } catch (...)
+        {
+            failed = 1;
+            QPV_DBG("medianBlurLarge: stripe " + std::to_string(item % stripes) + " of channel " + std::to_string(item/stripes) + " failed: unknown exception");
+        }
+    }
+    if (failed==1)
+       throw std::bad_alloc();
 }
 
 static void openCVblurMat(cv::Mat &image, int intensityX, int intensityY, int avg, int modus, int circle) {
@@ -192,7 +321,10 @@ static void openCVblurMat(cv::Mat &image, int intensityX, int intensityY, int av
     } else if (modus==2) {
        cv::GaussianBlur(image, image, cv::Size(intensityX, intensityY), (intensityX + intensityY)/12.0f);
     } else if (modus==3) {
-       cv::medianBlur(image, image, avg);
+       if (avg>255)
+          medianBlurLarge(image, avg);
+       else
+          cv::medianBlur(image, image, avg);
     } else if (modus==4) {
        cv::Mat shape = cv::getStructuringElement(type, cv::Size(intensityX, intensityY));
        cv::dilate(image, image, shape);
@@ -490,9 +622,9 @@ static void hugeBlurGaussianReduced(unsigned char *win, const INT64 stride, cons
     }
 }
 
-// cv::medianBlur() runs on one thread: bands of columns on several; a band starts on the grid of the column stripes of
-// medianBlur_8u_O1(), 512/cn px, at least the kernel radius before its first column, because past kernel 255 the
-// 16-bit counts of that function overflow and a stripe's pixels then depend on where it starts
+// cv::medianBlur() runs on one thread: bands of columns on several, for kernels up to 255 (medianBlurLarge() takes the
+// larger ones); a band starts on the grid of the column stripes of medianBlur_8u_O1(), 512/cn px, at least the kernel
+// radius before its first column
 static void hugeBlurMedianBands(cv::Mat &image, const int ksize) {
     const int r = ksize/2;
     const int S = 512/image.channels();
@@ -531,7 +663,7 @@ static void hugeBlurMedianBands(cv::Mat &image, const int ksize) {
 static void hugeBlurFilter(HugeBlurJob &j, const int wx0, const int wy0, const int ww, const int wh, const int cx, const int cy, const int cw, const int ch) {
     unsigned char *win = j.window.data();
     const INT64 stride = (INT64)ww * j.winBpc;
-    QPV_DBG("hugeBlurFilter: " + std::string((j.modus==8) ? "dissolve" : (j.cellX*j.cellY>1) ? "reduced copy" : (j.modus==3) ? "median bands" : "OpenCV") + " | window " + std::to_string(ww) + " x " + std::to_string(wh) + " | premultiply = " + std::to_string(j.premultiply));
+    QPV_DBG("hugeBlurFilter: " + std::string((j.modus==8) ? "dissolve" : (j.cellX*j.cellY>1) ? "reduced copy" : (j.modus==3) ? ((j.avg<=255) ? "median bands" : "QPV median") : "OpenCV") + " | window " + std::to_string(ww) + " x " + std::to_string(wh) + " | premultiply = " + std::to_string(j.premultiply));
     if (j.modus==8)
     {
        if (dissolveBitmapSeeded((int*)win, (int*)j.window2.data(), ww, wh, j.kx, j.ky, j.seed, wx0, wy0)!=1)
@@ -545,7 +677,7 @@ static void hugeBlurFilter(HugeBlurJob &j, const int wx0, const int wy0, const i
     cv::Mat image(wh, ww, (j.winBpc==4) ? CV_8UC4 : CV_8UC3, win, (size_t)stride);
     if (j.cellX*j.cellY>1)
        hugeBlurGaussianReduced(win, stride, j.winBpc, wx0, wy0, j.w, j.h, cx, cy, cw, ch, j.cellX, j.cellY, j.tapsX, j.tapsY);
-    else if (j.modus==3)
+    else if (j.modus==3 && j.avg<=255)
        hugeBlurMedianBands(image, j.avg);
     else
        openCVblurMat(image, j.kx, j.ky, j.avg, j.modus, j.circle);
