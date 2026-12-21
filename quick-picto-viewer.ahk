@@ -28974,11 +28974,11 @@ quickBarPickCancel(modus) {
 getButtonsPalette() {
 ; [fill, text, border, border width] of the states: normal, hover, pressed, checked, disabled, default
    If (uiUseDarkMode=1)
-      Return [[0x373737, 0xFFFFFF, 0x778877, 2], [0x656565, 0xFFFFFF, 0xAAAAAA, 2], [0x000000, 0xEEEEEE, 0x454545, 4]
-            , [0x1E98A6, 0xEEEEEE, 0x454545, 4], [0x212121, 0x999999, 0x454545, 4], [0x606060, 0xFFFFFF, 0xAAAAAA, 3]]
+      Return [[0x373737, 0xFFFFFF, 0x778877, 1], [0x565656, 0xFFFFFF, 0x959595, 1], [0x000000, 0xEEEEEE, 0x454545, 3]
+            , [0x1E98A6, 0xEEEEEE, 0x454545, 1], [0x212121, 0x999999, 0x414141, 1], [0x606060, 0xFFFFFF, 0xAAAAAA, 3]]
 
-   Return [[0xDDDDDD, 0x111111, 0xBBBBBB, 2], [0xC1DCE6, 0x000000, 0x8899EE, 2], [0xFFFFFF, 0x000000, 0x0099FF, 4]
-         , [0x83D2F1, 0x000000, 0x0099FF, 4], [0xE1E1E1, 0x666666, 0xAAAAAA, 1], [0x83D2F1, 0x000000, 0x000099, 4]]
+   Return [[0xDDDDDD, 0x111111, 0xBBBBBB, 1], [0xC1DCE6, 0x000000, 0x8899EE, 1], [0xFFFFFF, 0x000000, 0x0099FF, 3]
+         , [0x83D2F1, 0x000000, 0x0099FF, 1], [0xE1E1E1, 0x666666, 0xAAAAAA, 1], [0x83D2F1, 0x000000, 0x000099, 3]]
 }
 
 SetImgButtonStyle(hwnd, newLabel:="", checkMode:=0, protectedHwnd:="", guiu:="") {
@@ -29039,21 +29039,11 @@ repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:=
            {
               doAttachCtlColor := -2
               If (CtrlStyle & BS_PUSHLIKE)
-              {
                  doAttachCtlColor := 0
-                 WinSet, Style, +%WS_CLIPSIBLINGS%, ahk_id %strControlhwnd%
-                 GetWinClientSize(w, h, strControlHwnd, 1)
-                 WinSet, Region, % "1-1 w" w - 2 " h" h - 2, ahk_id %strControlhwnd%
-              } Else IF (CtrlStyle & BS_RADIOBUTTON) || ((CtrlStyle & RCBUTTONS) > 1)
-              {
+              Else IF (CtrlStyle & BS_RADIOBUTTON) || ((CtrlStyle & RCBUTTONS) > 1)
                  Sleep, -1
-              } Else 
-              {
+              Else 
                  doAttachCtlColor := 0
-                 WinSet, Style, +%WS_CLIPSIBLINGS%, ahk_id %strControlhwnd%
-                 GetWinClientSize(w, h, strControlHwnd, 1)
-                 WinSet, Region, % "1-1 w" w - 2 " h" h - 2, ahk_id %strControlhwnd%
-              }
            } Else If InStr(CtrlClass, "ComboBox")
            {
               doAttachCtlColor := -2
