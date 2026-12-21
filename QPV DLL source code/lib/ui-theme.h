@@ -996,7 +996,7 @@ static HBITMAP qbTintIcon(HBITMAP src, int w, int h, COLORREF clr) {
     return dst;
 }
 
-static void qbDrawIcon(HDC dc, QpvButton *b, int w, int h, int bw, bool tint, COLORREF clr) {
+static void qbDrawIcon(HDC dc, QpvButton *b, int w, int h, int bw, bool tint, COLORREF clr, BYTE opacity) {
 // centred, fitted inside the border
     const int aw = w - 2 * bw;
     const int ah = h - 2 * bw;
@@ -1021,7 +1021,7 @@ static void qbDrawIcon(HDC dc, QpvButton *b, int w, int h, int bw, bool tint, CO
     if (sdc)
     {
         HGDIOBJ old = SelectObject(sdc, tinted ? tinted : bmp);
-        const BLENDFUNCTION bf = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+        const BLENDFUNCTION bf = { AC_SRC_OVER, 0, opacity, AC_SRC_ALPHA };
         GdiAlphaBlend(dc, (int)(bw + aw / 2.0 - nw / 2), (int)(bw + ah / 2.0 - nh / 2), nw, nh, sdc, 0, 0, nw, nh, bf);
         SelectObject(sdc, old);
         DeleteDC(sdc);
@@ -1058,7 +1058,8 @@ static void qbPaint(HWND hwnd, HDC target, QpvButton *b) {
         looks = system;
     }
 
-    const QpvButtonLook *look = &looks[qbState(hwnd, style)];
+    const int state = qbState(hwnd, style);
+    const QpvButtonLook *look = &looks[state];
     const int bw = look->width;
     dtFill(dc, 0, 0, w, h, look->border);
     if (w > 2 * bw && h > 2 * bw)
@@ -1071,7 +1072,9 @@ static void qbPaint(HWND hwnd, HDC target, QpvButton *b) {
 
     if (b->icon.bmp)
     {
-        qbDrawIcon(dc, b, w, h, bw, looks == system, look->text);
+        // disabled, the icon fades, unless high contrast greys it already
+        const bool faded = looks != system && (state == QPV_BTN_DISABLED || state == QPV_BTN_CHECKED_DISABLED);
+        qbDrawIcon(dc, b, w, h, bw, looks == system, look->text, faded ? 102 : 255);
     } else if (text)
     {
         // as the script's image buttons: over the whole button, the access key always underlined
