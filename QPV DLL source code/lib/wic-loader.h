@@ -794,18 +794,19 @@ BYTE* coreWICgetBufferImage(int bitsDepth, UINT64 cbStride, UINT64 cbBufferSize,
 
   if (SUCCEEDED(hr))
   {
+     hr = WICguardedSourceInfo(pFinalBitmapSource ? pFinalBitmapSource : (IWICBitmapSource*)pWICclassFrameDecoded,
+                               &width, &height, NULL, &sehCode);
      if (newW<1 || newH<1)
      {
-        UINT srcW = 0, srcH = 0;
-        hr = WICguardedSourceInfo(pFinalBitmapSource ? pFinalBitmapSource : (IWICBitmapSource*)pWICclassFrameDecoded,
-                                  &srcW, &srcH, NULL, &sehCode);
-        width  = srcW;
-        height = srcH;
         newW = (pIClipper!=NULL) ? w : (int)width;
         newH = (pIClipper!=NULL) ? h : (int)height;
      }
 
-     if (SUCCEEDED(hr))
+     if (SUCCEEDED(hr) && (UINT)newW==width && (UINT)newH==height)
+     {
+        if (pFinalBitmapSource==NULL)
+           hr = pWICclassFrameDecoded->QueryInterface(IID_IWICBitmapSource, reinterpret_cast<void **>(&pFinalBitmapSource));
+     } else if (SUCCEEDED(hr))
      {
         hr = m_pIWICFactory->CreateBitmapScaler(&pScaler);
         if (SUCCEEDED(hr))
@@ -1462,18 +1463,21 @@ static HRESULT wicLoadPixelFormat(WICload &ld, const WICframeFacts &facts, HRESU
     return hr;
 }
 
-// the scaler: the frame brought within the GDI+ limits
+// the frame brought within the GDI+ limits; a frame that fits them is passed on without a scaler
 static HRESULT wicLoadScale(WICload &ld) {
+    // this will scale the image to the GDI+ limits; 536 mgpx; it ignores the givenW/H;
+    // the image is going to be rescaled to the givenW/H, if needed, with OpenCV
+    // I use opencv because it is much faster and because pScaler breaks the color
+    // management function applyColorManagement();
+    auto nSize = adaptImageGivenSize(2, ld.ScaleAnySize, ld.owidth, ld.oheight, ld.givenW, ld.givenH);
+    // auto nSize = adaptImageGivenSize(keepAratio, ScaleAnySize, owidth, oheight, givenW, givenH);
+    //fnOutputDebug("LoadWICimage: " + std::to_string(nSize[0]) + " x " + std::to_string(nSize[1]));
+    if (nSize[0]==ld.owidth && nSize[1]==ld.oheight)
+       return ld.pFrame->QueryInterface(IID_IWICBitmapSource, reinterpret_cast<void **>(&ld.pFinalBitmapSource));
+
     HRESULT hr = m_pIWICFactory->CreateBitmapScaler(&ld.pScaler);
     if (SUCCEEDED(hr))
     {
-        // this will scale the image to the GDI+ limits; 536 mgpx; it ignores the givenW/H;
-        // the image is going to be rescaled to the givenW/H, if needed, with OpenCV
-        // I use opencv because it is much faster and because pScaler breaks the color
-        // management function applyColorManagement();
-        auto nSize = adaptImageGivenSize(2, ld.ScaleAnySize, ld.owidth, ld.oheight, ld.givenW, ld.givenH);
-        // auto nSize = adaptImageGivenSize(keepAratio, ScaleAnySize, owidth, oheight, givenW, givenH);
-        //fnOutputDebug("LoadWICimage: " + std::to_string(nSize[0]) + " x " + std::to_string(nSize[1]));
         hr = WICguardedScalerInit(ld.pScaler, ld.pFrame, nSize[0], nSize[1], WICBitmapInterpolationModeNearestNeighbor, &ld.sehCode);
         if (SUCCEEDED(hr))
            hr = ld.pScaler->QueryInterface(IID_IWICBitmapSource, reinterpret_cast<void **>(&ld.pFinalBitmapSource));
@@ -1483,7 +1487,7 @@ static HRESULT wicLoadScale(WICload &ld) {
     return hr;
 }
 
-// 1 when the embedded colour profile, or a fallback one, now converts the scaled frame
+// 1 when the embedded colour profile, or a fallback one, now converts the frame
 static int wicLoadColourManage(WICload &ld) {
     // convert the bitmap into 32bppBGR, a convenient pixel format for GDI+ rendering
     // the profile parsing sits behind the guard too: a corrupt embedded ICC is
