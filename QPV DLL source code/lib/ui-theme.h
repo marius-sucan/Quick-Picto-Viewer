@@ -15,8 +15,9 @@
 // WM_HSCROLL with QPV_SLIDER_CLICK or QPV_SLIDER_DBLCLICK.
 //
 // Buttons, both themes. Push buttons, and check boxes or radio buttons drawn as push
-// buttons, are painted in the script's palette, as its image buttons look. The button keeps
-// its own states, keys and text; in high contrast it paints itself.
+// buttons, are painted in the script's palette, as its image buttons look, and fade from
+// one state to the next as the theme's buttons do. The button keeps its own states, keys and
+// text; in high contrast it paints itself.
 //
 // written by Marius Șucan with Claude Opus 5.5
 
@@ -24,6 +25,10 @@
 #define QPV_UI_THEME_H
 
 #include <commctrl.h>
+#include <uxtheme.h>
+#include <vssym32.h>
+
+#pragma comment(lib, "uxtheme.lib")
 
 #define QPV_DARKTAB_PROP L"qpv_darktab"
 
@@ -727,6 +732,8 @@ DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos
 
 enum { QPV_BTN_NORMAL, QPV_BTN_HOT, QPV_BTN_PRESSED, QPV_BTN_CHECKED, QPV_BTN_DISABLED, QPV_BTN_DEFAULT };
 
+static const int qbThemeStates[QPV_BUTTON_STATES] = { PBS_NORMAL, PBS_HOT, PBS_PRESSED, PBS_PRESSED, PBS_DISABLED, PBS_DEFAULTED };
+
 struct QpvButtonLook {
     COLORREF fill;
     COLORREF text;
@@ -737,6 +744,7 @@ struct QpvButtonLook {
 struct QpvButton {
     WNDPROC       prevProc;
     QpvButtonLook look[QPV_BUTTON_STATES];
+    int           shown = -1;
 };
 
 struct QpvButtonSweep {
@@ -776,10 +784,10 @@ static bool qbStepAside(HWND hwnd) {
     return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON);
 }
 
-static int qbState(HWND hwnd, LONG_PTR style) {
+static int qbState(HWND hwnd) {
 // the image a button with an image list shows in the same state
     const LRESULT bst = SendMessageW(hwnd, BM_GETSTATE, 0, 0);
-    const LONG_PTR type = style & BS_TYPEMASK;
+    const LONG_PTR type = GetWindowLongPtrW(hwnd, GWL_STYLE) & BS_TYPEMASK;
     const bool enabled = IsWindowEnabled(hwnd) != FALSE;
     const bool pushed = (bst & BST_PUSHED) != 0;
     const bool hot = (bst & BST_HOT) != 0;
@@ -806,7 +814,7 @@ static UINT qbSignature(HWND hwnd) {
     return bst | (type << 16) | (IsWindowEnabled(hwnd) ? 0x100000u : 0u);
 }
 
-static void qbPaint(HWND hwnd, HDC target, const QpvButton *b) {
+static void qbPaint(HWND hwnd, HDC target, const QpvButton *b, int state) {
     RECT rc;
     GetClientRect(hwnd, &rc);
     const int w = rc.right;
@@ -825,7 +833,7 @@ static void qbPaint(HWND hwnd, HDC target, const QpvButton *b) {
 
     HGDIOBJ oldBmp = SelectObject(dc, bmp);
     const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-    const QpvButtonLook *look = &b->look[qbState(hwnd, style)];
+    const QpvButtonLook *look = &b->look[state];
     const int bw = look->width;
     dtFill(dc, 0, 0, w, h, look->border);
     if (w > 2 * bw && h > 2 * bw)
@@ -873,6 +881,42 @@ static void qbPaint(HWND hwnd, HDC target, const QpvButton *b) {
     DeleteDC(dc);
 }
 
+static void qbPaintScreen(HWND hwnd, HDC dc, QpvButton *b) {
+    if (BufferedPaintRenderAnimation(hwnd, dc))
+       return;
+
+    const int from = b->shown;
+    const int state = qbState(hwnd);
+    b->shown = state;
+    BP_ANIMATIONPARAMS ap = {};
+    ap.cbSize = sizeof(ap);
+    ap.style = BPAS_LINEAR;
+    HTHEME theme = GetWindowTheme(hwnd);
+    BOOL animate = FALSE;
+    if (from >= 0 && from != state && theme && SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) && animate
+        && SUCCEEDED(GetThemeTransitionDuration(theme, BP_PUSHBUTTON, qbThemeStates[from], qbThemeStates[state], TMT_TRANSITIONDURATIONS, &ap.dwDuration))
+        && ap.dwDuration > 0)
+    {
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        HDC dcFrom = NULL;
+        HDC dcTo = NULL;
+        HANIMATIONBUFFER anim = BeginBufferedAnimation(hwnd, dc, &rc, BPBF_COMPATIBLEBITMAP, NULL, &ap, &dcFrom, &dcTo);
+        if (anim)
+        {
+            if (dcFrom)
+               qbPaint(hwnd, dcFrom, b, from);
+            if (dcTo)
+               qbPaint(hwnd, dcTo, b, state);
+
+            EndBufferedAnimation(anim, TRUE);
+            return;
+        }
+    }
+
+    qbPaint(hwnd, dc, b, state);
+}
+
 static LRESULT CALLBACK qpvButtonProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     QpvButton *b = (QpvButton *)GetPropW(hwnd, QPV_BUTTON_PROP);
     if (!b)
@@ -892,13 +936,13 @@ static LRESULT CALLBACK qpvButtonProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
 
         if (wParam)
         {
-            qbPaint(hwnd, (HDC)wParam, b);
+            qbPaint(hwnd, (HDC)wParam, b, qbState(hwnd));
         } else
         {
             PAINTSTRUCT ps;
             HDC dc = BeginPaint(hwnd, &ps);
             if (dc)
-               qbPaint(hwnd, dc, b);
+               qbPaintScreen(hwnd, dc, b);
             EndPaint(hwnd, &ps);
         }
         return 0;
@@ -907,8 +951,12 @@ static LRESULT CALLBACK qpvButtonProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         if (qbStepAside(hwnd))
            break;
 
-        qbPaint(hwnd, (HDC)wParam, b);
+        qbPaint(hwnd, (HDC)wParam, b, qbState(hwnd));
         return 0;
+
+    case WM_SIZE:
+        BufferedPaintStopAllAnimations(hwnd);
+        break;
 
     case WM_ENABLE:
         // the button would repaint itself at once, outside WM_PAINT
@@ -956,6 +1004,7 @@ static LRESULT CALLBACK qpvButtonProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         if ((WNDPROC)GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == qpvButtonProc)
            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)prev);
 
+        BufferedPaintStopAllAnimations(hwnd);
         RemovePropW(hwnd, QPV_BUTTON_PROP);
         delete b;
         return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
@@ -1001,6 +1050,10 @@ DLL_API int DLL_CALLCONV qpvButtonControls(HWND window, const UINT *palette, int
 // or updated.
     if (!IsWindow(window) || !palette || states != QPV_BUTTON_STATES)
        return 0;
+
+    static bool bufferedPaint = false;
+    if (!bufferedPaint)
+       bufferedPaint = SUCCEEDED(BufferedPaintInit());
 
     QpvButtonSweep sw = {};
     for (int i = 0; i < QPV_BUTTON_STATES; i++)
