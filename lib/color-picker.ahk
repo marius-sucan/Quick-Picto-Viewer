@@ -1,9 +1,9 @@
 ; ======================================================================================
-;  ColorPicker.ahk  -  a color picker for AutoHotkey v1.1
+;  color-picker.ahk  -  a modeless color picker for AutoHotkey v1.1
 ;
 ;  Built only from ordinary Win32 controls created with "Gui, Add" (Text, Picture,
 ;  Slider, Edit, Radio, Button) plus plain GDI for the two bitmaps.
-;  The GDI calls go through gdi.ahk (kept next to this file); no GDI+, no ActiveX.
+;  The GDI calls go through gdi.ahk (v1.32 or newer); no GDI+, no ActiveX.
 ;
 ;    - palette side: a grid with 64 web (CSS) colors and 16 custom colors (kept in an INI
 ;      file, with their opacity). The "Others" button fills the grid with another list
@@ -14,76 +14,52 @@
 ;    - four sliders, in RGBA or HSLA order (the last one is the opacity), and a hex
 ;      field. The "^" button below the wheel collapses this part.
 ;
-;  There are no OK / Cancel buttons: closing the window or pressing Enter accepts the
-;  color, Esc cancels. Double-clicking a swatch picks it and closes.
-;
-;  Requires AutoHotkey v1.1.27+ (ANSI or Unicode, 32 or 64-bit).
+;  Every change is reported at once to a callback. The window stays open until the user
+;  closes it (Esc or the title bar X) or the script calls ClrPick_Close().
 ;
 ;  Usage:
-;      #Include ColorPicker.ahk
-;      c := ColorPicker("1E90FF")                ; -> "RRGGBBAA", or "" if cancelled
-;      rgb := SubStr(c, 1, 6), alpha := "0x" SubStr(c, 7, 2)
-;      c := ColorPicker(c, hMyGui, "Text color", A_ScriptDir "\my.ini", "OnLivePick")
-;
-;  Run this file on its own to just open the picker; closing its window quits the script.
+;      hPick := ColorPicker(hMyGui, "Text color", "my.ini", "OnLivePick", "OnPickerClosed")
+;      ClrPick_SetColor("1E90FF", 255)
+;      ClrPick_PlaceBeside(hMyGui)
+;      ClrPick_Show(1)
 ; ======================================================================================
 
-#NoEnv
-; If the host script already includes its own copy of gdi.ahk from another folder, remove
-; this line: two copies would stop the script with a "duplicate function" error. That copy
-; must be version 1.32 or newer.
-#Include Lib\gdi.ahk
-
-ClrPick_AutoExec:                             ; (a label only so that "#Warn Unreachable" stays
-if (A_LineFile = A_ScriptFullPath) {          ;  quiet when this file is #Included after a Return)
-    ColorPicker("1E90FF")
-    ExitApp
-}
-
 ; --------------------------------------------------------------------------------------
-;  ColorPicker(Color, hOwner, Title, IniFile, Callback)
+;  ColorPicker(hOwner, Title, IniFile, Callback, OnClose, MinAlpha, BkColor, TxColor)
 ;
-;  Color     initial color as hex text: "RRGGBB" (opaque) or "RRGGBBAA", optionally with
-;            "#" or "0x" in front; "RGB" / "RGBA" also work. It is always read as hex,
-;            so a number computed at run time must be formatted first:
-;            Format("{:06X}", n).
-;  hOwner    HWND of the window that owns the picker (it is disabled while the picker
-;            is open, which makes the picker modal). 0 = no owner.
-;  Title     window title.
+;  Creates the picker, hidden, and returns its HWND. One picker at a time: while one
+;  exists, its HWND is returned.
+;
+;  hOwner    HWND of the window that owns the picker; it stays enabled. 0 = no owner.
 ;  IniFile   where the custom colors, the chosen color list, the RGBA/HSLA mode and the
-;            collapsed state are kept. Default: ColorPicker.ini next to the script.
-;  Callback  optional function name or function object, called as Callback(hex) with
-;            "RRGGBBAA" every time the color or the opacity changes (live preview).
-;            On Esc it is called once more with the original color.
-;
-;  Returns "RRGGBBAA" (alpha last, FF = opaque) in upper case, or "" when cancelled.
+;            collapsed state are kept, in the section [ColorPicker].
+;  Callback  function name or object, called as Callback("RRGGBB", alpha) every time the
+;            user changes the color or the opacity (0-255).
+;  OnClose   function name or object, called without parameters after the user closes it.
+;  MinAlpha  the lowest opacity the user can choose, 0-255.
+;  BkColor   0xRRGGBB colors of the window and of its texts; "" = the system colors.
+;  TxColor
 ; --------------------------------------------------------------------------------------
-ColorPicker(Color := "FFFFFF", hOwner := 0, Title := "Color picker", IniFile := "", Callback := "") {
+ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := "", OnClose := "", MinAlpha := 0, BkColor := "", TxColor := "") {
     local
     CP := ClrPick_State()
-    if (IsObject(CP)) {                       ; one picker at a time
-        WinActivate, % "ahk_id " CP.hGui
-        return ""
-    }
-    wasCritical := A_IsCritical               ; the picker needs its event threads
-    Critical, Off
+    if (IsObject(CP))
+        return CP.hGui
 
-    CP := ClrPick_State(true, {ready: false, done: false, shown: false, lock: 0, drag: 0, result: ""})
-    CP.ini    := (IniFile = "") ? A_ScriptDir "\ColorPicker.ini" : IniFile
-    CP.cb     := IsObject(Callback) ? Callback : (Callback = "" ? "" : Func(Callback))
-    CP.hOwner := hOwner
-    rgb := ClrPick_Parse(Color, alpha)
-    if (rgb = "")
-        rgb := 0xFFFFFF
-    CP.rgb := rgb, CP.h := 0.0, CP.s := 0.0, CP.l := 1.0, CP.a := (alpha = "") ? 1.0 : alpha / 255
-    ClrPick_SetRGB(rgb)
-    CP.orig := ClrPick_Hex(true), CP.lastHex := CP.orig    ; lastHex: last color reported to Callback
-    IniRead, mode, % CP.ini, Settings, Mode, RGB
-    IniRead, showLeft, % CP.ini, Settings, ShowPalette, 1
-    IniRead, showBot, % CP.ini, Settings, ShowSliders, 1
+    CP := ClrPick_State(true, {ready: false, shown: false, lock: 0, drag: 0, title: Title, minA: MinAlpha})
+    CP.ini     := (IniFile = "") ? A_ScriptDir "\ColorPicker.ini" : IniFile
+    CP.cb      := IsObject(Callback) ? Callback : (Callback = "" ? "" : Func(Callback))
+    CP.onClose := IsObject(OnClose) ? OnClose : (OnClose = "" ? "" : Func(OnClose))
+    CP.bk      := (BkColor = "") ? ClrPick_BGR(Gdi_GetSysColor(15)) : BkColor + 0     ; COLOR_BTNFACE
+    CP.dark    := (TxColor != "")
+    CP.rgb := 0xFFFFFF, CP.h := 0.0, CP.s := 0.0, CP.l := 1.0, CP.a := 1.0
+    CP.lastHex := ClrPick_Hex(true)                        ; last color reported to Callback
+    IniRead, mode, % CP.ini, ColorPicker, Mode, RGB
+    IniRead, showLeft, % CP.ini, ColorPicker, ShowPalette, 1
+    IniRead, showBot, % CP.ini, ColorPicker, ShowSliders, 1
     CP.mode := (mode = "HSL") ? "HSL" : "RGB", CP.lim := [255, 255, 255, 255]
     CP.showLeft := (showLeft != "0"), CP.showBot := (showBot != "0")
-    IniRead, listName, % CP.ini, Settings, ColorList, %A_Space%
+    IniRead, listName, % CP.ini, ColorPicker, ColorList, %A_Space%
     CP.list := 1                                           ; default: the first list
     for i, lst in ClrPick_ColorLists()
         if (lst.name = listName)
@@ -93,6 +69,10 @@ ColorPicker(Color := "FFFFFF", hOwner := 0, Title := "Color picker", IniFile := 
     Gui, ClrPick:New, +HwndhGui +LabelClrPickGui -MinimizeBox -MaximizeBox, %Title%
     if (hOwner)
         Gui, ClrPick:+Owner%hOwner%
+    if (BkColor != "")
+        Gui, ClrPick:Color, %BkColor%, %BkColor%
+    if (TxColor != "")
+        Gui, ClrPick:Font, c%TxColor%
     CP.hGui := hGui + 0
     CP.leftCtl := [], CP.botCtl := [], CP.rightCtl := []   ; control groups for ClrPick_Layout
 
@@ -100,7 +80,7 @@ ColorPicker(Color := "FFFFFF", hOwner := 0, Title := "Color picker", IniFile := 
     Gui, ClrPick:Add, Button, x4 y4 w16 h348 hwndhTogL gClrPick_OnToggle, <
     Gui, ClrPick:Add, Text, x26 y6 w93 h16 hwndhLblWeb        ; name of the list in the grid
     Gui, ClrPick:Add, Button, x123 y4 w48 h18 hwndhOth gClrPick_OnOthers, &Others
-    Gui, ClrPick:Add, Text, x26 y173 w93 h16 hwndhLblCust, Custom colors
+    Gui, ClrPick:Add, Text, x26 y173 w93 h16 hwndhLblCust, Custom colours
     CP.hTogL := hTogL + 0, CP.hLblWeb := hLblWeb + 0
     CP.leftCtl.Push(hLblWeb, hOth, hLblCust)
 
@@ -114,7 +94,7 @@ ColorPicker(Color := "FFFFFF", hOwner := 0, Title := "Color picker", IniFile := 
     }
     firstFree := 0
     Loop 16 {
-        IniRead, v, % CP.ini, CustomColors, %A_Index%, %A_Space%
+        IniRead, v, % CP.ini, ColorPicker, Custom%A_Index%, %A_Space%
         CP.cust[A_Index] := ClrPick_Parse(v, alpha, false)
         if (CP.cust[A_Index] = "" && !firstFree)
             firstFree := A_Index
@@ -156,9 +136,9 @@ ColorPicker(Color := "FFFFFF", hOwner := 0, Title := "Color picker", IniFile := 
         CP.hSld[A_Index] := hSld + 0, CP.sldIdx[hSld + 0] := A_Index
         CP.botCtl.Push(hSld)
     }
-    Gui, ClrPick:Add, Button, x0 y0 w0 h0 Hidden Default gClrPick_OnEnter     ; Enter = accept
+    Gui, ClrPick:Add, Button, x0 y0 w0 h0 Hidden Default gClrPick_OnEnter     ; Enter = take the hex field
 
-    Menu, ClrPickMenu, Add, &Save current color here, ClrPick_OnMenu
+    Menu, ClrPickMenu, Add, &Save current colour here, ClrPick_OnMenu
     Menu, ClrPickMenu, Add, &Clear this slot, ClrPick_OnMenu
     for i, lst in ClrPick_ColorLists()
         Menu, ClrPickLists, Add, % lst.name, ClrPick_OnList, +Radio
@@ -176,8 +156,7 @@ ColorPicker(Color := "FFFFFF", hOwner := 0, Title := "Color picker", IniFile := 
     CP.shiftPx := CP.rpos[CP.hWheel].x - Round(26 * sc)
 
     ; ---- bitmaps (sized from the real, DPI-scaled control sizes) -------------------
-    bgr := Gdi_GetSysColor(15)       ; COLOR_BTNFACE, the window background
-    CP.hbrBg := Gdi_CreateSolidBrush(bgr)
+    CP.hbrBg := Gdi_CreateSolidBrush(ClrPick_BGR(CP.bk))
     ClrPick_ClientSize(CP.hWheel, w, h)
     CP.mk := Round(8 * sc)                                 ; marker ring: radius,
     CP.mkW := Round(sc), CP.mkE := Round(sc)               ;   its white line is 2 x mkW + 1 wide, black edges mkE
@@ -185,7 +164,7 @@ ColorPicker(Color := "FFFFFF", hOwner := 0, Title := "Color picker", IniFile := 
     pad := CP.mk + CP.mkW + CP.mkE + 2                     ; room for the ring when it sits on the rim
     CP.wW := w, CP.wH := h, CP.wCX := w / 2, CP.wCY := h / 2
     CP.wR := (w < h ? w : h) / 2 - pad, CP.wKey := ""
-    CP.hbmWheel  := ClrPick_MakeWheel(w, h, CP.wR, CP.hbrBg, ClrPick_BGR(bgr))     ; (BGR <-> RGB is the same swap)
+    CP.hbmWheel  := ClrPick_MakeWheel(w, h, CP.wR, CP.hbrBg, CP.bk)
     CP.hbmWheelD := ClrPick_MakeBitmap(w, h)                   ; wheel + marker (shown)
     ClrPick_ClientSize(CP.hBar, w, h)
     CP.bW := w, CP.bH := h, CP.bTop := pad, CP.bBot := h - pad
@@ -212,36 +191,88 @@ ColorPicker(Color := "FFFFFF", hOwner := 0, Title := "Color picker", IniFile := 
     ClrPick_SetMode(CP.mode)
     ClrPick_Layout()                                       ; sizes the (still hidden) window
 
-    if (hOwner) {                                          ; centre on the owner, stay on its monitor
-        VarSetCapacity(mi, 40, 0), NumPut(40, mi, 0, "UInt")
-        rcO := Gdi_GetWindowRect(hOwner, wO, hO, 0), Gdi_GetWindowRect(CP.hGui, w, h, 0)   ; 0 = as SetWindowPos wants it
-        if (wO && w) {
-            x := (rcO.x1 + rcO.x2 - w) // 2
-            y := (rcO.y1 + rcO.y2 - h) // 2
-            if DllCall("GetMonitorInfo", "Ptr", DllCall("MonitorFromWindow", "Ptr", hOwner, "UInt", 2, "Ptr"), "Ptr", &mi) {
-                x := (x + w > NumGet(mi, 28, "Int")) ? NumGet(mi, 28, "Int") - w : x       ; rcWork
-                y := (y + h > NumGet(mi, 32, "Int")) ? NumGet(mi, 32, "Int") - h : y
-                x := (x < NumGet(mi, 20, "Int")) ? NumGet(mi, 20, "Int") : x
-                y := (y < NumGet(mi, 24, "Int")) ? NumGet(mi, 24, "Int") : y
-            }
-            DllCall("SetWindowPos", "Ptr", CP.hGui, "Ptr", 0, "Int", x, "Int", y, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
-        }
-        WinSet, Disable,, ahk_id %hOwner%
-    }
-    Gui, ClrPick:Show
-    CP.shown := true
-    WinWaitClose, % "ahk_id " CP.hGui
+    return CP.hGui
+}
 
-    ; ---- clean up ------------------------------------------------------------------
+; Take a color ("RRGGBB") and an opacity (0-255) from the script; Callback is not called.
+ClrPick_SetColor(Color, Alpha, Title := "") {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.ready)
+        return
+    if (Title != "" && Title != CP.title) {
+        CP.title := Title
+        DllCall("SetWindowText", "Ptr", CP.hGui, "Str", Title)
+    }
+    rgb := ClrPick_Parse(Color, unused)
+    if (rgb = "" || (rgb = CP.rgb && Alpha = Round(CP.a * 255)))
+        return
+    if (rgb != CP.rgb)
+        ClrPick_SetRGB(rgb)
+    CP.a := Alpha / 255
+    CP.lastHex := ClrPick_Hex(true)
+    ClrPick_Apply()
+}
+
+ClrPick_Show(on, activate := false) {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.ready)
+        return
+    if (on != CP.shown) {
+        if (!on && CP.drag)
+            ClrPick_EndDrag()
+        CP.shown := on
+        Gui, % "ClrPick:" (on ? "Show" : "Hide"), % (on && !activate) ? "NoActivate" : ""
+    } else if (on && activate)
+        WinActivate, % "ahk_id " CP.hGui
+}
+
+ClrPick_IsActive() {
+    local
+    CP := ClrPick_State()
+    return (IsObject(CP) && WinActive("ahk_id " CP.hGui)) ? 1 : 0
+}
+
+; Move the picker to the right of a window, or to its left when there is no room.
+ClrPick_PlaceBeside(hNear) {
+    local
+    CP := ClrPick_State()
+    if !IsObject(CP)
+        return
+    rcN := Gdi_GetWindowRect(hNear, wN, hN, 0), Gdi_GetWindowRect(CP.hGui, w, h, 0)   ; 0 = as SetWindowPos wants it
+    VarSetCapacity(mi, 40, 0), NumPut(40, mi, 0, "UInt")
+    hMon := DllCall("MonitorFromWindow", "Ptr", hNear, "UInt", 2, "Ptr")              ; MONITOR_DEFAULTTONEAREST
+    if (!wN || !w || !DllCall("GetMonitorInfo", "Ptr", hMon, "Ptr", &mi))
+        return
+    mL := NumGet(mi, 20, "Int"), mT := NumGet(mi, 24, "Int")                          ; rcWork
+    mR := NumGet(mi, 28, "Int"), mB := NumGet(mi, 32, "Int")
+    x := (rcN.x2 + w > mR) ? rcN.x1 - w : rcN.x2
+    if (x < mL)
+        x := mR - w
+    y := (rcN.y1 + h > mB) ? mB - h : rcN.y1
+    y := (y < mT) ? mT : y
+    DllCall("SetWindowPos", "Ptr", CP.hGui, "Ptr", 0, "Int", x, "Int", y, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
+}
+
+ClrPick_Close(byUser := false) {
+    local
+    CP := ClrPick_State()
+    if !IsObject(CP)
+        return
+    CP.ready := false
+    if (CP.drag)
+        ClrPick_EndDrag()
     for i, m in CP.mon
         OnMessage(m[1], m[2], 0)
+    ClrPick_State(true, "")
+    Gui, ClrPick:Destroy
     for hSw, sw in CP.sw
         Gdi_DeleteObject(sw.brush)
     Gdi_DeleteObject(CP.hbmWheel), Gdi_DeleteObject(CP.hbmWheelD)
     Gdi_DeleteObject(CP.hbmBar), Gdi_DeleteObject(CP.hbrBg)
-    result := CP.result, CP := "", ClrPick_State(true, "")
-    Critical, %wasCritical%
-    return result
+    if (byUser && CP.onClose)
+        CP.onClose.Call()
 }
 
 ; The color lists offered by the "Others" button: up to 64 RRGGBB values each, 8 per row.
@@ -254,7 +285,7 @@ ClrPick_ColorLists() {
         return lists
     lists := []
     ; CSS names: greys, reds, oranges, yellows, greens, cyans, blues, purples
-    lists.Push({name: "Web colors", colors: "000000 696969 808080 A9A9A9 C0C0C0 D3D3D3 DCDCDC FFFFFF"
+    lists.Push({name: "Web colours", colors: "000000 696969 808080 A9A9A9 C0C0C0 D3D3D3 DCDCDC FFFFFF"
         . " 800000 8B0000 B22222 DC143C FF0000 CD5C5C F08080 FA8072"
         . " 8B4513 A0522D D2691E FF4500 FF6347 FF7F50 FF8C00 FFA500"
         . " 808000 B8860B DAA520 FFD700 FFFF00 F0E68C F5DEB3 F5F5DC"
@@ -292,7 +323,7 @@ ClrPick_ColorLists() {
         . " 1E3A8A 1E40AF 1D4ED8 2563EB 3B82F6 60A5FA 93C5FD BFDBFE"
         . " 581C87 6B21A8 7E22CE 9333EA A855F7 C084FC D8B4FE E9D5FF"})
     ; every mix of 00 55 AA FF; one 4 x 4 block per red level
-    lists.Push({name: "EGA 64 colors", colors: "000000 000055 0000AA 0000FF 550000 550055 5500AA 5500FF"
+    lists.Push({name: "EGA 64 colours", colors: "000000 000055 0000AA 0000FF 550000 550055 5500AA 5500FF"
         . " 005500 005555 0055AA 0055FF 555500 555555 5555AA 5555FF"
         . " 00AA00 00AA55 00AAAA 00AAFF 55AA00 55AA55 55AAAA 55AAFF"
         . " 00FF00 00FF55 00FFAA 00FFFF 55FF00 55FF55 55FFAA 55FFFF"
@@ -387,9 +418,10 @@ ClrPick_Comp(i) {
 ClrPick_SetComp(i, v) {
     local
     CP := ClrPick_State()
-    if (i = 4)
-        CP.a := v / CP.lim[4]
-    else if (CP.mode = "RGB") {
+    if (i = 4) {
+        a := v / CP.lim[4], lo := CP.minA / 255
+        CP.a := (a < lo) ? lo : a
+    } else if (CP.mode = "RGB") {
         sh := 24 - 8 * i
         ClrPick_SetRGB((CP.rgb & (0xFFFFFF ^ (255 << sh))) | (v << sh))
     } else if (i = 1)
@@ -443,7 +475,7 @@ ClrPick_Apply(src := "") {
     hex := ClrPick_Hex(true)
     if (CP.cb && ("x" . hex) != ("x" . CP.lastHex)) {
         CP.lastHex := hex
-        CP.cb.Call(hex)
+        CP.cb.Call(SubStr(hex, 1, 6), Round(CP.a * 255))
     }
 }
 
@@ -508,10 +540,10 @@ ClrPick_OnToggle(hCtrl, ev := "", info := "", err := "") {
         return
     if (hCtrl + 0 = CP.hTogL) {
         CP.showLeft := !CP.showLeft
-        IniWrite, % CP.showLeft, % CP.ini, Settings, ShowPalette
+        IniWrite, % CP.showLeft, % CP.ini, ColorPicker, ShowPalette
     } else {
         CP.showBot := !CP.showBot
-        IniWrite, % CP.showBot, % CP.ini, Settings, ShowSliders
+        IniWrite, % CP.showBot, % CP.ini, ColorPicker, ShowSliders
     }
     ClrPick_Layout()
 }
@@ -536,7 +568,7 @@ ClrPick_OnList(itemName, itemPos, menuName) {
         return
     ClrPick_SetList(itemPos)
     ClrPick_Apply()
-    IniWrite, %itemName%, % CP.ini, Settings, ColorList
+    IniWrite, %itemName%, % CP.ini, ColorPicker, ColorList
 }
 
 ClrPick_OnMode(hCtrl, ev := "", info := "", err := "") {
@@ -548,7 +580,7 @@ ClrPick_OnMode(hCtrl, ev := "", info := "", err := "") {
     if (mode = CP.mode)
         return
     ClrPick_SetMode(mode)
-    IniWrite, %mode%, % CP.ini, Settings, Mode
+    IniWrite, %mode%, % CP.ini, ColorPicker, Mode
 }
 
 ClrPick_OnSlider(hCtrl, ev := "", info := "", err := "") {
@@ -599,6 +631,8 @@ ClrPick_TakeHex(allowShort) {
     CP := ClrPick_State()
     GuiControlGet, t, ClrPick:, % CP.hHex
     rgb := ClrPick_Parse(t, alpha, allowShort)
+    if (alpha != "" && alpha < CP.minA)
+        alpha := CP.minA
     if (rgb = "" || (rgb = CP.rgb && (alpha = "" || alpha = Round(CP.a * 255))))
         return false
     if (rgb != CP.rgb)
@@ -619,14 +653,14 @@ ClrPick_OnSwatch(hCtrl, ev := "", info := "", err := "") {
     if (rgb = "")                                          ; empty custom slot
         return
     a := (sw.a = "") ? Round(CP.a * 255) : sw.a            ; the grid colors leave the opacity alone
+    if (sw.a != "" && a < CP.minA)
+        a := CP.minA
     if (rgb != CP.rgb || a != Round(CP.a * 255)) {
         if (rgb != CP.rgb)
             ClrPick_SetRGB(rgb)
         CP.a := a / 255
         ClrPick_Apply()
     }
-    if (ev = "DoubleClick")                                ; double-click = pick and close
-        ClrPick_Finish(true)
 }
 
 ; The "Set" button: store the current color and opacity in the selected custom slot.
@@ -667,9 +701,9 @@ ClrPick_StoreCustom(i, rgb, a) {
     CP.cust[i] := rgb
     ClrPick_SwatchColor(CP.hCust[i], rgb, a)
     if (rgb = "")
-        IniDelete, % CP.ini, CustomColors, %i%
+        IniDelete, % CP.ini, ColorPicker, Custom%i%
     else
-        IniWrite, % Format("{:06X}{:02X}", rgb, a), % CP.ini, CustomColors, %i%
+        IniWrite, % Format("{:06X}{:02X}", rgb, a), % CP.ini, ColorPicker, Custom%i%
 }
 
 ; The selected custom slot (framed) is where the "Set" button writes.
@@ -684,7 +718,7 @@ ClrPick_SelectCustom(i) {
     CP.custSel := i
 }
 
-; Enter (the hidden default button): accept.
+; Enter (the hidden default button).
 ClrPick_OnEnter(p*) {
     local
     CP := ClrPick_State()
@@ -692,34 +726,16 @@ ClrPick_OnEnter(p*) {
         return
     if (DllCall("GetFocus", "Ptr") = CP.hHex && ClrPick_TakeHex(true))   ; Enter pressed in the hex field
         ClrPick_Apply()
-    ClrPick_Finish(true)
 }
 
-ClrPickGuiClose(hGui) {                                    ; closing the window: accept
+ClrPickGuiClose(hGui) {
     local
-    ClrPick_Finish(true)
+    ClrPick_Close(true)
 }
 
-ClrPickGuiEscape(hGui) {                                   ; Esc: cancel
+ClrPickGuiEscape(hGui) {
     local
-    ClrPick_Finish(false)
-}
-
-ClrPick_Finish(ok) {
-    local
-    CP := ClrPick_State()
-    if (!IsObject(CP) || CP.done)
-        return
-    CP.done := true, CP.ready := false
-    if (CP.drag)
-        ClrPick_EndDrag()
-    hex := ClrPick_Hex(true)
-    CP.result := ok ? hex : ""
-    if (!ok && CP.cb && ("x" . hex) != ("x" . CP.orig))    ; let a live preview revert
-        CP.cb.Call(CP.orig)
-    if (CP.hOwner)                                         ; before Destroy, so that the
-        WinSet, Enable,, % "ahk_id " CP.hOwner             ; owner gets the focus back
-    Gui, ClrPick:Destroy
+    ClrPick_Close(true)
 }
 
 ; ======================================================================================
@@ -774,7 +790,7 @@ ClrPick_SwatchBrush(hSw) {
     if (sw.brush)
         Gdi_DeleteObject(sw.brush)
     op := (rgb = "" || sw.a = "") ? 1 : sw.a / 255
-    bgr := (rgb = "") ? Gdi_GetSysColor(15) : ClrPick_BGR(ClrPick_Mix(rgb, 0xFFFFFF, op))   ; COLOR_BTNFACE if empty
+    bgr := ClrPick_BGR((rgb = "") ? CP.bk : ClrPick_Mix(rgb, 0xFFFFFF, op))
     hbr := Gdi_CreateSolidBrush(bgr)
     if (sw.mark || op < 1) {
         ClrPick_ClientSize(hSw, w, h)
@@ -1087,8 +1103,8 @@ ClrPick_DrawBar() {
 
     y := top + Round((1 - CP.l) * (bot - 1 - top))         ; arrow, pointing at the bar
     xa := x1 + 2, xb := CP.bW - 1, ah := xb - xa
-    oBr  := Gdi_SelectObject(hdc, Gdi_GetStockObject(4))   ; BLACK_BRUSH
-    oPen := Gdi_SelectObject(hdc, Gdi_GetStockObject(7))   ; BLACK_PEN
+    oBr  := Gdi_SelectObject(hdc, Gdi_GetStockObject(CP.dark ? 0 : 4))   ; WHITE_BRUSH / BLACK_BRUSH
+    oPen := Gdi_SelectObject(hdc, Gdi_GetStockObject(CP.dark ? 6 : 7))   ; WHITE_PEN / BLACK_PEN
     Gdi_Polygon(hdc, [xa, y, xb, y - ah, xb, y + ah])
     Gdi_SelectObject(hdc, oBr), Gdi_SelectObject(hdc, oPen)
     Gdi_SelectObject(hdc, ob), Gdi_DeleteDC(hdc)

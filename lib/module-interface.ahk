@@ -492,9 +492,9 @@ uiTryPlaceFlyout(anchor:=0) {
    If (menusflyOutVisible=1)
       Return
 
-   If (AnyWindowOpen && !imgEditPanelOpened || drawingShapeNow=1)
+   If (AnyWindowOpen && !imgEditPanelOpened || drawingShapeNow=1 || ClrPick_IsActive())
    {
-      uiStopMenuTimer()  ; no flyout while a regular panel is open or a vector shape is drawn
+      uiStopMenuTimer()  ; no flyout while a regular panel is open, a vector shape is drawn or the colour picker is active
       Return
    }
 
@@ -1785,7 +1785,7 @@ isQPVactive() {
     A := WinActive("A")
     lastInvoked := A_TickCount
     ; last := (A=hSetWinGui && AnyWindowOpen || A=PVhwnd || A=hGDIwin || A=hGDIthumbsWin || A=hGDIinfosWin || A=hGuiTip && mouseToolTipWinCreated=1 || A=hquickMenuSearchWin && VisibleQuickMenuSearchWin=1 || A=hQPVtoolbar && ShowAdvToolbar=1 || A=hfdTreeWinGui && folderTreeWinOpen=1) ? 1 : 0
-    last := (A=hSetWinGui && AnyWindowOpen || isVarEqualTo(A, PVhwnd, hGDIwin, hGDIthumbsWin, hGDIinfosWin) || A=hGuiTip && mouseToolTipWinCreated=1 || A=hquickMenuSearchWin && VisibleQuickMenuSearchWin=1 || A=hQPVtoolbar && ShowAdvToolbar=1 || A=hfdTreeWinGui && folderTreeWinOpen=1 || A=hFlyOut && menusflyOutVisible=1) ? 1 : 0
+    last := (A=hSetWinGui && AnyWindowOpen || isVarEqualTo(A, PVhwnd, hGDIwin, hGDIthumbsWin, hGDIinfosWin) || A=hGuiTip && mouseToolTipWinCreated=1 || A=hquickMenuSearchWin && VisibleQuickMenuSearchWin=1 || A=hQPVtoolbar && ShowAdvToolbar=1 || A=hfdTreeWinGui && folderTreeWinOpen=1 || A=hFlyOut && menusflyOutVisible=1 || ClrPick_IsActive()) ? 1 : 0
     Return last
 }
 

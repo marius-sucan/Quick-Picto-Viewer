@@ -87,6 +87,7 @@ SetWorkingDir, %A_ScriptDir%
 #Include %A_ScriptDir%\Lib\file-get-prop-lib.ahk  ; used to get file properties on Alt+Enter [ File Information panel ]
 #Include %A_ScriptDir%\Lib\Class_screenQPVimage.ahk
 #Include %A_ScriptDir%\Lib\Class_taskbarInterface.ahk ; by Helgef
+#Include %A_ScriptDir%\Lib\color-picker.ahk       ; modeless colour picker used by the brush tool panel
 #Include %A_ScriptDir%\Lib\Class_WinOCR.ahk       ; text recognition (OCR) with the Windows.Media.Ocr API of Windows 10+
 ; #Include %A_ScriptDir%\Lib\json.ahk
 
@@ -29015,24 +29016,10 @@ SetImgButtonStyle(hwnd, newLabel:="") {
    Return DllCall("qpvmain.dll\qpvButtonStyle", "UPtr", hwnd, "UPtr", palette, "Int", n, "WStr", newLabel, "Int", isImage)
 }
 
-repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:="") {
-    Critical, on
-    Static lastAsked := 1, BS_PUSHLIKE := 0x1000, WS_CLIPSIBLINGS := 0x4000000
+styleWindowControls(whichGUI, hwndGUI) {
+    Static BS_PUSHLIKE := 0x1000, WS_CLIPSIBLINGS := 0x4000000
          , BS_CHECKBOX := 0x2, BS_RADIOBUTTON := 0x8, BS_AUTORADIOBUTTON := 0x09
          , RCBUTTONS := BS_CHECKBOX | BS_RADIOBUTTON | BS_AUTORADIOBUTTON
-
-    repositionedWindow := winPos ? 1 : 0
-    winPos := (winPos=1) ? "" : winPos
-    UnregisterTouchWindow(hwndGUI)
-    If !winPos
-    {
-       SysGet, MonitorCount, 80
-       ActiveMonDetails := calcScreenLimits(referencePoint)
-       ActiveMon := ActiveMonDetails.m
-       ResWidth := ActiveMonDetails.w, ResHeight:= ActiveMonDetails.h
-       mCoordRight := ActiveMonDetails.mCRight, mCoordLeft := ActiveMonDetails.mCLeft
-       mCoordTop := ActiveMonDetails.mCTop, mCoordBottom := ActiveMonDetails.mCBottom
-    }
 
     If (uiUseDarkMode=1)
     {
@@ -29112,7 +29099,24 @@ repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:=
           DllCall("qpvmain.dll\qpvButtonControls", "UPtr", hwndGUI, "UPtr", palette, "Int", n)
        }
     }
+}
 
+repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:="") {
+    Critical, on
+    repositionedWindow := winPos ? 1 : 0
+    winPos := (winPos=1) ? "" : winPos
+    UnregisterTouchWindow(hwndGUI)
+    If !winPos
+    {
+       SysGet, MonitorCount, 80
+       ActiveMonDetails := calcScreenLimits(referencePoint)
+       ActiveMon := ActiveMonDetails.m
+       ResWidth := ActiveMonDetails.w, ResHeight:= ActiveMonDetails.h
+       mCoordRight := ActiveMonDetails.mCRight, mCoordLeft := ActiveMonDetails.mCLeft
+       mCoordTop := ActiveMonDetails.mCTop, mCoordBottom := ActiveMonDetails.mCBottom
+    }
+
+    styleWindowControls(whichGUI, hwndGUI)
     If (ShowAdvToolbar=1 && (A_TickCount - scriptStartTime>1000))
     {
        createGUItoolbar()
@@ -48201,6 +48205,7 @@ ResetColorsToBW() {
       updateColoredRectCtrl(BrushToolBcolor, "BrushToolBcolor")
       BtnResetBrushColorBopacity()
       BtnResetBrushColorAopacity()
+      syncBrushColorPicker()
       delayedWriteTlbrColors(1)
       showLEDprimaryColor()
       If (ShowAdvToolbar=1)
@@ -48577,6 +48582,7 @@ updateUIbrushTool() {
    If (BrushToolType!=prevBrushType && smudgeIntensitySeed(BrushToolType))
       GuiUpdateSliders("BrushToolWetness")
    prevBrushType := BrushToolType
+   syncBrushColorPicker()
 
    liveDrawingBrushTool := 1
    If (CurrentPanelTab=1)
@@ -51515,7 +51521,10 @@ StartPickingColor(a:=0, b:=0, c:=0, d:=0) {
    } Else If (imgEditPanelOpened=1 && g)
    {
       If (AnyWindowOpen=64)
+      {
          createLivePreviewBrush()
+         syncBrushColorPicker()
+      }
       SetTimer, updateTlbrColorsSwatch, -200
       livePreviewsImageEditing()
    } Else If (AnyWindowOpen=57)
@@ -61513,6 +61522,12 @@ InvokeStandardDialogColorPicker(hC, event, c) {
         Return
   }
 
+  If (AnyWindowOpen=64 && pastedClr!=1)
+  {
+     openBrushColorPicker()
+     Return
+  }
+
   mods := 0
   oc := A_IsCritical
   Critical, Off
@@ -61537,6 +61552,7 @@ InvokeStandardDialogColorPicker(hC, event, c) {
   If (AnyWindowOpen=64)
   {
      createLivePreviewBrush()
+     syncBrushColorPicker()
      delayedWriteTlbrColors(1)
      SetTimer, updateTlbrColorsSwatch, -100
   } Else If (AnyWindowOpen=63)
@@ -61554,6 +61570,75 @@ InvokeStandardDialogColorPicker(hC, event, c) {
      livePreviewsImageEditing()
   } Else If (AnyWindowOpen=57)
      updateUIprintPreview()
+}
+
+openBrushColorPicker() {
+  If (AnyWindowOpen!=64 || BrushToolType>2)
+     Return
+
+  If !ClrPick_State()
+  {
+     bgrColor := (uiUseDarkMode=1) ? darkWindowColor : ""
+     txtColor := (uiUseDarkMode=1) ? darkControlColor : ""
+     hNear := (panelWinCollapsed=1) ? hCollapseWidget : hSetWinGui
+     hPick := ColorPicker(PVhwnd, "Brush colour", mainSettingsFile, "applyPickedBrushColor", "brushColorPickerClosed", 2, bgrColor, txtColor)
+     styleWindowControls("ClrPick", hPick)
+     CP := ClrPick_State()
+     For i, hwnd in [hPick, CP.hWheel, CP.hBar, CP.hSld[1], CP.hSld[2], CP.hSld[3], CP.hSld[4]]
+        disableWindowPenServices(hwnd)
+     ClrPick_PlaceBeside(hNear)
+  }
+
+  syncBrushColorPicker()
+  ClrPick_Show(1, 1)
+}
+
+syncBrushColorPicker() {
+  If (AnyWindowOpen!=64 || !ClrPick_State())
+     Return
+
+  If (BrushToolType>2)
+  {
+     ClrPick_Show(0)
+     Return
+  }
+
+  x := (BrushToolUseSecondaryColor=1) ? "B" : "A"
+  ClrPick_SetColor(BrushTool%x%color, BrushTool%x%opacity, "Brush colour " x)
+  ClrPick_Show(1)
+}
+
+applyPickedBrushColor(newColor, newOpacity) {
+  Static lastInvoked := 1
+  If (AnyWindowOpen!=64 || BrushToolType>2)
+     Return
+
+  x := (BrushToolUseSecondaryColor=1) ? "B" : "A"
+  BrushTool%x%color := newColor
+  BrushTool%x%opacity := newOpacity
+  updateColoredRectCtrl(newColor, "BrushTool" x "color")
+  GuiUpdateSliders("BrushTool" x "opacity")
+  If (A_TickCount - lastInvoked>50)
+  {
+     refreshBrushColorViews()
+     lastInvoked := A_TickCount
+  } Else
+     SetTimer, refreshBrushColorViews, -60
+
+  SetTimer, WriteSettingsBrushPanel, -300
+}
+
+refreshBrushColorViews() {
+  If (AnyWindowOpen=64)
+     createLivePreviewBrush()
+
+  updateTlbrColorsSwatch()
+}
+
+brushColorPickerClosed() {
+  Global lastOtherWinClose := A_TickCount
+  thisWin := (panelWinCollapsed=1) ? PVhwnd : hSetWinGui
+  WinActivate, ahk_id %thisWin%
 }
 
 getCustomColorsFromImage(whichBitmap) {
@@ -82973,6 +83058,7 @@ changeBrushOpacity(keyu, isKeyu:=0) {
           showLEDprimaryColor()
        GuiUpdateSliders("BrushToolAopacity")
        GuiUpdateSliders("BrushToolBopacity")
+       syncBrushColorPicker()
     }
 
     liveDrawingBrushTool := 1
@@ -103784,6 +103870,7 @@ CloseWindow(forceIT:=0, cleanCaches:=1) {
     uiPanelOpenCloseEvent(1)
     stopGIFsPlayback()
 
+    ClrPick_Close()
     Gui, SettingsGUIA: Destroy
     WinActivate, ahk_id %PVhwnd%
     postVectorWinOpen := 0
@@ -109050,6 +109137,12 @@ tlbrActColorsSwatch() {
    If (nX>wi/1.7)
    {
       BtnToggleBrushColors("infoz", "no-leds")
+      Return
+   }
+
+   If (AnyWindowOpen=64)
+   {
+      openBrushColorPicker()
       Return
    }
 
