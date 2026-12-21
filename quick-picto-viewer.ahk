@@ -111417,7 +111417,7 @@ GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, fro
    isBold := (PrefsLargeFonts=1 || isDark=1) ? 1 : 0
    fsizeu := (PrefsLargeFonts=1) ? LargeUIfontValue - 3 : LargeUIfontValue - 7
    txtColor := isDark ? 0xFFFFFF : 0x000000
-   frameColor := isDark ? 0xFFFFFF : 0x010101
+   frameColor := isDark ? 0x9F9F9F : 0x010101
    thisOpacity := (isActive=1) ? 0xEF : 0x99
    ; trackbars hold whole numbers
    scale := InStr(uiSlidersArray[whichSlider, 4], "f") ? 2000 : 1
