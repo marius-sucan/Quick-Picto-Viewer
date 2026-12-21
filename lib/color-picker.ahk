@@ -1,8 +1,8 @@
-; ======================================================================================
+﻿; ======================================================================================
 ;  color-picker.ahk  -  a modeless color picker for AutoHotkey v1.1
 ;
-;  Built only from ordinary Win32 controls created with "Gui, Add" (Text, Picture,
-;  Slider, Edit, Radio, Button) plus plain GDI for the two bitmaps.
+;  Built from ordinary Win32 controls created with "Gui, Add" (Text, Picture, Edit, Radio,
+;  Button), the script's own sliders [GuiAddSlider()] and plain GDI for the two bitmaps.
 ;  The GDI calls go through gdi.ahk (v1.32 or newer); no GDI+, no ActiveX.
 ;
 ;    - palette side: a grid with 64 web (CSS) colors and 16 custom colors (kept in an INI
@@ -57,7 +57,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     IniRead, mode, % CP.ini, ColorPicker, Mode, RGB
     IniRead, showLeft, % CP.ini, ColorPicker, ShowPalette, 1
     IniRead, showBot, % CP.ini, ColorPicker, ShowSliders, 1
-    CP.mode := (mode = "HSL") ? "HSL" : "RGB", CP.lim := [255, 255, 255, 255]
+    CP.mode := (mode = "HSL") ? "HSL" : "RGB"
     CP.showLeft := (showLeft != "0"), CP.showBot := (showBot != "0")
     IniRead, listName, % CP.ini, ColorPicker, ColorList, %A_Space%
     CP.list := 1                                           ; default: the first list
@@ -129,13 +129,16 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     Gui, ClrPick:Add, Edit, x332 y232 w72 h22 Center Uppercase Limit10 hwndhHex
     CP.hRadRGB := hRadRGB + 0, CP.hRadHSL := hRadHSL + 0, CP.hHex := hHex + 0
     CP.botCtl.Push(hRadRGB, hRadHSL, hLblHex, hHex)
-    CP.hSld := [], CP.sldIdx := {}
-    Loop 4 {                                               ; 1-3: R G B or H S L, 4: opacity
-        y := 256 + (A_Index - 1) * 24
-        Gui, ClrPick:Add, Slider, x180 y%y% w224 h24 Range0-255 NoTicks AltSubmit Line1 Page16 hwndhSld gClrPick_OnSlider
-        CP.hSld[A_Index] := hSld + 0, CP.sldIdx[hSld + 0] := A_Index
+    CP.hSld := []
+    Loop 4 {                                               ; 1-3: R G B or H S L (see ClrPick_SetMode), 4: opacity
+        ClrPick_SliderVal(A_Index, 255)
+        pos := (A_Index = 1) ? "x180 y261 w224 h19" : "xp y+5 wp hp"
+        hSld := GuiAddSlider("ClrPickSlider" A_Index, (A_Index = 4) ? CP.minA : 0, 255, 255, "Alpha", "ClrPick_OnSlider", 1, pos, 0, 1, "ClrPick")
+        CP.hSld[A_Index] := hSld + 0
         CP.botCtl.Push(hSld)
     }
+    ClrPick_ClientPos(CP.hGui, hSld, x, y), ClrPick_ClientSize(hSld, w, h)
+    CP.botY := Round((y + h) * 96 / A_ScreenDPI)           ; taller with the large fonts
     Gui, ClrPick:Add, Button, x0 y0 w0 h0 Hidden Default gClrPick_OnEnter     ; Enter = take the hex field
 
     Menu, ClrPickMenu, Add, &Save current colour here, ClrPick_OnMenu
@@ -402,12 +405,12 @@ ClrPick_SetHSL(h, s, l) {
 }
 
 ; Value of slider i in the current mode. 1-3 are R G B (0-255) or
-; H (0-359) S L (0-100); 4 is the opacity, 0-255 in RGBA mode and 0-100 in HSLA mode.
+; H (0-359) S L (0-100); 4 is the opacity (0-255).
 ClrPick_Comp(i) {
     local
     CP := ClrPick_State()
     if (i = 4)
-        return Round(CP.a * CP.lim[4])
+        return Round(CP.a * 255)
     if (CP.mode = "RGB")
         return (CP.rgb >> (24 - 8 * i)) & 255
     if (i = 1)
@@ -419,7 +422,7 @@ ClrPick_SetComp(i, v) {
     local
     CP := ClrPick_State()
     if (i = 4) {
-        a := v / CP.lim[4], lo := CP.minA / 255
+        a := v / 255, lo := CP.minA / 255
         CP.a := (a < lo) ? lo : a
     } else if (CP.mode = "RGB") {
         sh := 24 - 8 * i
@@ -432,6 +435,24 @@ ClrPick_SetComp(i, v) {
         ClrPick_SetHSL(CP.h, CP.s, v / 100)
 }
 
+; GuiAddSlider() keeps a slider's value in a global variable: ClrPickSlider1 to 4.
+ClrPick_SliderVal(i, v := "") {
+    global
+    if (v != "")
+        ClrPickSlider%i% := v
+    return ClrPickSlider%i%
+}
+
+; The sliders' texts for screen readers.
+ClrPick_SliderTexts() {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.ready)
+        return
+    for i, hSld in CP.hSld
+        GuiUpdateSliderCtrlHiddenLabel(hSld, "ClrPickSlider" i)
+}
+
 ; The color as hex text: "RRGGBB", followed by "AA" when it is not opaque (or always,
 ; if full is true).
 ClrPick_Hex(full := false) {
@@ -442,7 +463,8 @@ ClrPick_Hex(full := false) {
 }
 
 ; Bring every control in line with the state. src is "hex" while the user is typing in
-; the hex field, which is then left alone so the caret does not jump.
+; the hex field, which is then left alone so the caret does not jump, and "mode" when the
+; sliders have new ranges.
 ClrPick_Apply(src := "") {
     local
     CP := ClrPick_State()
@@ -450,15 +472,20 @@ ClrPick_Apply(src := "") {
         return
     rgb := CP.rgb
 
-    CP.lock += 1                                           ; our own edits are not user input
     Loop 4 {
         v := ClrPick_Comp(A_Index)
-        if (DllCall("SendMessage", "Ptr", CP.hSld[A_Index], "UInt", 0x400, "Ptr", 0, "Ptr", 0, "Ptr") != v)  ; TBM_GETPOS
-            GuiControl, ClrPick:, % CP.hSld[A_Index], %v%
+        if (ClrPick_SliderVal(A_Index) != v || src = "mode") {
+            ClrPick_SliderVal(A_Index, v)
+            GuiUpdateSliders("ClrPickSlider" A_Index, 0, 1)
+        }
     }
-    if (src != "hex")
+    SetTimer, ClrPick_SliderTexts, -200
+
+    if (src != "hex") {
+        CP.lock += 1                                       ; our own edits are not user input
         ClrPick_SetText(CP.hHex, ClrPick_Hex())
-    CP.lock -= 1
+        CP.lock -= 1
+    }
 
     ClrPick_DrawWheel()
     ClrPick_DrawBar()
@@ -488,19 +515,15 @@ ClrPick_SetText(hCtrl, text) {
 
 ClrPick_SetMode(mode) {
     local
-    static lim := {RGB: [255, 255, 255, 255], HSL: [359, 100, 100, 100]}
+    ; label, maximum, default (set by a double-click)
+    static sld := {RGB: [["Red: $€", 255, 0], ["Green: $€", 255, 0], ["Blue: $€", 255, 0]]
+                 , HSL: [["Hue: $€°", 359, 0], ["Saturation", 100, 100], ["Lightness", 100, 50]]}
     CP := ClrPick_State()
-    CP.mode := mode, CP.lim := lim[mode]
-    CP.lock += 1
-    Loop 4 {
-        n := lim[mode][A_Index]
-        GuiControl, ClrPick:+Range0-%n%, % CP.hSld[A_Index]
-    }
+    CP.mode := mode
+    for i, p in sld[mode]
+        GuiSetSliderProperties("ClrPickSlider" i, 0, p[2], p[3], p[1], 0, 1)
     GuiControl, ClrPick:, % (mode = "HSL") ? CP.hRadHSL : CP.hRadRGB, 1
-    CP.lock -= 1
-    ClrPick_Apply()
-    Loop 4                                                 ; new range: repaint the whole track
-        Gdi_RedrawWindow(CP.hSld[A_Index], 0x5)            ; INVALIDATE | ERASE
+    ClrPick_Apply("mode")
 }
 
 ; Show or hide the two collapsible parts, slide the right-hand part next to the "<"
@@ -520,7 +543,7 @@ ClrPick_Layout() {
     GuiControl, ClrPick:, % CP.hTogB, % CP.showBot ? "^" : "v"
 
     w := (CP.showLeft ? 180 : 26) + 224 + 4                ; same units as the Gui, Add lines
-    h := (CP.showBot ? 352 : 228) + 4
+    h := (CP.showBot ? CP.botY : 228) + 4
     hTog := h - 8
     GuiControl, ClrPick:MoveDraw, % CP.hTogL, h%hTog%
     Gui, ClrPick:Show, % (CP.shown ? "" : "Hide ") "w" w " h" h
@@ -583,18 +606,19 @@ ClrPick_OnMode(hCtrl, ev := "", info := "", err := "") {
     IniWrite, %mode%, % CP.ini, ColorPicker, Mode
 }
 
-ClrPick_OnSlider(hCtrl, ev := "", info := "", err := "") {
+; Called by GuiSlidersResponder() after it changed one of the sliders' variables.
+ClrPick_OnSlider() {
     local
     CP := ClrPick_State()
-    if !(IsObject(CP) && CP.ready && CP.sldIdx.HasKey(hCtrl + 0))
+    if !(IsObject(CP) && CP.ready)
         return
-    i := CP.sldIdx[hCtrl + 0]
-    Loop 8 {                    ; re-read: events that arrive while we work are dropped
-        GuiControlGet, v, ClrPick:, % CP.hSld[i]
-        if (v = ClrPick_Comp(i))
+    Loop 4 {
+        v := ClrPick_SliderVal(A_Index)
+        if (v != ClrPick_Comp(A_Index)) {
+            ClrPick_SetComp(A_Index, v)
+            ClrPick_Apply()
             break
-        ClrPick_SetComp(i, v)
-        ClrPick_Apply()
+        }
     }
 }
 

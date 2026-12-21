@@ -627,8 +627,9 @@ PreProcessKbdKey() {
 decideBlockKbdKeys(Az, givenKey) {
    Critical, on
    blockKey := 0
+   pickerActive := (AnyWindowOpen=64 && ClrPick_IsActive()) ? 1 : 0
    If AnyWindowOpen
-      GuiControlGet, OutputVname, SettingsGUIA: FocusV
+      GuiControlGet, OutputVname, % (pickerActive ? "ClrPick" : "SettingsGUIA") ": FocusV"
 
    If (Az=hQPVtoolbar) ; && (isVarEqualTo(givenKey, "home", "end", "BackSpace", "tab", "+tab", "+enter", "+space", "up", "down", "enter", "space", "escape", "AppsKey", "f1", "h") || (isInRange(givenKey, 0, 9) && isNumber(givenKey)  )  )  )
    {
@@ -645,7 +646,7 @@ decideBlockKbdKeys(Az, givenKey) {
       || (isVarEqualTo(givenKey, "^Up", "!Up", "!Left", "!BackSpace", "^x", "^c") && omniBoxMode=1)
          blockKey := 1
          GuiControlGet, OutputVname, SettingsGUIA: FocusV
-   } Else If (Az=hSetWinGui && InStr(OutputVname, "customSliders") && isVarEqualTo(givenKey, "Left", "Right", "PgUp", "PgDn", "Home", "End", "BackSpace", "Delete"))
+   } Else If ((Az=hSetWinGui || pickerActive) && InStr(OutputVname, "customSliders") && isVarEqualTo(givenKey, "Left", "Right", "PgUp", "PgDn", "Home", "End", "BackSpace", "Delete"))
    {
       blockKey := 1
    } Else If (Az=hSetWinGui && isVarEqualTo(givenKey, "Up", "Down"))
@@ -835,9 +836,10 @@ KeyboardResponder(givenKey, thisWin, abusive) {
       } Else If (isVarEqualTo(givenKey, "Up", "Down", "Left", "Right", "PgUp", "PgDn", "Home", "End", "BackSpace", "Delete"))
       {
          GuiUpdateFocusedSliders("keys")
-         pp := (Az=hSetWinGui) ? "SettingsGUIA" : "SoloSliderWidgetGUIA"
+         pickerActive := (AnyWindowOpen=64 && ClrPick_IsActive()) ? 1 : 0
+         pp := pickerActive ? "ClrPick" : (Az=hSetWinGui) ? "SettingsGUIA" : "SoloSliderWidgetGUIA"
          GuiControlGet, OutputVname, %pp%: FocusV
-         If ((Az=hSetWinGui && AnyWindowOpen || Az=hSliderWidget && soloSliderWinVisible=1) && InStr(OutputVname, "customSliders"))
+         If ((Az=hSetWinGui && AnyWindowOpen || Az=hSliderWidget && soloSliderWinVisible=1 || pickerActive) && InStr(OutputVname, "customSliders"))
          {
             GuiControlGet, hVar, %pp%: hwnd, % OutputVname
             GuiSlidersResponder(hVar, "uiLabel", givenKey)
@@ -61615,9 +61617,13 @@ applyPickedBrushColor(newColor, newOpacity) {
 
   x := (BrushToolUseSecondaryColor=1) ? "B" : "A"
   BrushTool%x%color := newColor
-  BrushTool%x%opacity := newOpacity
   updateColoredRectCtrl(newColor, "BrushTool" x "color")
-  GuiUpdateSliders("BrushTool" x "opacity")
+  If (BrushTool%x%opacity!=newOpacity)
+  {
+     BrushTool%x%opacity := newOpacity
+     GuiUpdateSliders("BrushTool" x "opacity")
+  }
+
   If (A_TickCount - lastInvoked>50)
   {
      refreshBrushColorViews()
@@ -61639,6 +61645,7 @@ brushColorPickerClosed() {
   Global lastOtherWinClose := A_TickCount
   thisWin := (panelWinCollapsed=1) ? PVhwnd : hSetWinGui
   WinActivate, ahk_id %thisWin%
+  GuiUpdateFocusedSliders()
 }
 
 getCustomColorsFromImage(whichBitmap) {
@@ -107018,7 +107025,10 @@ WM_LBUTTONup(wP, lP, msg, hwnd) {
        GuiUpdateFocusedSliders()
        highlightActiveCtrl("click")
     } Else If (ShowAdvToolbar=1 && thisWin=hQPVtoolbar)
+    {
        decideWinReactivation()
+    } Else If (AnyWindowOpen=64 && ClrPick_IsActive())
+       GuiUpdateFocusedSliders()
 }
 
 WM_LBUTTONdown(wP, lP, msg, hwnd) {
@@ -107078,8 +107088,8 @@ adjustWheelNumbersEditFields(wParam, lParam, msg) {
       OutputVname := A_GuiControl
    } Else
    {
-      guiu := "SettingsGUIA"
-      GuiControlGet, OutputVname, SettingsGUIA: FocusV
+      guiu := (AnyWindowOpen=64 && ClrPick_IsActive()) ? "ClrPick" : "SettingsGUIA"
+      GuiControlGet, OutputVname, %guiu%: FocusV
    }
 
    GuiControlGet, OutputEnable, SettingsGUIA: Enabled, % OutputVname
@@ -111152,7 +111162,8 @@ GuiSlidersResponder(a, m_event, keyu) {
 
          %funcu%(SubStr(whichSlider, 2), "given")
          Return
-      }
+      } Else If (guiu="ClrPick")
+         ClrPick_Show(1, 1)
    } Else keyu := 0
 
    whileLoopExec := 1
@@ -111217,7 +111228,7 @@ GuiSlidersResponder(a, m_event, keyu) {
          {
             Sleep, 25
             If !InStr(uiSlidersArray[hwnd], "@")
-               GuiControl, SettingsGUIA: Focus, customSliders%whichSlider%
+               GuiControl, %guiu%: Focus, customSliders%whichSlider%
          } Else
          {
             Sleep, % (A_TickCount - clickStarted>2000) ? 50 : 100
@@ -111273,7 +111284,9 @@ GuiSlidersResponder(a, m_event, keyu) {
          p := GuiUpdateSliders(whichSlider, 0, 1)
          Sleep, -1
          ; fnOutputDebug(A_ThisFunc " == D // slider updated")
-         If (AnyWindowOpen=10 || AnyWindowOpen=74)
+         If (guiu="ClrPick")
+            %funcu%()
+         Else If (AnyWindowOpen=10 || AnyWindowOpen=74)
             livePreviewColorsAdjustVP()
          Else If (imgEditPanelOpened=1)
             livePreviewsImageEditing()
@@ -111303,7 +111316,7 @@ GuiSlidersResponder(a, m_event, keyu) {
    If (isGivenKey && !InStr(uiSlidersArray[hwnd], "@"))
    {
       Sleep, 100
-      GuiControl, SettingsGUIA: Focus, customSliders%whichSlider%
+      GuiControl, %guiu%: Focus, customSliders%whichSlider%
    }
 
    Sleep, -1
@@ -111323,7 +111336,7 @@ GuiSlidersResponder(a, m_event, keyu) {
    {
       ; force refocus
       Sleep, 10
-      GuiControl, SettingsGUIA: Focus, customSliders%whichSlider%
+      GuiControl, %guiu%: Focus, customSliders%whichSlider%
    }
    ; ToolTip, % b "==" a "\w=" w "/" givenVar "|nX=" nX "|r=" rangeu , , , 2
 }
@@ -111558,7 +111571,7 @@ GuiUpdateSliderCtrlHiddenLabel(hwnd, whichSlider) {
       Return
 
    lastInvoked := A_TickCount
-   guiu := InStr(whichSlider, "@") ? "SoloSliderWidgetGUIA" : "SettingsGUIA"
+   guiu := uiSlidersArray[whichSlider, 11]
    GuiControl, %guiu%:, customLblSliders%whichSlider%, % msgu
    ControlSetText, , % msgu, ahk_id %hwnd%
    prevu := thisu
@@ -111569,7 +111582,8 @@ GuiUpdateFocusedSliders(modus:=0) {
    If !(uiSlidersArray.Count()>1 && AnyWindowOpen>0)
       Return
 
-   GuiControlGet, WhatsFocused, SettingsGUIA: FocusV
+   guiu := (AnyWindowOpen=64 && ClrPick_IsActive()) ? "ClrPick" : "SettingsGUIA"
+   GuiControlGet, WhatsFocused, %guiu%: FocusV
    prevu := uiSlidersArray["focused"]
    newu := WhatsFocused
    updatePrevu := (InStr(prevu, "customSliders") && !InStr(newu, "customSliders") && prevu!=newu) ? 1 : 0
