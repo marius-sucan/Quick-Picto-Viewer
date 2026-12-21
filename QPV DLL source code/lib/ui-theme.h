@@ -732,7 +732,8 @@ DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos
 
 enum { QPV_BTN_NORMAL, QPV_BTN_HOT, QPV_BTN_PRESSED, QPV_BTN_CHECKED, QPV_BTN_DISABLED, QPV_BTN_DEFAULT };
 
-static const int qbThemeStates[QPV_BUTTON_STATES] = { PBS_NORMAL, PBS_HOT, PBS_PRESSED, PBS_PRESSED, PBS_DISABLED, PBS_DEFAULTED };
+// the theme gives the default button no fade times
+static const int qbThemeStates[QPV_BUTTON_STATES] = { PBS_NORMAL, PBS_HOT, PBS_PRESSED, PBS_PRESSED, PBS_DISABLED, PBS_NORMAL };
 
 struct QpvButtonLook {
     COLORREF fill;
