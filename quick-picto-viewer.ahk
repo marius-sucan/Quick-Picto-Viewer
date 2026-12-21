@@ -28974,8 +28974,8 @@ quickBarPickCancel(modus) {
 getButtonsPalette() {
 ; [fill, text, border, border width] of the states: normal, hover, pressed, checked, disabled, default
    If (uiUseDarkMode=1)
-      Return [[0x373737, 0xFFFFFF, 0x778877, 1], [0x565656, 0xFFFFFF, 0x959595, 1], [0x000000, 0xEEEEEE, 0x454545, 3]
-            , [0x1E98A6, 0xEEEEEE, 0x454545, 1], [0x212121, 0x999999, 0x414141, 1], [0x606060, 0xFFFFFF, 0xAAAAAA, 3]]
+      Return [[0x373737, 0xFFFFFF, 0x778877, 1], [0x515151, 0xFFFFFF, 0x757575, 1], [0x151515, 0xDEDEDE, 0x454545, 3]
+            , [0x1E98A6, 0xEEEEEE, 0x454545, 1], [0x212121, 0x999999, 0x414141, 1], [0x404040, 0xFFFFFF, 0x7A7A7A, 3]]
 
    Return [[0xDDDDDD, 0x111111, 0xBBBBBB, 1], [0xC1DCE6, 0x000000, 0x8899EE, 1], [0xFFFFFF, 0x000000, 0x0099FF, 3]
          , [0x83D2F1, 0x000000, 0x0099FF, 1], [0xE1E1E1, 0x666666, 0xAAAAAA, 1], [0x83D2F1, 0x000000, 0x000099, 3]]
@@ -29017,7 +29017,7 @@ repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:=
     {
        setDarkWinAttribs(hwndGUI)
        WinGet, strControlList, ControlListHwnd, ahk_id %hwndGUI%
-       Static clrBG := "303030", tabPage := 0x2B2B2B, tabLine := 0x010101, tabAccent := 0x1E98A6, tabDimText := 0xA6A6A6, tabHot := 0x292929
+       Static clrBG := "303030", tabPage := 0x2B2B2B, tabLine := 0x313131, tabAccent := 0x1E98A6, tabDimText := 0xC6C6C6, tabHot := 0x292929
        clrTX := SubStr(darkControlColor, 3)
        For strKey, strControlHwnd in StrSplit(strControlList,"`n","`r`n")
        {
@@ -111394,7 +111394,7 @@ GuiSliderLabel(whichSlider, givenVar, varValue, xperc) {
 
 GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, fromResponder) {
    isDark := (uiUseDarkMode=1) ? 1 : 0
-   bgrColor := isDark ? 0x04171A : 0xD9D9D9
+   bgrColor := isDark ? 0x151515 : 0xD9D9D9
    slideColor := isDark ? 0x1E98A6 : 0x83D2F1
    If !isActive
    {
