@@ -28970,7 +28970,7 @@ quickBarPickCancel(modus) {
    }
 }
 
-getButtonsPalette() {
+getUIbuttonsPalette() {
 ; [fill, text, border, border width] of the states: normal, hover, pressed, checked, disabled, default, checked hover, checked disabled
    If (uiUseDarkMode=1)
       Return [[0x373737, 0xFFFFFF, 0x778877, 1], [0x515151, 0xFFFFFF, 0x757575, 1], [0x151515, 0xDEDEDE, 0x454545, 3]
@@ -28982,8 +28982,8 @@ getButtonsPalette() {
          , [0x6CC5EA, 0x000000, 0x0099FF, 1], [0xC4E3EF, 0x666666, 0xAAAAAA, 1]]
 }
 
-getButtonsPaletteBuffer(ByRef palette) {
-   p := getButtonsPalette()
+getUIbuttonsPaletteBuffer(ByRef palette) {
+   p := getUIbuttonsPalette()
    VarSetCapacity(palette, p.Length() * 16, 0)
    For i, s in p
    {
@@ -28998,7 +28998,7 @@ SetImgButtonStyle(hwnd, newLabel:="") {
    If !qpvMainDll
       Return 0
 
-   n := getButtonsPaletteBuffer(palette)
+   n := getUIbuttonsPaletteBuffer(palette)
    isImage := (InStr(newLabel, ":\") && FileExist(newLabel)) ? 1 : 0
    If !isImage
       newLabel := Trim(newLabel, A_Space)
@@ -29099,7 +29099,7 @@ repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:=
        initQPVmainDLL()
        If qpvMainDll
        {
-          n := getButtonsPaletteBuffer(palette)
+          n := getUIbuttonsPaletteBuffer(palette)
           DllCall("qpvmain.dll\qpvButtonControls", "UPtr", hwndGUI, "UPtr", &palette, "Int", n)
        }
     }
