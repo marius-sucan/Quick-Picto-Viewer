@@ -29032,7 +29032,7 @@ repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:=
     {
        setDarkWinAttribs(hwndGUI)
        WinGet, strControlList, ControlListHwnd, ahk_id %hwndGUI%
-       Static clrBG := "303030", tabPage := 0x2B2B2B, tabLine := 0x303030, tabAccent := 0x1E98A6, tabDimText := 0xA6A6A6, tabHot := 0x292929
+       Static clrBG := "303030", tabPage := 0x2B2B2B, tabLine := 0x010101, tabAccent := 0x1E98A6, tabDimText := 0xA6A6A6, tabHot := 0x292929
        clrTX := SubStr(darkControlColor, 3)
        For strKey, strControlHwnd in StrSplit(strControlList,"`n","`r`n")
        {
@@ -111402,11 +111402,11 @@ GuiSliderLabel(whichSlider, givenVar, varValue, xperc) {
 
 GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, fromResponder) {
    isDark := (uiUseDarkMode=1) ? 1 : 0
-   bgrColor := isDark ? 0x04171A : 0xD2E4F7
+   bgrColor := isDark ? 0x04171A : 0xD9D9D9
    slideColor := isDark ? 0x1E98A6 : 0x83D2F1
    If !isActive
    {
-      bgrColor := isDark ? 0x353535 : 0xE1E1E1
+      bgrColor := isDark ? 0x353535 : 0xE8E8E8
       slideColor := isDark ? 0x494949 : 0xC8C8C8
    }
 
