@@ -5,9 +5,9 @@
 ;  Button), the script's own sliders [GuiAddSlider()] and plain GDI for the two bitmaps.
 ;  The GDI calls go through gdi.ahk (v1.32 or newer); no GDI+, no ActiveX.
 ;
-;    - palette side: a grid with 64 web (CSS) colors and 16 custom colors (kept in an INI
-;      file, with their opacity). The "Others" button fills the grid with another list
-;      (see ClrPick_ColorLists). The "<" button on the left edge collapses this side.
+;    - palette, at the right: a grid with 64 web (CSS) colors and 16 custom colors (kept in
+;      an INI file, with their opacity). The "Others" button fills the grid with another list
+;      (see ClrPick_ColorLists). The "<" button between it and the lightness bar collapses it.
 ;    - color wheel (hue = angle, saturation = distance from the centre) + lightness bar.
 ;      The square in the wheel's bottom-left corner shows the current color over a
 ;      checkerboard, so the opacity is visible too. The other color of a pair can peek out
@@ -62,10 +62,10 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.rgb2 := "", CP.a2 := 1.0                            ; the color behind; "" = none
     CP.lastHex := ClrPick_Hex(true)                        ; last color reported to Callback
     IniRead, mode, % CP.ini, ColorPicker, Mode, RGB
-    IniRead, showLeft, % CP.ini, ColorPicker, ShowPalette, 1
+    IniRead, showPal, % CP.ini, ColorPicker, ShowPalette, 1
     IniRead, showBot, % CP.ini, ColorPicker, ShowSliders, 1
     CP.mode := (mode = "HSL") ? "HSL" : "RGB"
-    CP.showLeft := (showLeft != "0"), CP.showBot := (showBot != "0")
+    CP.showPal := (showPal != "0"), CP.showBot := (showBot != "0")
     IniRead, listName, % CP.ini, ColorPicker, ColorList, %A_Space%
     CP.list := 1                                           ; default: the first list
     for i, lst in ClrPick_ColorLists()
@@ -81,21 +81,21 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     if (TxColor != "")
         Gui, ClrPick:Font, c%TxColor%
     CP.hGui := hGui + 0
-    CP.leftCtl := [], CP.botCtl := [], CP.rightCtl := []   ; control groups for ClrPick_Layout
+    CP.palCtl := [], CP.botCtl := []                       ; control groups for ClrPick_Layout
 
-    ; ---- palette side (collapsible) ------------------------------------------------
-    Gui, ClrPick:Add, Button, x4 y4 w16 h348 hwndhTogL gClrPick_OnToggle, <
-    Gui, ClrPick:Add, Text, x26 y6 w93 h16 hwndhLblWeb        ; name of the list in the grid
-    Gui, ClrPick:Add, Button, x123 y4 w48 h18 hwndhOth gClrPick_OnOthers, &Others
-    Gui, ClrPick:Add, Text, x26 y173 w93 h16 hwndhLblCust, Custom colours
-    CP.hTogL := hTogL + 0, CP.hLblWeb := hLblWeb + 0
-    CP.leftCtl.Push(hLblWeb, hOth, hLblCust)
+    ; ---- palette (collapsible) -----------------------------------------------------
+    Gui, ClrPick:Add, Button, x234 y4 w16 h348 hwndhTogP gClrPick_OnToggle, <
+    Gui, ClrPick:Add, Text, x256 y6 w93 h16 hwndhLblWeb        ; name of the list in the grid
+    Gui, ClrPick:Add, Button, x353 y4 w48 h18 hwndhOth gClrPick_OnOthers, &Others
+    Gui, ClrPick:Add, Text, x256 y173 w93 h16 hwndhLblCust, Custom colours
+    CP.hTogP := hTogP + 0, CP.hLblWeb := hLblWeb + 0
+    CP.palCtl.Push(hLblWeb, hOth, hLblCust)
 
     ; Swatches are plain Text controls, painted through WM_CTLCOLORSTATIC.
     CP.sw := {}, CP.hWeb := [], CP.hCust := [], CP.cust := [], CP.webIdx := {}
     CP.webSel := 0, CP.custSel := 0
     Loop 64 {                                              ; colored by ClrPick_SetList, shown by ClrPick_ShowGrid
-        Gui, ClrPick:Add, Text, x26 y23 w19 h19 +Border hwndhSw gClrPick_OnSwatch
+        Gui, ClrPick:Add, Text, x256 y23 w19 h19 +Border hwndhSw gClrPick_OnSwatch
         CP.hWeb[A_Index] := hSw + 0
         ClrPick_NewSwatch(hSw, "web", A_Index, "")
     }
@@ -105,13 +105,14 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
         CP.cust[A_Index] := ClrPick_Parse(v, alpha, false)
         if (CP.cust[A_Index] = "" && !firstFree)
             firstFree := A_Index
-        Gui, ClrPick:Add, Text, x26 y191 w19 h19 +Border hwndhSw gClrPick_OnSwatch
-        CP.hCust[A_Index] := hSw + 0, CP.leftCtl.Push(hSw)
+        Gui, ClrPick:Add, Text, x256 y191 w19 h19 +Border hwndhSw gClrPick_OnSwatch
+        CP.hCust[A_Index] := hSw + 0, CP.palCtl.Push(hSw)
         ClrPick_NewSwatch(hSw, "cust", A_Index, CP.cust[A_Index], (alpha = "") ? 255 : alpha)  ; RRGGBB = opaque
     }
     xr := ClrPick_SwatchGrid(CP.hWeb)
-    Gui, ClrPick:Add, Button, x123 y171 w48 h18 hwndhSet gClrPick_OnSetCustom, &Set
-    CP.leftCtl.Push(hSet)
+    CP.palR := Round(xr * 96 / A_ScreenDPI)
+    Gui, ClrPick:Add, Button, x353 y171 w48 h18 hwndhSet gClrPick_OnSetCustom, &Set
+    CP.palCtl.Push(hSet)
     for i, hBtn in [hOth, hSet] {                          ; both end exactly at the grid's right edge
         ClrPick_ClientSize(hBtn, w, h), ClrPick_ClientPos(CP.hGui, hBtn, x, y)
         DllCall("SetWindowPos", "Ptr", hBtn, "Ptr", 0, "Int", xr - w, "Int", y, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
@@ -120,30 +121,28 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     ; ---- wheel and lightness bar: Picture controls that show a GDI bitmap ----------
     ; (y2 instead of the usual 4: the bitmaps already have an empty edge, for the marker ring)
     if (CP.onPip) {                                        ; created first = above the wheel
-        hPip := GuiAddPickerColor("x354 y4 w26 h26 gClrPick_OnPipette", "", "ClrPick")
+        hPip := GuiAddPickerColor("x178 y4 w26 h26 gClrPick_OnPipette", "", "ClrPick")
         CP.hPip := hPip + 0
-        CP.rightCtl.Push(hPip)
     }
-    Gui, ClrPick:Add, Picture, x180 y2 w204 h204 0xE +0x4000000 hwndhWheel    ; WS_CLIPSIBLINGS
-    Gui, ClrPick:Add, Picture, x384 y2 w20 h204 0xE hwndhBar
-    Gui, ClrPick:Add, Button, x180 y212 w224 h16 hwndhTogB gClrPick_OnToggle, ^
+    Gui, ClrPick:Add, Picture, x4 y2 w204 h204 0xE +0x4000000 hwndhWheel    ; WS_CLIPSIBLINGS
+    Gui, ClrPick:Add, Picture, x208 y2 w20 h204 0xE hwndhBar
+    Gui, ClrPick:Add, Button, x4 y212 w224 h16 hwndhTogB gClrPick_OnToggle, ^
     ClrPick_ClientPos(CP.hGui, hTogB, x, y), ClrPick_ClientSize(hTogB, w, h)
     ClrPick_SwatchGrid(CP.hCust, y + h)                    ; the palette ends level with this button
     for i, hSw in CP.hCust                                 ; final size known: redo the checkerboards
         ClrPick_SwatchBrush(hSw)
     CP.hWheel := hWheel + 0, CP.hBar := hBar + 0, CP.hTogB := hTogB + 0
-    CP.rightCtl.Push(hWheel, hBar, hTogB)
 
     ; ---- mode, hex field, sliders (collapsible) -------------------------------------
-    Gui, ClrPick:Add, Checkbox, x180 y232 w75 h22 +0x1000 hwndhHSL gClrPick_OnMode, &HSLA    ; BS_PUSHLIKE
-    Gui, ClrPick:Add, Text, x306 y236 w24 h16 hwndhLblHex, He&x
-    Gui, ClrPick:Add, Edit, x332 y232 w72 h22 Center Uppercase Limit10 hwndhHex
+    Gui, ClrPick:Add, Checkbox, x4 y232 w75 h22 +0x1000 hwndhHSL gClrPick_OnMode, &HSLA    ; BS_PUSHLIKE
+    Gui, ClrPick:Add, Text, x130 y236 w24 h16 hwndhLblHex, He&x
+    Gui, ClrPick:Add, Edit, x156 y232 w72 h22 Center Uppercase Limit10 hwndhHex
     CP.hHSL := hHSL + 0, CP.hHex := hHex + 0
     CP.botCtl.Push(hHSL, hLblHex, hHex)
     CP.hSld := []
     Loop 4 {                                               ; 1-3: R G B or H S L (see ClrPick_SetMode), 4: opacity
         ClrPick_SliderVal(A_Index, 255)
-        pos := (A_Index = 1) ? "x180 y261 w224 hp" : "xp y+1 wp hp"
+        pos := (A_Index = 1) ? "x4 y261 w224 hp" : "xp y+1 wp hp"
         hSld := GuiAddSlider("ClrPickSlider" A_Index, (A_Index = 4) ? CP.minA : 0, 255, 255, "Alpha", "ClrPick_OnSlider", 1, pos, 0, 1, "ClrPick", 15)
         CP.hSld[A_Index] := hSld + 0
         CP.botCtl.Push(hSld)
@@ -157,19 +156,8 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     for i, lst in ClrPick_ColorLists()
         Menu, ClrPickLists, Add, % lst.name, ClrPick_OnList, +Radio
 
-    ; Everything right of the palette slides left when the palette is collapsed, so
-    ; remember where those controls sit (client pixels, as created = palette shown).
-    for i, hCtrl in CP.botCtl
-        CP.rightCtl.Push(hCtrl)
-    CP.rpos := {}
-    for i, hCtrl in CP.rightCtl {
-        ClrPick_ClientPos(CP.hGui, hCtrl, x, y)
-        CP.rpos[hCtrl + 0] := {x: x, y: y}
-    }
-    sc := A_ScreenDPI / 96
-    CP.shiftPx := CP.rpos[CP.hWheel].x - Round(26 * sc)
-
     ; ---- bitmaps (sized from the real, DPI-scaled control sizes) -------------------
+    sc := A_ScreenDPI / 96
     CP.hbrBg := Gdi_CreateSolidBrush(ClrPick_BGR(CP.bk))
     ClrPick_ClientSize(CP.hWheel, w, h)
     CP.mk := Round(8 * sc)                                 ; marker ring: radius,
@@ -384,7 +372,7 @@ ClrPick_ShowGrid() {
     local
     CP := ClrPick_State()
     for i, hSw in CP.hWeb
-        GuiControl, % "ClrPick:" ((CP.showLeft && CP.sw[hSw].rgb != "") ? "Show" : "Hide"), %hSw%
+        GuiControl, % "ClrPick:" ((CP.showPal && CP.sw[hSw].rgb != "") ? "Show" : "Hide"), %hSw%
 }
 
 ; ======================================================================================
@@ -542,28 +530,23 @@ ClrPick_SetMode(mode) {
     ClrPick_Apply("mode")
 }
 
-; Show or hide the two collapsible parts, slide the right-hand part next to the "<"
-; button when the palette is hidden, and fit the window to what is left.
+; Show or hide the two collapsible parts and fit the window to what is left.
 ClrPick_Layout() {
     local
     CP := ClrPick_State()
-    dx := CP.showLeft ? 0 : CP.shiftPx
-    for hCtrl, p in CP.rpos
-        DllCall("SetWindowPos", "Ptr", hCtrl, "Ptr", 0, "Int", p.x - dx, "Int", p.y, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
-    for i, hCtrl in CP.leftCtl
-        GuiControl, % "ClrPick:" (CP.showLeft ? "Show" : "Hide"), %hCtrl%
+    for i, hCtrl in CP.palCtl
+        GuiControl, % "ClrPick:" (CP.showPal ? "Show" : "Hide"), %hCtrl%
     ClrPick_ShowGrid()
     for i, hCtrl in CP.botCtl
         GuiControl, % "ClrPick:" (CP.showBot ? "Show" : "Hide"), %hCtrl%
-    GuiControl, ClrPick:, % CP.hTogL, % CP.showLeft ? "<" : ">"
+    GuiControl, ClrPick:, % CP.hTogP, % CP.showPal ? "<" : ">"
     GuiControl, ClrPick:, % CP.hTogB, % CP.showBot ? "^" : "v"
 
-    w := (CP.showLeft ? 180 : 26) + 224 + 4                ; same units as the Gui, Add lines
+    w := (CP.showPal ? CP.palR : 250) + 4                  ; same units as the Gui, Add lines
     h := (CP.showBot ? CP.botY : 228) + 4
     hTog := h - 8
-    GuiControl, ClrPick:MoveDraw, % CP.hTogL, h%hTog%
+    GuiControl, ClrPick:MoveDraw, % CP.hTogP, h%hTog%
     Gui, ClrPick:Show, % (CP.shown ? "" : "Hide ") "w" w " h" h
-    ; Controls slid over places their neighbours had just left; repaint the lot.
     Gdi_RedrawWindow(CP.hGui, 0x85)  ; INVALIDATE | ERASE | ALLCHILDREN
 }
 
@@ -577,9 +560,9 @@ ClrPick_OnToggle(hCtrl, ev := "", info := "", err := "") {
     CP := ClrPick_State()
     if !(IsObject(CP) && CP.ready)
         return
-    if (hCtrl + 0 = CP.hTogL) {
-        CP.showLeft := !CP.showLeft
-        IniWrite, % CP.showLeft, % CP.ini, ColorPicker, ShowPalette
+    if (hCtrl + 0 = CP.hTogP) {
+        CP.showPal := !CP.showPal
+        IniWrite, % CP.showPal, % CP.ini, ColorPicker, ShowPalette
     } else {
         CP.showBot := !CP.showBot
         IniWrite, % CP.showBot, % CP.ini, ColorPicker, ShowSliders
