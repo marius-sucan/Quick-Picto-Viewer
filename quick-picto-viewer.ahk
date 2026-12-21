@@ -27798,7 +27798,7 @@ GuiAddListView(options, headeru, labelu, guiu:="SettingsGUIA") {
 
 GuiAddCheckBox(options, readerLabel, uiLabel, guiu:="SettingsGUIA", ttip:=0) {
     Gui, %guiu%: Add, Checkbox, % options " +hwndhTemp +0x1000 +0x8000", % readerLabel
-    SetImgButtonStyle(hTemp, uiLabel, 1, 0, guiu)
+    SetImgButtonStyle(hTemp, uiLabel)
     thisu := ttip ? ttip : readerLabel
     ToolTip2ctrl(hTemp, thisu)
 }
@@ -27806,7 +27806,7 @@ GuiAddCheckBox(options, readerLabel, uiLabel, guiu:="SettingsGUIA", ttip:=0) {
 GuiAddFlipBlendLayers(options, guiu:="SettingsGUIA") {
     Static p := "Swap blended layers: A with B.`nIt has no impact on commutative blending`nmodes marked with * (asterisk)."
     Gui, %guiu%: Add, Checkbox, % options " +hwndhTemp +0x1000 +0x8000 Checked" BlendModesFlipped " vBlendModesFlipped", Swap blended layers
-    SetImgButtonStyle(hTemp, mainExecPath "\resources\toolbar\blending-layers.png", 1, 0, guiu)
+    SetImgButtonStyle(hTemp, mainExecPath "\resources\toolbar\blending-layers.png")
     ToolTip2ctrl(hTemp, p)
 }
 
@@ -27814,7 +27814,7 @@ GuiAddCloseOnApply(options, guiu:="SettingsGUIA") {
     Static p := "Close window after the «Apply» button is clicked"
     Gui, %guiu%: Add, Checkbox, % options " gToggleClosePanelApply +hwndhTemp +0x1000 +0x8000 Checked" closeEditPanelOnApply " vcloseEditPanelOnApply", Close window on apply
     pk := (uiUseDarkMode=1) ? "" : "-dark"
-    SetImgButtonStyle(hTemp, mainExecPath "\resources\toolbar\go-back" pk ".png", 1, 0, guiu)
+    SetImgButtonStyle(hTemp, mainExecPath "\resources\toolbar\go-back" pk ".png")
     ToolTip2ctrl(hTemp, p)
 }
 
@@ -27822,7 +27822,7 @@ GuiAddToggleLivePreview(options, guiu:="SettingsGUIA") {
     Static p := "Toggle Live Preview for the current tool [F12]"
     Gui, %guiu%: Add, Checkbox, % options " +hwndhTemp +0x1000 +0x8000 Checked" doImgEditLivePreview " vdoImgEditLivePreview", Live preview
     pk := (uiUseDarkMode=1) ? "" : "-dark"
-    SetImgButtonStyle(hTemp, mainExecPath "\resources\toolbar\view-2" pk ".png", 1, 0, guiu)
+    SetImgButtonStyle(hTemp, mainExecPath "\resources\toolbar\view-2" pk ".png")
     ToolTip2ctrl(hTemp, p)
 }
 
@@ -27839,28 +27839,27 @@ ActToggleLivePreview() {
 GuiAddPickerColor(options, colorReference, guiu:="SettingsGUIA") {
     Gui, %guiu%: Add, Button, % options " +0x8000 gStartPickingColor vPicku" colorReference " +hwndhTemp", Colour pipette
     pk := (uiUseDarkMode=1) ? "" : "-dark"
-    SetImgButtonStyle(hTemp, mainExecPath "\resources\toolbar\pipette" pk ".png", 0, 0, guiu)
+    SetImgButtonStyle(hTemp, mainExecPath "\resources\toolbar\pipette" pk ".png")
     ToolTip2ctrl(hTemp, "Pick colour from the viewport")
 }
 
 GuiAddCollapseBtn(options, guiu:="SettingsGUIA") {
     Gui, %guiu%: Add, Button, % options " +0x8000 gtoggleImgEditPanelWindow +hwndhTemp", Collapse panel. F11
     pk := (uiUseDarkMode=1) ? "" : "-dark"
-    SetImgButtonStyle(hTemp, mainExecPath "\resources\toolbar\triangle-up" pk ".png", 0, 0, guiu)
+    SetImgButtonStyle(hTemp, mainExecPath "\resources\toolbar\triangle-up" pk ".png")
     ToolTip2ctrl(hTemp, "Collapse panel [F11]")
 }
 
 GuiAddShapeEditBtn(options, guiu:="SettingsGUIA") {
     Gui, %guiu%: Add, Button, % options " +0x8000 gMenuResumeDrawingShapes vUIbtnEditShape +hwndhTemp", Edit vector shape
     pk := (uiUseDarkMode=1) ? "" : "-dark"
-    SetImgButtonStyle(hTemp, mainExecPath "\resources\toolbar\create-freeform.png", 0, 0, guiu)
+    SetImgButtonStyle(hTemp, mainExecPath "\resources\toolbar\create-freeform.png")
     ToolTip2ctrl(hTemp, "Edit vector shape")
 }
 
 GuiAddButton(options, uiLabel, readerLabel, ttipu:=0, guiu:="SettingsGUIA") {
     Gui, %guiu%: Add, Button, % options " +0x8000 +hwndhTemp", % readerLabel
-    protectedHwnd := (guiu="fdTreeGuia" || guiu="QuickMenuSearchGUIA") ? hTemp : ""
-    SetImgButtonStyle(hTemp, uiLabel, 0, protectedHwnd, guiu)
+    SetImgButtonStyle(hTemp, uiLabel)
     p := ttipu ? ttipu : readerLabel
     ToolTip2ctrl(hTemp, p)
     Return hTemp
@@ -28972,26 +28971,39 @@ quickBarPickCancel(modus) {
 }
 
 getButtonsPalette() {
-; [fill, text, border, border width] of the states: normal, hover, pressed, checked, disabled, default
+; [fill, text, border, border width] of the states: normal, hover, pressed, checked, disabled, default, checked hover, checked disabled
    If (uiUseDarkMode=1)
       Return [[0x373737, 0xFFFFFF, 0x778877, 1], [0x515151, 0xFFFFFF, 0x757575, 1], [0x151515, 0xDEDEDE, 0x454545, 3]
-            , [0x1E98A6, 0xEEEEEE, 0x454545, 1], [0x212121, 0x999999, 0x414141, 1], [0x404040, 0xFFFFFF, 0x7A7A7A, 3]]
+            , [0x1E98A6, 0xEEEEEE, 0x454545, 1], [0x212121, 0x999999, 0x414141, 1], [0x404040, 0xFFFFFF, 0x7A7A7A, 3]
+            , [0x2BB0BF, 0xFFFFFF, 0x757575, 1], [0x1B4A50, 0x999999, 0x414141, 1]]
 
    Return [[0xDDDDDD, 0x111111, 0xBBBBBB, 1], [0xC1DCE6, 0x000000, 0x8899EE, 1], [0xFFFFFF, 0x000000, 0x0099FF, 3]
-         , [0x83D2F1, 0x000000, 0x0099FF, 1], [0xE1E1E1, 0x666666, 0xAAAAAA, 1], [0x83D2F1, 0x000000, 0x000099, 3]]
+         , [0x83D2F1, 0x000000, 0x0099FF, 1], [0xE1E1E1, 0x666666, 0xAAAAAA, 1], [0x83D2F1, 0x000000, 0x000099, 3]
+         , [0x6CC5EA, 0x000000, 0x0099FF, 1], [0xC4E3EF, 0x666666, 0xAAAAAA, 1]]
 }
 
-SetImgButtonStyle(hwnd, newLabel:="", checkMode:=0, protectedHwnd:="", guiu:="") {
+getButtonsPaletteBuffer(ByRef palette) {
    p := getButtonsPalette()
-   o := []
-   For i, s in [1, 2, (checkMode=1) ? 4 : 3, 5, 6]
-      o[i] := [0, p[s, 1], p[s, 1], p[s, 2],,, p[s, 3], p[s, 4],, newLabel]
+   VarSetCapacity(palette, p.Length() * 16, 0)
+   For i, s in p
+   {
+      For j, v in s
+         NumPut(v, palette, (i - 1)*16 + (j - 1)*4, "UInt")
+   }
+   Return p.Length()
+}
 
-   r := ImageButton.Create(hwnd, o*)
-   If (r[1]!="")
-      trackImageListButtons("record", r[1], protectedHwnd, r[2], guiu)
+SetImgButtonStyle(hwnd, newLabel:="") {
+   initQPVmainDLL()
+   If !qpvMainDll
+      Return 0
 
-   Return r
+   n := getButtonsPaletteBuffer(palette)
+   isImage := (InStr(newLabel, ":\") && FileExist(newLabel)) ? 1 : 0
+   If !isImage
+      newLabel := Trim(newLabel, A_Space)
+
+   Return DllCall("qpvmain.dll\qpvButtonStyle", "UPtr", hwnd, "UPtr", &palette, "Int", n, "WStr", newLabel, "Int", isImage)
 }
 
 repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:="") {
@@ -29087,14 +29099,8 @@ repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:=
        initQPVmainDLL()
        If qpvMainDll
        {
-          p := getButtonsPalette()
-          VarSetCapacity(palette, p.Length() * 16, 0)
-          For i, s in p
-          {
-             For j, v in s
-                NumPut(v, palette, (i - 1)*16 + (j - 1)*4, "UInt")
-          }
-          DllCall("qpvmain.dll\qpvButtonControls", "UPtr", hwndGUI, "UPtr", &palette, "Int", p.Length())
+          n := getButtonsPaletteBuffer(palette)
+          DllCall("qpvmain.dll\qpvButtonControls", "UPtr", hwndGUI, "UPtr", &palette, "Int", n)
        }
     }
 

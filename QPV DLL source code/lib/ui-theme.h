@@ -15,8 +15,10 @@
 // WM_HSCROLL with QPV_SLIDER_CLICK or QPV_SLIDER_DBLCLICK.
 //
 // Buttons, both themes. Push buttons, and check boxes or radio buttons drawn as push
-// buttons, are painted in the script's palette, as its image buttons look. The button keeps
-// its own states, keys and text; in high contrast it paints itself.
+// buttons, are painted in the script's palette. The button keeps its own states, keys and
+// text; the script can give it a label to show instead, or an icon. In high contrast it
+// paints itself, with the label if it has one; an icon button is painted in the system
+// colours, its icon in the text colour.
 //
 // written by Marius Șucan with Claude Opus 5.5
 
@@ -723,9 +725,9 @@ DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos
 }
 
 #define QPV_BUTTON_PROP   L"qpv_button"
-#define QPV_BUTTON_STATES 6
+#define QPV_BUTTON_STATES 8
 
-enum { QPV_BTN_NORMAL, QPV_BTN_HOT, QPV_BTN_PRESSED, QPV_BTN_CHECKED, QPV_BTN_DISABLED, QPV_BTN_DEFAULT };
+enum { QPV_BTN_NORMAL, QPV_BTN_HOT, QPV_BTN_PRESSED, QPV_BTN_CHECKED, QPV_BTN_DISABLED, QPV_BTN_DEFAULT, QPV_BTN_CHECKED_HOT, QPV_BTN_CHECKED_DISABLED };
 
 struct QpvButtonLook {
     COLORREF fill;
@@ -734,9 +736,20 @@ struct QpvButtonLook {
     int      width;
 };
 
+struct QpvButtonIcon {
+    HBITMAP bmp;     // 32 bits, premultiplied, top-down
+    int     w;
+    int     h;
+};
+
 struct QpvButton {
     WNDPROC       prevProc;
     QpvButtonLook look[QPV_BUTTON_STATES];
+    std::wstring  label;
+    QpvButtonIcon icon;
+    QpvButtonIcon scaled[3];
+    int           nextScaled;
+    int           depth;
 };
 
 struct QpvButtonSweep {
@@ -766,18 +779,37 @@ static bool qbPushLike(LONG_PTR style) {
     return false;
 }
 
-static bool qbStepAside(HWND hwnd) {
-// in high contrast, or once given an image, the button paints itself
-    if (!qbPushLike(GetWindowLongPtrW(hwnd, GWL_STYLE)))
-       return true;
-
+static bool qbHighContrast() {
     HIGHCONTRASTW hc = {};
     hc.cbSize = sizeof(hc);
     return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON);
 }
 
+static bool qbStepAside(HWND hwnd, const QpvButton *b) {
+// once given an image style, or in high contrast unless it shows an icon, the button paints itself
+    if (!qbPushLike(GetWindowLongPtrW(hwnd, GWL_STYLE)))
+       return true;
+
+    return !b->icon.bmp && qbHighContrast();
+}
+
+static void qbSystemLooks(QpvButtonLook *l) {
+    const COLORREF face = GetSysColor(COLOR_BTNFACE);
+    const COLORREF text = GetSysColor(COLOR_BTNTEXT);
+    const COLORREF hi = GetSysColor(COLOR_HIGHLIGHT);
+    const COLORREF hiText = GetSysColor(COLOR_HIGHLIGHTTEXT);
+    const COLORREF grey = GetSysColor(COLOR_GRAYTEXT);
+    l[QPV_BTN_NORMAL] = { face, text, text, 1 };
+    l[QPV_BTN_HOT] = { face, text, hi, 2 };
+    l[QPV_BTN_PRESSED] = { hi, hiText, text, 3 };
+    l[QPV_BTN_CHECKED] = { hi, hiText, hi, 1 };
+    l[QPV_BTN_DISABLED] = { face, grey, grey, 1 };
+    l[QPV_BTN_DEFAULT] = { face, text, text, 2 };
+    l[QPV_BTN_CHECKED_HOT] = { hi, hiText, text, 2 };
+    l[QPV_BTN_CHECKED_DISABLED] = { grey, face, grey, 1 };
+}
+
 static int qbState(HWND hwnd, LONG_PTR style) {
-// the image a button with an image list shows in the same state
     const LRESULT bst = SendMessageW(hwnd, BM_GETSTATE, 0, 0);
     const LONG_PTR type = style & BS_TYPEMASK;
     const bool enabled = IsWindowEnabled(hwnd) != FALSE;
@@ -786,7 +818,7 @@ static int qbState(HWND hwnd, LONG_PTR style) {
     if (type != BS_PUSHBUTTON && type != BS_DEFPUSHBUTTON)
     {
         if ((bst & (BST_CHECKED | BST_INDETERMINATE)) == BST_CHECKED)
-           return QPV_BTN_CHECKED;
+           return !enabled ? QPV_BTN_CHECKED_DISABLED : pushed ? QPV_BTN_PRESSED : hot ? QPV_BTN_CHECKED_HOT : QPV_BTN_CHECKED;
 
         return !enabled ? QPV_BTN_DISABLED : pushed ? QPV_BTN_CHECKED : hot ? QPV_BTN_HOT : QPV_BTN_NORMAL;
     }
@@ -806,7 +838,200 @@ static UINT qbSignature(HWND hwnd) {
     return bst | (type << 16) | (IsWindowEnabled(hwnd) ? 0x100000u : 0u);
 }
 
-static void qbPaint(HWND hwnd, HDC target, const QpvButton *b) {
+static HBITMAP qbCreateDib(int w, int h, void **bits) {
+    BITMAPINFO bi = {};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = w;
+    bi.bmiHeader.biHeight = -h;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    *bits = NULL;
+    HBITMAP bmp = CreateDIBSection(NULL, &bi, DIB_RGB_COLORS, bits, NULL, 0);
+    if (bmp && !*bits)
+    {
+        DeleteObject(bmp);
+        return NULL;
+    }
+    return bmp;
+}
+
+static void qbFreeIcon(QpvButtonIcon *icon) {
+    if (icon->bmp)
+       DeleteObject(icon->bmp);
+    icon->bmp = NULL;
+    icon->w = icon->h = 0;
+}
+
+static void qbFreeIcons(QpvButton *b) {
+    qbFreeIcon(&b->icon);
+    for (int i = 0; i < 3; i++)
+       qbFreeIcon(&b->scaled[i]);
+}
+
+static bool qbLoadIcon(const WCHAR *path, QpvButtonIcon *icon) {
+    Gdiplus::GpBitmap *src = NULL;
+    if (Gdiplus::DllExports::GdipCreateBitmapFromFile(path, &src) != Gdiplus::Ok || !src)
+       return false;
+
+    UINT w = 0;
+    UINT h = 0;
+    Gdiplus::DllExports::GdipGetImageWidth(src, &w);
+    Gdiplus::DllExports::GdipGetImageHeight(src, &h);
+    void *bits = NULL;
+    HBITMAP bmp = (w > 0 && h > 0 && w <= 8192 && h <= 8192) ? qbCreateDib((int)w, (int)h, &bits) : NULL;
+    bool ok = false;
+    if (bmp)
+    {
+        Gdiplus::GpRect rc(0, 0, (INT)w, (INT)h);
+        Gdiplus::BitmapData bd = {};
+        bd.Width = w;
+        bd.Height = h;
+        bd.Stride = (INT)w * 4;
+        bd.PixelFormat = PixelFormat32bppPARGB;
+        bd.Scan0 = bits;
+        ok = Gdiplus::DllExports::GdipBitmapLockBits(src, &rc, Gdiplus::ImageLockModeRead | Gdiplus::ImageLockModeUserInputBuf, PixelFormat32bppPARGB, &bd) == Gdiplus::Ok;
+        if (ok)
+           Gdiplus::DllExports::GdipBitmapUnlockBits(src, &bd);
+    }
+
+    Gdiplus::DllExports::GdipDisposeImage(src);
+    if (!ok)
+    {
+        if (bmp)
+           DeleteObject(bmp);
+        return false;
+    }
+
+    icon->bmp = bmp;
+    icon->w = (int)w;
+    icon->h = (int)h;
+    return true;
+}
+
+static HBITMAP qbScaleIcon(const QpvButtonIcon *src, int w, int h) {
+// with the GDI+ settings the script's image buttons drew their icons with
+    DIBSECTION ds = {};
+    if (GetObjectW(src->bmp, sizeof(ds), &ds) != sizeof(ds) || !ds.dsBm.bmBits)
+       return NULL;
+
+    void *bits = NULL;
+    HBITMAP dst = qbCreateDib(w, h, &bits);
+    if (!dst)
+       return NULL;
+
+    Gdiplus::GpBitmap *gs = NULL;
+    Gdiplus::GpBitmap *gd = NULL;
+    Gdiplus::GpGraphics *g = NULL;
+    bool ok = Gdiplus::DllExports::GdipCreateBitmapFromScan0(src->w, src->h, src->w * 4, PixelFormat32bppPARGB, (BYTE *)ds.dsBm.bmBits, &gs) == Gdiplus::Ok
+           && Gdiplus::DllExports::GdipCreateBitmapFromScan0(w, h, w * 4, PixelFormat32bppPARGB, (BYTE *)bits, &gd) == Gdiplus::Ok
+           && Gdiplus::DllExports::GdipGetImageGraphicsContext(gd, &g) == Gdiplus::Ok;
+    if (ok)
+    {
+        Gdiplus::DllExports::GdipSetSmoothingMode(g, Gdiplus::SmoothingModeAntiAlias);
+        Gdiplus::DllExports::GdipSetInterpolationMode(g, Gdiplus::InterpolationModeHighQualityBicubic);
+        Gdiplus::DllExports::GdipSetCompositingQuality(g, Gdiplus::CompositingQualityAssumeLinear);
+        Gdiplus::DllExports::GdipSetPixelOffsetMode(g, Gdiplus::PixelOffsetModeHalf);
+        ok = Gdiplus::DllExports::GdipDrawImageRectI(g, gs, 0, 0, w, h) == Gdiplus::Ok;
+    }
+
+    if (g)
+       Gdiplus::DllExports::GdipDeleteGraphics(g);
+    if (gd)
+       Gdiplus::DllExports::GdipDisposeImage(gd);
+    if (gs)
+       Gdiplus::DllExports::GdipDisposeImage(gs);
+
+    GdiFlush();
+    if (!ok)
+    {
+        DeleteObject(dst);
+        return NULL;
+    }
+    return dst;
+}
+
+static HBITMAP qbScaledIcon(QpvButton *b, int w, int h) {
+// the border widths differ between states, so three sizes are kept
+    for (int i = 0; i < 3; i++)
+    {
+        if (b->scaled[i].bmp && b->scaled[i].w == w && b->scaled[i].h == h)
+           return b->scaled[i].bmp;
+    }
+
+    HBITMAP bmp = qbScaleIcon(&b->icon, w, h);
+    if (!bmp)
+       return NULL;
+
+    QpvButtonIcon *slot = &b->scaled[b->nextScaled];
+    b->nextScaled = (b->nextScaled + 1) % 3;
+    qbFreeIcon(slot);
+    slot->bmp = bmp;
+    slot->w = w;
+    slot->h = h;
+    return bmp;
+}
+
+static HBITMAP qbTintIcon(HBITMAP src, int w, int h, COLORREF clr) {
+// the icon's shape in one colour, for high contrast
+    DIBSECTION ds = {};
+    if (GetObjectW(src, sizeof(ds), &ds) != sizeof(ds) || !ds.dsBm.bmBits)
+       return NULL;
+
+    void *bits = NULL;
+    HBITMAP dst = qbCreateDib(w, h, &bits);
+    if (!dst)
+       return NULL;
+
+    const BYTE *s = (const BYTE *)ds.dsBm.bmBits;
+    BYTE *d = (BYTE *)bits;
+    for (int i = 0; i < w * h; i++)
+    {
+        const UINT a = s[i * 4 + 3];
+        d[i * 4] = (BYTE)((GetBValue(clr) * a + 127) / 255);
+        d[i * 4 + 1] = (BYTE)((GetGValue(clr) * a + 127) / 255);
+        d[i * 4 + 2] = (BYTE)((GetRValue(clr) * a + 127) / 255);
+        d[i * 4 + 3] = (BYTE)a;
+    }
+    return dst;
+}
+
+static void qbDrawIcon(HDC dc, QpvButton *b, int w, int h, int bw, bool tint, COLORREF clr) {
+// fitted inside the border, as the script's image buttons placed it
+    const int aw = w - 2 * bw;
+    const int ah = h - 2 * bw;
+    if (aw < 1 || ah < 1)
+       return;
+
+    int nw = aw;
+    int nh = ah;
+    if ((double)b->icon.w * ah > (double)b->icon.h * aw)
+       nh = (int)(aw * (double)b->icon.h / b->icon.w + 0.5);
+    else
+       nw = (int)(ah * (double)b->icon.w / b->icon.h + 0.5);
+
+    nw = (nw < 1) ? 1 : nw;
+    nh = (nh < 1) ? 1 : nh;
+    HBITMAP bmp = qbScaledIcon(b, nw, nh);
+    HBITMAP tinted = (bmp && tint) ? qbTintIcon(bmp, nw, nh, clr) : NULL;
+    if (!bmp || (tint && !tinted))
+       return;
+
+    HDC sdc = CreateCompatibleDC(dc);
+    if (sdc)
+    {
+        HGDIOBJ old = SelectObject(sdc, tinted ? tinted : bmp);
+        const BLENDFUNCTION bf = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+        GdiAlphaBlend(dc, (int)(bw + aw / 2.0 - nw / 2), (int)(bw + ah / 2.0 - nh / 2), nw, nh, sdc, 0, 0, nw, nh, bf);
+        SelectObject(sdc, old);
+        DeleteDC(sdc);
+    }
+
+    if (tinted)
+       DeleteObject(tinted);
+}
+
+static void qbPaint(HWND hwnd, HDC target, QpvButton *b) {
     RECT rc;
     GetClientRect(hwnd, &rc);
     const int w = rc.right;
@@ -825,14 +1050,29 @@ static void qbPaint(HWND hwnd, HDC target, const QpvButton *b) {
 
     HGDIOBJ oldBmp = SelectObject(dc, bmp);
     const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-    const QpvButtonLook *look = &b->look[qbState(hwnd, style)];
+    QpvButtonLook system[QPV_BUTTON_STATES];
+    const QpvButtonLook *looks = b->look;
+    if (b->icon.bmp && qbHighContrast())
+    {
+        qbSystemLooks(system);
+        looks = system;
+    }
+
+    const QpvButtonLook *look = &looks[qbState(hwnd, style)];
     const int bw = look->width;
     dtFill(dc, 0, 0, w, h, look->border);
     if (w > 2 * bw && h > 2 * bw)
        dtFill(dc, bw, bw, w - bw, h - bw, look->fill);
 
-    WCHAR text[512];
-    if (GetWindowTextW(hwnd, text, 512) > 0)
+    WCHAR own[512];
+    const WCHAR *text = b->label.c_str();
+    if (b->label.empty())
+       text = (GetWindowTextW(hwnd, own, 512) > 0) ? own : NULL;
+
+    if (b->icon.bmp)
+    {
+        qbDrawIcon(dc, b, w, h, bw, looks == system, look->text);
+    } else if (text)
     {
         // as the script's image buttons: over the whole button, the access key always underlined
         HFONT font = (HFONT)SendMessageW(hwnd, WM_GETFONT, 0, 0);
@@ -873,21 +1113,47 @@ static void qbPaint(HWND hwnd, HDC target, const QpvButton *b) {
     DeleteDC(dc);
 }
 
+static LRESULT qbForward(QpvButton *b, HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+// the depth tells the text requests the button makes while it paints itself
+    b->depth++;
+    const LRESULT r = CallWindowProcW(b->prevProc, hwnd, msg, wParam, lParam);
+    if (GetPropW(hwnd, QPV_BUTTON_PROP) == (HANDLE)b)
+       b->depth--;
+    return r;
+}
+
 static LRESULT CALLBACK qpvButtonProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     QpvButton *b = (QpvButton *)GetPropW(hwnd, QPV_BUTTON_PROP);
     if (!b)
        return DefWindowProcW(hwnd, msg, wParam, lParam);
 
-    const WNDPROC prev = b->prevProc;
     switch (msg)
     {
+    case WM_GETTEXT:
+    case WM_GETTEXTLENGTH:
+        // painting itself in high contrast, the button shows the label; anyone else gets its text
+        if (b->depth > 0 && !b->label.empty() && !b->icon.bmp && !InSendMessage() && qbHighContrast())
+        {
+            const size_t len = b->label.size();
+            if (msg == WM_GETTEXTLENGTH)
+               return (LRESULT)len;
+            if (!wParam || !lParam)
+               return 0;
+
+            const size_t n = (len < (size_t)wParam - 1) ? len : (size_t)wParam - 1;
+            memcpy((WCHAR *)lParam, b->label.c_str(), n * sizeof(WCHAR));
+            ((WCHAR *)lParam)[n] = 0;
+            return (LRESULT)n;
+        }
+        break;
+
     case WM_ERASEBKGND:
-        if (qbStepAside(hwnd))
+        if (qbStepAside(hwnd, b))
            break;
         return 1;
 
     case WM_PAINT:
-        if (qbStepAside(hwnd))
+        if (qbStepAside(hwnd, b))
            break;
 
         if (wParam)
@@ -904,7 +1170,7 @@ static LRESULT CALLBACK qpvButtonProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         return 0;
 
     case WM_PRINTCLIENT:
-        if (qbStepAside(hwnd))
+        if (qbStepAside(hwnd, b))
            break;
 
         qbPaint(hwnd, (HDC)wParam, b);
@@ -912,7 +1178,7 @@ static LRESULT CALLBACK qpvButtonProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
 
     case WM_ENABLE:
         // the button would repaint itself at once, outside WM_PAINT
-        if (qbStepAside(hwnd))
+        if (qbStepAside(hwnd, b))
            break;
 
         InvalidateRect(hwnd, NULL, FALSE);
@@ -939,12 +1205,12 @@ static LRESULT CALLBACK qpvButtonProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
     {
         // without a theme, the button paints these changes at once instead of invalidating
         const UINT before = qbSignature(hwnd);
-        const LRESULT r = CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+        const LRESULT r = qbForward(b, hwnd, msg, wParam, lParam);
         if (GetPropW(hwnd, QPV_BUTTON_PROP) != b)
            return r;
 
         const bool always = (msg == WM_SETTEXT || msg == WM_SETFONT || msg == WM_UPDATEUISTATE);
-        if ((always || qbSignature(hwnd) != before) && !qbStepAside(hwnd))
+        if ((always || qbSignature(hwnd) != before) && !qbStepAside(hwnd, b))
         {
             InvalidateRect(hwnd, NULL, FALSE);
             UpdateWindow(hwnd);
@@ -953,23 +1219,42 @@ static LRESULT CALLBACK qpvButtonProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
     }
 
     case WM_NCDESTROY:
+    {
+        const WNDPROC prev = b->prevProc;
         if ((WNDPROC)GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == qpvButtonProc)
            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)prev);
 
         RemovePropW(hwnd, QPV_BUTTON_PROP);
+        qbFreeIcons(b);
         delete b;
         return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
     }
+    }
 
-    return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+    return qbForward(b, hwnd, msg, wParam, lParam);
 }
 
-static BOOL CALLBACK qbAttach(HWND hwnd, LPARAM lParam) {
-    QpvButtonSweep *sw = (QpvButtonSweep *)lParam;
-    WCHAR cls[16];
-    if (!GetClassNameW(hwnd, cls, 16) || lstrcmpiW(cls, WC_BUTTONW) != 0 || !qbPushLike(GetWindowLongPtrW(hwnd, GWL_STYLE)))
-       return TRUE;
+static bool qbReadPalette(const UINT *palette, int states, QpvButtonLook *look) {
+    if (!palette || states != QPV_BUTTON_STATES)
+       return false;
 
+    for (int i = 0; i < QPV_BUTTON_STATES; i++)
+    {
+        const UINT *p = palette + i * 4;
+        look[i].fill = dtColour(p[0]);
+        look[i].text = dtColour(p[1]);
+        look[i].border = dtColour(p[2]);
+        look[i].width = (int)p[3];
+    }
+    return true;
+}
+
+static bool qbIsTarget(HWND hwnd) {
+    WCHAR cls[16];
+    return GetClassNameW(hwnd, cls, 16) && lstrcmpiW(cls, WC_BUTTONW) == 0 && qbPushLike(GetWindowLongPtrW(hwnd, GWL_STYLE));
+}
+
+static QpvButton *qbAttachOne(HWND hwnd, const QpvButtonLook *look) {
     QpvButton *b = (QpvButton *)GetPropW(hwnd, QPV_BUTTON_PROP);
     const bool attached = b != NULL;
     if (!attached)
@@ -978,42 +1263,73 @@ static BOOL CALLBACK qbAttach(HWND hwnd, LPARAM lParam) {
         if (!b || !SetPropW(hwnd, QPV_BUTTON_PROP, (HANDLE)b))
         {
             delete b;
-            return TRUE;
+            return NULL;
         }
     }
 
     for (int i = 0; i < QPV_BUTTON_STATES; i++)
-       b->look[i] = sw->look[i];
+       b->look[i] = look[i];
 
     if (!attached)
        b->prevProc = (WNDPROC)SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)qpvButtonProc);
 
     InvalidateRect(hwnd, NULL, FALSE);
-    sw->count++;
+    return b;
+}
+
+static BOOL CALLBACK qbAttach(HWND hwnd, LPARAM lParam) {
+    QpvButtonSweep *sw = (QpvButtonSweep *)lParam;
+    if (qbIsTarget(hwnd) && qbAttachOne(hwnd, sw->look))
+       sw->count++;
     return TRUE;
 }
 
 DLL_API int DLL_CALLCONV qpvButtonControls(HWND window, const UINT *palette, int states) {
 // Paints the push buttons inside the window, and its check boxes and radio buttons drawn as
 // push buttons, unless they show an image, until they are destroyed. For each of the states
-// normal, hot, pressed, checked, disabled and default, the palette holds a fill, a text and a
-// border colour as 0xRRGGBB, then the border width in pixels. Returns how many were attached
-// or updated.
-    if (!IsWindow(window) || !palette || states != QPV_BUTTON_STATES)
-       return 0;
-
+// normal, hot, pressed, checked, disabled, default, checked hot and checked disabled, the
+// palette holds a fill, a text and a border colour as 0xRRGGBB, then the border width in
+// pixels. Returns how many were attached or updated.
     QpvButtonSweep sw = {};
-    for (int i = 0; i < QPV_BUTTON_STATES; i++)
-    {
-        const UINT *p = palette + i * 4;
-        sw.look[i].fill = dtColour(p[0]);
-        sw.look[i].text = dtColour(p[1]);
-        sw.look[i].border = dtColour(p[2]);
-        sw.look[i].width = (int)p[3];
-    }
+    if (!IsWindow(window) || !qbReadPalette(palette, states, sw.look))
+       return 0;
 
     EnumChildWindows(window, qbAttach, (LPARAM)&sw);
     return sw.count;
+}
+
+DLL_API int DLL_CALLCONV qpvButtonStyle(HWND hwnd, const UINT *palette, int states, const WCHAR *label, int isImage) {
+// Paints one such button as qpvButtonControls() does, with the label drawn in place of its
+// text, or with isImage, the image file it names, fitted inside the border. In high contrast
+// an image button is painted in the system colours, its image in the text colour, and a
+// labelled one is painted by Windows, with the label. Returns 1 when attached.
+    QpvButtonLook look[QPV_BUTTON_STATES];
+    if (!IsWindow(hwnd) || !qbIsTarget(hwnd) || !qbReadPalette(palette, states, look))
+       return 0;
+
+    QpvButton *b = qbAttachOne(hwnd, look);
+    if (!b)
+       return 0;
+
+    qbFreeIcons(b);
+    b->label.clear();
+    if (label && *label)
+    {
+        if (isImage)
+        {
+            qbLoadIcon(label, &b->icon);
+        } else
+        {
+            try {
+                b->label = label;
+            } catch (...) {
+                b->label.clear();
+            }
+        }
+    }
+
+    InvalidateRect(hwnd, NULL, FALSE);
+    return 1;
 }
 
 #endif // QPV_UI_THEME_H
