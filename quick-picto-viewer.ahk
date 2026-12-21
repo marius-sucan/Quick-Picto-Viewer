@@ -28971,38 +28971,23 @@ quickBarPickCancel(modus) {
    }
 }
 
-SetImgButtonStyle(hwnd, newLabel:="", checkMode:=0, protectedHwnd:="", guiu:="") {
-   Static dopt1 := [0, "0xFF373737","0xFF373737", "0xFFffFFff",,,"0xff778877", 2] ; normal
-   , dopt2 := [0, "0xFF656565","0xFF656565", "0xFFffFFff",,,"0xffaaAAaa", 2] ; hover
-   , dopt3 := [0, "0xFF000000","0xFF000000", "0xFFeeEEee",,,"0xFF454545", 4] ; clicked
-   , doptc := [0, "0xFF1E98A6","0xFF1E98A6", "0xFFeeEEee",,,"0xFF454545", 4] ; clicked
-   , dopt4 := [0, "0xFF212121","0xFF212121", "0xFF999999",,,"0xFF454545", 4] ; disabled
-   , dopt5 := [0, "0xFF606060","0xFF606060", "0xFFffFFff",,,"0xffaaAAaa", 3] ; active/focused
-   , lopt1 := [0, "0xFFddDDdd","0xFFddDDdd", "0xFF111111",,,"0xffbbBBbb", 2] ; normal
-   , lopt2 := [0, "0xFFC1DCE6","0xFFC1DCE6", "0xFF000000",,,"0xff8899EE", 2] ; hover
-   , lopt3 := [0, "0xFFffffff","0xFFffffff", "0xFF000000",,,"0xFF0099ff", 4] ; clicked
-   , loptc := [0, "0xFF83D2F1","0xFF83D2F1", "0xFF000000",,,"0xFF0099ff", 4] ; clicked
-   , lopt4 := [0, "0xFFE1E1E1","0xFFE1E1E1", "0xFF666666",,,"0xFFaaaaaa", 1] ; disabled
-   , lopt5 := [0, "0xFF83D2F1","0xFF83D2F1", "0xFF000000",,,"0xff000099", 4] ; active/focused
-
-   If (newLabel!="")
-   {
-      Loop, 5
-      {
-         pi := (A_Index=3 && checkMode=1) ? "c" : A_Index
-         If (uiUseDarkMode=1)
-            dopt%pi%[10] := newLabel
-         Else
-            lopt%pi%[10] := newLabel
-      }
-   }
-
-   pi := (checkMode=1) ? "c" : 3
+getButtonsPalette() {
+; [fill, text, border, border width] of the states: normal, hover, pressed, checked, disabled, default
    If (uiUseDarkMode=1)
-      r := ImageButton.Create(hwnd, dopt1, dopt2, dopt%pi%, dopt4, dopt5)
-   Else
-      r := ImageButton.Create(hwnd, lopt1, lopt2, lopt%pi%, lopt4, lopt5)
+      Return [[0x373737, 0xFFFFFF, 0x778877, 2], [0x656565, 0xFFFFFF, 0xAAAAAA, 2], [0x000000, 0xEEEEEE, 0x454545, 4]
+            , [0x1E98A6, 0xEEEEEE, 0x454545, 4], [0x212121, 0x999999, 0x454545, 4], [0x606060, 0xFFFFFF, 0xAAAAAA, 3]]
 
+   Return [[0xDDDDDD, 0x111111, 0xBBBBBB, 2], [0xC1DCE6, 0x000000, 0x8899EE, 2], [0xFFFFFF, 0x000000, 0x0099FF, 4]
+         , [0x83D2F1, 0x000000, 0x0099FF, 4], [0xE1E1E1, 0x666666, 0xAAAAAA, 1], [0x83D2F1, 0x000000, 0x000099, 4]]
+}
+
+SetImgButtonStyle(hwnd, newLabel:="", checkMode:=0, protectedHwnd:="", guiu:="") {
+   p := getButtonsPalette()
+   o := []
+   For i, s in [1, 2, (checkMode=1) ? 4 : 3, 5, 6]
+      o[i] := [0, p[s, 1], p[s, 1], p[s, 2],,, p[s, 3], p[s, 4],, newLabel]
+
+   r := ImageButton.Create(hwnd, o*)
    If (r[1]!="")
       trackImageListButtons("record", r[1], protectedHwnd, r[2], guiu)
 
@@ -29103,6 +29088,23 @@ repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:=
   
            If (doAttachCtlColor!=2 && doAttachCtlColor!=-2)
               DllCall("uxtheme\SetWindowTheme", "uptr", strControlHwnd, "str", "DarkMode_Explorer", "ptr", 0)
+       }
+    }
+
+    ; the main window holds only placeholder buttons and opens before qpvmain.dll is needed
+    If (whichGUI!="PVwin")
+    {
+       initQPVmainDLL()
+       If qpvMainDll
+       {
+          p := getButtonsPalette()
+          VarSetCapacity(palette, p.Length() * 16, 0)
+          For i, s in p
+          {
+             For j, v in s
+                NumPut(v, palette, (i - 1)*16 + (j - 1)*4, "UInt")
+          }
+          DllCall("qpvmain.dll\qpvButtonControls", "UPtr", hwndGUI, "UPtr", &palette, "Int", p.Length())
        }
     }
 

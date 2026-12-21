@@ -14,6 +14,10 @@
 // the trackbar's is switched off, and a click or a double click reaches the parent as
 // WM_HSCROLL with QPV_SLIDER_CLICK or QPV_SLIDER_DBLCLICK.
 //
+// Buttons, both themes. Push buttons, and check boxes or radio buttons drawn as push
+// buttons, are painted in the script's palette, as its image buttons look. The button keeps
+// its own states, keys and text; in high contrast it paints itself.
+//
 // written by Marius Șucan with Claude Opus 5.5
 
 #ifndef QPV_UI_THEME_H
@@ -716,6 +720,300 @@ DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos
     SendMessageW(hwnd, TBM_SETPOS, FALSE, pos);
     InvalidateRect(hwnd, NULL, FALSE);
     return attached ? 2 : 1;
+}
+
+#define QPV_BUTTON_PROP   L"qpv_button"
+#define QPV_BUTTON_STATES 6
+
+enum { QPV_BTN_NORMAL, QPV_BTN_HOT, QPV_BTN_PRESSED, QPV_BTN_CHECKED, QPV_BTN_DISABLED, QPV_BTN_DEFAULT };
+
+struct QpvButtonLook {
+    COLORREF fill;
+    COLORREF text;
+    COLORREF border;
+    int      width;
+};
+
+struct QpvButton {
+    WNDPROC       prevProc;
+    QpvButtonLook look[QPV_BUTTON_STATES];
+};
+
+struct QpvButtonSweep {
+    QpvButtonLook look[QPV_BUTTON_STATES];
+    int           count;
+};
+
+static bool qbPushLike(LONG_PTR style) {
+// push buttons, and check boxes or radio buttons drawn as push buttons, without an image
+    if (style & (BS_BITMAP | BS_ICON))
+       return false;
+
+    switch (style & BS_TYPEMASK)
+    {
+    case BS_PUSHBUTTON:
+    case BS_DEFPUSHBUTTON:
+        return true;
+    case BS_CHECKBOX:
+    case BS_AUTOCHECKBOX:
+    case BS_3STATE:
+    case BS_AUTO3STATE:
+    case BS_RADIOBUTTON:
+    case BS_AUTORADIOBUTTON:
+        return (style & BS_PUSHLIKE) != 0;
+    }
+
+    return false;
+}
+
+static bool qbStepAside(HWND hwnd) {
+// in high contrast, or once given an image, the button paints itself
+    if (!qbPushLike(GetWindowLongPtrW(hwnd, GWL_STYLE)))
+       return true;
+
+    HIGHCONTRASTW hc = {};
+    hc.cbSize = sizeof(hc);
+    return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON);
+}
+
+static int qbState(HWND hwnd, LONG_PTR style) {
+// the image a button with an image list shows in the same state
+    const LRESULT bst = SendMessageW(hwnd, BM_GETSTATE, 0, 0);
+    const LONG_PTR type = style & BS_TYPEMASK;
+    const bool enabled = IsWindowEnabled(hwnd) != FALSE;
+    const bool pushed = (bst & BST_PUSHED) != 0;
+    const bool hot = (bst & BST_HOT) != 0;
+    if (type != BS_PUSHBUTTON && type != BS_DEFPUSHBUTTON)
+    {
+        if ((bst & (BST_CHECKED | BST_INDETERMINATE)) == BST_CHECKED)
+           return QPV_BTN_CHECKED;
+
+        return !enabled ? QPV_BTN_DISABLED : pushed ? QPV_BTN_CHECKED : hot ? QPV_BTN_HOT : QPV_BTN_NORMAL;
+    }
+
+    if (!enabled)
+       return QPV_BTN_DISABLED;
+    if (pushed)
+       return QPV_BTN_PRESSED;
+    if (hot)
+       return QPV_BTN_HOT;
+    return (type == BS_DEFPUSHBUTTON) ? QPV_BTN_DEFAULT : QPV_BTN_NORMAL;
+}
+
+static UINT qbSignature(HWND hwnd) {
+    const UINT bst = (UINT)SendMessageW(hwnd, BM_GETSTATE, 0, 0) & (BST_CHECKED | BST_INDETERMINATE | BST_PUSHED | BST_FOCUS | BST_HOT);
+    const UINT type = (UINT)(GetWindowLongPtrW(hwnd, GWL_STYLE) & BS_TYPEMASK);
+    return bst | (type << 16) | (IsWindowEnabled(hwnd) ? 0x100000u : 0u);
+}
+
+static void qbPaint(HWND hwnd, HDC target, const QpvButton *b) {
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    const int w = rc.right;
+    const int h = rc.bottom;
+    if (w < 1 || h < 1)
+       return;
+
+    HDC dc = CreateCompatibleDC(target);
+    HBITMAP bmp = dc ? CreateCompatibleBitmap(target, w, h) : NULL;
+    if (!bmp)
+    {
+        if (dc)
+           DeleteDC(dc);
+        return;
+    }
+
+    HGDIOBJ oldBmp = SelectObject(dc, bmp);
+    const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+    const QpvButtonLook *look = &b->look[qbState(hwnd, style)];
+    const int bw = look->width;
+    dtFill(dc, 0, 0, w, h, look->border);
+    if (w > 2 * bw && h > 2 * bw)
+       dtFill(dc, bw, bw, w - bw, h - bw, look->fill);
+
+    WCHAR text[512];
+    if (GetWindowTextW(hwnd, text, 512) > 0)
+    {
+        // as the script's image buttons: over the whole button, the access key always underlined
+        HFONT font = (HFONT)SendMessageW(hwnd, WM_GETFONT, 0, 0);
+        HGDIOBJ oldFont = SelectObject(dc, font ? (HGDIOBJ)font : GetStockObject(DEFAULT_GUI_FONT));
+        const LONG_PTR align = style & BS_CENTER;
+        const LONG_PTR valign = style & BS_VCENTER;
+        UINT fmt = (align == BS_LEFT) ? DT_LEFT : (align == BS_RIGHT) ? DT_RIGHT : DT_CENTER;
+        RECT tr = { 0, 0, w, h };
+        if (style & BS_MULTILINE)
+        {
+            fmt |= DT_WORDBREAK;
+            RECT cr = tr;
+            DrawTextW(dc, text, -1, &cr, fmt | DT_CALCRECT);
+            if (valign == BS_BOTTOM)
+               tr.top = h - (cr.bottom - cr.top);
+            else if (valign != BS_TOP)
+               tr.top = (h - (cr.bottom - cr.top)) / 2;
+        } else
+           fmt |= DT_SINGLELINE | ((valign == BS_TOP) ? DT_TOP : (valign == BS_BOTTOM) ? DT_BOTTOM : DT_VCENTER);
+
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, look->text);
+        DrawTextW(dc, text, -1, &tr, fmt);
+        SelectObject(dc, oldFont);
+    }
+
+    if (GetFocus() == hwnd && !(SendMessageW(hwnd, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS))
+    {
+        RECT fr = { 3, 3, w - 3, h - 3 };
+        SetTextColor(dc, RGB(0, 0, 0));
+        SetBkColor(dc, RGB(255, 255, 255));
+        DrawFocusRect(dc, &fr);
+    }
+
+    BitBlt(target, 0, 0, w, h, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(dc);
+}
+
+static LRESULT CALLBACK qpvButtonProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    QpvButton *b = (QpvButton *)GetPropW(hwnd, QPV_BUTTON_PROP);
+    if (!b)
+       return DefWindowProcW(hwnd, msg, wParam, lParam);
+
+    const WNDPROC prev = b->prevProc;
+    switch (msg)
+    {
+    case WM_ERASEBKGND:
+        if (qbStepAside(hwnd))
+           break;
+        return 1;
+
+    case WM_PAINT:
+        if (qbStepAside(hwnd))
+           break;
+
+        if (wParam)
+        {
+            qbPaint(hwnd, (HDC)wParam, b);
+        } else
+        {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(hwnd, &ps);
+            if (dc)
+               qbPaint(hwnd, dc, b);
+            EndPaint(hwnd, &ps);
+        }
+        return 0;
+
+    case WM_PRINTCLIENT:
+        if (qbStepAside(hwnd))
+           break;
+
+        qbPaint(hwnd, (HDC)wParam, b);
+        return 0;
+
+    case WM_ENABLE:
+        // the button would repaint itself at once, outside WM_PAINT
+        if (qbStepAside(hwnd))
+           break;
+
+        InvalidateRect(hwnd, NULL, FALSE);
+        return DefWindowProcW(hwnd, msg, wParam, lParam);
+
+    case WM_SETFOCUS:
+    case WM_KILLFOCUS:
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONDBLCLK:
+    case WM_LBUTTONUP:
+    case WM_MOUSEMOVE:
+    case WM_MOUSEHOVER:
+    case WM_MOUSELEAVE:
+    case WM_CAPTURECHANGED:
+    case WM_KEYDOWN:
+    case WM_KEYUP:
+    case WM_SETTEXT:
+    case WM_SETFONT:
+    case WM_UPDATEUISTATE:
+    case BM_SETSTATE:
+    case BM_SETCHECK:
+    case BM_SETSTYLE:
+    case BM_CLICK:
+    {
+        // without a theme, the button paints these changes at once instead of invalidating
+        const UINT before = qbSignature(hwnd);
+        const LRESULT r = CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+        if (GetPropW(hwnd, QPV_BUTTON_PROP) != b)
+           return r;
+
+        const bool always = (msg == WM_SETTEXT || msg == WM_SETFONT || msg == WM_UPDATEUISTATE);
+        if ((always || qbSignature(hwnd) != before) && !qbStepAside(hwnd))
+        {
+            InvalidateRect(hwnd, NULL, FALSE);
+            UpdateWindow(hwnd);
+        }
+        return r;
+    }
+
+    case WM_NCDESTROY:
+        if ((WNDPROC)GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == qpvButtonProc)
+           SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)prev);
+
+        RemovePropW(hwnd, QPV_BUTTON_PROP);
+        delete b;
+        return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+    }
+
+    return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+}
+
+static BOOL CALLBACK qbAttach(HWND hwnd, LPARAM lParam) {
+    QpvButtonSweep *sw = (QpvButtonSweep *)lParam;
+    WCHAR cls[16];
+    if (!GetClassNameW(hwnd, cls, 16) || lstrcmpiW(cls, WC_BUTTONW) != 0 || !qbPushLike(GetWindowLongPtrW(hwnd, GWL_STYLE)))
+       return TRUE;
+
+    QpvButton *b = (QpvButton *)GetPropW(hwnd, QPV_BUTTON_PROP);
+    const bool attached = b != NULL;
+    if (!attached)
+    {
+        b = new (std::nothrow) QpvButton();
+        if (!b || !SetPropW(hwnd, QPV_BUTTON_PROP, (HANDLE)b))
+        {
+            delete b;
+            return TRUE;
+        }
+    }
+
+    for (int i = 0; i < QPV_BUTTON_STATES; i++)
+       b->look[i] = sw->look[i];
+
+    if (!attached)
+       b->prevProc = (WNDPROC)SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)qpvButtonProc);
+
+    InvalidateRect(hwnd, NULL, FALSE);
+    sw->count++;
+    return TRUE;
+}
+
+DLL_API int DLL_CALLCONV qpvButtonControls(HWND window, const UINT *palette, int states) {
+// Paints the push buttons inside the window, and its check boxes and radio buttons drawn as
+// push buttons, unless they show an image, until they are destroyed. For each of the states
+// normal, hot, pressed, checked, disabled and default, the palette holds a fill, a text and a
+// border colour as 0xRRGGBB, then the border width in pixels. Returns how many were attached
+// or updated.
+    if (!IsWindow(window) || !palette || states != QPV_BUTTON_STATES)
+       return 0;
+
+    QpvButtonSweep sw = {};
+    for (int i = 0; i < QPV_BUTTON_STATES; i++)
+    {
+        const UINT *p = palette + i * 4;
+        sw.look[i].fill = dtColour(p[0]);
+        sw.look[i].text = dtColour(p[1]);
+        sw.look[i].border = dtColour(p[2]);
+        sw.look[i].width = (int)p[3];
+    }
+
+    EnumChildWindows(window, qbAttach, (LPARAM)&sw);
+    return sw.count;
 }
 
 #endif // QPV_UI_THEME_H
