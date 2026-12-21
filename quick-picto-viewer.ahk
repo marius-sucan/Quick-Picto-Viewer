@@ -110997,10 +110997,10 @@ GuiSlidersResponder(a, m_event, keyu) {
          frkA *= 2, frkB *= 2
       }
 
-      If (varValue<21 && doFloat!=1)
+      If (abs(varValue)<21 && doFloat!=1)
       {
          frkA := 1, frkB := 2
-      } Else If (varValue<51 && doFloat!=1)
+      } Else If (abs(varValue)<51 && doFloat!=1)
       {
          frkA := 2, frkB := 4
       } Else If (rangeu>5000)
