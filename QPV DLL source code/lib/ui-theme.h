@@ -910,7 +910,7 @@ static bool qbLoadIcon(const WCHAR *path, QpvButtonIcon *icon) {
 }
 
 static HBITMAP qbScaleIcon(const QpvButtonIcon *src, int w, int h) {
-// with the GDI+ settings the script's image buttons drew their icons with
+// the GDI+ settings Class_ImageButton.ahk draws icons with
     DIBSECTION ds = {};
     if (GetObjectW(src->bmp, sizeof(ds), &ds) != sizeof(ds) || !ds.dsBm.bmBits)
        return NULL;
@@ -997,7 +997,7 @@ static HBITMAP qbTintIcon(HBITMAP src, int w, int h, COLORREF clr) {
 }
 
 static void qbDrawIcon(HDC dc, QpvButton *b, int w, int h, int bw, bool tint, COLORREF clr) {
-// fitted inside the border, as the script's image buttons placed it
+// centred, fitted inside the border
     const int aw = w - 2 * bw;
     const int ah = h - 2 * bw;
     if (aw < 1 || ah < 1)
