@@ -1,0 +1,1179 @@
+; ======================================================================================
+;  ColorPicker.ahk  -  a color picker for AutoHotkey v1.1
+;
+;  Built only from ordinary Win32 controls created with "Gui, Add" (Text, Picture,
+;  Slider, Edit, Radio, Button) plus plain GDI for the two bitmaps.
+;  The GDI calls go through gdi.ahk (kept next to this file); no GDI+, no ActiveX.
+;
+;    - palette side: a grid with 64 web (CSS) colors and 16 custom colors (kept in an INI
+;      file, with their opacity). The "Others" button fills the grid with another list
+;      (see ClrPick_ColorLists). The "<" button on the left edge collapses this side.
+;    - color wheel (hue = angle, saturation = distance from the centre) + lightness bar.
+;      The square in the wheel's bottom-left corner shows the current color over a
+;      checkerboard, so the opacity is visible too.
+;    - four sliders, in RGBA or HSLA order (the last one is the opacity), and a hex
+;      field. The "^" button below the wheel collapses this part.
+;
+;  There are no OK / Cancel buttons: closing the window or pressing Enter accepts the
+;  color, Esc cancels. Double-clicking a swatch picks it and closes.
+;
+;  Requires AutoHotkey v1.1.27+ (ANSI or Unicode, 32 or 64-bit).
+;
+;  Usage:
+;      #Include ColorPicker.ahk
+;      c := ColorPicker("1E90FF")                ; -> "RRGGBBAA", or "" if cancelled
+;      rgb := SubStr(c, 1, 6), alpha := "0x" SubStr(c, 7, 2)
+;      c := ColorPicker(c, hMyGui, "Text color", A_ScriptDir "\my.ini", "OnLivePick")
+;
+;  Run this file on its own to just open the picker; closing its window quits the script.
+; ======================================================================================
+
+#NoEnv
+; If the host script already includes its own copy of gdi.ahk from another folder, remove
+; this line: two copies would stop the script with a "duplicate function" error. That copy
+; must be version 1.32 or newer.
+#Include Lib\gdi.ahk
+
+ClrPick_AutoExec:                             ; (a label only so that "#Warn Unreachable" stays
+if (A_LineFile = A_ScriptFullPath) {          ;  quiet when this file is #Included after a Return)
+    ColorPicker("1E90FF")
+    ExitApp
+}
+
+; --------------------------------------------------------------------------------------
+;  ColorPicker(Color, hOwner, Title, IniFile, Callback)
+;
+;  Color     initial color as hex text: "RRGGBB" (opaque) or "RRGGBBAA", optionally with
+;            "#" or "0x" in front; "RGB" / "RGBA" also work. It is always read as hex,
+;            so a number computed at run time must be formatted first:
+;            Format("{:06X}", n).
+;  hOwner    HWND of the window that owns the picker (it is disabled while the picker
+;            is open, which makes the picker modal). 0 = no owner.
+;  Title     window title.
+;  IniFile   where the custom colors, the chosen color list, the RGBA/HSLA mode and the
+;            collapsed state are kept. Default: ColorPicker.ini next to the script.
+;  Callback  optional function name or function object, called as Callback(hex) with
+;            "RRGGBBAA" every time the color or the opacity changes (live preview).
+;            On Esc it is called once more with the original color.
+;
+;  Returns "RRGGBBAA" (alpha last, FF = opaque) in upper case, or "" when cancelled.
+; --------------------------------------------------------------------------------------
+ColorPicker(Color := "FFFFFF", hOwner := 0, Title := "Color picker", IniFile := "", Callback := "") {
+    local
+    CP := ClrPick_State()
+    if (IsObject(CP)) {                       ; one picker at a time
+        WinActivate, % "ahk_id " CP.hGui
+        return ""
+    }
+    wasCritical := A_IsCritical               ; the picker needs its event threads
+    Critical, Off
+
+    CP := ClrPick_State(true, {ready: false, done: false, shown: false, lock: 0, drag: 0, result: ""})
+    CP.ini    := (IniFile = "") ? A_ScriptDir "\ColorPicker.ini" : IniFile
+    CP.cb     := IsObject(Callback) ? Callback : (Callback = "" ? "" : Func(Callback))
+    CP.hOwner := hOwner
+    rgb := ClrPick_Parse(Color, alpha)
+    if (rgb = "")
+        rgb := 0xFFFFFF
+    CP.rgb := rgb, CP.h := 0.0, CP.s := 0.0, CP.l := 1.0, CP.a := (alpha = "") ? 1.0 : alpha / 255
+    ClrPick_SetRGB(rgb)
+    CP.orig := ClrPick_Hex(true), CP.lastHex := CP.orig    ; lastHex: last color reported to Callback
+    IniRead, mode, % CP.ini, Settings, Mode, RGB
+    IniRead, showLeft, % CP.ini, Settings, ShowPalette, 1
+    IniRead, showBot, % CP.ini, Settings, ShowSliders, 1
+    CP.mode := (mode = "HSL") ? "HSL" : "RGB", CP.lim := [255, 255, 255, 255]
+    CP.showLeft := (showLeft != "0"), CP.showBot := (showBot != "0")
+    IniRead, listName, % CP.ini, Settings, ColorList, %A_Space%
+    CP.list := 1                                           ; default: the first list
+    for i, lst in ClrPick_ColorLists()
+        if (lst.name = listName)
+            CP.list := i
+
+    ; ---- window ------------------------------------------------------------------
+    Gui, ClrPick:New, +HwndhGui +LabelClrPickGui -MinimizeBox -MaximizeBox, %Title%
+    if (hOwner)
+        Gui, ClrPick:+Owner%hOwner%
+    CP.hGui := hGui + 0
+    CP.leftCtl := [], CP.botCtl := [], CP.rightCtl := []   ; control groups for ClrPick_Layout
+
+    ; ---- palette side (collapsible) ------------------------------------------------
+    Gui, ClrPick:Add, Button, x4 y4 w16 h348 hwndhTogL gClrPick_OnToggle, <
+    Gui, ClrPick:Add, Text, x26 y6 w93 h16 hwndhLblWeb        ; name of the list in the grid
+    Gui, ClrPick:Add, Button, x123 y4 w48 h18 hwndhOth gClrPick_OnOthers, &Others
+    Gui, ClrPick:Add, Text, x26 y173 w93 h16 hwndhLblCust, Custom colors
+    CP.hTogL := hTogL + 0, CP.hLblWeb := hLblWeb + 0
+    CP.leftCtl.Push(hLblWeb, hOth, hLblCust)
+
+    ; Swatches are plain Text controls, painted through WM_CTLCOLORSTATIC.
+    CP.sw := {}, CP.hWeb := [], CP.hCust := [], CP.cust := [], CP.webIdx := {}
+    CP.webSel := 0, CP.custSel := 0
+    Loop 64 {                                              ; colored by ClrPick_SetList, shown by ClrPick_ShowGrid
+        Gui, ClrPick:Add, Text, x26 y23 w19 h19 +Border hwndhSw gClrPick_OnSwatch
+        CP.hWeb[A_Index] := hSw + 0
+        ClrPick_NewSwatch(hSw, "web", A_Index, "")
+    }
+    firstFree := 0
+    Loop 16 {
+        IniRead, v, % CP.ini, CustomColors, %A_Index%, %A_Space%
+        CP.cust[A_Index] := ClrPick_Parse(v, alpha, false)
+        if (CP.cust[A_Index] = "" && !firstFree)
+            firstFree := A_Index
+        Gui, ClrPick:Add, Text, x26 y191 w19 h19 +Border hwndhSw gClrPick_OnSwatch
+        CP.hCust[A_Index] := hSw + 0, CP.leftCtl.Push(hSw)
+        ClrPick_NewSwatch(hSw, "cust", A_Index, CP.cust[A_Index], (alpha = "") ? 255 : alpha)  ; RRGGBB = opaque
+    }
+    xr := ClrPick_SwatchGrid(CP.hWeb)
+    Gui, ClrPick:Add, Button, x123 y171 w48 h18 hwndhSet gClrPick_OnSetCustom, &Set
+    CP.leftCtl.Push(hSet)
+    for i, hBtn in [hOth, hSet] {                          ; both end exactly at the grid's right edge
+        ClrPick_ClientSize(hBtn, w, h), ClrPick_ClientPos(CP.hGui, hBtn, x, y)
+        DllCall("SetWindowPos", "Ptr", hBtn, "Ptr", 0, "Int", xr - w, "Int", y, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
+    }
+
+    ; ---- wheel and lightness bar: Picture controls that show a GDI bitmap ----------
+    ; (y2 instead of the usual 4: the bitmaps already have an empty edge, for the marker ring)
+    Gui, ClrPick:Add, Picture, x180 y2 w204 h204 0xE hwndhWheel
+    Gui, ClrPick:Add, Picture, x384 y2 w20 h204 0xE hwndhBar
+    Gui, ClrPick:Add, Button, x180 y212 w224 h16 hwndhTogB gClrPick_OnToggle, ^
+    ClrPick_ClientPos(CP.hGui, hTogB, x, y), ClrPick_ClientSize(hTogB, w, h)
+    ClrPick_SwatchGrid(CP.hCust, y + h)                    ; the palette ends level with this button
+    for i, hSw in CP.hCust                                 ; final size known: redo the checkerboards
+        ClrPick_SwatchBrush(hSw)
+    CP.hWheel := hWheel + 0, CP.hBar := hBar + 0, CP.hTogB := hTogB + 0
+    CP.rightCtl.Push(hWheel, hBar, hTogB)
+
+    ; ---- mode, hex field, sliders (collapsible) -------------------------------------
+    Gui, ClrPick:Add, Radio, x180 y234 w50 h18 Group hwndhRadRGB gClrPick_OnMode, &RGBA
+    Gui, ClrPick:Add, Radio, x232 y234 w50 h18 hwndhRadHSL gClrPick_OnMode, &HSLA
+    Gui, ClrPick:Add, Text, x306 y236 w24 h16 hwndhLblHex, He&x
+    Gui, ClrPick:Add, Edit, x332 y232 w72 h22 Center Uppercase Limit10 hwndhHex
+    CP.hRadRGB := hRadRGB + 0, CP.hRadHSL := hRadHSL + 0, CP.hHex := hHex + 0
+    CP.botCtl.Push(hRadRGB, hRadHSL, hLblHex, hHex)
+    CP.hSld := [], CP.sldIdx := {}
+    Loop 4 {                                               ; 1-3: R G B or H S L, 4: opacity
+        y := 256 + (A_Index - 1) * 24
+        Gui, ClrPick:Add, Slider, x180 y%y% w224 h24 Range0-255 NoTicks AltSubmit Line1 Page16 hwndhSld gClrPick_OnSlider
+        CP.hSld[A_Index] := hSld + 0, CP.sldIdx[hSld + 0] := A_Index
+        CP.botCtl.Push(hSld)
+    }
+    Gui, ClrPick:Add, Button, x0 y0 w0 h0 Hidden Default gClrPick_OnEnter     ; Enter = accept
+
+    Menu, ClrPickMenu, Add, &Save current color here, ClrPick_OnMenu
+    Menu, ClrPickMenu, Add, &Clear this slot, ClrPick_OnMenu
+    for i, lst in ClrPick_ColorLists()
+        Menu, ClrPickLists, Add, % lst.name, ClrPick_OnList, +Radio
+
+    ; Everything right of the palette slides left when the palette is collapsed, so
+    ; remember where those controls sit (client pixels, as created = palette shown).
+    for i, hCtrl in CP.botCtl
+        CP.rightCtl.Push(hCtrl)
+    CP.rpos := {}
+    for i, hCtrl in CP.rightCtl {
+        ClrPick_ClientPos(CP.hGui, hCtrl, x, y)
+        CP.rpos[hCtrl + 0] := {x: x, y: y}
+    }
+    sc := A_ScreenDPI / 96
+    CP.shiftPx := CP.rpos[CP.hWheel].x - Round(26 * sc)
+
+    ; ---- bitmaps (sized from the real, DPI-scaled control sizes) -------------------
+    bgr := Gdi_GetSysColor(15)       ; COLOR_BTNFACE, the window background
+    CP.hbrBg := Gdi_CreateSolidBrush(bgr)
+    ClrPick_ClientSize(CP.hWheel, w, h)
+    CP.mk := Round(8 * sc)                                 ; marker ring: radius,
+    CP.mkW := Round(sc), CP.mkE := Round(sc)               ;   its white line is 2 x mkW + 1 wide, black edges mkE
+    CP.pvCell := Round(6 * sc), CP.pvSize := 5 * CP.pvCell + 2     ; current-color square: 5 x 5 checks + frame
+    pad := CP.mk + CP.mkW + CP.mkE + 2                     ; room for the ring when it sits on the rim
+    CP.wW := w, CP.wH := h, CP.wCX := w / 2, CP.wCY := h / 2
+    CP.wR := (w < h ? w : h) / 2 - pad, CP.wKey := ""
+    CP.hbmWheel  := ClrPick_MakeWheel(w, h, CP.wR, CP.hbrBg, ClrPick_BGR(bgr))     ; (BGR <-> RGB is the same swap)
+    CP.hbmWheelD := ClrPick_MakeBitmap(w, h)                   ; wheel + marker (shown)
+    ClrPick_ClientSize(CP.hBar, w, h)
+    CP.bW := w, CP.bH := h, CP.bTop := pad, CP.bBot := h - pad
+    CP.bArrow := Round(8 * sc), CP.barKey := ""
+    CP.hbmBar := ClrPick_MakeBitmap(w, h)
+    DllCall("SendMessage", "Ptr", CP.hWheel, "UInt", 0x172, "Ptr", 0, "Ptr", CP.hbmWheelD, "Ptr")  ; STM_SETIMAGE
+    DllCall("SendMessage", "Ptr", CP.hBar,   "UInt", 0x172, "Ptr", 0, "Ptr", CP.hbmBar,    "Ptr")
+
+    ; ---- message monitors (function objects, so the host script's own monitors stay) --
+    CP.mon := [[0x138, Func("ClrPick_OnCtlColor")]        ; WM_CTLCOLORSTATIC
+             , [0x111, Func("ClrPick_OnCommand")]         ; WM_COMMAND (EN_CHANGE ...)
+             , [0x201, Func("ClrPick_OnLButtonDown")]     ; WM_LBUTTONDOWN
+             , [0x203, Func("ClrPick_OnLButtonDown")]     ; WM_LBUTTONDBLCLK
+             , [0x200, Func("ClrPick_OnMouseMove")]       ; WM_MOUSEMOVE
+             , [0x202, Func("ClrPick_OnLButtonUp")]       ; WM_LBUTTONUP
+             , [0x215, Func("ClrPick_OnCaptureChanged")]] ; WM_CAPTURECHANGED
+    for i, m in CP.mon
+        OnMessage(m[1], m[2])
+
+    ; ---- initial state -------------------------------------------------------------
+    CP.ready := true
+    ClrPick_SelectCustom(firstFree ? firstFree : 1)
+    ClrPick_SetList(CP.list)
+    ClrPick_SetMode(CP.mode)
+    ClrPick_Layout()                                       ; sizes the (still hidden) window
+
+    if (hOwner) {                                          ; centre on the owner, stay on its monitor
+        VarSetCapacity(mi, 40, 0), NumPut(40, mi, 0, "UInt")
+        rcO := Gdi_GetWindowRect(hOwner, wO, hO, 0), Gdi_GetWindowRect(CP.hGui, w, h, 0)   ; 0 = as SetWindowPos wants it
+        if (wO && w) {
+            x := (rcO.x1 + rcO.x2 - w) // 2
+            y := (rcO.y1 + rcO.y2 - h) // 2
+            if DllCall("GetMonitorInfo", "Ptr", DllCall("MonitorFromWindow", "Ptr", hOwner, "UInt", 2, "Ptr"), "Ptr", &mi) {
+                x := (x + w > NumGet(mi, 28, "Int")) ? NumGet(mi, 28, "Int") - w : x       ; rcWork
+                y := (y + h > NumGet(mi, 32, "Int")) ? NumGet(mi, 32, "Int") - h : y
+                x := (x < NumGet(mi, 20, "Int")) ? NumGet(mi, 20, "Int") : x
+                y := (y < NumGet(mi, 24, "Int")) ? NumGet(mi, 24, "Int") : y
+            }
+            DllCall("SetWindowPos", "Ptr", CP.hGui, "Ptr", 0, "Int", x, "Int", y, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
+        }
+        WinSet, Disable,, ahk_id %hOwner%
+    }
+    Gui, ClrPick:Show
+    CP.shown := true
+    WinWaitClose, % "ahk_id " CP.hGui
+
+    ; ---- clean up ------------------------------------------------------------------
+    for i, m in CP.mon
+        OnMessage(m[1], m[2], 0)
+    for hSw, sw in CP.sw
+        Gdi_DeleteObject(sw.brush)
+    Gdi_DeleteObject(CP.hbmWheel), Gdi_DeleteObject(CP.hbmWheelD)
+    Gdi_DeleteObject(CP.hbmBar), Gdi_DeleteObject(CP.hbrBg)
+    result := CP.result, CP := "", ClrPick_State(true, "")
+    Critical, %wasCritical%
+    return result
+}
+
+; The color lists offered by the "Others" button: up to 64 RRGGBB values each, 8 per row.
+; The first one is the default. Edit freely, or add a list with one more lists.Push(...);
+; the name is what the menu and the label above the grid show (and what the INI file keeps).
+ClrPick_ColorLists() {
+    local
+    static lists := ""
+    if IsObject(lists)
+        return lists
+    lists := []
+    ; CSS names: greys, reds, oranges, yellows, greens, cyans, blues, purples
+    lists.Push({name: "Web colors", colors: "000000 696969 808080 A9A9A9 C0C0C0 D3D3D3 DCDCDC FFFFFF"
+        . " 800000 8B0000 B22222 DC143C FF0000 CD5C5C F08080 FA8072"
+        . " 8B4513 A0522D D2691E FF4500 FF6347 FF7F50 FF8C00 FFA500"
+        . " 808000 B8860B DAA520 FFD700 FFFF00 F0E68C F5DEB3 F5F5DC"
+        . " 006400 008000 228B22 2E8B57 32CD32 00FF00 00FF7F 90EE90"
+        . " 008080 008B8B 20B2AA 00CED1 40E0D0 00FFFF 7FFFD4 AFEEEE"
+        . " 000080 0000CD 0000FF 4169E1 4682B4 1E90FF 00BFFF 87CEFA"
+        . " 4B0082 800080 9400D3 8A2BE2 FF00FF DA70D6 FF69B4 FFC0CB"})
+    ; based on the 48 basic colors of the Windows color dialog. Changed: the yellow and the two
+    ; greens in row 2 are a bit darker, colors 3 and 5 - 8 in row 4 are the mix of rows 3 and 5,
+    ; E0E0E0 replaces a second 400040. Added: rows 3 and 6
+    lists.Push({name: "Windows basic", colors: "FF8080 FFFF80 80FF80 00FF80 80FFFF 0080FF FF80C0 FF80FF"
+        . " FF0000 E8E800 80E020 00D858 00FFFF 0080C0 8080C0 FF00FF"
+        . " C00000 C0C000 80C040 00C090 00C0C0 006090 606090 C000C0"
+        . " 804040 FF8040 40A020 008080 0060E0 003098 703088 A000E0"
+        . " 800000 FF8000 008000 008040 0000FF 0000A0 800080 8000FF"
+        . " 600000 C06000 006000 006040 2040C0 404060 600060 6000C0"
+        . " 400000 804000 004000 004040 000080 000040 400040 400080"
+        . " 000000 808000 808040 808080 408080 C0C0C0 E0E0E0 FFFFFF"})
+    ; Google: grey, red, orange, yellow, green, cyan, blue, purple; shades 900 - 200
+    lists.Push({name: "Material Design", colors: "212121 424242 616161 757575 9E9E9E BDBDBD E0E0E0 EEEEEE"
+        . " B71C1C C62828 D32F2F E53935 F44336 EF5350 E57373 EF9A9A"
+        . " E65100 EF6C00 F57C00 FB8C00 FF9800 FFA726 FFB74D FFCC80"
+        . " F57F17 F9A825 FBC02D FDD835 FFEB3B FFEE58 FFF176 FFF59D"
+        . " 1B5E20 2E7D32 388E3C 43A047 4CAF50 66BB6A 81C784 A5D6A7"
+        . " 006064 00838F 0097A7 00ACC1 00BCD4 26C6DA 4DD0E1 80DEEA"
+        . " 0D47A1 1565C0 1976D2 1E88E5 2196F3 42A5F5 64B5F6 90CAF9"
+        . " 4A148C 6A1B9A 7B1FA2 8E24AA 9C27B0 AB47BC BA68C8 CE93D8"})
+    ; v3: the same hues and shades (900 - 200)
+    lists.Push({name: "Tailwind CSS", colors: "111827 1F2937 374151 4B5563 6B7280 9CA3AF D1D5DB E5E7EB"
+        . " 7F1D1D 991B1B B91C1C DC2626 EF4444 F87171 FCA5A5 FECACA"
+        . " 7C2D12 9A3412 C2410C EA580C F97316 FB923C FDBA74 FED7AA"
+        . " 713F12 854D0E A16207 CA8A04 EAB308 FACC15 FDE047 FEF08A"
+        . " 14532D 166534 15803D 16A34A 22C55E 4ADE80 86EFAC BBF7D0"
+        . " 164E63 155E75 0E7490 0891B2 06B6D4 22D3EE 67E8F9 A5F3FC"
+        . " 1E3A8A 1E40AF 1D4ED8 2563EB 3B82F6 60A5FA 93C5FD BFDBFE"
+        . " 581C87 6B21A8 7E22CE 9333EA A855F7 C084FC D8B4FE E9D5FF"})
+    ; every mix of 00 55 AA FF; one 4 x 4 block per red level
+    lists.Push({name: "EGA 64 colors", colors: "000000 000055 0000AA 0000FF 550000 550055 5500AA 5500FF"
+        . " 005500 005555 0055AA 0055FF 555500 555555 5555AA 5555FF"
+        . " 00AA00 00AA55 00AAAA 00AAFF 55AA00 55AA55 55AAAA 55AAFF"
+        . " 00FF00 00FF55 00FFAA 00FFFF 55FF00 55FF55 55FFAA 55FFFF"
+        . " AA0000 AA0055 AA00AA AA00FF FF0000 FF0055 FF00AA FF00FF"
+        . " AA5500 AA5555 AA55AA AA55FF FF5500 FF5555 FF55AA FF55FF"
+        . " AAAA00 AAAA55 AAAAAA AAAAFF FFAA00 FFAA55 FFAAAA FFAAFF"
+        . " AAFF00 AAFF55 AAFFAA AAFFFF FFFF00 FFFF55 FFFFAA FFFFFF"})
+    ; 64 even steps from black to white
+    lists.Push({name: "Greys", colors: "000000 040404 080808 0C0C0C 101010 141414 181818 1C1C1C"
+        . " 202020 242424 282828 2D2D2D 313131 353535 393939 3D3D3D"
+        . " 414141 454545 494949 4D4D4D 515151 555555 595959 5D5D5D"
+        . " 616161 656565 696969 6D6D6D 717171 757575 797979 7D7D7D"
+        . " 828282 868686 8A8A8A 8E8E8E 929292 969696 9A9A9A 9E9E9E"
+        . " A2A2A2 A6A6A6 AAAAAA AEAEAE B2B2B2 B6B6B6 BABABA BEBEBE"
+        . " C2C2C2 C6C6C6 CACACA CECECE D2D2D2 D7D7D7 DBDBDB DFDFDF"
+        . " E3E3E3 E7E7E7 EBEBEB EFEFEF F3F3F3 F7F7F7 FBFBFB FFFFFF"})
+    return lists
+}
+
+; Fill the grid with color list n.
+ClrPick_SetList(n) {
+    local
+    CP := ClrPick_State()
+    lst := ClrPick_ColorLists()[n], c := StrSplit(lst.colors, " ")
+    CP.list := n, CP.webIdx := {}, CP.webSel := 0          ; (ClrPick_Apply frames the current color again)
+    GuiControl, ClrPick:, % CP.hLblWeb, % lst.name
+    for i, hSw in CP.hWeb {
+        rgb := ClrPick_Parse(c[i], alpha, false)           ; "" past the end of a shorter list
+        if (rgb != "" && !CP.webIdx.HasKey(rgb))
+            CP.webIdx[rgb] := i
+        CP.sw[hSw].mark := false
+        ClrPick_SwatchColor(hSw, rgb, "")
+    }
+    ClrPick_ShowGrid()
+}
+
+; Show the grid's swatches, except the ones a shorter list leaves unused.
+ClrPick_ShowGrid() {
+    local
+    CP := ClrPick_State()
+    for i, hSw in CP.hWeb
+        GuiControl, % "ClrPick:" ((CP.showLeft && CP.sw[hSw].rgb != "") ? "Show" : "Hide"), %hSw%
+}
+
+; ======================================================================================
+;  State
+; ======================================================================================
+
+; The open picker's state object ("" while none is open). Kept in a static rather than
+; in a global variable, so the including script's namespace stays untouched.
+ClrPick_State(set := false, value := "") {
+    local
+    static CP := ""
+    if (set)
+        CP := value
+    return CP
+}
+
+; Take a new color from an RGB source. Hue and saturation are kept where RGB cannot
+; express them (greys have no hue, black and white have neither).
+ClrPick_SetRGB(rgb) {
+    local
+    CP := ClrPick_State()
+    CP.rgb := rgb & 0xFFFFFF
+    h := CP.h, s := CP.s, l := CP.l
+    ClrPick_RGB2HSL(CP.rgb, h, s, l)
+    CP.h := h, CP.s := s, CP.l := l
+}
+
+; Take a new color from an HSL source (h 0..360, s and l 0..1).
+ClrPick_SetHSL(h, s, l) {
+    local
+    CP := ClrPick_State()
+    CP.h := h, CP.s := s, CP.l := l
+    CP.rgb := ClrPick_HSL2RGB(h, s, l)
+}
+
+; Value of slider i in the current mode. 1-3 are R G B (0-255) or
+; H (0-359) S L (0-100); 4 is the opacity, 0-255 in RGBA mode and 0-100 in HSLA mode.
+ClrPick_Comp(i) {
+    local
+    CP := ClrPick_State()
+    if (i = 4)
+        return Round(CP.a * CP.lim[4])
+    if (CP.mode = "RGB")
+        return (CP.rgb >> (24 - 8 * i)) & 255
+    if (i = 1)
+        return Mod(Round(CP.h), 360)
+    return Round((i = 2 ? CP.s : CP.l) * 100)
+}
+
+ClrPick_SetComp(i, v) {
+    local
+    CP := ClrPick_State()
+    if (i = 4)
+        CP.a := v / CP.lim[4]
+    else if (CP.mode = "RGB") {
+        sh := 24 - 8 * i
+        ClrPick_SetRGB((CP.rgb & (0xFFFFFF ^ (255 << sh))) | (v << sh))
+    } else if (i = 1)
+        ClrPick_SetHSL(v, CP.s, CP.l)
+    else if (i = 2)
+        ClrPick_SetHSL(CP.h, v / 100, CP.l)
+    else
+        ClrPick_SetHSL(CP.h, CP.s, v / 100)
+}
+
+; The color as hex text: "RRGGBB", followed by "AA" when it is not opaque (or always,
+; if full is true).
+ClrPick_Hex(full := false) {
+    local
+    CP := ClrPick_State()
+    a := Round(CP.a * 255)
+    return Format("{:06X}", CP.rgb) . ((full || a < 255) ? Format("{:02X}", a) : "")
+}
+
+; Bring every control in line with the state. src is "hex" while the user is typing in
+; the hex field, which is then left alone so the caret does not jump.
+ClrPick_Apply(src := "") {
+    local
+    CP := ClrPick_State()
+    if !IsObject(CP)
+        return
+    rgb := CP.rgb
+
+    CP.lock += 1                                           ; our own edits are not user input
+    Loop 4 {
+        v := ClrPick_Comp(A_Index)
+        if (DllCall("SendMessage", "Ptr", CP.hSld[A_Index], "UInt", 0x400, "Ptr", 0, "Ptr", 0, "Ptr") != v)  ; TBM_GETPOS
+            GuiControl, ClrPick:, % CP.hSld[A_Index], %v%
+    }
+    if (src != "hex")
+        ClrPick_SetText(CP.hHex, ClrPick_Hex())
+    CP.lock -= 1
+
+    ClrPick_DrawWheel()
+    ClrPick_DrawBar()
+
+    idx := CP.webIdx.HasKey(rgb) ? CP.webIdx[rgb] : 0     ; frame the matching color in the grid
+    if (idx != CP.webSel) {
+        if (CP.webSel)
+            ClrPick_SwatchMark(CP.hWeb[CP.webSel], false)
+        if (idx)
+            ClrPick_SwatchMark(CP.hWeb[idx], true)
+        CP.webSel := idx
+    }
+
+    hex := ClrPick_Hex(true)
+    if (CP.cb && ("x" . hex) != ("x" . CP.lastHex)) {
+        CP.lastHex := hex
+        CP.cb.Call(hex)
+    }
+}
+
+ClrPick_SetText(hCtrl, text) {
+    local
+    GuiControlGet, cur, ClrPick:, %hCtrl%
+    if (("x" . cur) != ("x" . text))                       ; compare as strings, not numbers
+        GuiControl, ClrPick:, %hCtrl%, %text%
+}
+
+ClrPick_SetMode(mode) {
+    local
+    static lim := {RGB: [255, 255, 255, 255], HSL: [359, 100, 100, 100]}
+    CP := ClrPick_State()
+    CP.mode := mode, CP.lim := lim[mode]
+    CP.lock += 1
+    Loop 4 {
+        n := lim[mode][A_Index]
+        GuiControl, ClrPick:+Range0-%n%, % CP.hSld[A_Index]
+    }
+    GuiControl, ClrPick:, % (mode = "HSL") ? CP.hRadHSL : CP.hRadRGB, 1
+    CP.lock -= 1
+    ClrPick_Apply()
+    Loop 4                                                 ; new range: repaint the whole track
+        Gdi_RedrawWindow(CP.hSld[A_Index], 0x5)            ; INVALIDATE | ERASE
+}
+
+; Show or hide the two collapsible parts, slide the right-hand part next to the "<"
+; button when the palette is hidden, and fit the window to what is left.
+ClrPick_Layout() {
+    local
+    CP := ClrPick_State()
+    dx := CP.showLeft ? 0 : CP.shiftPx
+    for hCtrl, p in CP.rpos
+        DllCall("SetWindowPos", "Ptr", hCtrl, "Ptr", 0, "Int", p.x - dx, "Int", p.y, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
+    for i, hCtrl in CP.leftCtl
+        GuiControl, % "ClrPick:" (CP.showLeft ? "Show" : "Hide"), %hCtrl%
+    ClrPick_ShowGrid()
+    for i, hCtrl in CP.botCtl
+        GuiControl, % "ClrPick:" (CP.showBot ? "Show" : "Hide"), %hCtrl%
+    GuiControl, ClrPick:, % CP.hTogL, % CP.showLeft ? "<" : ">"
+    GuiControl, ClrPick:, % CP.hTogB, % CP.showBot ? "^" : "v"
+
+    w := (CP.showLeft ? 180 : 26) + 224 + 4                ; same units as the Gui, Add lines
+    h := (CP.showBot ? 352 : 228) + 4
+    hTog := h - 8
+    GuiControl, ClrPick:MoveDraw, % CP.hTogL, h%hTog%
+    Gui, ClrPick:Show, % (CP.shown ? "" : "Hide ") "w" w " h" h
+    ; Controls slid over places their neighbours had just left; repaint the lot.
+    Gdi_RedrawWindow(CP.hGui, 0x85)  ; INVALIDATE | ERASE | ALLCHILDREN
+}
+
+; ======================================================================================
+;  Control events
+; ======================================================================================
+
+; The "<" and "^" buttons.
+ClrPick_OnToggle(hCtrl, ev := "", info := "", err := "") {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.ready)
+        return
+    if (hCtrl + 0 = CP.hTogL) {
+        CP.showLeft := !CP.showLeft
+        IniWrite, % CP.showLeft, % CP.ini, Settings, ShowPalette
+    } else {
+        CP.showBot := !CP.showBot
+        IniWrite, % CP.showBot, % CP.ini, Settings, ShowSliders
+    }
+    ClrPick_Layout()
+}
+
+; The "Others" button: a menu with the color lists, right below it.
+ClrPick_OnOthers(hCtrl, ev := "", info := "", err := "") {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.ready)
+        return
+    for i, lst in ClrPick_ColorLists()
+        Menu, ClrPickLists, % (i = CP.list) ? "Check" : "Uncheck", % lst.name
+    rc := Gdi_GetWindowRect(hCtrl, w, h, 0), x := rc.x1, y := rc.y2
+    CoordMode, Menu, Screen
+    Menu, ClrPickLists, Show, %x%, %y%
+}
+
+ClrPick_OnList(itemName, itemPos, menuName) {
+    local
+    CP := ClrPick_State()
+    if (!(IsObject(CP) && CP.ready) || itemPos = CP.list)
+        return
+    ClrPick_SetList(itemPos)
+    ClrPick_Apply()
+    IniWrite, %itemName%, % CP.ini, Settings, ColorList
+}
+
+ClrPick_OnMode(hCtrl, ev := "", info := "", err := "") {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.ready)
+        return
+    mode := (hCtrl + 0 = CP.hRadHSL) ? "HSL" : "RGB"
+    if (mode = CP.mode)
+        return
+    ClrPick_SetMode(mode)
+    IniWrite, %mode%, % CP.ini, Settings, Mode
+}
+
+ClrPick_OnSlider(hCtrl, ev := "", info := "", err := "") {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.ready && CP.sldIdx.HasKey(hCtrl + 0))
+        return
+    i := CP.sldIdx[hCtrl + 0]
+    Loop 8 {                    ; re-read: events that arrive while we work are dropped
+        GuiControlGet, v, ClrPick:, % CP.hSld[i]
+        if (v = ClrPick_Comp(i))
+            break
+        ClrPick_SetComp(i, v)
+        ClrPick_Apply()
+    }
+}
+
+; EN_CHANGE / EN_KILLFOCUS of the hex field. Watching WM_COMMAND (instead of
+; a g-label) means changes the script makes itself can be told apart reliably: they are
+; delivered while CP.lock is set.
+ClrPick_OnCommand(wParam, lParam, msg, hwnd) {
+    local
+    CP := ClrPick_State()
+    if (!(IsObject(CP) && CP.ready) || CP.lock || hwnd != CP.hGui || lParam != CP.hHex)
+        return
+    code := (wParam >> 16) & 0xFFFF
+    if (code = 0x300)                                      ; EN_CHANGE
+        ClrPick_HexChanged()
+    else if (code = 0x200) {                               ; EN_KILLFOCUS: tidy the field
+        ClrPick_TakeHex(true)
+        ClrPick_Apply()
+    }
+}
+
+ClrPick_HexChanged() {
+    local
+    Loop 8 {
+        if !ClrPick_TakeHex(false)                         ; while typing: full RRGGBB[AA] only
+            return
+        ClrPick_Apply("hex")
+    }
+}
+
+; Read the hex field into the state. Six digits set the color and leave the opacity
+; alone, eight set both; allowShort also takes "RGB" / "RGBA". True if anything changed.
+ClrPick_TakeHex(allowShort) {
+    local
+    CP := ClrPick_State()
+    GuiControlGet, t, ClrPick:, % CP.hHex
+    rgb := ClrPick_Parse(t, alpha, allowShort)
+    if (rgb = "" || (rgb = CP.rgb && (alpha = "" || alpha = Round(CP.a * 255))))
+        return false
+    if (rgb != CP.rgb)
+        ClrPick_SetRGB(rgb)
+    if (alpha != "")
+        CP.a := alpha / 255
+    return true
+}
+
+ClrPick_OnSwatch(hCtrl, ev := "", info := "", err := "") {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.ready && CP.sw.HasKey(hCtrl + 0))
+        return
+    sw := CP.sw[hCtrl + 0], rgb := sw.rgb
+    if (sw.kind = "cust")
+        ClrPick_SelectCustom(sw.idx)
+    if (rgb = "")                                          ; empty custom slot
+        return
+    a := (sw.a = "") ? Round(CP.a * 255) : sw.a            ; the grid colors leave the opacity alone
+    if (rgb != CP.rgb || a != Round(CP.a * 255)) {
+        if (rgb != CP.rgb)
+            ClrPick_SetRGB(rgb)
+        CP.a := a / 255
+        ClrPick_Apply()
+    }
+    if (ev = "DoubleClick")                                ; double-click = pick and close
+        ClrPick_Finish(true)
+}
+
+; The "Set" button: store the current color and opacity in the selected custom slot.
+ClrPick_OnSetCustom(p*) {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.ready)
+        return
+    ClrPick_StoreCustom(CP.custSel, CP.rgb, Round(CP.a * 255))
+}
+
+; Right-click on a custom slot.
+ClrPickGuiContextMenu(hGui, hCtrl, info, isRightClick, x, y) {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.ready && hCtrl != "" && CP.sw.HasKey(hCtrl + 0))
+        return
+    sw := CP.sw[hCtrl + 0]
+    if (sw.kind != "cust")
+        return
+    ClrPick_SelectCustom(sw.idx)
+    Menu, ClrPickMenu, % (CP.cust[sw.idx] = "") ? "Disable" : "Enable", &Clear this slot
+    Menu, ClrPickMenu, Show
+}
+
+ClrPick_OnMenu(itemName, itemPos, menuName) {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.ready)
+        return
+    ClrPick_StoreCustom(CP.custSel, itemPos = 1 ? CP.rgb : "", Round(CP.a * 255))
+}
+
+; a is the opacity, 0-255. rgb = "" clears the slot.
+ClrPick_StoreCustom(i, rgb, a) {
+    local
+    CP := ClrPick_State()
+    CP.cust[i] := rgb
+    ClrPick_SwatchColor(CP.hCust[i], rgb, a)
+    if (rgb = "")
+        IniDelete, % CP.ini, CustomColors, %i%
+    else
+        IniWrite, % Format("{:06X}{:02X}", rgb, a), % CP.ini, CustomColors, %i%
+}
+
+; The selected custom slot (framed) is where the "Set" button writes.
+ClrPick_SelectCustom(i) {
+    local
+    CP := ClrPick_State()
+    if (i = CP.custSel)
+        return
+    if (CP.custSel)
+        ClrPick_SwatchMark(CP.hCust[CP.custSel], false)
+    ClrPick_SwatchMark(CP.hCust[i], true)
+    CP.custSel := i
+}
+
+; Enter (the hidden default button): accept.
+ClrPick_OnEnter(p*) {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.ready)
+        return
+    if (DllCall("GetFocus", "Ptr") = CP.hHex && ClrPick_TakeHex(true))   ; Enter pressed in the hex field
+        ClrPick_Apply()
+    ClrPick_Finish(true)
+}
+
+ClrPickGuiClose(hGui) {                                    ; closing the window: accept
+    local
+    ClrPick_Finish(true)
+}
+
+ClrPickGuiEscape(hGui) {                                   ; Esc: cancel
+    local
+    ClrPick_Finish(false)
+}
+
+ClrPick_Finish(ok) {
+    local
+    CP := ClrPick_State()
+    if (!IsObject(CP) || CP.done)
+        return
+    CP.done := true, CP.ready := false
+    if (CP.drag)
+        ClrPick_EndDrag()
+    hex := ClrPick_Hex(true)
+    CP.result := ok ? hex : ""
+    if (!ok && CP.cb && ("x" . hex) != ("x" . CP.orig))    ; let a live preview revert
+        CP.cb.Call(CP.orig)
+    if (CP.hOwner)                                         ; before Destroy, so that the
+        WinSet, Enable,, % "ahk_id " CP.hOwner             ; owner gets the focus back
+    Gui, ClrPick:Destroy
+}
+
+; ======================================================================================
+;  Swatches
+; ======================================================================================
+
+; a is the opacity, 0-255, or "" for a swatch that carries none (the grid colors).
+ClrPick_NewSwatch(hSw, kind, idx, rgb, a := "") {
+    local
+    CP := ClrPick_State()
+    CP.sw[hSw + 0] := {kind: kind, idx: idx, rgb: rgb, a: a, mark: false, brush: 0}
+    ClrPick_SwatchBrush(hSw + 0)
+}
+
+; Arrange swatches in rows of 8 without gaps, from where the first one was created; if bottom
+; is given, the last row ends there instead. Done in real pixels, so that neighbours share one
+; border line (1 pixel wide) at any DPI. Returns the x position of the grid's right edge.
+ClrPick_SwatchGrid(hSws, bottom := "") {
+    local
+    CP := ClrPick_State()
+    ClrPick_ClientPos(CP.hGui, hSws[1], x, y)
+    n := Round(18 * A_ScreenDPI / 96)                      ; from one swatch to the next
+    if (bottom != "")
+        y := bottom - (hSws.Length() // 8) * n - 1
+    for i, hSw in hSws
+        DllCall("SetWindowPos", "Ptr", hSw, "Ptr", 0, "Int", x + Mod(i - 1, 8) * n, "Int", y + ((i - 1) // 8) * n, "Int", n + 1, "Int", n + 1, "UInt", 0x14)  ; NOZORDER | NOACTIVATE
+    return x + 8 * n + 1
+}
+
+; rgb = "" means "empty": drawn in the window's own background color.
+ClrPick_SwatchColor(hSw, rgb, a) {
+    local
+    CP := ClrPick_State()
+    CP.sw[hSw].rgb := rgb, CP.sw[hSw].a := a
+    ClrPick_SwatchBrush(hSw)
+}
+
+ClrPick_SwatchMark(hSw, on) {
+    local
+    CP := ClrPick_State()
+    CP.sw[hSw].mark := on
+    ClrPick_SwatchBrush(hSw)
+}
+
+; (Re)create the brush a swatch is painted with. A plain swatch gets a solid brush. A
+; marked one (color inside a white and a black ring) and a translucent one (color over a
+; 3 x 3 checkerboard) get a pattern brush the size of the control.
+ClrPick_SwatchBrush(hSw) {
+    local
+    CP := ClrPick_State()
+    sw := CP.sw[hSw], rgb := sw.rgb
+    if (sw.brush)
+        Gdi_DeleteObject(sw.brush)
+    op := (rgb = "" || sw.a = "") ? 1 : sw.a / 255
+    bgr := (rgb = "") ? Gdi_GetSysColor(15) : ClrPick_BGR(ClrPick_Mix(rgb, 0xFFFFFF, op))   ; COLOR_BTNFACE if empty
+    hbr := Gdi_CreateSolidBrush(bgr)
+    if (sw.mark || op < 1) {
+        ClrPick_ClientSize(hSw, w, h)
+        hbm := ClrPick_MakeBitmap(w, h)
+        hdc := Gdi_CreateCompatibleDC()
+        ob  := Gdi_SelectObject(hdc, hbm)
+        m := 0
+        if (sw.mark) {
+            t := Round(A_ScreenDPI / 96), m := 2 * t
+            ClrPick_FillRect(hdc, 0, 0, w, h, Gdi_GetStockObject(0))              ; WHITE_BRUSH
+            ClrPick_FillRect(hdc, t, t, w - t, h - t, Gdi_GetStockObject(4))      ; BLACK_BRUSH
+        }
+        ClrPick_FillRect(hdc, m, m, w - m, h - m, hbr)                            ; over the white checks
+        Gdi_DeleteObject(hbr)
+        if (op < 1) {                                                             ; over the grey checks
+            hbr := Gdi_CreateSolidBrush(ClrPick_BGR(ClrPick_Mix(rgb, 0xB0B0B0, op)))
+            cw := (w - 2 * m) / 3, ch := (h - 2 * m) / 3
+            Loop 9 {
+                col := Mod(A_Index - 1, 3), row := (A_Index - 1) // 3
+                if ((col + row) & 1)
+                    ClrPick_FillRect(hdc, m + Round(col * cw), m + Round(row * ch), m + Round((col + 1) * cw), m + Round((row + 1) * ch), hbr)
+            }
+            Gdi_DeleteObject(hbr)
+        }
+        Gdi_SelectObject(hdc, ob), Gdi_DeleteDC(hdc)
+        hbr := Gdi_CreatePatternBrush(hbm)                ; keeps its own copy
+        Gdi_DeleteObject(hbm)
+    }
+    sw.brush := hbr
+    Gdi_RedrawWindow(hSw, 0x105)                           ; INVALIDATE | ERASE | UPDATENOW
+}
+
+; WM_CTLCOLORSTATIC: hand each swatch its own brush.
+ClrPick_OnCtlColor(wParam, lParam, msg, hwnd) {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.sw.HasKey(lParam))
+        return
+    Gdi_SetBrushOrgEx(wParam, 0, 0)
+    return CP.sw[lParam].brush
+}
+
+; ======================================================================================
+;  Mouse on the wheel and on the lightness bar
+;  (Picture controls without a g-label are transparent to the mouse, so the clicks
+;   arrive at the picker window itself.)
+; ======================================================================================
+
+ClrPick_OnLButtonDown(wParam, lParam, msg, hwnd) {
+    local
+    CP := ClrPick_State()
+    if (!(IsObject(CP) && CP.ready) || hwnd != CP.hGui)
+        return
+    VarSetCapacity(pt, 8, 0)
+    DllCall("GetCursorPos", "Ptr", &pt)
+    px := NumGet(pt, 0, "Int"), py := NumGet(pt, 4, "Int")
+    rc := Gdi_GetWindowRect(CP.hWheel, w, h, 0)
+    dx := px - rc.x1 - CP.wCX, dy := py - rc.y1 - CP.wCY
+    if (dx * dx + dy * dy <= (CP.wR + 3) * (CP.wR + 3)) {
+        CP.drag := 1
+        if (CP.l < 0.01 || CP.l > 0.99)                    ; black/white: the wheel would
+            CP.l := 0.5                                    ; otherwise seem to do nothing
+    } else {
+        rc := Gdi_GetWindowRect(CP.hBar, w, h, 0)
+        if (px < rc.x1 || px >= rc.x2 || py < rc.y1 || py >= rc.y2)
+            return
+        CP.drag := 2
+    }
+    DllCall("SetCapture", "Ptr", CP.hGui)
+    ClrPick_DragTo()
+    return 0
+}
+
+ClrPick_OnMouseMove(wParam, lParam, msg, hwnd) {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.drag)
+        return
+    if !(wParam & 1) {                                     ; MK_LBUTTON gone: button-up was missed
+        ClrPick_EndDrag()
+        return
+    }
+    ClrPick_DragTo()
+    return 0
+}
+
+ClrPick_OnLButtonUp(wParam, lParam, msg, hwnd) {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.drag)
+        return
+    ClrPick_DragTo()
+    ClrPick_EndDrag()
+    return 0
+}
+
+ClrPick_OnCaptureChanged(wParam, lParam, msg, hwnd) {
+    local
+    CP := ClrPick_State()
+    if (IsObject(CP) && CP.drag && lParam != CP.hGui)
+        CP.drag := 0
+}
+
+ClrPick_EndDrag() {
+    local
+    CP := ClrPick_State()
+    CP.drag := 0
+    DllCall("ReleaseCapture")
+}
+
+ClrPick_DragTo() {
+    local
+    CP := ClrPick_State()
+    VarSetCapacity(pt, 8, 0)
+    DllCall("GetCursorPos", "Ptr", &pt)
+    if (CP.drag = 1) {
+        rc := Gdi_GetWindowRect(CP.hWheel, rw, rh, 0)
+        dx := NumGet(pt, 0, "Int") - rc.x1 - CP.wCX
+        dy := NumGet(pt, 4, "Int") - rc.y1 - CP.wCY
+        d := Sqrt(dx * dx + dy * dy)
+        if (d < 1.5)                                       ; the centre: pure grey, hue kept
+            ClrPick_SetHSL(CP.h, 0, CP.l)
+        else {
+            h := DllCall("msvcrt\atan2", "Double", -dy, "Double", dx, "CDecl Double") * 57.29577951308232
+            ClrPick_SetHSL(h < 0 ? h + 360 : h, d > CP.wR ? 1 : d / CP.wR, CP.l)
+        }
+    } else {
+        rc := Gdi_GetWindowRect(CP.hBar, rw, rh, 0)
+        l := 1 - (NumGet(pt, 4, "Int") - rc.y1 - CP.bTop) / (CP.bBot - 1 - CP.bTop)
+        ClrPick_SetHSL(CP.h, CP.s, l < 0 ? 0 : l > 1 ? 1 : l)
+    }
+    ClrPick_Apply()
+}
+
+; ======================================================================================
+;  Drawing (GDI)
+; ======================================================================================
+
+ClrPick_ClientSize(hwnd, ByRef w, ByRef h) {
+    local
+    VarSetCapacity(rc, 16, 0)
+    DllCall("GetClientRect", "Ptr", hwnd, "Ptr", &rc)
+    w := NumGet(rc, 8, "Int"), h := NumGet(rc, 12, "Int")
+}
+
+; Top-left corner of a control in its parent's client pixels.
+ClrPick_ClientPos(hParent, hCtrl, ByRef x, ByRef y) {
+    local
+    rc := Gdi_GetWindowRect(hCtrl, w, h, 0)
+    Gdi_ScreenToClient(hParent, rc.x1, rc.y1, x, y)
+}
+
+ClrPick_MakeBitmap(w, h) {
+    local
+    hdcScr := Gdi_GetDC()
+    hbm := Gdi_CreateCompatibleBitmap(hdcScr, w, h)
+    Gdi_ReleaseDC(hdcScr)
+    return hbm
+}
+
+; Fill x0, y0 .. x1, y1 (right and bottom edge excluded) with a brush.
+ClrPick_FillRect(hdc, x0, y0, x1, y1, hbr) {
+    local
+    Gdi_FillRectangle(hdc, x0, y0, x1 - x0, y1 - y0, hbr)
+}
+
+; Write one TRIVERTEX (x, y, 16-bit R G B A) for GradientFill.
+ClrPick_Vertex(ByRef buf, i, x, y, rgb) {
+    local
+    o := i * 16
+    NumPut(x, buf, o, "Int"), NumPut(y, buf, o + 4, "Int")
+    NumPut(((rgb >> 16) & 255) << 8, buf, o + 8, "UShort"), NumPut(((rgb >> 8) & 255) << 8, buf, o + 10, "UShort")
+    NumPut((rgb & 255) << 8, buf, o + 12, "UShort"), NumPut(0, buf, o + 14, "UShort")
+}
+
+; The HSL wheel at 50 % lightness: grey in the centre, the pure hues on the rim, red at
+; 3 o'clock and the hue running anti-clockwise. The body is a fan of 360 gradient
+; triangles drawn by a single GradientFill call (RGB is linear along both hue and
+; saturation, so that is exact). GDI cannot anti-alias, so the few pixels on the rim are
+; then computed one by one and blended into the background.
+ClrPick_MakeWheel(w, h, r, hbrBg, bg) {
+    local
+    static n := 360
+    cx := w / 2, cy := h / 2
+    hbm := ClrPick_MakeBitmap(w, h)
+    hdc := Gdi_CreateCompatibleDC()
+    ob  := Gdi_SelectObject(hdc, hbm)
+    ClrPick_FillRect(hdc, 0, 0, w, h, hbrBg)
+
+    VarSetCapacity(vtx, 16 * (n + 1), 0), VarSetCapacity(tri, 12 * n, 0)
+    ClrPick_Vertex(vtx, 0, Round(cx), Round(cy), 0x808080)
+    Loop %n% {
+        deg := (A_Index - 1) * 360 / n, a := deg * 0.0174532925199433
+        ClrPick_Vertex(vtx, A_Index, Round(cx + r * Cos(a)), Round(cy - r * Sin(a)), ClrPick_HSL2RGB(deg, 1, 0.5))
+        o := (A_Index - 1) * 12
+        NumPut(0, tri, o, "UInt"), NumPut(A_Index, tri, o + 4, "UInt"), NumPut(A_Index = n ? 1 : A_Index + 1, tri, o + 8, "UInt")
+    }
+    Gdi_GradientFill(hdc, &vtx, n + 1, &tri, n, 2)  ; GRADIENT_FILL_TRIANGLE
+
+    ri := r - 2, ro := r + 2, y := Floor(cy - ro)          ; the rim: a ring 4 pixels wide
+    Loop % Ceil(2 * ro) + 1 {
+        dy := y + 0.5 - cy
+        if (Abs(dy) < ro) {
+            xo := Sqrt(ro * ro - dy * dy)
+            if (Abs(dy) < ri) {
+                xi := Sqrt(ri * ri - dy * dy)
+                ClrPick_WheelSpan(hdc, Floor(cx - xo), Ceil(cx - xi), y, cx, cy, r, bg)
+                ClrPick_WheelSpan(hdc, Floor(cx + xi), Ceil(cx + xo), y, cx, cy, r, bg)
+            } else
+                ClrPick_WheelSpan(hdc, Floor(cx - xo), Ceil(cx + xo), y, cx, cy, r, bg)
+        }
+        y += 1
+    }
+    Gdi_SelectObject(hdc, ob), Gdi_DeleteDC(hdc)
+    return hbm
+}
+
+; Pixels xa..xb of row y: the exact wheel color, weighted by how much of the pixel lies
+; inside the circle. bg is the background as 0xRRGGBB.
+ClrPick_WheelSpan(hdc, xa, xb, y, cx, cy, r, bg) {
+    local
+    dy := y + 0.5 - cy, x := xa
+    Loop % xb - xa + 1 {
+        dx := x + 0.5 - cx, d := Sqrt(dx * dx + dy * dy), cov := r - d + 0.5
+        if (cov <= 0)
+            c := bg
+        else {
+            deg := DllCall("msvcrt\atan2", "Double", -dy, "Double", dx, "CDecl Double") * 57.29577951308232
+            c := ClrPick_HSL2RGB(deg < 0 ? deg + 360 : deg, d < r ? d / r : 1, 0.5)
+            if (cov < 1)
+                c := ClrPick_Mix(c, bg, cov)
+        }
+        Gdi_SetPixel(hdc, x, y, ClrPick_BGR(c), 1)       ; 1 = SetPixelV
+        x += 1
+    }
+}
+
+; Copy the wheel into the bitmap the Picture control shows, then add the current color
+; (a square in the bottom-left corner, over a checkerboard so that the opacity shows)
+; and the marker ring: a white circle with a black edge on both sides.
+ClrPick_DrawWheel() {
+    local
+    CP := ClrPick_State()
+    rad := CP.h * 0.0174532925199433
+    x := Round(CP.wCX + CP.s * CP.wR * Cos(rad)), y := Round(CP.wCY - CP.s * CP.wR * Sin(rad))
+    key := x "|" y "|" CP.rgb "|" Round(CP.a * 255)
+    if (key == CP.wKey)
+        return
+    CP.wKey := key
+    hdcS := Gdi_CreateCompatibleDC()
+    hdcD := Gdi_CreateCompatibleDC()
+    obS  := Gdi_SelectObject(hdcS, CP.hbmWheel)
+    obD  := Gdi_SelectObject(hdcD, CP.hbmWheelD)
+    Gdi_BitBlt(hdcD, 0, 0, CP.wW, CP.wH, hdcS, 0, 0)
+
+    n := CP.pvSize, c := CP.pvCell, top := CP.wH - n       ; the current color
+    ClrPick_FillRect(hdcD, 0, top, n, top + n, Gdi_GetStockObject(2))        ; GRAY_BRUSH frame
+    hbr := Gdi_CreateSolidBrush(ClrPick_BGR(ClrPick_Mix(CP.rgb, 0xFFFFFF, CP.a)))
+    ClrPick_FillRect(hdcD, 1, top + 1, n - 1, top + n - 1, hbr)                  ; over the white checks
+    Gdi_DeleteObject(hbr)
+    if (CP.a < 1) {                                                              ; over the grey checks
+        hbr := Gdi_CreateSolidBrush(ClrPick_BGR(ClrPick_Mix(CP.rgb, 0xB0B0B0, CP.a)))
+        Loop 25 {
+            col := Mod(A_Index - 1, 5), row := (A_Index - 1) // 5
+            if ((col + row) & 1)
+                ClrPick_FillRect(hdcD, 1 + col * c, top + 1 + row * c, 1 + (col + 1) * c, top + 1 + (row + 1) * c, hbr)
+        }
+        Gdi_DeleteObject(hbr)
+    }
+
+    ro := CP.mk + CP.mkW, ri := CP.mk - CP.mkW - 1         ; the marker ring
+    ClrPick_Ring(hdcD, x, y, ro + CP.mkE, ri - CP.mkE, Gdi_GetStockObject(4))  ; BLACK_BRUSH
+    ClrPick_Ring(hdcD, x, y, ro, ri, Gdi_GetStockObject(0))                    ; WHITE_BRUSH
+    Gdi_SelectObject(hdcS, obS), Gdi_SelectObject(hdcD, obD)
+    Gdi_DeleteDC(hdcS), Gdi_DeleteDC(hdcD)
+    Gdi_RedrawWindow(CP.hWheel, 0x101)                     ; INVALIDATE | UPDATENOW
+}
+
+; Fill the ring between the circles of radius ri (kept clear) and ro around x, y.
+; Regions give a clean solid ring; wide GDI pens leave ragged circles.
+ClrPick_Ring(hdc, x, y, ro, ri, hbr) {
+    local
+    hOut := Gdi_CreateEllipticRegion(x - ro, y - ro, x + ro + 1, y + ro + 1)
+    hIn  := Gdi_CreateEllipticRegion(x - ri, y - ri, x + ri + 1, y + ri + 1)
+    Gdi_CombineRegion(hOut, hOut, hIn, 4) ; RGN_DIFF
+    Gdi_FillRegion(hdc, hOut, hbr)
+    Gdi_DeleteObject(hOut), Gdi_DeleteObject(hIn)
+}
+
+; Lightness bar: white -> the current hue/saturation at 50 % -> black, plus an arrow.
+ClrPick_DrawBar() {
+    local
+    CP := ClrPick_State()
+    key := Round(CP.h, 2) "|" Round(CP.s, 4) "|" Round(CP.l, 4)
+    if (key == CP.barKey)
+        return
+    CP.barKey := key
+    x1 := CP.bW - CP.bArrow, top := CP.bTop, bot := CP.bBot, mid := (top + bot) // 2
+    hdc := Gdi_CreateCompatibleDC()
+    ob  := Gdi_SelectObject(hdc, CP.hbmBar)
+    ClrPick_FillRect(hdc, 0, 0, CP.bW, CP.bH, CP.hbrBg)
+    ClrPick_FillRect(hdc, 0, top - 1, x1, bot + 1, Gdi_GetStockObject(2))   ; GRAY_BRUSH frame
+
+    rgbMid := ClrPick_HSL2RGB(CP.h, CP.s, 0.5)
+    VarSetCapacity(vtx, 64, 0), VarSetCapacity(mesh, 16, 0)
+    ClrPick_Vertex(vtx, 0, 1, top, 0xFFFFFF), ClrPick_Vertex(vtx, 1, x1 - 1, mid, rgbMid)
+    ClrPick_Vertex(vtx, 2, 1, mid, rgbMid),   ClrPick_Vertex(vtx, 3, x1 - 1, bot, 0x000000)
+    NumPut(0, mesh, 0, "UInt"), NumPut(1, mesh, 4, "UInt"), NumPut(2, mesh, 8, "UInt"), NumPut(3, mesh, 12, "UInt")
+    Gdi_GradientFill(hdc, &vtx, 4, &mesh, 2, 1)  ; GRADIENT_FILL_RECT_V
+
+    y := top + Round((1 - CP.l) * (bot - 1 - top))         ; arrow, pointing at the bar
+    xa := x1 + 2, xb := CP.bW - 1, ah := xb - xa
+    oBr  := Gdi_SelectObject(hdc, Gdi_GetStockObject(4))   ; BLACK_BRUSH
+    oPen := Gdi_SelectObject(hdc, Gdi_GetStockObject(7))   ; BLACK_PEN
+    Gdi_Polygon(hdc, [xa, y, xb, y - ah, xb, y + ah])
+    Gdi_SelectObject(hdc, oBr), Gdi_SelectObject(hdc, oPen)
+    Gdi_SelectObject(hdc, ob), Gdi_DeleteDC(hdc)
+    Gdi_RedrawWindow(CP.hBar, 0x101)
+}
+
+; ======================================================================================
+;  Color math and parsing
+; ======================================================================================
+
+; 0xRRGGBB <-> COLORREF (0xBBGGRR), the byte order GDI wants.
+ClrPick_BGR(rgb) {
+    local
+    return ((rgb & 255) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 255)
+}
+
+; Color c laid over color bg with weight t (0..1); all 0xRRGGBB.
+ClrPick_Mix(c, bg, t) {
+    local
+    return (Round(((c >> 16) & 255) * t + ((bg >> 16) & 255) * (1 - t)) << 16)
+         | (Round(((c >> 8) & 255) * t + ((bg >> 8) & 255) * (1 - t)) << 8)
+         |  Round((c & 255) * t + (bg & 255) * (1 - t))
+}
+
+; h in degrees, s and l in 0..1  ->  0xRRGGBB
+ClrPick_HSL2RGB(h, s, l) {
+    local
+    h := Mod(h, 360)
+    if (h < 0)
+        h += 360
+    c := (1 - Abs(2 * l - 1)) * s, hp := h / 60, x := c * (1 - Abs(Mod(hp, 2) - 1)), m := l - c / 2
+    if (hp < 1)
+        r := c, g := x, b := 0
+    else if (hp < 2)
+        r := x, g := c, b := 0
+    else if (hp < 3)
+        r := 0, g := c, b := x
+    else if (hp < 4)
+        r := 0, g := x, b := c
+    else if (hp < 5)
+        r := x, g := 0, b := c
+    else
+        r := c, g := 0, b := x
+    return (Round((r + m) * 255) << 16) | (Round((g + m) * 255) << 8) | Round((b + m) * 255)
+}
+
+; 0xRRGGBB -> h (degrees), s, l (0..1). h is left as it was for greys, and s as well for
+; black and white, so the caller's previous hue/saturation survive.
+ClrPick_RGB2HSL(rgb, ByRef h, ByRef s, ByRef l) {
+    local
+    r := ((rgb >> 16) & 255) / 255, g := ((rgb >> 8) & 255) / 255, b := (rgb & 255) / 255
+    mx := (r > g) ? (r > b ? r : b) : (g > b ? g : b)
+    mn := (r < g) ? (r < b ? r : b) : (g < b ? g : b)
+    l := (mx + mn) / 2, d := mx - mn
+    if (d = 0) {
+        if (l > 0 && l < 1)
+            s := 0
+        return
+    }
+    s := d / (1 - Abs(2 * l - 1))
+    if (mx = r)
+        h := 60 * ((g - b) / d)
+    else if (mx = g)
+        h := 60 * ((b - r) / d + 2)
+    else
+        h := 60 * ((r - g) / d + 4)
+    if (h < 0)
+        h += 360
+}
+
+; Hex text -> 0xRRGGBB, or "" if it is not a color. Accepts "RRGGBB" and "RRGGBBAA",
+; with "#" or "0x" in front if you like, plus "RGB" and "RGBA" when allowShort is true.
+; alpha receives 0..255, or "" when the text carries no alpha.
+ClrPick_Parse(str, ByRef alpha, allowShort := true) {
+    local
+    alpha := ""
+    str := RegExReplace(Trim(str), "i)^(#|0x)")
+    if (allowShort && RegExMatch(str, "i)^[0-9a-f]{3,4}$"))
+        str := RegExReplace(str, "(.)", "$1$1")            ; F80 -> FF8800
+    if !RegExMatch(str, "i)^[0-9a-f]{6}([0-9a-f]{2})?$")
+        return ""
+    if (StrLen(str) = 8) {
+        alpha := "0x" . SubStr(str, 7)       ; (v1: only a variable holding "0x.." counts as a number)
+        alpha += 0
+    }
+    str := "0x" . SubStr(str, 1, 6)
+    return str + 0
+}
