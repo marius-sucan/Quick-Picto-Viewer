@@ -111013,9 +111013,9 @@ GuiSlidersResponder(a, m_event, keyu) {
 
       isGivenKey := 0
       If (keyu="WheelUp")
-         %givenVar% := clampInRange(%givenVar% + frkA, minV, maxV, 1)
+         %givenVar% := (%givenVar%>=maxV) ? minV : clampInRange(%givenVar% + frkA, minV, maxV)
       Else If (keyu="WheelDown")
-         %givenVar% := clampInRange(%givenVar% - frkA, minV, maxV, 1)
+         %givenVar% := (%givenVar%<=minV) ? maxV : clampInRange(%givenVar% - frkA, minV, maxV)
       Else If (keyu="end")
          %givenVar% := maxV
       Else If (keyu="home")
@@ -111127,13 +111127,13 @@ GuiSlidersResponder(a, m_event, keyu) {
          }
 
          If (keyu="right" || keyu="WheelUp")
-            %givenVar% := clampInRange(%givenVar% + frkA, minV, maxV, 1)
+            %givenVar% := (%givenVar%>=maxV) ? minV : clampInRange(%givenVar% + frkA, minV, maxV)
          Else If (keyu="left" || keyu="WheelDown")
-            %givenVar% := clampInRange(%givenVar% - frkA, minV, maxV, 1)
+            %givenVar% := (%givenVar%<=minV) ? maxV : clampInRange(%givenVar% - frkA, minV, maxV)
          Else If (keyu="PgUp")
-            %givenVar% := clampInRange(%givenVar% + frkB, minV, maxV, 1)
+            %givenVar% := (%givenVar%>=maxV) ? minV : clampInRange(%givenVar% + frkB, minV, maxV)
          Else If (keyu="PgDn")
-            %givenVar% := clampInRange(%givenVar% - frkB, minV, maxV, 1)
+            %givenVar% := (%givenVar%<=minV) ? maxV : clampInRange(%givenVar% - frkB, minV, maxV)
       } Else 
       {
          If (useClickPos=1 && A_Index=1 && mouseMode!=1)
