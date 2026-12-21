@@ -1,7 +1,7 @@
 ﻿; ======================================================================================
 ;  color-picker.ahk  -  a modeless color picker for AutoHotkey v1.1
 ;
-;  Built from ordinary Win32 controls created with "Gui, Add" (Text, Picture, Edit, Radio,
+;  Built from ordinary Win32 controls created with "Gui, Add" (Text, Picture, Edit, Checkbox,
 ;  Button), the script's own sliders [GuiAddSlider()] and plain GDI for the two bitmaps.
 ;  The GDI calls go through gdi.ahk (v1.32 or newer); no GDI+, no ActiveX.
 ;
@@ -10,7 +10,9 @@
 ;      (see ClrPick_ColorLists). The "<" button on the left edge collapses this side.
 ;    - color wheel (hue = angle, saturation = distance from the centre) + lightness bar.
 ;      The square in the wheel's bottom-left corner shows the current color over a
-;      checkerboard, so the opacity is visible too.
+;      checkerboard, so the opacity is visible too. The other color of a pair can peek out
+;      from behind it; a click on either square swaps them. The button in the top-right
+;      corner picks a color from the viewport.
 ;    - four sliders, in RGBA or HSLA order (the last one is the opacity), and a hex
 ;      field. The "^" button below the wheel collapses this part.
 ;
@@ -19,13 +21,13 @@
 ;
 ;  Usage:
 ;      hPick := ColorPicker(hMyGui, "Text color", "my.ini", "OnLivePick", "OnPickerClosed")
-;      ClrPick_SetColor("1E90FF", 255)
+;      ClrPick_SetColor("1E90FF", 255, "Text color", "FFFFFF", 255)
 ;      ClrPick_PlaceBeside(hMyGui)
 ;      ClrPick_Show(1)
 ; ======================================================================================
 
 ; --------------------------------------------------------------------------------------
-;  ColorPicker(hOwner, Title, IniFile, Callback, OnClose, MinAlpha, BkColor, TxColor)
+;  ColorPicker(hOwner, Title, IniFile, Callback, OnClose, MinAlpha, BkColor, TxColor, OnSwap, OnPipette)
 ;
 ;  Creates the picker, hidden, and returns its HWND. One picker at a time: while one
 ;  exists, its HWND is returned.
@@ -39,8 +41,10 @@
 ;  MinAlpha  the lowest opacity the user can choose, 0-255.
 ;  BkColor   0xRRGGBB colors of the window and of its texts; "" = the system colors.
 ;  TxColor
+;  OnSwap    function names or objects, called without parameters after a click on the color
+;  OnPipette squares and on the pipette button; "" = no reaction to the click, no button.
 ; --------------------------------------------------------------------------------------
-ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := "", OnClose := "", MinAlpha := 0, BkColor := "", TxColor := "") {
+ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := "", OnClose := "", MinAlpha := 0, BkColor := "", TxColor := "", OnSwap := "", OnPipette := "") {
     local
     CP := ClrPick_State()
     if (IsObject(CP))
@@ -50,9 +54,12 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.ini     := (IniFile = "") ? A_ScriptDir "\ColorPicker.ini" : IniFile
     CP.cb      := IsObject(Callback) ? Callback : (Callback = "" ? "" : Func(Callback))
     CP.onClose := IsObject(OnClose) ? OnClose : (OnClose = "" ? "" : Func(OnClose))
+    CP.onSwap  := IsObject(OnSwap) ? OnSwap : (OnSwap = "" ? "" : Func(OnSwap))
+    CP.onPip   := IsObject(OnPipette) ? OnPipette : (OnPipette = "" ? "" : Func(OnPipette))
     CP.bk      := (BkColor = "") ? ClrPick_BGR(Gdi_GetSysColor(15)) : BkColor + 0     ; COLOR_BTNFACE
     CP.dark    := (TxColor != "")
     CP.rgb := 0xFFFFFF, CP.h := 0.0, CP.s := 0.0, CP.l := 1.0, CP.a := 1.0
+    CP.rgb2 := "", CP.a2 := 1.0                            ; the color behind; "" = none
     CP.lastHex := ClrPick_Hex(true)                        ; last color reported to Callback
     IniRead, mode, % CP.ini, ColorPicker, Mode, RGB
     IniRead, showLeft, % CP.ini, ColorPicker, ShowPalette, 1
@@ -112,7 +119,12 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
 
     ; ---- wheel and lightness bar: Picture controls that show a GDI bitmap ----------
     ; (y2 instead of the usual 4: the bitmaps already have an empty edge, for the marker ring)
-    Gui, ClrPick:Add, Picture, x180 y2 w204 h204 0xE hwndhWheel
+    if (CP.onPip) {                                        ; created first = above the wheel
+        hPip := GuiAddPickerColor("x354 y4 w26 h26 gClrPick_OnPipette", "", "ClrPick")
+        CP.hPip := hPip + 0
+        CP.rightCtl.Push(hPip)
+    }
+    Gui, ClrPick:Add, Picture, x180 y2 w204 h204 0xE +0x4000000 hwndhWheel    ; WS_CLIPSIBLINGS
     Gui, ClrPick:Add, Picture, x384 y2 w20 h204 0xE hwndhBar
     Gui, ClrPick:Add, Button, x180 y212 w224 h16 hwndhTogB gClrPick_OnToggle, ^
     ClrPick_ClientPos(CP.hGui, hTogB, x, y), ClrPick_ClientSize(hTogB, w, h)
@@ -123,17 +135,16 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.rightCtl.Push(hWheel, hBar, hTogB)
 
     ; ---- mode, hex field, sliders (collapsible) -------------------------------------
-    Gui, ClrPick:Add, Radio, x180 y234 w50 h18 Group hwndhRadRGB gClrPick_OnMode, &RGBA
-    Gui, ClrPick:Add, Radio, x232 y234 w50 h18 hwndhRadHSL gClrPick_OnMode, &HSLA
+    Gui, ClrPick:Add, Checkbox, x180 y232 w75 h22 +0x1000 hwndhHSL gClrPick_OnMode, &HSLA    ; BS_PUSHLIKE
     Gui, ClrPick:Add, Text, x306 y236 w24 h16 hwndhLblHex, He&x
     Gui, ClrPick:Add, Edit, x332 y232 w72 h22 Center Uppercase Limit10 hwndhHex
-    CP.hRadRGB := hRadRGB + 0, CP.hRadHSL := hRadHSL + 0, CP.hHex := hHex + 0
-    CP.botCtl.Push(hRadRGB, hRadHSL, hLblHex, hHex)
+    CP.hHSL := hHSL + 0, CP.hHex := hHex + 0
+    CP.botCtl.Push(hHSL, hLblHex, hHex)
     CP.hSld := []
     Loop 4 {                                               ; 1-3: R G B or H S L (see ClrPick_SetMode), 4: opacity
         ClrPick_SliderVal(A_Index, 255)
-        pos := (A_Index = 1) ? "x180 y261 w224 h19" : "xp y+5 wp hp"
-        hSld := GuiAddSlider("ClrPickSlider" A_Index, (A_Index = 4) ? CP.minA : 0, 255, 255, "Alpha", "ClrPick_OnSlider", 1, pos, 0, 1, "ClrPick")
+        pos := (A_Index = 1) ? "x180 y261 w224 hp" : "xp y+1 wp hp"
+        hSld := GuiAddSlider("ClrPickSlider" A_Index, (A_Index = 4) ? CP.minA : 0, 255, 255, "Alpha", "ClrPick_OnSlider", 1, pos, 0, 1, "ClrPick", 15)
         CP.hSld[A_Index] := hSld + 0
         CP.botCtl.Push(hSld)
     }
@@ -163,7 +174,8 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     ClrPick_ClientSize(CP.hWheel, w, h)
     CP.mk := Round(8 * sc)                                 ; marker ring: radius,
     CP.mkW := Round(sc), CP.mkE := Round(sc)               ;   its white line is 2 x mkW + 1 wide, black edges mkE
-    CP.pvCell := Round(6 * sc), CP.pvSize := 5 * CP.pvCell + 2     ; current-color square: 5 x 5 checks + frame
+    CP.pvCell := Round(5 * sc), CP.pvSize := 5 * CP.pvCell + 2     ; color squares: 5 x 5 checks + frame
+    CP.pvOff := Round(9 * sc)                              ; how far the one behind sticks out
     pad := CP.mk + CP.mkW + CP.mkE + 2                     ; room for the ring when it sits on the rim
     CP.wW := w, CP.wH := h, CP.wCX := w / 2, CP.wCY := h / 2
     CP.wR := (w < h ? w : h) / 2 - pad, CP.wKey := ""
@@ -198,7 +210,8 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
 }
 
 ; Take a color ("RRGGBB") and an opacity (0-255) from the script; Callback is not called.
-ClrPick_SetColor(Color, Alpha, Title := "") {
+; Color2 and Alpha2 are those of the square behind the current color; "" = no such square.
+ClrPick_SetColor(Color, Alpha, Title := "", Color2 := "", Alpha2 := 255) {
     local
     CP := ClrPick_State()
     if !(IsObject(CP) && CP.ready)
@@ -207,9 +220,12 @@ ClrPick_SetColor(Color, Alpha, Title := "") {
         CP.title := Title
         DllCall("SetWindowText", "Ptr", CP.hGui, "Str", Title)
     }
+    CP.rgb2 := ClrPick_Parse(Color2, unused), CP.a2 := Alpha2 / 255
     rgb := ClrPick_Parse(Color, unused)
-    if (rgb = "" || (rgb = CP.rgb && Alpha = Round(CP.a * 255)))
+    if (rgb = "" || (rgb = CP.rgb && Alpha = Round(CP.a * 255))) {
+        ClrPick_DrawWheel()
         return
+    }
     if (rgb != CP.rgb)
         ClrPick_SetRGB(rgb)
     CP.a := Alpha / 255
@@ -522,7 +538,7 @@ ClrPick_SetMode(mode) {
     CP.mode := mode
     for i, p in sld[mode]
         GuiSetSliderProperties("ClrPickSlider" i, 0, p[2], p[3], p[1], 0, 1)
-    GuiControl, ClrPick:, % (mode = "HSL") ? CP.hRadHSL : CP.hRadRGB, 1
+    GuiControl, ClrPick:, % CP.hHSL, % (mode = "HSL") ? 1 : 0
     ClrPick_Apply("mode")
 }
 
@@ -599,11 +615,19 @@ ClrPick_OnMode(hCtrl, ev := "", info := "", err := "") {
     CP := ClrPick_State()
     if !(IsObject(CP) && CP.ready)
         return
-    mode := (hCtrl + 0 = CP.hRadHSL) ? "HSL" : "RGB"
+    GuiControlGet, isOn, ClrPick:, % CP.hHSL
+    mode := isOn ? "HSL" : "RGB"
     if (mode = CP.mode)
         return
     ClrPick_SetMode(mode)
     IniWrite, %mode%, % CP.ini, ColorPicker, Mode
+}
+
+ClrPick_OnPipette(hCtrl, ev := "", info := "", err := "") {
+    local
+    CP := ClrPick_State()
+    if (IsObject(CP) && CP.ready)
+        CP.onPip.Call()
 }
 
 ; Called by GuiSlidersResponder() after it changed one of the sliders' variables.
@@ -858,7 +882,7 @@ ClrPick_OnCtlColor(wParam, lParam, msg, hwnd) {
 }
 
 ; ======================================================================================
-;  Mouse on the wheel and on the lightness bar
+;  Mouse on the wheel, on the color squares and on the lightness bar
 ;  (Picture controls without a g-label are transparent to the mouse, so the clicks
 ;   arrive at the picker window itself.)
 ; ======================================================================================
@@ -877,6 +901,10 @@ ClrPick_OnLButtonDown(wParam, lParam, msg, hwnd) {
         CP.drag := 1
         if (CP.l < 0.01 || CP.l > 0.99)                    ; black/white: the wheel would
             CP.l := 0.5                                    ; otherwise seem to do nothing
+    } else if (CP.onSwap && ClrPick_OnSquares(px - rc.x1, py - rc.y1)) {
+        fn := CP.onSwap
+        SetTimer, % fn, -1
+        return 0
     } else {
         rc := Gdi_GetWindowRect(CP.hBar, w, h, 0)
         if (px < rc.x1 || px >= rc.x2 || py < rc.y1 || py >= rc.y2)
@@ -886,6 +914,16 @@ ClrPick_OnLButtonDown(wParam, lParam, msg, hwnd) {
     DllCall("SetCapture", "Ptr", CP.hGui)
     ClrPick_DragTo()
     return 0
+}
+
+; Is this point of the wheel's bitmap on one of the two color squares?
+ClrPick_OnSquares(x, y) {
+    local
+    CP := ClrPick_State()
+    if (CP.rgb2 = "")
+        return false
+    n := CP.pvSize, o := CP.pvOff, y -= CP.wH - n - o
+    return (x >= 0 && y >= 0 && x < n && y < n) || (x >= o && y >= o && x < n + o && y < n + o)
 }
 
 ClrPick_OnMouseMove(wParam, lParam, msg, hwnd) {
@@ -1052,15 +1090,14 @@ ClrPick_WheelSpan(hdc, xa, xb, y, cx, cy, r, bg) {
     }
 }
 
-; Copy the wheel into the bitmap the Picture control shows, then add the current color
-; (a square in the bottom-left corner, over a checkerboard so that the opacity shows)
-; and the marker ring: a white circle with a black edge on both sides.
+; Copy the wheel into the bitmap the Picture control shows, then add the color squares in
+; the bottom-left corner and the marker ring: a white circle with a black edge on both sides.
 ClrPick_DrawWheel() {
     local
     CP := ClrPick_State()
     rad := CP.h * 0.0174532925199433
     x := Round(CP.wCX + CP.s * CP.wR * Cos(rad)), y := Round(CP.wCY - CP.s * CP.wR * Sin(rad))
-    key := x "|" y "|" CP.rgb "|" Round(CP.a * 255)
+    key := x "|" y "|" CP.rgb "|" Round(CP.a * 255) "|" CP.rgb2 "|" Round(CP.a2 * 255)
     if (key == CP.wKey)
         return
     CP.wKey := key
@@ -1070,20 +1107,10 @@ ClrPick_DrawWheel() {
     obD  := Gdi_SelectObject(hdcD, CP.hbmWheelD)
     Gdi_BitBlt(hdcD, 0, 0, CP.wW, CP.wH, hdcS, 0, 0)
 
-    n := CP.pvSize, c := CP.pvCell, top := CP.wH - n       ; the current color
-    ClrPick_FillRect(hdcD, 0, top, n, top + n, Gdi_GetStockObject(2))        ; GRAY_BRUSH frame
-    hbr := Gdi_CreateSolidBrush(ClrPick_BGR(ClrPick_Mix(CP.rgb, 0xFFFFFF, CP.a)))
-    ClrPick_FillRect(hdcD, 1, top + 1, n - 1, top + n - 1, hbr)                  ; over the white checks
-    Gdi_DeleteObject(hbr)
-    if (CP.a < 1) {                                                              ; over the grey checks
-        hbr := Gdi_CreateSolidBrush(ClrPick_BGR(ClrPick_Mix(CP.rgb, 0xB0B0B0, CP.a)))
-        Loop 25 {
-            col := Mod(A_Index - 1, 5), row := (A_Index - 1) // 5
-            if ((col + row) & 1)
-                ClrPick_FillRect(hdcD, 1 + col * c, top + 1 + row * c, 1 + (col + 1) * c, top + 1 + (row + 1) * c, hbr)
-        }
-        Gdi_DeleteObject(hbr)
-    }
+    n := CP.pvSize, o := (CP.rgb2 = "") ? 0 : CP.pvOff
+    if (o)
+        ClrPick_ColorSquare(hdcD, o, CP.wH - n, CP.rgb2, CP.a2)
+    ClrPick_ColorSquare(hdcD, 0, CP.wH - n - o, CP.rgb, CP.a)
 
     ro := CP.mk + CP.mkW, ri := CP.mk - CP.mkW - 1         ; the marker ring
     ClrPick_Ring(hdcD, x, y, ro + CP.mkE, ri - CP.mkE, Gdi_GetStockObject(4))  ; BLACK_BRUSH
@@ -1091,6 +1118,26 @@ ClrPick_DrawWheel() {
     Gdi_SelectObject(hdcS, obS), Gdi_SelectObject(hdcD, obD)
     Gdi_DeleteDC(hdcS), Gdi_DeleteDC(hdcD)
     Gdi_RedrawWindow(CP.hWheel, 0x101)                     ; INVALIDATE | UPDATENOW
+}
+
+; A color with opacity a (0..1) over a checkerboard, in a grey frame.
+ClrPick_ColorSquare(hdc, x, y, rgb, a) {
+    local
+    CP := ClrPick_State()
+    n := CP.pvSize, c := CP.pvCell
+    ClrPick_FillRect(hdc, x, y, x + n, y + n, Gdi_GetStockObject(2))             ; GRAY_BRUSH frame
+    hbr := Gdi_CreateSolidBrush(ClrPick_BGR(ClrPick_Mix(rgb, 0xFFFFFF, a)))
+    ClrPick_FillRect(hdc, x + 1, y + 1, x + n - 1, y + n - 1, hbr)               ; over the white checks
+    Gdi_DeleteObject(hbr)
+    if (a >= 1)
+        return
+    hbr := Gdi_CreateSolidBrush(ClrPick_BGR(ClrPick_Mix(rgb, 0xB0B0B0, a)))      ; over the grey checks
+    Loop 25 {
+        col := Mod(A_Index - 1, 5), row := (A_Index - 1) // 5
+        if ((col + row) & 1)
+            ClrPick_FillRect(hdc, x + 1 + col * c, y + 1 + row * c, x + 1 + (col + 1) * c, y + 1 + (row + 1) * c, hbr)
+    }
+    Gdi_DeleteObject(hbr)
 }
 
 ; Fill the ring between the circles of radius ri (kept clear) and ro around x, y.

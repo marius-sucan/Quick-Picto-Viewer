@@ -27840,10 +27840,12 @@ ActToggleLivePreview() {
 }
 
 GuiAddPickerColor(options, colorReference, guiu:="SettingsGUIA") {
-    Gui, %guiu%: Add, Button, % options " +0x8000 gStartPickingColor vPicku" colorReference " +hwndhTemp", Colour pipette
+    act := colorReference ? " gStartPickingColor vPicku" colorReference : ""
+    Gui, %guiu%: Add, Button, % options act " +0x8000 +hwndhTemp", Colour pipette
     pk := (uiUseDarkMode=1) ? "" : "-dark"
     SetImgButtonStyle(hTemp, mainExecPath "\resources\toolbar\pipette" pk ".png")
     ToolTip2ctrl(hTemp, "Pick colour from the viewport")
+    Return hTemp
 }
 
 GuiAddCollapseBtn(options, guiu:="SettingsGUIA") {
@@ -61589,7 +61591,7 @@ openBrushColorPicker() {
      bgrColor := (uiUseDarkMode=1) ? darkWindowColor : ""
      txtColor := (uiUseDarkMode=1) ? darkControlColor : ""
      hNear := (panelWinCollapsed=1) ? hCollapseWidget : hSetWinGui
-     hPick := ColorPicker(PVhwnd, "Brush colour", mainSettingsFile, "applyPickedBrushColor", "brushColorPickerClosed", 2, bgrColor, txtColor)
+     hPick := ColorPicker(PVhwnd, "Brush colour", mainSettingsFile, "applyPickedBrushColor", "brushColorPickerClosed", 2, bgrColor, txtColor, "swapBrushColorsPicker", "pipetteBrushColorPicker")
      styleWindowControls("ClrPick", hPick)
      CP := ClrPick_State()
      For i, hwnd in [hPick, CP.hWheel, CP.hBar, CP.hSld[1], CP.hSld[2], CP.hSld[3], CP.hSld[4]]
@@ -61612,8 +61614,19 @@ syncBrushColorPicker() {
   }
 
   x := (BrushToolUseSecondaryColor=1) ? "B" : "A"
-  ClrPick_SetColor(BrushTool%x%color, BrushTool%x%opacity, "Brush colour " x)
+  y := (BrushToolUseSecondaryColor=1) ? "A" : "B"
+  ClrPick_SetColor(BrushTool%x%color, BrushTool%x%opacity, "Brush colour " x, BrushTool%y%color, BrushTool%y%opacity)
   ClrPick_Show(1)
+}
+
+swapBrushColorsPicker() {
+  If (AnyWindowOpen=64 && BrushToolType<=2)
+     BtnToggleBrushColors("infoz", "no-leds")
+}
+
+pipetteBrushColorPicker() {
+  If (AnyWindowOpen=64)
+     changeBrushColorPicker(1)
 }
 
 applyPickedBrushColor(newColor, newOpacity) {
@@ -83096,7 +83109,7 @@ preventColorChange() {
     }
 }
 
-changeBrushColorPicker() {
+changeBrushColorPicker(reopenPanel:=0) {
     If preventColorChange() 
        Return
 
@@ -83104,7 +83117,8 @@ changeBrushColorPicker() {
     clrs := getSwatchColors()
     ; showTOOLtip("Pick brush color")
     ; SetTimer, RemoveTooltip, % -msgDisplayTime
-    StartPickingColor("isGiven", "SettingsGUIA", clrs[4], "leave-it")
+    modus := (reopenPanel=1 && panelWinCollapsed!=1) ? 0 : "leave-it"
+    StartPickingColor("isGiven", "SettingsGUIA", clrs[4], modus)
     updateTlbrColorsSwatch()
 
     SetTimer, MouseMoveResponder, -25
@@ -111359,7 +111373,7 @@ GuiSetSliderProperties(givenVar, varMin, varMax, varDefault, uiLabel, fillMode:=
        uiSlidersArray[givenVar, 7] := fillMode
 }
 
-GuiAddSlider(givenVar, varMin, varMax, varDefault, uiLabel, func2exec, fillMode, coords, infoLine:=0, isActive:=1, guiu:=0) {
+GuiAddSlider(givenVar, varMin, varMax, varDefault, uiLabel, func2exec, fillMode, coords, infoLine:=0, isActive:=1, guiu:=0, ha:=19) {
 ; varDefault - include the letter "f" to have the slider set floating point values
 
 ; a) uiLabel can take these types of labels:
@@ -111395,7 +111409,8 @@ GuiAddSlider(givenVar, varMin, varMax, varDefault, uiLabel, func2exec, fillMode,
 
     vlbl := "customSliders" givenVar 
     nvlbl := "customLblSliders" givenVar  ; for windows narrator
-    ha := (PrefsLargeFonts=1) ? 28 : 19
+    If (PrefsLargeFonts=1)
+       ha := Round(ha*1.47)
     ; Gui, %guiu%: Add, Text, %coords% h%ha% v%nvlbl% +BackgroundTrans, Slider: %uiLabel%. Min: %varMin%. Max: %varMax%.
     Gui, %guiu%: Add, Text, %coords% h%ha% v%nvlbl% +0x200 Center +BackgroundTrans -wrap, Slider: %uiLabel%. Min: %varMin%. Max: %varMax%.
     Gui, %guiu%: Add, Slider, xp yp wp hp NoTicks AltSubmit gGuiNativeSlidersResponder v%vlbl% +hwndhSlideTemp
