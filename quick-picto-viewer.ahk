@@ -48080,7 +48080,7 @@ BtnToggleBrushColors(dummy:=0, kk:=0) {
 showLEDprimaryColor() {
    If (WinActive("A")=hSetWinGui)
    {
-      SetTimer, StopColorPicker, % -msgDisplayTime//2 + 250
+      SetTimer, hideLEDprimaryColor, % -msgDisplayTime//2 + 250
       Return
    }
 
@@ -48096,7 +48096,13 @@ showLEDprimaryColor() {
    ; ToolTip, % a "=" f "=" z "=" thisOpacity, , , 2
    createLEDgui(imgHUDbaseUnit, clampInRange(z, 2, 255), pX + 2, pY + 2, thisColorH)
    ; showLEDgui(thisColorH, pX + 2, pY + 2)
-   SetTimer, StopColorPicker, % -msgDisplayTime//2 + 250
+   SetTimer, hideLEDprimaryColor, % -msgDisplayTime//2 + 250
+}
+
+hideLEDprimaryColor() {
+   ; the colour pipette uses the same window
+   If !colorPickerModeNow
+      Gui, LEDgui: Destroy
 }
 
 getSwatchColors() {
