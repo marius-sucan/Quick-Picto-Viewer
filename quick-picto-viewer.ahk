@@ -111046,19 +111046,7 @@ GuiSlidersResponder(a, m_event, keyu) {
       }
    } Else keyu := 0
 
-   obju := []
    whileLoopExec := 1
-   fsizeu := (PrefsLargeFonts=1) ? LargeUIfontValue - 3 : LargeUIfontValue - 7
-   txtColor := (uiUseDarkMode=1) ? "FFffFF" : "000000"
-   thisOpacity := (isActive=1) ? "0xEF" : "0x99"
-   hFontFamily := Gdip_FontFamilyCreateGeneric(1)
-   obju.pBitmap := trGdip_CreateBitmap(A_ThisFunc, w, h)
-   isBold := (PrefsLargeFonts=1 || uiUseDarkMode=1) ? 1 : 0
-   obju.hFont := Gdip_FontCreate(hFontFamily, fsizeu, isBold, 3)
-   ; obju.hStringFormat := Gdip_StringFormatGetGeneric(1)
-   obju.pBrush := Gdip_BrushCreateSolid(thisOpacity txtColor)
-   obju.G := Gdip_GraphicsFromImage(obju.pBitmap)
-   ; Gdip_SetStringFormatAlign(obju.hStringFormat, 1, 1)     ; center
    If (updatePrevu=1)
       GuiUpdateSliders(StrReplace(prevu, "customSliders"), 0)
 
@@ -111173,7 +111161,7 @@ GuiSlidersResponder(a, m_event, keyu) {
       {
          Sleep, -1
          ; fnOutputDebug(A_ThisFunc " == D // must preview")
-         p := GuiUpdateSliders(whichSlider, 0, obju)
+         p := GuiUpdateSliders(whichSlider, 0, 1)
          Sleep, -1
          ; fnOutputDebug(A_ThisFunc " == D // slider updated")
          If (AnyWindowOpen=10 || AnyWindowOpen=74)
@@ -111212,7 +111200,7 @@ GuiSlidersResponder(a, m_event, keyu) {
    Sleep, -1
    Critical, % occ
    GuiUpdateSliderCtrlHiddenLabel(hwnd, whichSlider)
-   p := GuiUpdateSliders(whichSlider, 0, obju)
+   p := GuiUpdateSliders(whichSlider, 0, 1)
    %funcu%()
    If InStr(uiSlidersArray[hwnd], "@")
    {
@@ -111221,12 +111209,6 @@ GuiSlidersResponder(a, m_event, keyu) {
          GuiUpdateSliderCtrlHiddenLabel(hwnd, thisuv)
    }
 
-   Gdip_DeleteGraphics(obju.G)
-   ; Gdip_DeleteStringFormat(obju.hStringFormat)
-   Gdip_DeleteFont(obju.hFont)
-   Gdip_DeleteFontFamily(hFontFamily)
-   Gdip_DeleteBrush(obju.pBrush)
-   trGdip_DisposeImage(obju.pBitmap)
    whileLoopExec := 0
    If (isGivenKey && !InStr(uiSlidersArray[hwnd], "@"))
    {
@@ -111266,7 +111248,6 @@ GuiAddSlider(givenVar, varMin, varMax, varDefault, uiLabel, func2exec, fillMode,
 ;    4 = range slider, two knobs [ to-do todo ]
 
     Global
-    Local isNative := (!guiu && isInRange(fillMode, 1, 3)) ? 1 : 0
     If !guiu
     {
        guiu := "SettingsGUIA"
@@ -111289,17 +111270,13 @@ GuiAddSlider(givenVar, varMin, varMax, varDefault, uiLabel, func2exec, fillMode,
     ha := (PrefsLargeFonts=1) ? 28 : 19
     ; Gui, %guiu%: Add, Text, %coords% h%ha% v%nvlbl% +BackgroundTrans, Slider: %uiLabel%. Min: %varMin%. Max: %varMax%.
     Gui, %guiu%: Add, Text, %coords% h%ha% v%nvlbl% +0x200 Center +BackgroundTrans -wrap, Slider: %uiLabel%. Min: %varMin%. Max: %varMax%.
-    If isNative
-       Gui, %guiu%: Add, Slider, xp yp wp hp NoTicks AltSubmit gGuiNativeSlidersResponder v%vlbl% +hwndhSlideTemp
-    Else
-       Gui, %guiu%: Add, Text, xp yp wp hp -Border +0xE +TabStop gGuiSlidersResponder v%vlbl% +hwndhSlideTemp, Slider: %uiLabel%. Min: %varMin%. Max: %varMax%.
+    Gui, %guiu%: Add, Slider, xp yp wp hp NoTicks AltSubmit gGuiNativeSlidersResponder v%vlbl% +hwndhSlideTemp
     GuiControl, %guiu%: Hide, % nvlbl
     WinGetPos, , , zpw, zph, ahk_id %hSlideTemp%
     lastUIlabel := forceRefresh := 0
     uiSlidersArray[hSlideTemp] := givenVar
-    uiSlidersArray[givenVar] := [hSlideTemp, varMin, varMax, varDefault, uiLabel, func2exec, fillMode, coords, infoLine, isActive, guiu, zpw, zph, forceRefresh, lastUIlabel, hwndGuiu, isNative]
-    If isNative
-       GuiUpdateSliders(givenVar)  ; before ToolTip2ctrl(): its subclass must see the clicks first
+    uiSlidersArray[givenVar] := [hSlideTemp, varMin, varMax, varDefault, uiLabel, func2exec, fillMode, coords, infoLine, isActive, guiu, zpw, zph, forceRefresh, lastUIlabel, hwndGuiu]
+    GuiUpdateSliders(givenVar)  ; before ToolTip2ctrl(): its subclass must see the clicks first
     If infoLine
        ToolTip2ctrl(hSlideTemp, InfoLine)
 
@@ -111347,7 +111324,7 @@ GuiUpdateVisibilitySliders(actu, whichSlider) {
     ; GuiControl, % actu, customLblSliders%whichSlider%
 }
 
-GuiUpdateSliders(whichSlider, isHwnd:=0, obju:=0) {
+GuiUpdateSliders(whichSlider, isHwnd:=0, fromResponder:=0) {
    whichSlider := (isHwnd=1) ? uiSlidersArray[whichSlider, 1] : whichSlider
    givenVar := whichSlider
    If InStr(givenVar, "@")
@@ -111360,8 +111337,6 @@ GuiUpdateSliders(whichSlider, isHwnd:=0, obju:=0) {
    If (uiSlidersArray[whichSlider, 1]="")
       Return
 
-   w := uiSlidersArray[whichSlider, 12]
-   h := uiSlidersArray[whichSlider, 13]
    minV := uiSlidersArray[whichSlider, 2]
    maxV := uiSlidersArray[whichSlider, 3]
    rangeu := maxV - minV
@@ -111369,113 +111344,7 @@ GuiUpdateSliders(whichSlider, isHwnd:=0, obju:=0) {
    perc := (varValue - minV) / rangeu
    hwnd := (isHwnd=1) ? whichSlider : uiSlidersArray[whichSlider, 1]
    isActive := uiSlidersArray[whichSlider, 10]
-   If (!w || !h)
-   {
-      WinGetPos, , , w, h, ahk_id %hwnd%
-      uiSlidersArray[whichSlider, 12] := w
-      uiSlidersArray[whichSlider, 13] := h
-   }
-
-   If (uiSlidersArray[whichSlider, 17]=1)
-      Return GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, obju)
-
-   Static hFontFamily, hStringFormat
-   If (hFontFamily="")
-   {
-      hFontFamily := Gdip_FontFamilyCreateGeneric(1)
-      hStringFormat := Gdip_StringFormatGetGeneric(1)
-      Gdip_SetStringFormatAlign(hStringFormat, 1, 1)     ; center
-   }
-
-   ; fnOutputDebug(isHwnd "|" whichSlider "||" givenVar "||" varValue "|w|" w "|h|" h)
-   if !IsObject(obju)
-   {
-      isBold := (PrefsLargeFonts=1 || uiUseDarkMode=1) ? 1 : 0
-      fsizeu := (PrefsLargeFonts=1) ? LargeUIfontValue - 3 : LargeUIfontValue - 7
-      hFont := Gdip_FontCreate(hFontFamily, fsizeu, isBold, 3)
-      txtColor := (uiUseDarkMode=1) ? "FFffFF" : "000000"
-      thisOpacity := (isActive=1) ? "0xEF" : "0x99"
-      pBitmap := trGdip_CreateBitmap(A_ThisFunc, w, h)
-      pBrush := Gdip_BrushCreateSolid(thisOpacity txtColor)
-      G := Gdip_GraphicsFromImage(pBitmap)
-   } Else
-   {
-      pBitmap := obju.pBitmap
-      hFont := obju.hFont
-      ; hStringFormat := obju.hStringFormat
-      pBrush := obju.pBrush
-      G := obju.G
-   }
-
-   bgrColor := (uiUseDarkMode=1) ? "0xFF04171A" : "0xFFD2E4F7"
-   slideColor := (uiUseDarkMode=1) ? "0xFF1E98A6" : "0xFF83D2F1"
-   If !isActive
-   {
-      bgrColor := (uiUseDarkMode=1) ? "0xFF353535" : "0xFFE1E1E1"
-      slideColor := (uiUseDarkMode=1) ? "0xFF494949" : "0xFFC8C8C8"
-   }
-
-   Gdip_GraphicsClear(G, bgrColor)
-   fillMode := uiSlidersArray[whichSlider, 7]
-   If (fillMode=2)
-   {
-      ; a progress bar centered around zero
-      xperc := GuiSliderCentredShare(varValue, minV, rangeu, brr)
-      w2 := clampInRange(Round((w/2)*xperc), 3, w - 1)
-      xpu := (brr=1) ? w/2 : w/2 - w2
-      Gdip_SetClipRect(G, xpu, 0, w2, h)
-      If (brr!=1)
-         xperc := "-" xperc
-   } Else
-   {
-      ; a progress bar
-      w2 := clampInRange(Round( w*perc ), 3, w - 1)
-      Gdip_SetClipRect(G, 0, 0, w2, h)
-      xperc := perc
-   }
-
-   Gdip_GraphicsClear(G, slideColor)
-   Gdip_ResetClip(G)
-   str := GuiSliderLabel(whichSlider, givenVar, varValue, xperc)
-
-   CreateRectF(RectF, 0, -1, w, h)
-    ; ToolTip, % hFont "|" hStringFormat "|" pBrush , , , 2
-   Gdip_DrawString(G, str, hFont, hStringFormat, pBrush, RectF)
-   factive := isActive ? "" : "Control disabled.`n"
-   Static borderPenWhite, borderPenBlack
-   If (borderPenWhite="")
-   {
-      borderPenWhite := Gdip_CreatePen("0xEEffFFff", 2)
-      borderPenBlack := Gdip_CreatePen("0xEE010101", 2)
-   }
-
-   If (StrReplace(uiSlidersArray["focused"], "customSliders")=whichSlider) ; isFocused
-   {
-      penu := (uiUseDarkMode=1) ? borderPenWhite : borderPenBlack
-      Gdip_DrawRectangle(G, penu, 0, 0, w, h)
-      fkbd := "`nControl has keyboard focus."
-   }
-
-   uiSlidersArray[whichSlider, 15] := str ".`n" factive "Slider range: " minV " to " maxV "." fkbd
-   If !IsObject(obju)
-   {
-      fn := Func("GuiUpdateSliderCtrlHiddenLabel").Bind(hwnd, whichSlider)
-      SetTimer, % fn, -150
-   }
-
-   hBitmap := trGdip_CreateHBITMAPFromBitmap(A_ThisFunc, pBitmap)
-   SetImage(hwnd, hBitmap)
-   DeleteObject(hBitmap)
-   if !IsObject(obju)
-   {
-      Gdip_DeleteGraphics(G)
-      ; Gdip_DeleteStringFormat(hStringFormat)
-      ; Gdip_DeleteFontFamily(hFontFamily)
-      Gdip_DeleteFont(hFont)
-      Gdip_DeleteBrush(pBrush)
-      trGdip_DisposeImage(pBitmap)
-   }
-
+   GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, fromResponder)
    If (updateSibling=1)
       GuiUpdateSliders(givenVar)
 }
@@ -111522,7 +111391,7 @@ GuiSliderLabel(whichSlider, givenVar, varValue, xperc) {
    Return str
 }
 
-GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, obju) {
+GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, fromResponder) {
    isDark := (uiUseDarkMode=1) ? 1 : 0
    bgrColor := isDark ? 0x04171A : 0xD2E4F7
    slideColor := isDark ? 0x1E98A6 : 0x83D2F1
@@ -111558,7 +111427,7 @@ GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, obj
    factive := isActive ? "" : "Control disabled.`n"
    fkbd := isFocused ? "`nControl has keyboard focus." : ""
    uiSlidersArray[whichSlider, 15] := str ".`n" factive "Slider range: " minV " to " maxV "." fkbd
-   If !IsObject(obju)
+   If !fromResponder
    {
       fn := Func("GuiUpdateSliderCtrlHiddenLabel").Bind(hwnd, whichSlider)
       SetTimer, % fn, -150
@@ -111581,18 +111450,8 @@ GuiUpdateSliderCtrlHiddenLabel(hwnd, whichSlider) {
 
    lastInvoked := A_TickCount
    guiu := InStr(whichSlider, "@") ? "SoloSliderWidgetGUIA" : "SettingsGUIA"
-   If (uiSlidersArray[whichSlider, 17]=1)
-   {
-      GuiControl, %guiu%:, customLblSliders%whichSlider%, % msgu
-      ControlSetText, , % msgu, ahk_id %hwnd%
-   } Else
-   {
-      WinSet, Style,-0x0E, ahk_id %hwnd%
-      GuiControl, %guiu%:, customLblSliders%whichSlider%, % msgu
-      GuiControl, %guiu%:, customSliders%whichSlider%, % msgu
-      ; ControlSetText , , % msgu, ahk_id %hwnd%
-      WinSet, Style,+0x0E, ahk_id %hwnd%
-   }
+   GuiControl, %guiu%:, customLblSliders%whichSlider%, % msgu
+   ControlSetText, , % msgu, ahk_id %hwnd%
    prevu := thisu
    Sleep, 1
 }
