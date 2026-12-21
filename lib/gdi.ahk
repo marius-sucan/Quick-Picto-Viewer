@@ -11,8 +11,8 @@
 ; https://www.autohotkey.com/boards/viewtopic.php?f=6&t=4379
 
 ; Other functions added by Marius Șucan.
-; Last update on: mercredi samedi 21 janvier 2023; 21/01/2023
-; version: 1.31
+; Last update on: lundi 21 décembre 2026; 21/12/2026
+; version: 1.32
 ;
 ; The maximum object size is 2GB = 2,147,483,648 bytes
 ; The largest bitmap allowed is based on its color depth.
@@ -396,12 +396,13 @@ Gdi_GetRegionBox(hRgn) {
         ; 3 = COMPLEXREGION - Region is more than one rectangle.
         ; 0 = An error occurred.
 
+   obju := {}
    VarSetCapacity(Rect, 16, 0)
    obju.E := DllCall("gdi32\GetRgnBox", "UPtr", hRgn, "UPtr", &Rect)
-   obju.x1 := NumGet(Rect, 0, "uint")
-   obju.y1 := NumGet(Rect, 4, "uint")
-   obju.x2 := NumGet(Rect, 8, "uint")
-   obju.y2 := NumGet(Rect, 12, "uint")
+   obju.x1 := NumGet(Rect, 0, "int")
+   obju.y1 := NumGet(Rect, 4, "int")
+   obju.x2 := NumGet(Rect, 8, "int")
+   obju.y2 := NumGet(Rect, 12, "int")
    Return obju
 }
 
@@ -424,7 +425,7 @@ Gdi_InvertColorsRect(hDC, x, y, w, h) {
    VarSetCapacity(Rect, 16, 0)
    NumPut(x, Rect, 0, "uint"), NumPut(y, Rect, 4, "uint")
    NumPut(x + w, Rect, 8, "uint"), NumPut(y + h, Rect, 12, "uint")
-   Return DllCall("gdi32\InvertRect", "UPtr", hDC, "UPtr", &Rect)
+   Return DllCall("user32\InvertRect", "UPtr", hDC, "UPtr", &Rect)
 }
 
 Gdi_PatBlt(hDC, x, y, w, h, mRop) {
@@ -575,12 +576,13 @@ Gdi_GetClipBox(hDC) {
         ; 3 = COMPLEXREGION - Region is more than one rectangle.
         ; 0 = An error occurred.
 
+   obju := {}
    VarSetCapacity(Rect, 16, 0)
    obju.E := DllCall("gdi32\GetClipBox", "UPtr", hDC, "UPtr", &Rect)
-   obju.x1 := NumGet(Rect, 0, "uint")
-   obju.y1 := NumGet(Rect, 4, "uint")
-   obju.x2 := NumGet(Rect, 8, "uint")
-   obju.y2 := NumGet(Rect, 12, "uint")
+   obju.x1 := NumGet(Rect, 0, "int")
+   obju.y1 := NumGet(Rect, 4, "int")
+   obju.x2 := NumGet(Rect, 8, "int")
+   obju.y2 := NumGet(Rect, 12, "int")
    Return obju
 }
 
@@ -1041,7 +1043,7 @@ Gdi_FillRectangle(hDC, x, y, w, h, hBrush) {
    NumPut(x, Rect, 0, "uint"), NumPut(y, Rect, 4, "uint")
    NumPut(x + w, Rect, 8, "uint"), NumPut(y + h, Rect, 12, "uint")
 
-   Return DllCall("gdi32\FillRect", "UPtr", hDC, "UPtr", &Rect, "UPtr", hBrush)
+   Return DllCall("user32\FillRect", "UPtr", hDC, "UPtr", &Rect, "UPtr", hBrush)
 }
 
 Gdi_FrameRectangle(hDC, x, y, w, h, hBrush) {
@@ -1058,7 +1060,7 @@ Gdi_FrameRectangle(hDC, x, y, w, h, hBrush) {
    VarSetCapacity(Rect, 16, 0)
    NumPut(x, Rect, 0, "uint"), NumPut(y, Rect, 4, "uint")
    NumPut(x + w, Rect, 8, "uint"), NumPut(y + h, Rect, 12, "uint")
-   Return DllCall("gdi32\FrameRect", "UPtr", hDC, "UPtr", &Rect, "UPtr", hBrush)
+   Return DllCall("user32\FrameRect", "UPtr", hDC, "UPtr", &Rect, "UPtr", hBrush)
 }
 
 Gdi_Chord(hDC, x1, y1, x2, y2, x3, y3, x4, y4) {
@@ -1187,6 +1189,47 @@ Gdi_RoundRect(hDC, x, y, x2, y2, RadiusX, RadiusY) {
           , "Int", x, "Int", y
           , "Int", x2, "Int", y2
           , "Int", RadiusX, "Int", RadiusY)
+}
+
+Gdi_Polygon(hDC, points) {
+   ; The function draws a polygon. It is outlined with the pen and filled with the brush
+   ; currently selected into the hDC, using the current polygon fill mode; see Gdi_SetPolyFillMode().
+   ; The polygon is closed automatically, from the last vertex to the first.
+
+   ; points - an array with the coordinates of the vertices: [x1, y1, x2, y2, x3, y3, ...]
+
+   ; Return value
+   ; If the function succeeds, the return value is nonzero.
+   ; If the function fails, the return value is zero.
+
+   countPts := points.Length() // 2
+   VarSetCapacity(PointsBuf, 8 * countPts, 0)
+   Loop % countPts * 2
+      NumPut(points[A_Index], PointsBuf, 4 * (A_Index - 1), "Int")
+
+   Return DllCall("gdi32\Polygon", "UPtr", hDC, "UPtr", &PointsBuf, "Int", countPts)
+}
+
+Gdi_GradientFill(hDC, pVertices, countVertices, pMesh, countMesh, mode) {
+   ; The function fills rectangles or triangles with smooth color transitions.
+
+   ; pVertices - pointer to an array of TRIVERTEX structures, 16 bytes each:
+     ; x, y [Int], red, green, blue, alpha [UShort]
+     ; The color channels are 16-bits, from 0x0000 to 0xFF00: the usual 0 - 255 value << 8.
+   ; pMesh - pointer to an array of structures made of zero-based vertex indexes [UInt]:
+     ; two per rectangle [upper-left, lower-right], or three per triangle
+   ; countMesh - the number of rectangles or triangles
+
+   ; mode options:
+   ; GRADIENT_FILL_RECT_H = 0    ; rectangles, from left to right
+   ; GRADIENT_FILL_RECT_V = 1    ; rectangles, from top to bottom
+   ; GRADIENT_FILL_TRIANGLE = 2  ; triangles
+
+   ; Return value
+   ; If the function succeeds, the return value is nonzero.
+   ; If the function fails, the return value is zero.
+
+   Return DllCall("msimg32\GradientFill", "UPtr", hDC, "UPtr", pVertices, "UInt", countVertices, "UPtr", pMesh, "UInt", countMesh, "UInt", mode)
 }
 
 Gdi_GetImageDimensions(hBitmap, ByRef width, ByRef height, ByRef BPP) {
@@ -1734,23 +1777,32 @@ Gdi_UpdateLayeredWindow(hwnd, hDC, x:="", y:="", w:="", h:="", Alpha:=255) {
                , "uint", 2)
 }
 
-Gdi_GetWindowRect(hwnd, ByRef W, ByRef H) {
+Gdi_GetWindowRect(hwnd, ByRef W, ByRef H, visibleBounds:=1) {
    ; function by GeekDude: https://gist.github.com/G33kDude/5b7ba418e685e52c3e6507e5c6972959
    ; W10 compatible function to find a window's visible boundaries
    ; modified by Marius Șucanto return an array
+
+   ; visibleBounds options:
+   ; 1 = the bounds of the visible frame, as reported by DWM. On Windows 10 and 11, these exclude the
+   ;     invisible resize borders. The coordinates are not DPI-adjusted, and they are available only
+   ;     after the window has been shown at least once.
+   ; 0 = the bounds given by the GetWindowRect API; these match the coordinates used by SetWindowPos.
+   ; The GetWindowRect API is also used for child windows [controls], and when DWM returns no bounds.
    If !hwnd
       Return
 
    size := VarSetCapacity(rect, 16, 0)
-   er := DllCall("dwmapi\DwmGetWindowAttribute"
-      , "UPtr", hWnd  ; HWND  hwnd
-      , "UInt", 9     ; DWORD dwAttribute (DWMWA_EXTENDED_FRAME_BOUNDS)
-      , "UPtr", &rect ; PVOID pvAttribute
-      , "UInt", size  ; DWORD cbAttribute
-      , "UInt")       ; HRESULT
+   If visibleBounds
+      er := DllCall("dwmapi\DwmGetWindowAttribute"
+         , "UPtr", hWnd  ; HWND  hwnd
+         , "UInt", 9     ; DWORD dwAttribute (DWMWA_EXTENDED_FRAME_BOUNDS)
+         , "UPtr", &rect ; PVOID pvAttribute
+         , "UInt", size  ; DWORD cbAttribute
+         , "UInt")       ; HRESULT
 
-   If er
-      DllCall("GetWindowRect", "UPtr", hwnd, "UPtr", &rect, "UInt")
+   ; [er] is blank when dwmapi.dll could not be called
+   If (!visibleBounds || er!=0 || NumGet(rect, 8, "Int")<=NumGet(rect, 0, "Int"))
+      DllCall("user32\GetWindowRect", "UPtr", hwnd, "UPtr", &rect, "UInt")
 
    r := []
    r.x1 := NumGet(rect, 0, "Int"), r.y1 := NumGet(rect, 4, "Int")
@@ -1776,6 +1828,31 @@ Gdi_UpdateWindow(hwnd) {
    return DllCall("user32\UpdateWindow", "UPtr", hwnd)
 }
 
+Gdi_RedrawWindow(hwnd, flags:=0x105, hRgn:=0) {
+; The RedrawWindow function updates the specified region in a window's client area.
+; If hRgn is omitted, the entire client area is added to the update region.
+; If hwnd is 0, the desktop window is updated.
+
+; Flags [can be combined]:
+; RDW_INVALIDATE      = 0x1    ; Invalidates hRgn or the entire client area.
+; RDW_INTERNALPAINT   = 0x2    ; Posts a WM_PAINT message even if nothing is invalid.
+; RDW_ERASE           = 0x4    ; The window receives WM_ERASEBKGND when repainted; needs RDW_INVALIDATE.
+; RDW_VALIDATE        = 0x8    ; Validates hRgn or the entire client area.
+; RDW_NOINTERNALPAINT = 0x10
+; RDW_NOERASE         = 0x20
+; RDW_NOCHILDREN      = 0x40   ; Excludes child windows.
+; RDW_ALLCHILDREN     = 0x80   ; Includes child windows.
+; RDW_UPDATENOW       = 0x100  ; Repaints before the function returns.
+; RDW_ERASENOW        = 0x200
+; RDW_FRAME           = 0x400  ; Includes the non-client area; needs RDW_INVALIDATE.
+; RDW_NOFRAME         = 0x800
+; The default is RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW.
+
+; If the function succeeds, the return value is nonzero.
+
+   return DllCall("user32\RedrawWindow", "UPtr", hwnd, "UPtr", 0, "UPtr", hRgn, "UInt", flags)
+}
+
 Gdi_GetWindowRegionBox(hwnd) {
    ; The GetWindowRgnBox function retrieves the dimensions of the
    ; tightest bounding rectangle for the window region of a window.
@@ -1790,12 +1867,13 @@ Gdi_GetWindowRegionBox(hwnd) {
         ; 3 = COMPLEXREGION - Region is more than one rectangle.
         ; 0 = An error occurred.
 
+   obju := {}
    VarSetCapacity(Rect, 16, 0)
-   obju.E := DllCall("gdi32\GetWindowRgnBox", "UPtr", hwnd, "UPtr", &Rect)
-   obju.x1 := NumGet(Rect, 0, "uint")
-   obju.y1 := NumGet(Rect, 4, "uint")
-   obju.x2 := NumGet(Rect, 8, "uint")
-   obju.y2 := NumGet(Rect, 12, "uint")
+   obju.E := DllCall("user32\GetWindowRgnBox", "UPtr", hwnd, "UPtr", &Rect)
+   obju.x1 := NumGet(Rect, 0, "int")
+   obju.y1 := NumGet(Rect, 4, "int")
+   obju.x2 := NumGet(Rect, 8, "int")
+   obju.y2 := NumGet(Rect, 12, "int")
    Return obju
 }
 
@@ -2756,7 +2834,7 @@ Gdi_TruncateStringToFitWidth(hFont, p_String, p_MaxW) {
     Return obju
 }
 
-Gdi_GetTextExtentExPoint(hDC, p_String, p_MaxW, ByRef l_Fit, ByRef W, ByRef H, ByRef alpDx:="") {
+Gdi_GetTextExtentExPoint(hDC, p_String, p_MaxW, ByRef l_Fit, ByRef W, ByRef H) {
    ; The GetTextExtentExPoint function retrieves the number of characters in
    ; a specified string that will fit within a specified space and fills an
    ; array with the text extent for each of those characters.
@@ -2769,15 +2847,13 @@ Gdi_GetTextExtentExPoint(hDC, p_String, p_MaxW, ByRef l_Fit, ByRef W, ByRef H, B
 
     VarSetCapacity(a_Fit, 4, 0)
     VarSetCapacity(lpSize, 8, 0)
-    If IsByRef(alpDx)
-       VarSetCapacity(alpDx, StrLen(p_String)*4, 0)
     E := DllCall("gdi32\GetTextExtentExPoint"
                   ,"UPtr",hDC                                      ;-- hdc
                   ,"Str",p_String                                 ;-- lpszStr
                   ,"Int",StrLen(p_String)                         ;-- cchString
                   ,"Int",p_MaxW                                   ;-- nMaxExtent
                   ,"IntP",a_Fit                                   ;-- lpnFit [out]
-                  ,"Ptr",IsByRef(alpDx) ? &alpDx : 0              ;-- alpDx [out]
+                  ,"Ptr",0                                        ;-- alpDx [out]
                   ,"Ptr",&lpSize)                                 ;-- lpSize
 
     w := NumGet(lpSize, 0, "Int")
@@ -2972,6 +3048,23 @@ Gdi_GetStockObject(stockIndex){
    Return DllCall("gdi32\GetStockObject", "Int", stockIndex)
 }
 
+Gdi_GetSysColor(index) {
+   ; The function returns the specified system color as a COLORREF [0xBBGGRR].
+   ; If the index is invalid, it returns 0, which is also the value of black.
+
+   ; Common index options:
+     ; COLOR_WINDOW = 5
+     ; COLOR_WINDOWTEXT = 8
+     ; COLOR_HIGHLIGHT = 13
+     ; COLOR_HIGHLIGHTTEXT = 14
+     ; COLOR_BTNFACE = 15 ; the default background of windows and dialogs
+     ; COLOR_BTNSHADOW = 16
+     ; COLOR_GRAYTEXT = 17
+     ; COLOR_BTNTEXT = 18
+     ; COLOR_HOTLIGHT = 26
+   Return DllCall("user32\GetSysColor", "Int", index, "UInt")
+}
+
 Gdi_ScreenToClient(hWnd, vPosX, vPosY, ByRef vPosX2, ByRef vPosY2) {
 ; function by jeeswg found on:
 ; https://autohotkey.com/boards/viewtopic.php?t=38472
@@ -3014,7 +3107,7 @@ calcFntHeightFromPtsSize(ptsSize) {
 }
 
 Gdi_GetLibVersion() {
-  return 1.31 ; samedi, 21 janvier 2023; 21/01/2023
+  return 1.32 ; lundi, 21 décembre 2026; 21/12/2026
 }
 
 
@@ -3049,8 +3142,7 @@ A selection of API functions left to implement from GDI.
   GetMiterLimit
   GetPath
 
-2 Filled shapes functions:
-  Polygon [priority]
+1 Filled shapes functions:
   PolyPolygon
 
 4 Brush functions:
@@ -3078,12 +3170,11 @@ A selection of API functions left to implement from GDI.
   UnrealizeObject
   UpdateColors
 
-12 Bitmap functions:
+11 Bitmap functions:
   CreateBitmapIndirect
   GetBitmapDimensionEx
   GetDIBColorTable
   GetStretchBltMode
-  GradientFill
   LoadBitmap / LoadImage [priority]
   PlgBlt
   SetBitmapDimensionEx
@@ -3184,7 +3275,7 @@ A selection of API functions left to implement from GDI.
   SetWindowExtEx
   SetWindowOrgEx
         
-18 Painting and drawing functions:
+17 Painting and drawing functions:
   DrawAnimatedRects
   DrawCaption
   DrawEdge
@@ -3202,7 +3293,6 @@ A selection of API functions left to implement from GDI.
   LockWindowUpdate
   OutputProc
   PaintDesktop
-  RedrawWindow
 
   - priority
   SetBoundsRect
