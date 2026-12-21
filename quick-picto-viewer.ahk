@@ -111266,7 +111266,7 @@ GuiAddSlider(givenVar, varMin, varMax, varDefault, uiLabel, func2exec, fillMode,
 ;    4 = range slider, two knobs [ to-do todo ]
 
     Global
-    Local isNative := (!guiu && fillMode=1 && !InStr(varDefault, "f")) ? 1 : 0
+    Local isNative := (!guiu && (fillMode=1 || fillMode=2) && !InStr(varDefault, "f")) ? 1 : 0
     If !guiu
     {
        guiu := "SettingsGUIA"
@@ -111420,9 +111420,7 @@ GuiUpdateSliders(whichSlider, isHwnd:=0, obju:=0) {
    If (fillMode=2)
    {
       ; a progress bar centered around zero
-      brr := (abs(varValue - minV)>rangeu/2) ? 1 : 0
-      mvarValue := (brr=1) ? abs(varValue - minV) - rangeu/2 : abs(varValue)
-      xperc := mvarValue / (rangeu / 2)
+      xperc := GuiSliderCentredShare(varValue, minV, rangeu, brr)
       w2 := clampInRange(Round((w/2)*xperc), 3, w - 1)
       xpu := (brr=1) ? w/2 : w/2 - w2
       Gdip_SetClipRect(G, xpu, 0, w2, h)
@@ -111490,6 +111488,12 @@ GuiUpdateSliders(whichSlider, isHwnd:=0, obju:=0) {
       GuiUpdateSliders(givenVar)
 }
 
+GuiSliderCentredShare(varValue, minV, rangeu, ByRef isRight) {
+   isRight := (abs(varValue - minV)>rangeu/2) ? 1 : 0
+   mvarValue := (isRight=1) ? abs(varValue - minV) - rangeu/2 : abs(varValue)
+   Return mvarValue / (rangeu / 2)
+}
+
 GuiSliderLabel(whichSlider, givenVar, varValue, xperc) {
    uiLabel := uiSlidersArray[whichSlider, 5]
    kpl := SubStr(uiLabel, 1, 1)
@@ -111538,6 +111542,14 @@ GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, obj
 
    minV := uiSlidersArray[whichSlider, 2]
    maxV := uiSlidersArray[whichSlider, 3]
+   fillMode := uiSlidersArray[whichSlider, 7]
+   If (fillMode=2)
+   {
+      perc := GuiSliderCentredShare(varValue, minV, maxV - minV, isRight)
+      If (isRight!=1)
+         perc := "-" perc
+   }
+
    str := GuiSliderLabel(whichSlider, givenVar, varValue, perc)
    isFocused := (StrReplace(uiSlidersArray["focused"], "customSliders")=whichSlider) ? 1 : 0
    isBold := (PrefsLargeFonts=1 || isDark=1) ? 1 : 0
@@ -111547,7 +111559,7 @@ GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, obj
    thisOpacity := (isActive=1) ? 0xEF : 0x99
    initQPVmainDLL()
    If qpvMainDll
-      DllCall("qpvmain.dll\qpvSliderControl", "UPtr", hwnd, "WStr", str, "Int", varValue, "Int", minV, "Int", maxV, "UInt", bgrColor, "UInt", slideColor, "UInt", txtColor, "Int", thisOpacity, "UInt", frameColor, "Int", isFocused, "Float", fsizeu, "Int", isBold)
+      DllCall("qpvmain.dll\qpvSliderControl", "UPtr", hwnd, "WStr", str, "Int", varValue, "Int", minV, "Int", maxV, "UInt", bgrColor, "UInt", slideColor, "UInt", txtColor, "Int", thisOpacity, "UInt", frameColor, "Int", isFocused, "Float", fsizeu, "Int", isBold, "Int", fillMode)
 
    factive := isActive ? "" : "Control disabled.`n"
    fkbd := isFocused ? "`nControl has keyboard focus." : ""

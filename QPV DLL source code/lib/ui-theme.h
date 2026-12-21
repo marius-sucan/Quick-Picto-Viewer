@@ -9,9 +9,10 @@
 // one chained on its page gives the page and its static controls the page colour.
 //
 // Sliders, both themes. A horizontal trackbar is painted as a bar filled up to its
-// position, with the script's label centred on it. The script keeps its own mouse, key
-// and wheel handling: the trackbar's is switched off, and a click or a double click
-// reaches the parent as WM_HSCROLL with QPV_SLIDER_CLICK or QPV_SLIDER_DBLCLICK.
+// position, or from the middle of its range out to it, with the script's label centred
+// on it. The script keeps its own mouse, key and wheel handling: the trackbar's is
+// switched off, and a click or a double click reaches the parent as WM_HSCROLL with
+// QPV_SLIDER_CLICK or QPV_SLIDER_DBLCLICK.
 //
 // written by Marius Șucan with Claude Opus 5.5
 
@@ -450,6 +451,7 @@ struct QpvSlider {
     COLORREF text;
     COLORREF frame;
     int      textAlpha;
+    int      fillMode;
     bool     focused;
     HFONT    font;
     int      fontTenths;
@@ -468,6 +470,9 @@ static COLORREF tsBlend(COLORREF fg, COLORREF bg, int alpha) {
 }
 
 static void tsDrawLabel(HDC dc, const QpvSlider *st, RECT *tr, int left, int right, int h, COLORREF under) {
+    if (right <= left)
+       return;
+
     const int saved = SaveDC(dc);
     IntersectClipRect(dc, left, 0, right, h);
     SetTextColor(dc, tsBlend(st->text, under, st->textAlpha));
@@ -496,9 +501,17 @@ static void tsPaint(HWND hwnd, HDC target, const QpvSlider *st) {
     const int minPos = (int)SendMessageW(hwnd, TBM_GETRANGEMIN, 0, 0);
     const int maxPos = (int)SendMessageW(hwnd, TBM_GETRANGEMAX, 0, 0);
     const int pos = (int)SendMessageW(hwnd, TBM_GETPOS, 0, 0);
-    const double perc = (maxPos > minPos) ? (double)(pos - minPos) / (maxPos - minPos) : 0.0;
+    const bool centred = (st->fillMode == 2);
+    const double half = (maxPos - minPos) / 2.0;
+    const double off = pos - (minPos + half);
+    double share;
+    if (centred)
+       share = (half > 0.0) ? ((off < 0.0) ? -off : off) / half : 0.0;
+    else
+       share = (maxPos > minPos) ? (double)(pos - minPos) / (maxPos - minPos) : 0.0;
+
     // as the script's own sliders: at least 3 px filled, never the whole width
-    int fillW = (int)(w * perc + 0.5);
+    int fillW = (int)((centred ? w / 2.0 : w) * share + 0.5);
     if (fillW > w - 1)
        fillW = w - 1;
     if (fillW < 3)
@@ -506,15 +519,27 @@ static void tsPaint(HWND hwnd, HDC target, const QpvSlider *st) {
     if (fillW > w)
        fillW = w;
 
+    // a centred bar at the middle of its range fills left of the centre
+    int x0 = 0;
+    if (centred)
+       x0 = (off > 0.0) ? (w + 1) / 2 : (w + 1) / 2 - fillW;
+    if (x0 < 0)
+       x0 = 0;
+
+    int x1 = x0 + fillW;
+    if (x1 > w)
+       x1 = w;
+
     dtFill(dc, 0, 0, w, h, st->back);
-    dtFill(dc, 0, 0, fillW, h, st->fill);
+    dtFill(dc, x0, 0, x1, h, st->fill);
     if (st->label[0])
     {
         HGDIOBJ oldFont = SelectObject(dc, st->font ? (HGDIOBJ)st->font : GetStockObject(DEFAULT_GUI_FONT));
         SetBkMode(dc, TRANSPARENT);
         RECT tr = { 0, -1, w, h - 1 };
-        tsDrawLabel(dc, st, &tr, 0, fillW, h, st->fill);
-        tsDrawLabel(dc, st, &tr, fillW, w, h, st->back);
+        tsDrawLabel(dc, st, &tr, 0, x0, h, st->back);
+        tsDrawLabel(dc, st, &tr, x0, x1, h, st->fill);
+        tsDrawLabel(dc, st, &tr, x1, w, h, st->back);
         SelectObject(dc, oldFont);
     }
 
@@ -612,10 +637,12 @@ static LRESULT CALLBACK qpvSliderProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
     return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
 }
 
-DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos, int minPos, int maxPos, UINT backRGB, UINT fillRGB, UINT textRGB, int textAlpha, UINT frameRGB, int focused, float fontPoints, int bold) {
+DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos, int minPos, int maxPos, UINT backRGB, UINT fillRGB, UINT textRGB, int textAlpha, UINT frameRGB, int focused, float fontPoints, int bold, int fillMode) {
 // Paints a horizontal trackbar at the given position and range, with the label in the
-// given font size, and blends the 0xRRGGBB text colour by textAlpha (0-255). Returns 1
-// when attached, 2 when an attached one was updated, 0 for another control or on failure.
+// given font size, and blends the 0xRRGGBB text colour by textAlpha (0-255). fillMode 2
+// fills from the middle of the range, as the script's centred sliders; any other value
+// fills from the left. Returns 1 when attached, 2 when an attached one was updated, 0 for
+// another control or on failure.
     WCHAR cls[32];
     if (!IsWindow(hwnd) || !GetClassNameW(hwnd, cls, 32) || lstrcmpiW(cls, TRACKBAR_CLASSW) != 0)
        return 0;
@@ -659,6 +686,7 @@ DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos
     st->text = dtColour(textRGB);
     st->frame = dtColour(frameRGB);
     st->textAlpha = (textAlpha < 0) ? 0 : (textAlpha > 255) ? 255 : textAlpha;
+    st->fillMode = fillMode;
     st->focused = focused != 0;
     if (!attached)
     {
