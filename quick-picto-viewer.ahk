@@ -61734,6 +61734,13 @@ getAverageColorBMPrect(pBitmap, x, y, w, h) {
      If trGdip_LockBits(pBitmap, x, y, w, h, stride, iScan, iData, 1) ; ImageLockModeRead
         Return
 
+     If (stride<0)
+     {
+        ; bottom-up rows: start from the lowest address
+        iScan += (h - 1)*stride
+        stride := -stride
+     }
+
      VarSetCapacity(bgra, 4, 0)
      DllCall("qpvmain.dll\openCVresizeBitmapExtended", "UPtr", iScan, "UPtr", &bgra, "Int", w, "Int", h, "Int", stride, "Int", 0, "Int", 0, "Int", w, "Int", h, "Int", 1, "Int", 1, "Int", 4, "Int", 32, "Int", 3) ; cv::INTER_AREA
      Gdip_UnlockBits(pBitmap, iData)
