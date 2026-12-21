@@ -80957,7 +80957,7 @@ highlightActiveCtrl(modus:=0, givenHwnd:=0) {
       GuiControlGet, whichHwnd, hwnd, %A_GuiControl%
       WinGetClass, ctrlClassNN, ahk_id %whichHwnd%
       ; MouseGetPos, , , WhichWindow, whichHwnd
-      If ((InStr(ctrlClassNN, "static") || InStr(ctrlClassNN, "_trackbar")) && whichHwnd!=hCropCornersPic)
+      If (InStr(ctrlClassNN, "static") && whichHwnd!=hCropCornersPic)
       {
          prevCtrl := 0
          ControlFocus, , ahk_id %whichHwnd%
@@ -106978,7 +106978,16 @@ adjustWheelNumbersEditFields(wParam, lParam, msg) {
       Return
 
    GuiControlGet, controlType, Focus
-   GuiControlGet, OutputVname, SettingsGUIA: FocusV
+   If (A_Gui="SoloSliderWidgetGUIA" && soloSliderWinVisible=1)
+   {
+      guiu := A_Gui
+      OutputVname := A_GuiControl
+   } Else
+   {
+      guiu := "SettingsGUIA"
+      GuiControlGet, OutputVname, SettingsGUIA: FocusV
+   }
+
    GuiControlGet, OutputEnable, SettingsGUIA: Enabled, % OutputVname
    If InStr(OutputVname, "customSliders")
    {
@@ -106987,7 +106996,7 @@ adjustWheelNumbersEditFields(wParam, lParam, msg) {
       If ((wParam & 4) || (wParam & 8))
          givenKey := (result>0 && result<51234) ? "PgUp" : "PgDn"
 
-      GuiControlGet, hVar, SettingsGUIA: hwnd, % OutputVname
+      GuiControlGet, hVar, %guiu%: hwnd, % OutputVname
       GuiSlidersResponder(hVar, "uiLabel", givenKey)
       Return
    }
@@ -112250,7 +112259,8 @@ WM_MOUSEMOVE(wP, lP, msg, hwnd) {
       {
          If getTabStopStyle(A_GuiControl) ; I do not know why it works with A_GuiControl ; it should work with the hwnd
             uiChangeMcursor("finger")
-      }
+      } Else If (InStr(ctrlClassNN, "_trackbar") && uiSlidersArray[uiSlidersArray[hwnd], 10]=1)
+         uiChangeMcursor("finger")
   }
   ; ToolTip, % ctrlClassNN "=" A_GuiControl "=" whichHwnd , , , 2
   If ((ShowAdvToolbar!=1) || (AnyWindowOpen && imgEditPanelOpened!=1))
