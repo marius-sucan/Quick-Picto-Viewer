@@ -15,9 +15,8 @@
 // WM_HSCROLL with QPV_SLIDER_CLICK or QPV_SLIDER_DBLCLICK.
 //
 // Buttons, both themes. Push buttons, and check boxes or radio buttons drawn as push
-// buttons, are painted in the script's palette, as its image buttons look, and fade from
-// one state to the next as the theme's buttons do. The button keeps its own states, keys and
-// text; in high contrast it paints itself.
+// buttons, are painted in the script's palette, as its image buttons look. The button keeps
+// its own states, keys and text; in high contrast it paints itself.
 //
 // written by Marius Șucan with Claude Opus 5.5
 
@@ -25,10 +24,6 @@
 #define QPV_UI_THEME_H
 
 #include <commctrl.h>
-#include <uxtheme.h>
-#include <vssym32.h>
-
-#pragma comment(lib, "uxtheme.lib")
 
 #define QPV_DARKTAB_PROP L"qpv_darktab"
 
@@ -727,14 +722,10 @@ DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos
     return attached ? 2 : 1;
 }
 
-#define QPV_BUTTON_PROP       L"qpv_button"
-#define QPV_BUTTON_STATES     6
-#define QPV_BUTTON_FADE_TIMER 0x51F0
+#define QPV_BUTTON_PROP   L"qpv_button"
+#define QPV_BUTTON_STATES 6
 
 enum { QPV_BTN_NORMAL, QPV_BTN_HOT, QPV_BTN_PRESSED, QPV_BTN_CHECKED, QPV_BTN_DISABLED, QPV_BTN_DEFAULT };
-
-// the default button fades as a normal one
-static const int qbThemeStates[QPV_BUTTON_STATES] = { PBS_NORMAL, PBS_HOT, PBS_PRESSED, PBS_PRESSED, PBS_DISABLED, PBS_NORMAL };
 
 struct QpvButtonLook {
     COLORREF fill;
@@ -746,10 +737,6 @@ struct QpvButtonLook {
 struct QpvButton {
     WNDPROC       prevProc;
     QpvButtonLook look[QPV_BUTTON_STATES];
-    int           shown = -1;
-    HBITMAP       fadeFrom = NULL;
-    DWORD         fadeStart = 0;
-    DWORD         fadeTime = 0;
 };
 
 struct QpvButtonSweep {
@@ -789,10 +776,10 @@ static bool qbStepAside(HWND hwnd) {
     return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON);
 }
 
-static int qbState(HWND hwnd) {
+static int qbState(HWND hwnd, LONG_PTR style) {
 // the image a button with an image list shows in the same state
     const LRESULT bst = SendMessageW(hwnd, BM_GETSTATE, 0, 0);
-    const LONG_PTR type = GetWindowLongPtrW(hwnd, GWL_STYLE) & BS_TYPEMASK;
+    const LONG_PTR type = style & BS_TYPEMASK;
     const bool enabled = IsWindowEnabled(hwnd) != FALSE;
     const bool pushed = (bst & BST_PUSHED) != 0;
     const bool hot = (bst & BST_HOT) != 0;
@@ -819,7 +806,7 @@ static UINT qbSignature(HWND hwnd) {
     return bst | (type << 16) | (IsWindowEnabled(hwnd) ? 0x100000u : 0u);
 }
 
-static void qbPaint(HWND hwnd, HDC target, const QpvButton *b, int state) {
+static void qbPaint(HWND hwnd, HDC target, const QpvButton *b) {
     RECT rc;
     GetClientRect(hwnd, &rc);
     const int w = rc.right;
@@ -838,7 +825,7 @@ static void qbPaint(HWND hwnd, HDC target, const QpvButton *b, int state) {
 
     HGDIOBJ oldBmp = SelectObject(dc, bmp);
     const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-    const QpvButtonLook *look = &b->look[state];
+    const QpvButtonLook *look = &b->look[qbState(hwnd, style)];
     const int bw = look->width;
     dtFill(dc, 0, 0, w, h, look->border);
     if (w > 2 * bw && h > 2 * bw)
@@ -886,99 +873,6 @@ static void qbPaint(HWND hwnd, HDC target, const QpvButton *b, int state) {
     DeleteDC(dc);
 }
 
-static void qbEndFade(HWND hwnd, QpvButton *b) {
-    if (b->fadeFrom)
-       DeleteObject(b->fadeFrom);
-
-    b->fadeFrom = NULL;
-    KillTimer(hwnd, QPV_BUTTON_FADE_TIMER);
-}
-
-static DWORD qbFadeTime(HWND hwnd, int from, int to) {
-// as long as the theme fades its own buttons between the same states
-    HTHEME theme = GetWindowTheme(hwnd);
-    BOOL animate = FALSE;
-    DWORD ms = 0;
-    if (from < 0 || !theme || !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) || !animate
-        || FAILED(GetThemeTransitionDuration(theme, BP_PUSHBUTTON, qbThemeStates[from], qbThemeStates[to], TMT_TRANSITIONDURATIONS, &ms)))
-       return 0;
-    return ms;
-}
-
-static HBITMAP qbFrame(HWND hwnd, HDC target, const QpvButton *b, int w, int h) {
-// the button as it shows now, mid-fade included
-    HDC dc = CreateCompatibleDC(target);
-    HBITMAP bmp = dc ? CreateCompatibleBitmap(target, w, h) : NULL;
-    if (bmp)
-    {
-        HGDIOBJ oldBmp = SelectObject(dc, bmp);
-        qbPaint(hwnd, dc, b, b->shown);
-        const DWORD elapsed = GetTickCount() - b->fadeStart;
-        HDC from = b->fadeFrom ? CreateCompatibleDC(target) : NULL;
-        if (from && elapsed < b->fadeTime)
-        {
-            HGDIOBJ oldFrom = SelectObject(from, b->fadeFrom);
-            BLENDFUNCTION bf = { AC_SRC_OVER, 0, (BYTE)(255 - 255 * elapsed / b->fadeTime), 0 };
-            GdiAlphaBlend(dc, 0, 0, w, h, from, 0, 0, w, h, bf);
-            SelectObject(from, oldFrom);
-        }
-
-        if (from)
-           DeleteDC(from);
-        SelectObject(dc, oldBmp);
-    }
-
-    if (dc)
-       DeleteDC(dc);
-    return bmp;
-}
-
-static void qbDraw(HWND hwnd, HDC target, QpvButton *b) {
-    RECT rc;
-    GetClientRect(hwnd, &rc);
-    const int w = rc.right;
-    const int h = rc.bottom;
-    if (w < 1 || h < 1)
-       return;
-
-    const int state = qbState(hwnd);
-    if (state != b->shown)
-    {
-        // a change during a fade starts the next one from the frame on screen
-        const DWORD ms = qbFadeTime(hwnd, b->shown, state);
-        HBITMAP from = ms ? qbFrame(hwnd, target, b, w, h) : NULL;
-        qbEndFade(hwnd, b);
-        b->shown = state;
-        if (from)
-        {
-            b->fadeFrom = from;
-            b->fadeStart = GetTickCount();
-            b->fadeTime = ms;
-            SetTimer(hwnd, QPV_BUTTON_FADE_TIMER, 15, NULL);
-        }
-    } else if (b->fadeFrom && GetTickCount() - b->fadeStart >= b->fadeTime)
-       qbEndFade(hwnd, b);
-
-    if (!b->fadeFrom)
-    {
-        qbPaint(hwnd, target, b, b->shown);
-        return;
-    }
-
-    HBITMAP bmp = qbFrame(hwnd, target, b, w, h);
-    HDC dc = bmp ? CreateCompatibleDC(target) : NULL;
-    if (dc)
-    {
-        HGDIOBJ oldBmp = SelectObject(dc, bmp);
-        BitBlt(target, 0, 0, w, h, dc, 0, 0, SRCCOPY);
-        SelectObject(dc, oldBmp);
-        DeleteDC(dc);
-    }
-
-    if (bmp)
-       DeleteObject(bmp);
-}
-
 static LRESULT CALLBACK qpvButtonProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     QpvButton *b = (QpvButton *)GetPropW(hwnd, QPV_BUTTON_PROP);
     if (!b)
@@ -998,13 +892,13 @@ static LRESULT CALLBACK qpvButtonProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
 
         if (wParam)
         {
-            qbDraw(hwnd, (HDC)wParam, b);
+            qbPaint(hwnd, (HDC)wParam, b);
         } else
         {
             PAINTSTRUCT ps;
             HDC dc = BeginPaint(hwnd, &ps);
             if (dc)
-               qbDraw(hwnd, dc, b);
+               qbPaint(hwnd, dc, b);
             EndPaint(hwnd, &ps);
         }
         return 0;
@@ -1013,22 +907,8 @@ static LRESULT CALLBACK qpvButtonProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         if (qbStepAside(hwnd))
            break;
 
-        qbDraw(hwnd, (HDC)wParam, b);
+        qbPaint(hwnd, (HDC)wParam, b);
         return 0;
-
-    case WM_TIMER:
-        if (wParam != QPV_BUTTON_FADE_TIMER)
-           break;
-
-        if (qbStepAside(hwnd))
-           qbEndFade(hwnd, b);
-
-        InvalidateRect(hwnd, NULL, FALSE);
-        return 0;
-
-    case WM_SIZE:
-        qbEndFade(hwnd, b);
-        break;
 
     case WM_ENABLE:
         // the button would repaint itself at once, outside WM_PAINT
@@ -1076,7 +956,6 @@ static LRESULT CALLBACK qpvButtonProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         if ((WNDPROC)GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == qpvButtonProc)
            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)prev);
 
-        qbEndFade(hwnd, b);
         RemovePropW(hwnd, QPV_BUTTON_PROP);
         delete b;
         return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
