@@ -9,10 +9,10 @@
 // one chained on its page gives the page and its static controls the page colour.
 //
 // Sliders, both themes. A horizontal trackbar is painted as a bar filled up to its
-// position, or from the middle of its range out to it, with the script's label centred
-// on it. The script keeps its own mouse, key and wheel handling: the trackbar's is
-// switched off, and a click or a double click reaches the parent as WM_HSCROLL with
-// QPV_SLIDER_CLICK or QPV_SLIDER_DBLCLICK.
+// position, or from the middle of its range out to it, or as a knob at it, with the
+// script's label centred on it. The script keeps its own mouse, key and wheel handling:
+// the trackbar's is switched off, and a click or a double click reaches the parent as
+// WM_HSCROLL with QPV_SLIDER_CLICK or QPV_SLIDER_DBLCLICK.
 //
 // written by Marius Șucan with Claude Opus 5.5
 
@@ -510,7 +510,7 @@ static void tsPaint(HWND hwnd, HDC target, const QpvSlider *st) {
     else
        share = (maxPos > minPos) ? (double)(pos - minPos) / (maxPos - minPos) : 0.0;
 
-    // as the script's own sliders: at least 3 px filled, never the whole width
+    // as the script's own sliders: the fill, or the knob's centre, kept between 3 px and w - 1 px
     int fillW = (int)((centred ? w / 2.0 : w) * share + 0.5);
     if (fillW > w - 1)
        fillW = w - 1;
@@ -519,14 +519,24 @@ static void tsPaint(HWND hwnd, HDC target, const QpvSlider *st) {
     if (fillW > w)
        fillW = w;
 
-    // a centred bar at the middle of its range fills left of the centre
     int x0 = 0;
+    int x1 = fillW;
     if (centred)
-       x0 = (off > 0.0) ? (w + 1) / 2 : (w + 1) / 2 - fillW;
+    {
+        // a centred bar at the middle of its range fills left of the centre
+        x0 = (off > 0.0) ? (w + 1) / 2 : (w + 1) / 2 - fillW;
+        x1 = x0 + fillW;
+    } else if (st->fillMode == 3)
+    {
+        // a knob h/2.8 wide, centred on the position and cut at the ends
+        const double phw = h / 1.4;
+        const double left = fillW - phw / 4;
+        x0 = (int)(left + 0.5);
+        x1 = (int)(left + phw / 2 + 0.5);
+    }
+
     if (x0 < 0)
        x0 = 0;
-
-    int x1 = x0 + fillW;
     if (x1 > w)
        x1 = w;
 
@@ -640,9 +650,9 @@ static LRESULT CALLBACK qpvSliderProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
 DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos, int minPos, int maxPos, UINT backRGB, UINT fillRGB, UINT textRGB, int textAlpha, UINT frameRGB, int focused, float fontPoints, int bold, int fillMode) {
 // Paints a horizontal trackbar at the given position and range, with the label in the
 // given font size, and blends the 0xRRGGBB text colour by textAlpha (0-255). fillMode 2
-// fills from the middle of the range, as the script's centred sliders; any other value
-// fills from the left. Returns 1 when attached, 2 when an attached one was updated, 0 for
-// another control or on failure.
+// fills from the middle of the range, as the script's centred sliders, 3 paints a knob at
+// the position, and any other value fills from the left. Returns 1 when attached, 2 when
+// an attached one was updated, 0 for another control or on failure.
     WCHAR cls[32];
     if (!IsWindow(hwnd) || !GetClassNameW(hwnd, cls, 32) || lstrcmpiW(cls, TRACKBAR_CLASSW) != 0)
        return 0;

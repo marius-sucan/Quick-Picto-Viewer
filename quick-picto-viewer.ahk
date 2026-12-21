@@ -111266,7 +111266,7 @@ GuiAddSlider(givenVar, varMin, varMax, varDefault, uiLabel, func2exec, fillMode,
 ;    4 = range slider, two knobs [ to-do todo ]
 
     Global
-    Local isNative := (!guiu && (fillMode=1 || fillMode=2) && !InStr(varDefault, "f")) ? 1 : 0
+    Local isNative := (!guiu && isInRange(fillMode, 1, 3)) ? 1 : 0
     If !guiu
     {
        guiu := "SettingsGUIA"
@@ -111426,14 +111426,6 @@ GuiUpdateSliders(whichSlider, isHwnd:=0, obju:=0) {
       Gdip_SetClipRect(G, xpu, 0, w2, h)
       If (brr!=1)
          xperc := "-" xperc
-   } Else If (fillMode=3)
-   {
-      ; a knob
-      w2 := clampInRange(Round(w*perc), 3, w - 1)
-      ; ToolTip, % w2 "|" perc "|" varValue  , , , 2
-      phw := h/1.4
-      Gdip_SetClipRect(G, w2 - phw/4, 0, phw/2, h)
-      xperc := perc
    } Else
    {
       ; a progress bar
@@ -111557,9 +111549,11 @@ GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, obj
    txtColor := isDark ? 0xFFFFFF : 0x000000
    frameColor := isDark ? 0xFFFFFF : 0x010101
    thisOpacity := (isActive=1) ? 0xEF : 0x99
+   ; trackbars hold whole numbers
+   scale := InStr(uiSlidersArray[whichSlider, 4], "f") ? 2000 : 1
    initQPVmainDLL()
    If qpvMainDll
-      DllCall("qpvmain.dll\qpvSliderControl", "UPtr", hwnd, "WStr", str, "Int", varValue, "Int", minV, "Int", maxV, "UInt", bgrColor, "UInt", slideColor, "UInt", txtColor, "Int", thisOpacity, "UInt", frameColor, "Int", isFocused, "Float", fsizeu, "Int", isBold, "Int", fillMode)
+      DllCall("qpvmain.dll\qpvSliderControl", "UPtr", hwnd, "WStr", str, "Int", Round(varValue*scale), "Int", Round(minV*scale), "Int", Round(maxV*scale), "UInt", bgrColor, "UInt", slideColor, "UInt", txtColor, "Int", thisOpacity, "UInt", frameColor, "Int", isFocused, "Float", fsizeu, "Int", isBold, "Int", fillMode)
 
    factive := isActive ? "" : "Control disabled.`n"
    fkbd := isFocused ? "`nControl has keyboard focus." : ""
