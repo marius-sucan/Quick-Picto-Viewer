@@ -2834,7 +2834,7 @@ Gdi_TruncateStringToFitWidth(hFont, p_String, p_MaxW) {
     Return obju
 }
 
-Gdi_GetTextExtentExPoint(hDC, p_String, p_MaxW, ByRef l_Fit, ByRef W, ByRef H) {
+Gdi_GetTextExtentExPoint(hDC, p_String, p_MaxW, ByRef l_Fit, ByRef W, ByRef H, ByRef alpDx:="") {
    ; The GetTextExtentExPoint function retrieves the number of characters in
    ; a specified string that will fit within a specified space and fills an
    ; array with the text extent for each of those characters.
@@ -2847,13 +2847,15 @@ Gdi_GetTextExtentExPoint(hDC, p_String, p_MaxW, ByRef l_Fit, ByRef W, ByRef H) {
 
     VarSetCapacity(a_Fit, 4, 0)
     VarSetCapacity(lpSize, 8, 0)
+    If IsByRef(alpDx)
+       VarSetCapacity(alpDx, StrLen(p_String)*4, 0)
     E := DllCall("gdi32\GetTextExtentExPoint"
                   ,"UPtr",hDC                                      ;-- hdc
                   ,"Str",p_String                                 ;-- lpszStr
                   ,"Int",StrLen(p_String)                         ;-- cchString
                   ,"Int",p_MaxW                                   ;-- nMaxExtent
                   ,"IntP",a_Fit                                   ;-- lpnFit [out]
-                  ,"Ptr",0                                        ;-- alpDx [out]
+                  ,"Ptr",IsByRef(alpDx) ? &alpDx : 0              ;-- alpDx [out]
                   ,"Ptr",&lpSize)                                 ;-- lpSize
 
     w := NumGet(lpSize, 0, "Int")
