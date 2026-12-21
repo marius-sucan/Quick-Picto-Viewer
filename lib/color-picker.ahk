@@ -7,7 +7,8 @@
 ;
 ;    - palette, at the right: a grid with 64 web (CSS) colors and 16 custom colors (kept in
 ;      an INI file, with their opacity). The "Others" button fills the grid with another list
-;      (see ClrPick_ColorLists). The "<" button between it and the lightness bar collapses it.
+;      (see ClrPick_ColorLists), or with colors sampled by the script from its current image.
+;      The "<" button between it and the lightness bar collapses it.
 ;    - color wheel (hue = angle, saturation = distance from the centre) + lightness bar.
 ;      The square in the wheel's bottom-left corner shows the current color over a
 ;      checkerboard, so the opacity is visible too. The other color of a pair can peek out
@@ -27,7 +28,7 @@
 ; ======================================================================================
 
 ; --------------------------------------------------------------------------------------
-;  ColorPicker(hOwner, Title, IniFile, Callback, OnClose, MinAlpha, BkColor, TxColor, OnSwap, OnPipette)
+;  ColorPicker(hOwner, Title, IniFile, Callback, OnClose, MinAlpha, BkColor, TxColor, OnSwap, OnPipette, OnSample)
 ;
 ;  Creates the picker, hidden, and returns its HWND. One picker at a time: while one
 ;  exists, its HWND is returned.
@@ -43,8 +44,11 @@
 ;  TxColor
 ;  OnSwap    function names or objects, called without parameters after a click on the color
 ;  OnPipette squares and on the pipette button; "" = no reaction to the click, no button.
+;  OnSample  function name or object, called without parameters to fill the color list "From
+;            current image". It returns up to 64 RRGGBB values, separated by spaces, or "" if
+;            it has none. "" = no such list.
 ; --------------------------------------------------------------------------------------
-ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := "", OnClose := "", MinAlpha := 0, BkColor := "", TxColor := "", OnSwap := "", OnPipette := "") {
+ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := "", OnClose := "", MinAlpha := 0, BkColor := "", TxColor := "", OnSwap := "", OnPipette := "", OnSample := "") {
     local
     CP := ClrPick_State()
     if (IsObject(CP))
@@ -56,6 +60,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.onClose := IsObject(OnClose) ? OnClose : (OnClose = "" ? "" : Func(OnClose))
     CP.onSwap  := IsObject(OnSwap) ? OnSwap : (OnSwap = "" ? "" : Func(OnSwap))
     CP.onPip   := IsObject(OnPipette) ? OnPipette : (OnPipette = "" ? "" : Func(OnPipette))
+    CP.onSmpl  := IsObject(OnSample) ? OnSample : (OnSample = "" ? "" : Func(OnSample))
     CP.bk      := (BkColor = "") ? ClrPick_BGR(Gdi_GetSysColor(15)) : BkColor + 0     ; COLOR_BTNFACE
     CP.dark    := (TxColor != "")
     CP.rgb := 0xFFFFFF, CP.h := 0.0, CP.s := 0.0, CP.l := 1.0, CP.a := 1.0
@@ -67,8 +72,11 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.mode := (mode = "HSL") ? "HSL" : "RGB"
     CP.showPal := (showPal != "0"), CP.showBot := (showBot != "0")
     IniRead, listName, % CP.ini, ColorPicker, ColorList, %A_Space%
+    CP.lists := ClrPick_ColorLists().Clone()
+    if (CP.onSmpl)                                         ; no colors = call OnSample
+        CP.lists.Push({name: "From current image", label: "Current image", colors: ""})
     CP.list := 1                                           ; default: the first list
-    for i, lst in ClrPick_ColorLists()
+    for i, lst in CP.lists
         if (lst.name = listName)
             CP.list := i
 
@@ -153,7 +161,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
 
     Menu, ClrPickMenu, Add, &Save current colour here, ClrPick_OnMenu
     Menu, ClrPickMenu, Add, &Clear this slot, ClrPick_OnMenu
-    for i, lst in ClrPick_ColorLists()
+    for i, lst in CP.lists
         Menu, ClrPickLists, Add, % lst.name, ClrPick_OnList, +Radio
 
     ; ---- bitmaps (sized from the real, DPI-scaled control sizes) -------------------
@@ -190,7 +198,8 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     ; ---- initial state -------------------------------------------------------------
     CP.ready := true
     ClrPick_SelectCustom(firstFree ? firstFree : 1)
-    ClrPick_SetList(CP.list)
+    if !ClrPick_SetList(CP.list)
+        ClrPick_SetList(1)
     ClrPick_SetMode(CP.mode)
     ClrPick_Layout()                                       ; sizes the (still hidden) window
 
@@ -350,13 +359,16 @@ ClrPick_ColorLists() {
     return lists
 }
 
-; Fill the grid with color list n.
+; Fill the grid with color list n. False if OnSample was asked for the colors and had none.
 ClrPick_SetList(n) {
     local
     CP := ClrPick_State()
-    lst := ClrPick_ColorLists()[n], c := StrSplit(lst.colors, " ")
+    lst := CP.lists[n], colors := (lst.colors = "") ? CP.onSmpl.Call() : lst.colors
+    if (colors = "")
+        return false
+    c := StrSplit(colors, " ")
     CP.list := n, CP.webIdx := {}, CP.webSel := 0          ; (ClrPick_Apply frames the current color again)
-    GuiControl, ClrPick:, % CP.hLblWeb, % lst.name
+    GuiControl, ClrPick:, % CP.hLblWeb, % (lst.label = "") ? lst.name : lst.label
     for i, hSw in CP.hWeb {
         rgb := ClrPick_Parse(c[i], alpha, false)           ; "" past the end of a shorter list
         if (rgb != "" && !CP.webIdx.HasKey(rgb))
@@ -365,6 +377,7 @@ ClrPick_SetList(n) {
         ClrPick_SwatchColor(hSw, rgb, "")
     }
     ClrPick_ShowGrid()
+    return true
 }
 
 ; Show the grid's swatches, except the ones a shorter list leaves unused.
@@ -576,7 +589,7 @@ ClrPick_OnOthers(hCtrl, ev := "", info := "", err := "") {
     CP := ClrPick_State()
     if !(IsObject(CP) && CP.ready)
         return
-    for i, lst in ClrPick_ColorLists()
+    for i, lst in CP.lists
         Menu, ClrPickLists, % (i = CP.list) ? "Check" : "Uncheck", % lst.name
     rc := Gdi_GetWindowRect(hCtrl, w, h, 0), x := rc.x1, y := rc.y2
     CoordMode, Menu, Screen
@@ -586,9 +599,12 @@ ClrPick_OnOthers(hCtrl, ev := "", info := "", err := "") {
 ClrPick_OnList(itemName, itemPos, menuName) {
     local
     CP := ClrPick_State()
-    if (!(IsObject(CP) && CP.ready) || itemPos = CP.list)
+    if !(IsObject(CP) && CP.ready)
         return
-    ClrPick_SetList(itemPos)
+    if (itemPos = CP.list && CP.lists[itemPos].colors != "")   ; sampled colors are sampled again
+        return
+    if !ClrPick_SetList(itemPos)
+        return
     ClrPick_Apply()
     IniWrite, %itemName%, % CP.ini, ColorPicker, ColorList
 }
@@ -686,7 +702,9 @@ ClrPick_OnSwatch(hCtrl, ev := "", info := "", err := "") {
     a := (sw.a = "") ? Round(CP.a * 255) : sw.a            ; the grid colors leave the opacity alone
     if (sw.a != "" && a < CP.minA)
         a := CP.minA
-    if (rgb != CP.rgb || a != Round(CP.a * 255)) {
+    if (sw.kind = "web")                                   ; frame this one, not another of the same color
+        CP.webIdx[rgb] := sw.idx
+    if (rgb != CP.rgb || a != Round(CP.a * 255) || (sw.kind = "web" && sw.idx != CP.webSel)) {
         if (rgb != CP.rgb)
             ClrPick_SetRGB(rgb)
         CP.a := a / 255

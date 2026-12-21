@@ -61591,7 +61591,7 @@ openBrushColorPicker() {
      bgrColor := (uiUseDarkMode=1) ? darkWindowColor : ""
      txtColor := (uiUseDarkMode=1) ? darkControlColor : ""
      hNear := (panelWinCollapsed=1) ? hCollapseWidget : hSetWinGui
-     hPick := ColorPicker(PVhwnd, "Brush colour", mainSettingsFile, "applyPickedBrushColor", "brushColorPickerClosed", 2, bgrColor, txtColor, "swapBrushColorsPicker", "pipetteBrushColorPicker")
+     hPick := ColorPicker(PVhwnd, "Brush colour", mainSettingsFile, "applyPickedBrushColor", "brushColorPickerClosed", 2, bgrColor, txtColor, "swapBrushColorsPicker", "pipetteBrushColorPicker", "sampleImageColorsGrid")
      styleWindowControls("ClrPick", hPick)
      CP := ClrPick_State()
      For i, hwnd in [hPick, CP.hWheel, CP.hBar, CP.hSld[1], CP.hSld[2], CP.hSld[3], CP.hSld[4]]
@@ -61665,6 +61665,82 @@ brushColorPickerClosed() {
   thisWin := (panelWinCollapsed=1) ? PVhwnd : hSetWinGui
   WinActivate, ahk_id %thisWin%
   GuiUpdateFocusedSliders()
+}
+
+sampleImageColorsGrid() {
+  whichBitmap := useGdiBitmap()
+  trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
+  If (!imgW || !imgH)
+  {
+     msgBeepTimer("ERROR: No image available to sample colours from")
+     Return
+  }
+
+  isLarge := viewportQPVimage.imgHandle ? 1 : 0
+  ; only powers of two: the DLL halves the rect again and again, leaving out odd rows and columns
+  boxW := 8
+  While, (boxW*1.5<min(imgW, imgH)/32)
+     boxW := boxW*2
+
+  boxH := boxW
+  While, (boxW>imgW)
+     boxW := boxW//2
+  While, (boxH>imgH)
+     boxH := boxH//2
+
+  clrs := ""
+  Loop, 64
+  {
+     kX := Mod(A_Index - 1, 8)
+     kY := (A_Index - 1)//8
+     If (FlipImgH=1)
+        kX := 7 - kX
+     If (FlipImgV=1)
+        kY := 7 - kY
+
+     x := clampInRange(Round(imgW * (kX + 0.5)/8 - boxW/2), 0, imgW - boxW)
+     y := clampInRange(Round(imgH * (kY + 0.5)/8 - boxH/2), 0, imgH - boxH)
+     If (isLarge=1)
+     {
+        miniW := min(boxW, 64)
+        miniH := min(boxH, 64)
+        miniBMP := viewportQPVimage.ImageGetResizedRect(x, y, boxW, boxH, miniW, miniH, 0)
+        clr := getAverageColorBMPrect(miniBMP, 0, 0, miniW, miniH)
+        trGdip_DisposeImage(miniBMP, 1)
+     } Else
+        clr := getAverageColorBMPrect(whichBitmap, x, y, boxW, boxH)
+
+     If (clr="")
+     {
+        msgBeepTimer("ERROR: Failed to sample the colours of the current image")
+        Return
+     }
+     clrs .= clr " "
+  }
+
+  Return Trim(clrs)
+}
+
+getAverageColorBMPrect(pBitmap, x, y, w, h) {
+  onePixel := OpenCV_GdipResizeBitmap(A_ThisFunc, pBitmap, 1, 1, x, y, w, h, 3) ; cv::INTER_AREA
+  If !validBMP(onePixel)
+     Return
+
+  clr := Gdip_GetPixel(onePixel, 0, 0)
+  trGdip_DisposeImage(onePixel, 1)
+  If !(clr >> 24)
+  {
+     ; entirely transparent: the average of the colours stored under the transparency
+     If trGdip_LockBits(pBitmap, x, y, w, h, stride, iScan, iData, 1) ; ImageLockModeRead
+        Return
+
+     VarSetCapacity(bgra, 4, 0)
+     DllCall("qpvmain.dll\openCVresizeBitmapExtended", "UPtr", iScan, "UPtr", &bgra, "Int", w, "Int", h, "Int", stride, "Int", 0, "Int", 0, "Int", w, "Int", h, "Int", 1, "Int", 1, "Int", 4, "Int", 32, "Int", 3) ; cv::INTER_AREA
+     Gdip_UnlockBits(pBitmap, iData)
+     clr := NumGet(bgra, 0, "UInt")
+  }
+
+  Return Format("{:06X}", clr & 0xFFFFFF)
 }
 
 getCustomColorsFromImage(whichBitmap) {
