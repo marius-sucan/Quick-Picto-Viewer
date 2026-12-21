@@ -28983,14 +28983,23 @@ getUIbuttonsPalette() {
 }
 
 getUIbuttonsPaletteBuffer(ByRef palette) {
-   p := getUIbuttonsPalette()
-   VarSetCapacity(palette, p.Length() * 16, 0)
-   For i, s in p
+; palette receives the address of the current theme's buffer; each theme's buffer is filled once per session
+   Static darkBuf, whiteBuf, darkStates := 0, whiteStates := 0
+   theme := (uiUseDarkMode=1) ? "dark" : "white"
+   If !%theme%States
    {
-      For j, v in s
-         NumPut(v, palette, (i - 1)*16 + (j - 1)*4, "UInt")
+      p := getUIbuttonsPalette()
+      VarSetCapacity(%theme%Buf, p.Length() * 16, 0)
+      For i, s in p
+      {
+         For j, v in s
+            NumPut(v, %theme%Buf, (i - 1)*16 + (j - 1)*4, "UInt")
+      }
+      %theme%States := p.Length()
    }
-   Return p.Length()
+
+   palette := &%theme%Buf
+   Return %theme%States
 }
 
 SetImgButtonStyle(hwnd, newLabel:="") {
@@ -29003,7 +29012,7 @@ SetImgButtonStyle(hwnd, newLabel:="") {
    If !isImage
       newLabel := Trim(newLabel, A_Space)
 
-   Return DllCall("qpvmain.dll\qpvButtonStyle", "UPtr", hwnd, "UPtr", &palette, "Int", n, "WStr", newLabel, "Int", isImage)
+   Return DllCall("qpvmain.dll\qpvButtonStyle", "UPtr", hwnd, "UPtr", palette, "Int", n, "WStr", newLabel, "Int", isImage)
 }
 
 repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:="") {
@@ -29100,7 +29109,7 @@ repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:=
        If qpvMainDll
        {
           n := getUIbuttonsPaletteBuffer(palette)
-          DllCall("qpvmain.dll\qpvButtonControls", "UPtr", hwndGUI, "UPtr", &palette, "Int", n)
+          DllCall("qpvmain.dll\qpvButtonControls", "UPtr", hwndGUI, "UPtr", palette, "Int", n)
        }
     }
 
