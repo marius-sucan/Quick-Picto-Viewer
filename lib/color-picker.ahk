@@ -9,13 +9,14 @@
 ;      an INI file, with their opacity). The "Others" button fills the grid with another list
 ;      (see ClrPick_ColorLists), or with colors sampled by the script from its current image.
 ;      The tall button between it and the lightness bar collapses it.
-;    - color wheel (hue = angle, saturation = distance from the centre) + lightness bar.
+;    - color wheel (hue = angle, saturation = distance from the centre), lightness bar at its
+;      right and saturation bar below it.
 ;      The square in the wheel's bottom-left corner shows the current color over a
 ;      checkerboard, so the opacity is visible too. The other color of a pair can peek out
 ;      from behind it; a click on either square swaps them. The button in the top-right
 ;      corner picks a color from the viewport.
 ;    - four sliders, in RGBA or HSLA order (the last one is the opacity), and a hex
-;      field. The wide button below the wheel collapses this part.
+;      field. The wide button below the saturation bar collapses this part.
 ;
 ;  Every change is reported at once to a callback. The window stays open until the user
 ;  closes it (Esc or the title bar X) or the script calls ClrPick_Close().
@@ -91,10 +92,10 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.palCtl := [], CP.botCtl := []                       ; control groups for ClrPick_Layout
 
     ; ---- palette (collapsible) -----------------------------------------------------
-    hTogP := GuiAddButton("x185 y4 w16 h276 gClrPick_OnToggle", "•", "Toggle colour palettes",, "ClrPick")
+    hTogP := GuiAddButton("x185 y4 w16 h297 gClrPick_OnToggle", "•", "Toggle colour palettes",, "ClrPick")
     Gui, ClrPick:Add, Text, x207 y6 w93 h16 hwndhLblWeb        ; name of the list in the grid
     Gui, ClrPick:Add, Button, x304 y4 w48 h18 hwndhOth gClrPick_OnOthers, &Others
-    Gui, ClrPick:Add, Text, x207 y139 w93 h16 hwndhLblCust, Custom colours
+    Gui, ClrPick:Add, Text, x207 y156 w93 h16 hwndhLblCust, Custom colours
     CP.hTogP := hTogP + 0, CP.hLblWeb := hLblWeb + 0
     CP.palCtl.Push(hLblWeb, hOth, hLblCust)
 
@@ -102,7 +103,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.sw := {}, CP.hWeb := [], CP.hCust := [], CP.cust := [], CP.webIdx := {}
     CP.webSel := 0, CP.custSel := 0
     Loop 64 {                                              ; colored by ClrPick_SetList, shown by ClrPick_ShowGrid
-        Gui, ClrPick:Add, Text, x207 y23 w19 h14 +Border hwndhSw gClrPick_OnSwatch
+        Gui, ClrPick:Add, Text, x207 y23 w19 h16 +Border hwndhSw gClrPick_OnSwatch
         CP.hWeb[A_Index] := hSw + 0
         ClrPick_NewSwatch(hSw, "web", A_Index, "")
     }
@@ -112,37 +113,38 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
         CP.cust[A_Index] := ClrPick_Parse(v, alpha, false)
         if (CP.cust[A_Index] = "" && !firstFree)
             firstFree := A_Index
-        Gui, ClrPick:Add, Text, x207 y157 w19 h14 +Border hwndhSw gClrPick_OnSwatch
+        Gui, ClrPick:Add, Text, x207 y174 w19 h16 +Border hwndhSw gClrPick_OnSwatch
         CP.hCust[A_Index] := hSw + 0, CP.palCtl.Push(hSw)
         ClrPick_NewSwatch(hSw, "cust", A_Index, CP.cust[A_Index], (alpha = "") ? 255 : alpha)  ; RRGGBB = opaque
     }
     xr := ClrPick_SwatchGrid(CP.hWeb)
     CP.palR := Round(xr * 96 / A_ScreenDPI)
-    Gui, ClrPick:Add, Button, x304 y137 w48 h18 hwndhSet gClrPick_OnSetCustom, &Set
+    Gui, ClrPick:Add, Button, x304 y154 w48 h18 hwndhSet gClrPick_OnSetCustom, &Set
     CP.palCtl.Push(hSet)
     for i, hBtn in [hOth, hSet] {                          ; both end exactly at the grid's right edge
         ClrPick_ClientSize(hBtn, w, h), ClrPick_ClientPos(CP.hGui, hBtn, x, y)
         DllCall("SetWindowPos", "Ptr", hBtn, "Ptr", 0, "Int", xr - w, "Int", y, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
     }
 
-    ; ---- wheel and lightness bar: Picture controls that show a GDI bitmap ----------
-    ; (the wheel at y2 instead of the usual 4: its bitmap has an empty edge, for the marker ring;
-    ;  the bar goes from the top of the pipette button to the bottom of the color squares)
+    ; ---- wheel, lightness and saturation bars: Picture controls that show a GDI bitmap ----
+    ; (the wheel at y2 instead of the usual 4: its bitmap has an empty edge, for the dot;
+    ;  the lightness bar goes from the top of the pipette button to the bottom of the color squares)
     if (CP.onPip) {                                        ; created first = above the wheel
         hPip := GuiAddPickerColor("x134 y4 w26 h26 gClrPick_OnPipette", "", "ClrPick")
         CP.hPip := hPip + 0
     }
     Gui, ClrPick:Add, Picture, x4 y2 w160 h160 0xE +0x4000000 hwndhWheel    ; WS_CLIPSIBLINGS
     Gui, ClrPick:Add, Picture, x164 y4 w15 h158 0xE hwndhBar
-    hTogB := GuiAddButton("x4 y168 w175 h16 gClrPick_OnToggle", "•", "Toggle sliders and hex code",, "ClrPick")
+    Gui, ClrPick:Add, Picture, x4 y168 w175 h15 0xE hwndhSat
+    hTogB := GuiAddButton("x4 y189 w175 h16 gClrPick_OnToggle", "•", "Toggle sliders and hex code",, "ClrPick")
     ClrPick_ClientPos(CP.hGui, hTogB, x, y), ClrPick_ClientSize(hTogB, w, h)
     ClrPick_SwatchGrid(CP.hCust, y + h)                    ; the palette ends level with this button
     for i, hSw in CP.hCust                                 ; final size known: redo the checkerboards
         ClrPick_SwatchBrush(hSw)
-    CP.hWheel := hWheel + 0, CP.hBar := hBar + 0, CP.hTogB := hTogB + 0
+    CP.hWheel := hWheel + 0, CP.hBar := hBar + 0, CP.hSat := hSat + 0, CP.hTogB := hTogB + 0
 
     ; ---- mode, hex field, sliders (collapsible) -------------------------------------
-    Gui, ClrPick:Add, Checkbox, x4 y188 w70 h22 hwndhHSL gClrPick_OnMode, &HSLA
+    Gui, ClrPick:Add, Checkbox, x4 y209 w70 h22 hwndhHSL gClrPick_OnMode, &HSLA
     Gui, ClrPick:Add, Text, x81 yp +0x200 hp hwndhLblHex, HEX:
     Gui, ClrPick:Add, Edit, x107 yp w72 hp +0x200 Center Uppercase Limit10 hwndhHex
     CP.hHSL := hHSL + 0, CP.hHex := hHex + 0
@@ -150,7 +152,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.hSld := []
     Loop 4 {                                               ; 1-3: R G B or H S L (see ClrPick_SetMode), 4: opacity
         ClrPick_SliderVal(A_Index, 255)
-        pos := (A_Index = 1) ? "x4 y217 w175 hp" : "xp y+1 wp hp"
+        pos := (A_Index = 1) ? "x4 y238 w175 hp" : "xp y+1 wp hp"
         hSld := GuiAddSlider("ClrPickSlider" A_Index, (A_Index = 4) ? CP.minA : 0, 255, 255, "Alpha", "ClrPick_OnSlider", 1, pos, 0, 1, "ClrPick", 15)
         CP.hSld[A_Index] := hSld + 0
         CP.botCtl.Push(hSld)
@@ -168,11 +170,9 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     sc := A_ScreenDPI / 96
     CP.hbrBg := Gdi_CreateSolidBrush(ClrPick_BGR(CP.bk))
     ClrPick_ClientSize(CP.hWheel, w, h)
-    CP.mk := Round(8 * sc)                                 ; marker ring: radius,
-    CP.mkW := Round(sc), CP.mkE := Round(sc)               ;   its white line is 2 x mkW + 1 wide, black edges mkE
     CP.pvCell := Round(5 * sc), CP.pvSize := 5 * CP.pvCell + 2     ; color squares: 5 x 5 checks + frame
     CP.pvOff := Round(9 * sc)                              ; how far the one behind sticks out
-    pad := CP.mk + CP.mkW + CP.mkE + 2                     ; room for the ring when it sits on the rim
+    pad := Floor(12 * sc)                                  ; room for the dot when it sits on the rim
     CP.wW := w, CP.wH := h, CP.wCX := w / 2, CP.wCY := h / 2
     CP.wR := (w < h ? w : h) / 2 - pad, CP.wKey := ""
     CP.hbmWheel  := ClrPick_MakeWheel(w, h, CP.wR, CP.hbrBg, CP.bk)
@@ -180,11 +180,16 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     ClrPick_ClientSize(CP.hBar, w, h)
     CP.bW := w, CP.bH := h, CP.barKey := ""
     CP.bTop := w / 2, CP.bBot := h - w / 2                 ; the dot's centre at 100 % and at 0 % lightness
-    CP.bE := Floor(sc)                                     ; its black edges
-    CP.bDot := w / 2 - 1 - CP.bE                           ; its radius
+    CP.mkW := Round(sc), CP.mkE := Floor(sc)               ; every dot: white ring 2 x mkW wide, black edges mkE,
+    CP.mk := w / 2 - 1 - CP.mkE                            ;   radius
     CP.hbmBar := ClrPick_MakeBitmap(w, h)
+    ClrPick_ClientSize(CP.hSat, w, h)
+    CP.satW := w, CP.satH := h, CP.satKey := ""
+    CP.satLo := h / 2, CP.satHi := w - h / 2               ; the dot's centre at 0 % and at 100 % saturation
+    CP.hbmSat := ClrPick_MakeBitmap(w, h)
     DllCall("SendMessage", "Ptr", CP.hWheel, "UInt", 0x172, "Ptr", 0, "Ptr", CP.hbmWheelD, "Ptr")  ; STM_SETIMAGE
     DllCall("SendMessage", "Ptr", CP.hBar,   "UInt", 0x172, "Ptr", 0, "Ptr", CP.hbmBar,    "Ptr")
+    DllCall("SendMessage", "Ptr", CP.hSat,   "UInt", 0x172, "Ptr", 0, "Ptr", CP.hbmSat,    "Ptr")
 
     ; ---- message monitors (function objects, so the host script's own monitors stay) --
     CP.mon := [[0x138, Func("ClrPick_OnCtlColor")]        ; WM_CTLCOLORSTATIC
@@ -301,7 +306,7 @@ ClrPick_Close(byUser := false) {
     for hSw, sw in CP.sw
         Gdi_DeleteObject(sw.brush)
     Gdi_DeleteObject(CP.hbmWheel), Gdi_DeleteObject(CP.hbmWheelD)
-    Gdi_DeleteObject(CP.hbmBar), Gdi_DeleteObject(CP.hbrBg)
+    Gdi_DeleteObject(CP.hbmBar), Gdi_DeleteObject(CP.hbmSat), Gdi_DeleteObject(CP.hbrBg)
     if (byUser && CP.onClose)
         CP.onClose.Call()
 }
@@ -530,6 +535,7 @@ ClrPick_Apply(src := "") {
 
     ClrPick_DrawWheel()
     ClrPick_DrawBar()
+    ClrPick_DrawSat()
 
     idx := CP.webIdx.HasKey(rgb) ? CP.webIdx[rgb] : 0     ; frame the matching color in the grid
     if (idx != CP.webSel) {
@@ -578,7 +584,7 @@ ClrPick_Layout() {
         GuiControl, % "ClrPick:" (CP.showBot ? "Show" : "Hide"), %hCtrl%
 
     w := (CP.showPal ? CP.palR : 201) + 4                  ; same units as the Gui, Add lines
-    h := (CP.showBot ? CP.botY : 184) + 4
+    h := (CP.showBot ? CP.botY : 205) + 4
     hTog := h - 8
     GuiControl, ClrPick:MoveDraw, % CP.hTogP, h%hTog%
     Gui, ClrPick:Show, % (CP.shown ? "" : "Hide ") "w" w " h" h
@@ -684,13 +690,19 @@ ClrPick_OnCommand(wParam, lParam, msg, hwnd) {
     }
 }
 
-; The Apps key opens the script's menu when it goes down; its release would open the hex
-; field's own menu.
+; The Apps key opens the script's menu when it goes down; its release must not open another
+; one. In the hex field it opens the field's own menu instead.
 ClrPick_OnAppsKeyUp(wParam, lParam, msg, hwnd) {
     local
     isKey := (msg = 0x7B) ? ((lParam & 0xFFFFFFFF) = 0xFFFFFFFF) : (wParam = 0x5D)     ; -1 = from the keyboard; VK_APPS
-    if (isKey && ClrPick_IsActive())
+    if (isKey && ClrPick_IsActive() && !ClrPick_InHexField())
         return 0
+}
+
+ClrPick_InHexField() {
+    local
+    CP := ClrPick_State()
+    return (IsObject(CP) && DllCall("GetFocus", "Ptr") = CP.hHex) ? 1 : 0
 }
 
 ClrPick_HexChanged() {
@@ -810,7 +822,7 @@ ClrPick_OnEnter(p*) {
     CP := ClrPick_State()
     if !(IsObject(CP) && CP.ready)
         return
-    if (DllCall("GetFocus", "Ptr") = CP.hHex && ClrPick_TakeHex(true))   ; Enter pressed in the hex field
+    if (ClrPick_InHexField() && ClrPick_TakeHex(true))   ; Enter pressed in the hex field
         ClrPick_Apply()
 }
 
@@ -843,7 +855,7 @@ ClrPick_SwatchGrid(hSws, bottom := "") {
     local
     CP := ClrPick_State()
     ClrPick_ClientPos(CP.hGui, hSws[1], x, y)
-    nx := Round(18 * A_ScreenDPI / 96), ny := Round(13 * A_ScreenDPI / 96)     ; from one swatch to the next
+    nx := Round(18 * A_ScreenDPI / 96), ny := Round(15 * A_ScreenDPI / 96)     ; from one swatch to the next
     if (bottom != "")
         y := bottom - (hSws.Length() // 8) * ny - 1
     for i, hSw in hSws
@@ -920,7 +932,7 @@ ClrPick_OnCtlColor(wParam, lParam, msg, hwnd) {
 }
 
 ; ======================================================================================
-;  Mouse on the wheel, on the color squares and on the lightness bar
+;  Mouse on the wheel, on the color squares and on the two bars
 ;  (Picture controls without a g-label are transparent to the mouse, so the clicks
 ;   arrive at the picker window itself.)
 ; ======================================================================================
@@ -938,19 +950,26 @@ ClrPick_OnLButtonDown(wParam, lParam, msg, hwnd) {
         fn := CP.onSwap
         SetTimer, % fn, -1
         return 0
-    } else if ClrPick_OnDisc(px - rc.x1, py - rc.y1) {
+    } else if ClrPick_OnDisc(px - rc.x1, py - rc.y1)
         CP.drag := 1
-        if (CP.l < 0.01 || CP.l > 0.99)                    ; black/white: the wheel would
-            CP.l := 0.5                                    ; otherwise seem to do nothing
-    } else {
-        rc := Gdi_GetWindowRect(CP.hBar, w, h, 0)
-        if (px < rc.x1 || px >= rc.x2 || py < rc.y1 || py >= rc.y2)
-            return
+    else if ClrPick_OnBar(CP.hBar, px, py)
         CP.drag := 2
-    }
+    else if ClrPick_OnBar(CP.hSat, px, py)
+        CP.drag := 3
+    else
+        return
+    if (CP.drag != 2 && (CP.l < 0.01 || CP.l > 0.99))      ; black/white: the wheel and the saturation
+        CP.l := 0.5                                        ; bar would otherwise seem to do nothing
     DllCall("SetCapture", "Ptr", CP.hGui)
     ClrPick_DragTo()
     return 0
+}
+
+; Is this point of the screen on that bar?
+ClrPick_OnBar(hBar, x, y) {
+    local
+    rc := Gdi_GetWindowRect(hBar, w, h, 0)
+    return (x >= rc.x1 && x < rc.x2 && y >= rc.y1 && y < rc.y2)
 }
 
 ; Is this point of the wheel's bitmap on the wheel itself?
@@ -1039,6 +1058,10 @@ ClrPick_DragTo() {
             h := DllCall("msvcrt\atan2", "Double", -dy, "Double", dx, "CDecl Double") * 57.29577951308232
             ClrPick_SetHSL(h < 0 ? h + 360 : h, d > CP.wR ? 1 : d / CP.wR, CP.l)
         }
+    } else if (CP.drag = 3) {
+        rc := Gdi_GetWindowRect(CP.hSat, rw, rh, 0)
+        s := (NumGet(pt, 0, "Int") - rc.x1 - CP.satLo) / (CP.satHi - CP.satLo)
+        ClrPick_SetHSL(CP.h, s < 0 ? 0 : s > 1 ? 1 : s, CP.l)
     } else {
         rc := Gdi_GetWindowRect(CP.hBar, rw, rh, 0)
         l := 1 - (NumGet(pt, 4, "Int") - rc.y1 - CP.bTop) / (CP.bBot - CP.bTop)
@@ -1151,12 +1174,13 @@ ClrPick_WheelSpan(hdc, xa, xb, y, cx, cy, r, bg) {
 }
 
 ; Copy the wheel into the bitmap the Picture control shows, then add the color squares in
-; the bottom-left corner and the marker ring: a white circle with a black edge on both sides.
+; the bottom-left corner and the dot.
 ClrPick_DrawWheel() {
     local
     CP := ClrPick_State()
     rad := CP.h * 0.0174532925199433
-    x := Round(CP.wCX + CP.s * CP.wR * Cos(rad)), y := Round(CP.wCY - CP.s * CP.wR * Sin(rad))
+    f := Mod(CP.mk, 1)                                     ; 0.5 for a dot of an odd size
+    x := Round(CP.wCX + CP.s * CP.wR * Cos(rad) - f) + f, y := Round(CP.wCY - CP.s * CP.wR * Sin(rad) - f) + f
     key := x "|" y "|" CP.rgb "|" Round(CP.a * 255) "|" CP.rgb2 "|" Round(CP.a2 * 255)
     if (key == CP.wKey)
         return
@@ -1171,10 +1195,7 @@ ClrPick_DrawWheel() {
     if (o)
         ClrPick_ColorSquare(hdcD, o, CP.wH - n, CP.rgb2, CP.a2)
     ClrPick_ColorSquare(hdcD, 0, CP.wH - n - o, CP.rgb, CP.a)
-
-    ro := CP.mk + CP.mkW, ri := CP.mk - CP.mkW - 1         ; the marker ring
-    ClrPick_Ring(hdcD, x, y, ro + CP.mkE, ri - CP.mkE, Gdi_GetStockObject(4))  ; BLACK_BRUSH
-    ClrPick_Ring(hdcD, x, y, ro, ri, Gdi_GetStockObject(0))                    ; WHITE_BRUSH
+    ClrPick_Dot(hdcD, x, y)
     Gdi_SelectObject(hdcS, obS), Gdi_SelectObject(hdcD, obD)
     Gdi_DeleteDC(hdcS), Gdi_DeleteDC(hdcD)
     Gdi_RedrawWindow(CP.hWheel, 0x101)                     ; INVALIDATE | UPDATENOW
@@ -1200,6 +1221,15 @@ ClrPick_ColorSquare(hdc, x, y, rgb, a) {
     Gdi_DeleteObject(hbr)
 }
 
+; The dot of the wheel and of the bars: a white ring with a black edge on both sides.
+ClrPick_Dot(hdc, x, y) {
+    local
+    CP := ClrPick_State()
+    ro := CP.mk - CP.mkE, ri := ro - 2 * CP.mkW
+    ClrPick_Ring(hdc, x, y, CP.mk, ri - CP.mkE, Gdi_GetStockObject(4))       ; BLACK_BRUSH
+    ClrPick_Ring(hdc, x, y, ro, ri, Gdi_GetStockObject(0))                   ; WHITE_BRUSH
+}
+
 ; Fill the ring between the circles of radius ri (kept clear) and ro around x, y.
 ; Regions give a clean solid ring; wide GDI pens leave ragged circles.
 ClrPick_Ring(hdc, x, y, ro, ri, hbr) {
@@ -1211,8 +1241,8 @@ ClrPick_Ring(hdc, x, y, ro, ri, hbr) {
     Gdi_DeleteObject(hOut), Gdi_DeleteObject(hIn)
 }
 
-; Lightness bar: white -> the current hue/saturation at 50 % -> black, with a ring as its
-; dot. The ends are plain white and black, so the dot stays inside and shows its exact shade.
+; Lightness bar: white -> the current hue/saturation at 50 % -> black. The ends are plain
+; white and black, so the dot stays inside and shows its exact shade.
 ClrPick_DrawBar() {
     local
     CP := ClrPick_State()
@@ -1234,12 +1264,35 @@ ClrPick_DrawBar() {
     NumPut(0, mesh, 0, "UInt"), NumPut(1, mesh, 4, "UInt"), NumPut(2, mesh, 8, "UInt"), NumPut(3, mesh, 12, "UInt")
     Gdi_GradientFill(hdc, &vtx, 4, &mesh, 2, 1)  ; GRADIENT_FILL_RECT_V
 
-    y  := CP.bTop + Round((1 - CP.l) * (CP.bBot - CP.bTop))
-    ro := CP.bDot - CP.bE, ri := ro - 2 * CP.mkW
-    ClrPick_Ring(hdc, w / 2, y, CP.bDot, ri - CP.bE, Gdi_GetStockObject(4)) ; BLACK_BRUSH
-    ClrPick_Ring(hdc, w / 2, y, ro, ri, Gdi_GetStockObject(0))               ; WHITE_BRUSH
+    ClrPick_Dot(hdc, w / 2, CP.bTop + Round((1 - CP.l) * (CP.bBot - CP.bTop)))
     Gdi_SelectObject(hdc, ob), Gdi_DeleteDC(hdc)
     Gdi_RedrawWindow(CP.hBar, 0x101)                       ; INVALIDATE | UPDATENOW
+}
+
+; Saturation bar: grey -> the current hue, both at 50 % lightness.
+ClrPick_DrawSat() {
+    local
+    CP := ClrPick_State()
+    key := Round(CP.h, 2) "|" Round(CP.s, 4)
+    if (key == CP.satKey)
+        return
+    CP.satKey := key
+    w := CP.satW, h := CP.satH, rgb := ClrPick_HSL2RGB(CP.h, 1, 0.5)
+    hdc := Gdi_CreateCompatibleDC()
+    ob  := Gdi_SelectObject(hdc, CP.hbmSat)
+    ClrPick_FillRect(hdc, 0, 0, w, h, Gdi_GetStockObject(2))                 ; GRAY_BRUSH frame and left end
+    hbr := Gdi_CreateSolidBrush(ClrPick_BGR(rgb))
+    ClrPick_FillRect(hdc, w - h, 1, w - 1, h - 1, hbr)
+    Gdi_DeleteObject(hbr)
+
+    VarSetCapacity(vtx, 32, 0), VarSetCapacity(mesh, 8, 0)
+    ClrPick_Vertex(vtx, 0, Floor(CP.satLo), 1, 0x808080), ClrPick_Vertex(vtx, 1, Ceil(CP.satHi), h - 1, rgb)
+    NumPut(1, mesh, 4, "UInt")
+    Gdi_GradientFill(hdc, &vtx, 2, &mesh, 1, 0)  ; GRADIENT_FILL_RECT_H
+
+    ClrPick_Dot(hdc, CP.satLo + Round(CP.s * (CP.satHi - CP.satLo)), h / 2)
+    Gdi_SelectObject(hdc, ob), Gdi_DeleteDC(hdc)
+    Gdi_RedrawWindow(CP.hSat, 0x101)                       ; INVALIDATE | UPDATENOW
 }
 
 ; ======================================================================================

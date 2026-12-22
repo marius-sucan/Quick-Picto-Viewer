@@ -669,8 +669,10 @@ decideBlockKbdKeys(Az, givenKey) {
    } Else If (givenKey="AppsKey") || (givenKey="Enter" && (A_TickCount - lastOtherWinClose>300))
    {
       If (pickerActive && givenKey="AppsKey")
-         invokePrefsPanelsContextMenu("picker")
-      Else If (imgEditPanelOpened=1 || AnyWindowOpen>0) && (Az=hSetWinGui)
+      {
+         If !ClrPick_InHexField()
+            invokePrefsPanelsContextMenu("picker")
+      } Else If (imgEditPanelOpened=1 || AnyWindowOpen>0) && (Az=hSetWinGui)
          blockKey := externalinvokedSettingsContextMenu(givenKey, 1)
    }
    Return blockKey
