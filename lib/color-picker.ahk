@@ -103,27 +103,29 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.sw := {}, CP.hWeb := [], CP.hCust := [], CP.cust := [], CP.webIdx := {}
     CP.webSel := 0, CP.custSel := 0
     Loop 64 {                                              ; colored by ClrPick_SetList, shown by ClrPick_ShowGrid
-        Gui, ClrPick:Add, Text, x207 y23 w19 h16 +Border hwndhSw gClrPick_OnSwatch
+        Gui, ClrPick:Add, Text, x207 y23 w19 h16 +Border hwndhSw gClrPick_OnSwatch, Color item: %A_Index%
         CP.hWeb[A_Index] := hSw + 0
         ClrPick_NewSwatch(hSw, "web", A_Index, "")
     }
+
     firstFree := 0
     Loop 16 {
         IniRead, v, % CP.ini, ColorPicker, Custom%A_Index%, %A_Space%
         CP.cust[A_Index] := ClrPick_Parse(v, alpha, false)
         if (CP.cust[A_Index] = "" && !firstFree)
             firstFree := A_Index
-        Gui, ClrPick:Add, Text, x207 y174 w19 h16 +Border hwndhSw gClrPick_OnSwatch
+        Gui, ClrPick:Add, Text, x207 y174 w19 h16 +Border hwndhSw gClrPick_OnSwatch, Custom color: %A_Index%
         CP.hCust[A_Index] := hSw + 0, CP.palCtl.Push(hSw)
         ClrPick_NewSwatch(hSw, "cust", A_Index, CP.cust[A_Index], (alpha = "") ? 255 : alpha)  ; RRGGBB = opaque
     }
+
     xr := ClrPick_SwatchGrid(CP.hWeb)
     CP.palR := Round(xr * 96 / A_ScreenDPI)
     Gui, ClrPick:Add, Button, x304 y154 w48 h18 hwndhSet gClrPick_OnSetCustom, &Set
     CP.palCtl.Push(hSet)
     for i, hBtn in [hOth, hSet] {                          ; both end exactly at the grid's right edge
         ClrPick_ClientSize(hBtn, w, h), ClrPick_ClientPos(CP.hGui, hBtn, x, y)
-        DllCall("SetWindowPos", "Ptr", hBtn, "Ptr", 0, "Int", xr - w, "Int", y, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
+        DllCall("SetWindowPos", "UPtr", hBtn, "UPtr", 0, "Int", xr - w, "Int", y, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
     }
 
     ; ---- wheel, lightness and saturation bars: Picture controls that show a GDI bitmap ----
@@ -187,9 +189,9 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.satW := w, CP.satH := h, CP.satKey := ""
     CP.satLo := h / 2, CP.satHi := w - h / 2               ; the dot's centre at 0 % and at 100 % saturation
     CP.hbmSat := ClrPick_MakeBitmap(w, h)
-    DllCall("SendMessage", "Ptr", CP.hWheel, "UInt", 0x172, "Ptr", 0, "Ptr", CP.hbmWheelD, "Ptr")  ; STM_SETIMAGE
-    DllCall("SendMessage", "Ptr", CP.hBar,   "UInt", 0x172, "Ptr", 0, "Ptr", CP.hbmBar,    "Ptr")
-    DllCall("SendMessage", "Ptr", CP.hSat,   "UInt", 0x172, "Ptr", 0, "Ptr", CP.hbmSat,    "Ptr")
+    DllCall("SendMessage", "UPtr", CP.hWheel, "UInt", 0x172, "UPtr", 0, "UPtr", CP.hbmWheelD, "UPtr")  ; STM_SETIMAGE
+    DllCall("SendMessage", "UPtr", CP.hBar,   "UInt", 0x172, "UPtr", 0, "UPtr", CP.hbmBar,    "UPtr")
+    DllCall("SendMessage", "UPtr", CP.hSat,   "UInt", 0x172, "UPtr", 0, "UPtr", CP.hbmSat,    "UPtr")
 
     ; ---- message monitors (function objects, so the host script's own monitors stay) --
     CP.mon := [[0x138, Func("ClrPick_OnCtlColor")]        ; WM_CTLCOLORSTATIC
@@ -224,7 +226,7 @@ ClrPick_SetColor(Color, Alpha, Title := "", Color2 := "", Alpha2 := 255) {
         return
     if (Title != "" && Title != CP.title) {
         CP.title := Title
-        DllCall("SetWindowText", "Ptr", CP.hGui, "Str", Title)
+        DllCall("SetWindowText", "UPtr", CP.hGui, "Str", Title)
     }
     CP.rgb2 := ClrPick_Parse(Color2, unused), CP.a2 := Alpha2 / 255
     rgb := ClrPick_Parse(Color, unused)
@@ -270,15 +272,15 @@ ClrPick_Place(hNear) {
         VarSetCapacity(rc, 16, 0)                                                     ; the part of the title bar to grab
         NumPut(last.x1 + 30, rc, 0, "Int"), NumPut(last.y1, rc, 4, "Int")
         NumPut(last.x2 - 30, rc, 8, "Int"), NumPut(last.y1 + 20, rc, 12, "Int")
-        if DllCall("MonitorFromRect", "Ptr", &rc, "UInt", 0, "Ptr") {                 ; MONITOR_DEFAULTTONULL
-            DllCall("SetWindowPos", "Ptr", CP.hGui, "Ptr", 0, "Int", last.x1, "Int", last.y1, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
+        if DllCall("MonitorFromRect", "UPtr", &rc, "UInt", 0, "UPtr") {                 ; MONITOR_DEFAULTTONULL
+            DllCall("SetWindowPos", "UPtr", CP.hGui, "UPtr", 0, "Int", last.x1, "Int", last.y1, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
             return
         }
     }
     rcN := Gdi_GetWindowRect(hNear, wN, hN, 0), Gdi_GetWindowRect(CP.hGui, w, h, 0)   ; 0 = as SetWindowPos wants it
     VarSetCapacity(mi, 40, 0), NumPut(40, mi, 0, "UInt")
-    hMon := DllCall("MonitorFromWindow", "Ptr", hNear, "UInt", 2, "Ptr")              ; MONITOR_DEFAULTTONEAREST
-    if (!wN || !w || !DllCall("GetMonitorInfo", "Ptr", hMon, "Ptr", &mi))
+    hMon := DllCall("MonitorFromWindow", "UPtr", hNear, "UInt", 2, "UPtr")              ; MONITOR_DEFAULTTONEAREST
+    if (!wN || !w || !DllCall("GetMonitorInfo", "UPtr", hMon, "UPtr", &mi))
         return
     mL := NumGet(mi, 20, "Int"), mT := NumGet(mi, 24, "Int")                          ; rcWork
     mR := NumGet(mi, 28, "Int"), mB := NumGet(mi, 32, "Int")
@@ -287,7 +289,7 @@ ClrPick_Place(hNear) {
         x := mR - w
     y := (rcN.y1 + h > mB) ? mB - h : rcN.y1
     y := (y < mT) ? mT : y
-    DllCall("SetWindowPos", "Ptr", CP.hGui, "Ptr", 0, "Int", x, "Int", y, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
+    DllCall("SetWindowPos", "UPtr", CP.hGui, "UPtr", 0, "Int", x, "Int", y, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
 }
 
 ClrPick_Close(byUser := false) {
@@ -702,7 +704,7 @@ ClrPick_OnAppsKeyUp(wParam, lParam, msg, hwnd) {
 ClrPick_InHexField() {
     local
     CP := ClrPick_State()
-    return (IsObject(CP) && DllCall("GetFocus", "Ptr") = CP.hHex) ? 1 : 0
+    return (IsObject(CP) && DllCall("GetFocus", "UPtr") = CP.hHex) ? 1 : 0
 }
 
 ClrPick_HexChanged() {
@@ -859,7 +861,7 @@ ClrPick_SwatchGrid(hSws, bottom := "") {
     if (bottom != "")
         y := bottom - (hSws.Length() // 8) * ny - 1
     for i, hSw in hSws
-        DllCall("SetWindowPos", "Ptr", hSw, "Ptr", 0, "Int", x + Mod(i - 1, 8) * nx, "Int", y + ((i - 1) // 8) * ny, "Int", nx + 1, "Int", ny + 1, "UInt", 0x14)  ; NOZORDER | NOACTIVATE
+        DllCall("SetWindowPos", "UPtr", hSw, "UPtr", 0, "Int", x + Mod(i - 1, 8) * nx, "Int", y + ((i - 1) // 8) * ny, "Int", nx + 1, "Int", ny + 1, "UInt", 0x14)  ; NOZORDER | NOACTIVATE
     return x + 8 * nx + 1
 }
 
@@ -943,7 +945,7 @@ ClrPick_OnLButtonDown(wParam, lParam, msg, hwnd) {
     if (!(IsObject(CP) && CP.ready) || hwnd != CP.hGui)
         return
     VarSetCapacity(pt, 8, 0)
-    DllCall("GetCursorPos", "Ptr", &pt)
+    DllCall("GetCursorPos", "UPtr", &pt)
     px := NumGet(pt, 0, "Int"), py := NumGet(pt, 4, "Int")
     rc := Gdi_GetWindowRect(CP.hWheel, w, h, 0)
     if (CP.onSwap && ClrPick_OnSquares(px - rc.x1, py - rc.y1)) {
@@ -960,7 +962,7 @@ ClrPick_OnLButtonDown(wParam, lParam, msg, hwnd) {
         return
     if (CP.drag != 2 && (CP.l < 0.01 || CP.l > 0.99))      ; black/white: the wheel and the saturation
         CP.l := 0.5                                        ; bar would otherwise seem to do nothing
-    DllCall("SetCapture", "Ptr", CP.hGui)
+    DllCall("SetCapture", "UPtr", CP.hGui)
     ClrPick_DragTo()
     return 0
 }
@@ -989,7 +991,7 @@ ClrPick_OnEmptyArea(hCtrl) {
     if (hCtrl + 0 != CP.hWheel)
         return false
     VarSetCapacity(pt, 8, 0)
-    DllCall("GetCursorPos", "Ptr", &pt)
+    DllCall("GetCursorPos", "UPtr", &pt)
     rc := Gdi_GetWindowRect(CP.hWheel, w, h, 0)
     x := NumGet(pt, 0, "Int") - rc.x1, y := NumGet(pt, 4, "Int") - rc.y1
     return !(ClrPick_OnDisc(x, y) || ClrPick_OnSquares(x, y))
@@ -1046,7 +1048,7 @@ ClrPick_DragTo() {
     local
     CP := ClrPick_State()
     VarSetCapacity(pt, 8, 0)
-    DllCall("GetCursorPos", "Ptr", &pt)
+    DllCall("GetCursorPos", "UPtr", &pt)
     if (CP.drag = 1) {
         rc := Gdi_GetWindowRect(CP.hWheel, rw, rh, 0)
         dx := NumGet(pt, 0, "Int") - rc.x1 - CP.wCX
@@ -1077,7 +1079,7 @@ ClrPick_DragTo() {
 ClrPick_ClientSize(hwnd, ByRef w, ByRef h) {
     local
     VarSetCapacity(rc, 16, 0)
-    DllCall("GetClientRect", "Ptr", hwnd, "Ptr", &rc)
+    DllCall("GetClientRect", "UPtr", hwnd, "UPtr", &rc)
     w := NumGet(rc, 8, "Int"), h := NumGet(rc, 12, "Int")
 }
 
