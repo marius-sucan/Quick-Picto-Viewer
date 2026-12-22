@@ -99,11 +99,12 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.hTogP := hTogP + 0, CP.hLblWeb := hLblWeb + 0
     CP.palCtl.Push(hLblWeb, hOth, hLblCust)
 
-    ; Swatches are plain Text controls, painted through WM_CTLCOLORSTATIC.
+    ; Swatches are Text controls that show a bitmap (0x20E = SS_BITMAP | SS_CENTERIMAGE); their texts
+    ; are only for screen readers.
     CP.sw := {}, CP.hWeb := [], CP.hCust := [], CP.cust := [], CP.webIdx := {}
     CP.webSel := 0, CP.custSel := 0
     Loop 64 {                                              ; colored by ClrPick_SetList, shown by ClrPick_ShowGrid
-        Gui, ClrPick:Add, Text, x207 y23 w19 h16 +Border hwndhSw gClrPick_OnSwatch, Color item: %A_Index%
+        Gui, ClrPick:Add, Text, x207 y23 w19 h16 +Border +0x20E hwndhSw gClrPick_OnSwatch, Color item: %A_Index%
         CP.hWeb[A_Index] := hSw + 0
         ClrPick_NewSwatch(hSw, "web", A_Index, "")
     }
@@ -114,7 +115,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
         CP.cust[A_Index] := ClrPick_Parse(v, alpha, false)
         if (CP.cust[A_Index] = "" && !firstFree)
             firstFree := A_Index
-        Gui, ClrPick:Add, Text, x207 y174 w19 h16 +Border hwndhSw gClrPick_OnSwatch, Custom color: %A_Index%
+        Gui, ClrPick:Add, Text, x207 y174 w19 h16 +Border +0x20E hwndhSw gClrPick_OnSwatch, Custom color: %A_Index%
         CP.hCust[A_Index] := hSw + 0, CP.palCtl.Push(hSw)
         ClrPick_NewSwatch(hSw, "cust", A_Index, CP.cust[A_Index], (alpha = "") ? 255 : alpha)  ; RRGGBB = opaque
     }
@@ -141,8 +142,8 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     hTogB := GuiAddButton("x4 y189 w175 h16 gClrPick_OnToggle", "•", "Toggle sliders and hex code",, "ClrPick")
     ClrPick_ClientPos(CP.hGui, hTogB, x, y), ClrPick_ClientSize(hTogB, w, h)
     ClrPick_SwatchGrid(CP.hCust, y + h)                    ; the palette ends level with this button
-    for i, hSw in CP.hCust                                 ; final size known: redo the checkerboards
-        ClrPick_SwatchBrush(hSw)
+    for i, hSw in CP.hCust                                 ; final size known
+        ClrPick_DrawSwatch(hSw)
     CP.hWheel := hWheel + 0, CP.hBar := hBar + 0, CP.hSat := hSat + 0, CP.hTogB := hTogB + 0
 
     ; ---- mode, hex field, sliders (collapsible) -------------------------------------
@@ -194,8 +195,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     DllCall("SendMessage", "UPtr", CP.hSat,   "UInt", 0x172, "UPtr", 0, "UPtr", CP.hbmSat,    "UPtr")
 
     ; ---- message monitors (function objects, so the host script's own monitors stay) --
-    CP.mon := [[0x138, Func("ClrPick_OnCtlColor")]        ; WM_CTLCOLORSTATIC
-             , [0x111, Func("ClrPick_OnCommand")]         ; WM_COMMAND (EN_CHANGE ...)
+    CP.mon := [[0x111, Func("ClrPick_OnCommand")]         ; WM_COMMAND (EN_CHANGE ...)
              , [0x201, Func("ClrPick_OnLButtonDown")]     ; WM_LBUTTONDOWN
              , [0x203, Func("ClrPick_OnLButtonDown")]     ; WM_LBUTTONDBLCLK
              , [0x200, Func("ClrPick_OnMouseMove")]       ; WM_MOUSEMOVE
@@ -306,7 +306,7 @@ ClrPick_Close(byUser := false) {
     ClrPick_State(true, "")
     Gui, ClrPick:Destroy
     for hSw, sw in CP.sw
-        Gdi_DeleteObject(sw.brush)
+        Gdi_DeleteObject(sw.hbm)
     Gdi_DeleteObject(CP.hbmWheel), Gdi_DeleteObject(CP.hbmWheelD)
     Gdi_DeleteObject(CP.hbmBar), Gdi_DeleteObject(CP.hbmSat), Gdi_DeleteObject(CP.hbrBg)
     if (byUser && CP.onClose)
@@ -846,8 +846,8 @@ ClrPickGuiEscape(hGui) {
 ClrPick_NewSwatch(hSw, kind, idx, rgb, a := "") {
     local
     CP := ClrPick_State()
-    CP.sw[hSw + 0] := {kind: kind, idx: idx, rgb: rgb, a: a, mark: false, brush: 0}
-    ClrPick_SwatchBrush(hSw + 0)
+    CP.sw[hSw + 0] := {kind: kind, idx: idx, rgb: rgb, a: a, mark: false, hbm: 0}
+    ClrPick_DrawSwatch(hSw + 0)
 }
 
 ; Arrange swatches in rows of 8 without gaps, from where the first one was created; if bottom
@@ -870,67 +870,51 @@ ClrPick_SwatchColor(hSw, rgb, a) {
     local
     CP := ClrPick_State()
     CP.sw[hSw].rgb := rgb, CP.sw[hSw].a := a
-    ClrPick_SwatchBrush(hSw)
+    ClrPick_DrawSwatch(hSw)
 }
 
 ClrPick_SwatchMark(hSw, on) {
     local
     CP := ClrPick_State()
     CP.sw[hSw].mark := on
-    ClrPick_SwatchBrush(hSw)
+    ClrPick_DrawSwatch(hSw)
 }
 
-; (Re)create the brush a swatch is painted with. A plain swatch gets a solid brush. A
-; marked one (color inside a white and a black ring) and a translucent one (color over a
-; 3 x 3 checkerboard) get a pattern brush the size of the control.
-ClrPick_SwatchBrush(hSw) {
+; Give a swatch a new bitmap, the size of the control: its color, inside a white and a black
+; ring if it is marked, and over a 3 x 3 checkerboard if it is translucent.
+ClrPick_DrawSwatch(hSw) {
     local
     CP := ClrPick_State()
     sw := CP.sw[hSw], rgb := sw.rgb
-    if (sw.brush)
-        Gdi_DeleteObject(sw.brush)
     op := (rgb = "" || sw.a = "") ? 1 : sw.a / 255
-    bgr := ClrPick_BGR((rgb = "") ? CP.bk : ClrPick_Mix(rgb, 0xFFFFFF, op))
-    hbr := Gdi_CreateSolidBrush(bgr)
-    if (sw.mark || op < 1) {
-        ClrPick_ClientSize(hSw, w, h)
-        hbm := ClrPick_MakeBitmap(w, h)
-        hdc := Gdi_CreateCompatibleDC()
-        ob  := Gdi_SelectObject(hdc, hbm)
-        m := 0
-        if (sw.mark) {
-            t := Round(A_ScreenDPI / 96), m := 2 * t
-            ClrPick_FillRect(hdc, 0, 0, w, h, Gdi_GetStockObject(0))              ; WHITE_BRUSH
-            ClrPick_FillRect(hdc, t, t, w - t, h - t, Gdi_GetStockObject(4))      ; BLACK_BRUSH
-        }
-        ClrPick_FillRect(hdc, m, m, w - m, h - m, hbr)                            ; over the white checks
-        Gdi_DeleteObject(hbr)
-        if (op < 1) {                                                             ; over the grey checks
-            hbr := Gdi_CreateSolidBrush(ClrPick_BGR(ClrPick_Mix(rgb, 0xB0B0B0, op)))
-            cw := (w - 2 * m) / 3, ch := (h - 2 * m) / 3
-            Loop 9 {
-                col := Mod(A_Index - 1, 3), row := (A_Index - 1) // 3
-                if ((col + row) & 1)
-                    ClrPick_FillRect(hdc, m + Round(col * cw), m + Round(row * ch), m + Round((col + 1) * cw), m + Round((row + 1) * ch), hbr)
-            }
-            Gdi_DeleteObject(hbr)
-        }
-        Gdi_SelectObject(hdc, ob), Gdi_DeleteDC(hdc)
-        hbr := Gdi_CreatePatternBrush(hbm)                ; keeps its own copy
-        Gdi_DeleteObject(hbm)
+    ClrPick_ClientSize(hSw, w, h)
+    hbm := ClrPick_MakeBitmap(w, h)
+    hdc := Gdi_CreateCompatibleDC()
+    ob  := Gdi_SelectObject(hdc, hbm)
+    m := 0
+    if (sw.mark) {
+        t := Round(A_ScreenDPI / 96), m := 2 * t
+        ClrPick_FillRect(hdc, 0, 0, w, h, Gdi_GetStockObject(0))              ; WHITE_BRUSH
+        ClrPick_FillRect(hdc, t, t, w - t, h - t, Gdi_GetStockObject(4))      ; BLACK_BRUSH
     }
-    sw.brush := hbr
-    Gdi_RedrawWindow(hSw, 0x105)                           ; INVALIDATE | ERASE | UPDATENOW
-}
-
-; WM_CTLCOLORSTATIC: hand each swatch its own brush.
-ClrPick_OnCtlColor(wParam, lParam, msg, hwnd) {
-    local
-    CP := ClrPick_State()
-    if !(IsObject(CP) && CP.sw.HasKey(lParam))
-        return
-    Gdi_SetBrushOrgEx(wParam, 0, 0)
-    return CP.sw[lParam].brush
+    hbr := Gdi_CreateSolidBrush(ClrPick_BGR((rgb = "") ? CP.bk : ClrPick_Mix(rgb, 0xFFFFFF, op)))
+    ClrPick_FillRect(hdc, m, m, w - m, h - m, hbr)                            ; over the white checks
+    Gdi_DeleteObject(hbr)
+    if (op < 1) {                                                             ; over the grey checks
+        hbr := Gdi_CreateSolidBrush(ClrPick_BGR(ClrPick_Mix(rgb, 0xB0B0B0, op)))
+        cw := (w - 2 * m) / 3, ch := (h - 2 * m) / 3
+        Loop 9 {
+            col := Mod(A_Index - 1, 3), row := (A_Index - 1) // 3
+            if ((col + row) & 1)
+                ClrPick_FillRect(hdc, m + Round(col * cw), m + Round(row * ch), m + Round((col + 1) * cw), m + Round((row + 1) * ch), hbr)
+        }
+        Gdi_DeleteObject(hbr)
+    }
+    Gdi_SelectObject(hdc, ob), Gdi_DeleteDC(hdc)
+    DllCall("SendMessage", "UPtr", hSw, "UInt", 0x172, "UPtr", 0, "UPtr", hbm, "UPtr")  ; STM_SETIMAGE
+    Gdi_DeleteObject(sw.hbm)
+    sw.hbm := hbm
+    Gdi_RedrawWindow(hSw, 0x101)                           ; INVALIDATE | UPDATENOW
 }
 
 ; ======================================================================================
