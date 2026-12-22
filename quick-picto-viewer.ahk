@@ -83654,13 +83654,17 @@ createGradientBrushBitmap(brushColor, grPosA, brushSize, grAngle, bAR, opacity:=
           pBitmap := LoadCachableBitmapFromFile(mainExecPath "\resources\brush-texture-" BrushToolTexture - 1 ".png")
           If validBMP(pBitmap)
           {
-             If (grAngle>0)
+             If grAngle
              {
                 pBitmap3 := trGdip_RotateBitmapAtCenter(A_ThisFunc, pBitmap, grAngle, 0, 3)
                 If validBMP(pBitmap3)
                 {
+                   ; the rotated bitmap is larger; the brush keeps its size
+                   trGdip_GetImageDimensions(pBitmap, texW, texH)
+                   trGdip_GetImageDimensions(pBitmap3, rotW, rotH)
                    trGdip_DisposeImage(pBitmap, 1)
-                   pBitmap := pBitmap3
+                   pBitmap := trGdip_CloneBitmapArea(A_ThisFunc, pBitmap3, (rotW - texW)//2, (rotH - texH)//2, texW, texH)
+                   trGdip_DisposeImage(pBitmap3, 1)
                 }
              }
 
@@ -84615,7 +84619,7 @@ ActPaintBrushNow() {
             }
 
             If (airFlow=1)
-               cur_opacity := brushAirFlowOpacity(cur_opacity, cur_brushSize, (texW>0) ? 0 : thisToolAspectRatio, thisToolAngle, thisToolSoftness, tkX, (isLarge=1) ? tkY : -tkY, flowPrevX, flowPrevY, flowMoved)
+               cur_opacity := brushAirFlowOpacity(cur_opacity, cur_brushSize, (texW>0) ? 0 : thisToolAspectRatio, (isLarge=1) ? thisToolAngle : -thisToolAngle, thisToolSoftness, tkX, (isLarge=1) ? tkY : -tkY, flowPrevX, flowPrevY, flowMoved)
 
             Gosub, DrawPaintBrushNowStep
             okaySymmetry := isPaintSymmetryModeAllowed()
@@ -84782,6 +84786,7 @@ DrawPaintBrushNowStep:
       dll_bpp := imgBpp
       dll_tkY := cur_tkY
       dll_offY := cur_offY
+      dll_angle := thisToolAngle
       lockX := lockY := lockW := lockH := 0
       okBits := 1
    } Else
@@ -84791,6 +84796,7 @@ DrawPaintBrushNowStep:
       dll_bpp := 32
       dll_tkY := imgH - 1 - cur_tkY
       dll_offY := -cur_offY
+      dll_angle := -thisToolAngle
       padX1 := padX2 := padY1 := padY2 := dllRad
       If (BrushToolType=6)
       {
@@ -84827,7 +84833,7 @@ DrawPaintBrushNowStep:
          , "double", dll_tkY
          , "int", cur_brushSize
          , "int", thisToolSoftness
-         , "double", thisToolAngle
+         , "double", dll_angle
          , "double", thisToolAspectRatio
          , "int", colorARGB
          , "int", cur_opacity
