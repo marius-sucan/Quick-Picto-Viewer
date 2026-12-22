@@ -706,12 +706,20 @@ MsgBoxConflictKeysResponder(keyu) {
 }
 
 WM_KEYDOWN(wParam, lParam, msg, ctrlHwnd) {
+    Global hBrushTextureCtrl, hBrushTexturesLV
     vk_code := Format("{1:x}", wParam)
     Awin := WinActive("A")
     If (MsgBox2hwnd=Awin && MsgBox2Result="wait-ask")
     {
        MsgBoxConflictKeysResponder(vk_code)
        Return
+    }
+
+    If (AnyWindowOpen=64 && (ctrlHwnd=hBrushTextureCtrl || ctrlHwnd=hBrushTexturesLV))
+    {
+       r := brushTexturesKeysResponder(wParam, lParam, msg, ctrlHwnd)
+       If (r!="" || ctrlHwnd=hBrushTexturesLV)
+          Return r
     }
 
     If !(lParam & 0x40000000)   ; not a repeat of a held key
@@ -47820,7 +47828,7 @@ PanelBrushTool(dummy:=0, modus:=0) {
 
     slideWid2 := slideWid//2
     Global PickuBrushToolAcolor, PickuBrushToolBcolor, UIbtnBrushColorA, UIbtnBrushColorB, uiBtnSetCloner
-         , infoSymmetryLabel, BTNuiSetLabelSymmetry
+         , infoSymmetryLabel, BTNuiSetLabelSymmetry, hBrushTextureCtrl
 
     ReadSettingsBrushPanel()
     FloodFillSelectionAdj := 0
@@ -47887,7 +47895,7 @@ PanelBrushTool(dummy:=0, modus:=0) {
     GuiAddSlider("BrushToolAngle", -180,180, 0, "Angle: $€°", "updateUIbrushTool", 2, "x+10 wp hp")
     GuiAddSlider("BrushToolSoftness", 1,100, 35, "Softness", "updateUIbrushTool", 1, "xs y+10 wp hp")
     GuiAddSlider("BrushToolDryingRate", 0,20, 0, "Dry-out rate", "updateUIbrushTool", 1, "x+10 wp hp")
-    GuiAddDropDownList("xs y+10 wp AltSubmit gupdateUIbrushTool Choose" BrushToolTexture " vBrushToolTexture", "Soft circle|Decals A|Cloudies|Scratchy|Decals B|Decals C|Gradial|Dots|Vertical dots", "Brush texture")
+    hBrushTextureCtrl := GuiAddDropDownList("xs y+10 wp AltSubmit gupdateUIbrushTool Choose" BrushToolTexture " vBrushToolTexture", "Soft circle|Decals A|Cloudies|Scratchy|Decals B|Decals C|Gradial|Dots|Vertical dots", "Brush texture")
     GuiAddDropDownList("x+10 wp gupdateUIbrushTool AltSubmit Choose" BrushToolOutsideSelection " vBrushToolOutsideSelection", "Ignore selection area|Paint inside selection|Paint outside selection", "Selection fill mode`nShortcut in viewport: Shift + K")
 
     gW := gH := (PrefsLargeFonts=1) ? 60 : 45
@@ -47957,6 +47965,255 @@ PanelBrushTool(dummy:=0, modus:=0) {
     winPos := (prevSetWinPosY && prevSetWinPosX && thumbsDisplaying!=1) ? " x" prevSetWinPosX " y" prevSetWinPosY : 1
     repositionWindowCenter("SettingsGUIA", hSetWinGui, PVhwnd, "Brushes tool: " appTitle, winPos)
     SetTimer, updateUIbrushTool, -125
+}
+
+openBrushTexturesList() {
+    Global hBrushTextureCtrl, hBrushTexturesWin, hBrushTexturesLV, LVbrushTextures
+    Static columns := 3
+    If (AnyWindowOpen!=64 || hBrushTexturesWin || whileLoopExec=1 || runningLongOperation=1)
+       Return
+
+    GuiControl, SettingsGUIA: Focus, BrushToolTexture
+    ControlGet, listu, List,,, ahk_id %hBrushTextureCtrl%
+    texNames := StrSplit(listu, "`n")
+    scaleu := A_ScreenDPI / 96
+    thumbSize := Round(scaleu * ((PrefsLargeFonts=1) ? 96 : 64))
+    gap := Round(scaleu * 8)
+    cellSize := thumbSize + gap
+    lstWid := columns * cellSize + gap
+    lstHeig := Ceil(texNames.Count() / columns) * cellSize + gap
+
+    Gui, BrushTexturesGUIA: New, -Caption +Border +ToolWindow -DPIScale +Owner%hSetWinGui% +hwndhBrushTexturesWin
+    Gui, BrushTexturesGUIA: Margin, 0, 0
+    If (uiUseDarkMode=1)
+       Gui, BrushTexturesGUIA: Color, 303030, 303030
+
+    ; 0x2040 = LVS_NOSCROLL | LVS_SHAREIMAGELISTS; 0x100 = LVS_AUTOARRANGE; E0x200 = WS_EX_CLIENTEDGE; LV0x30000 = LVS_EX_HIDELABELS | LVS_EX_DOUBLEBUFFER
+    hBrushTexturesLV := GuiAddListView("x0 y0 w" lstWid " h" lstHeig " +Icon +0x2040 -0x100 -E0x200 +LV0x30000 -Multi AltSubmit gBTNlvBrushTextures vLVbrushTextures", "Texture", "Brush textures", "BrushTexturesGUIA")
+    LV_SetImageList(getBrushTexturesThumbs(thumbSize, texNames.Count()), 0)
+    LV_EX_SetIconSpacing(hBrushTexturesLV, cellSize, cellSize)
+    For i, namu in texNames
+    {
+       LV_Add("Icon" i, namu)
+       x := gap + Mod(i - 1, columns) * cellSize
+       y := gap + ((i - 1) // columns) * cellSize
+       SendMessage, 0x100F, % i - 1, % (y << 16) | x,, ahk_id %hBrushTexturesLV%   ; LVM_SETITEMPOSITION
+    }
+
+    brushTexturesTooltips(texNames)
+    styleWindowControls("BrushTexturesGUIA", hBrushTexturesWin)
+    disableWindowPenServices(hBrushTexturesWin)
+    disableWindowPenServices(hBrushTexturesLV)
+    brushTexturesHover()
+    brushTexturesMonitors(1)
+    LV_Modify(BrushToolTexture, "Select Focus")
+
+    Gui, BrushTexturesGUIA: Show, Hide AutoSize, Brush textures
+    GetWinClientSize(Wid, Heig, hBrushTexturesWin, 1)
+    WinGetPos, cX, cY,, cH, ahk_id %hBrushTextureCtrl%
+    mon := calcScreenLimits(hBrushTextureCtrl)
+    x := max(mon.mCLeft, min(cX, mon.mCRight - Wid))
+    y := cY + cH
+    If (y + Heig>mon.mCBottom)
+       y := max(mon.mCTop, min(cY, mon.mCBottom) - Heig)
+    Gui, BrushTexturesGUIA: Show, x%x% y%y%
+}
+
+closeBrushTexturesList(backToPanel:=1) {
+    Global hBrushTexturesWin, hBrushTexturesLV
+    If !hBrushTexturesWin
+       Return
+
+    brushTexturesMonitors(0)
+    brushTexturesTooltips()
+    hBrushTexturesWin := hBrushTexturesLV := ""
+    lastOtherWinClose := A_TickCount
+    If (backToPanel=1)
+       WinActivate, ahk_id %hSetWinGui%
+    Gui, BrushTexturesGUIA: Destroy
+}
+
+brushTexturesMonitors(maxThreads) {
+    ; function objects: a name would replace the monitors of lib/module-interface.ahk
+    OnMessage(0x4E, Func("brushTexturesNotify"), maxThreads)        ; WM_NOTIFY
+    OnMessage(0x200, Func("brushTexturesHover"), maxThreads)        ; WM_MOUSEMOVE
+    OnMessage(0x06, Func("brushTexturesDeactivated"), maxThreads)   ; WM_ACTIVATE
+}
+
+BrushTexturesGUIAGuiClose() {
+    closeBrushTexturesList()
+}
+
+pickBrushTexture(rowu) {
+    closeBrushTexturesList()
+    If (rowu && rowu!=BrushToolTexture)
+       GuiControl, SettingsGUIA: Choose, BrushToolTexture, |%rowu%
+}
+
+BTNlvBrushTextures(a, b, c) {
+    Gui, BrushTexturesGUIA: Default
+    rowu := (b="Normal") ? LV_GetNext() : 0
+    If rowu
+       pickBrushTexture(rowu)
+}
+
+getBrushTexturesThumbs(thumbSize, texCount) {
+    Static lists := []
+    If lists[thumbSize]
+       Return lists[thumbSize]
+
+    hIL := DllCall("Comctl32.dll\ImageList_Create", "Int", thumbSize, "Int", thumbSize, "UInt", 0x20, "Int", texCount, "Int", 1, "UPtr")   ; ILC_COLOR32
+    Loop, % texCount
+    {
+       pBitmap := trGdip_CreateBitmap(A_ThisFunc, thumbSize, thumbSize)
+       G := trGdip_GraphicsFromImage(A_ThisFunc, pBitmap, 7, 4)
+       trGdip_GraphicsClear(A_ThisFunc, G, "0xFF000000")
+       If (A_Index=1)
+       {
+          pPath := Gdip_CreatePath()
+          Gdip_AddPathEllipse(pPath, 0, 0, thumbSize, thumbSize)
+          pBrush := Gdip_PathGradientCreateFromPath(pPath)
+          Gdip_PathGradientSetCenterPoint(pBrush, thumbSize/2, thumbSize/2)
+          Gdip_PathGradientSetCenterColor(pBrush, "0xFFffFFff")
+          Gdip_PathGradientSetSurroundColors(pBrush, "0xFF000000")
+          Gdip_FillPath(G, pBrush, pPath)
+          Gdip_DeleteBrush(pBrush)
+          Gdip_DeletePath(pPath)
+       } Else
+       {
+          texBitmap := trGdip_CreateBitmapFromFile(A_ThisFunc, mainExecPath "\resources\brush-texture-" A_Index - 1 ".png")
+          If validBMP(texBitmap)
+          {
+             tzGdip_DrawImage(G, texBitmap, 0, 0, thumbSize, thumbSize)
+             trGdip_DisposeImage(texBitmap, 1)
+          }
+       }
+
+       Gdip_DeleteGraphics(G)
+       addBitmap2ImageList(hIL, pBitmap)
+       trGdip_DisposeImage(pBitmap, 1)
+    }
+
+    lists[thumbSize] := hIL
+    Return hIL
+}
+
+brushTexturesTooltips(texNames:=0) {
+    Global hBrushTexturesLV
+    hTT := ToolTip2ctrl(hBrushTexturesLV, "")
+    If !hTT
+       Return
+
+    cbSize := VarSetCapacity(TOOLINFO, (A_PtrSize=8) ? 64 : 44, 0)
+    NumPut(cbSize, TOOLINFO, 0, "UInt")
+    NumPut(0x10, TOOLINFO, 4, "UInt")   ; TTF_SUBCLASS
+    NumPut(hBrushTexturesLV, TOOLINFO, 8, "UPtr")
+    LV_EX_GetItemsCount(hBrushTexturesLV, rows, cols)
+    Loop, % rows
+    {
+       NumPut(A_Index, TOOLINFO, 8 + A_PtrSize, "UPtr")
+       If texNames
+       {
+          namu := texNames[A_Index]
+          LV_EX_GetItemRect(hBrushTexturesLV, A_Index, 1, RECT)   ; LVIR_ICON
+          DllCall("RtlMoveMemory", "UPtr", &TOOLINFO + 8 + 2*A_PtrSize, "UPtr", &RECT, "UPtr", 16)
+          NumPut(&namu, TOOLINFO, 24 + 3*A_PtrSize, "UPtr")
+       }
+       SendMessage, % texNames ? 0x432 : 0x433, 0, &TOOLINFO,, ahk_id %hTT%   ; TTM_ADDTOOLW : TTM_DELTOOLW
+    }
+}
+
+brushTexturesKeysResponder(vk, lParam, msg, ctrlHwnd) {
+    Global hBrushTexturesLV
+    ; Space, F4, Alt+Up, Alt+Down; 0x104 = WM_SYSKEYDOWN
+    isToggle := ((vk=0x20 || vk=0x73) && msg!=0x104 || (vk=0x26 || vk=0x28) && msg=0x104) ? 1 : 0
+    If (!isToggle && vk!=0x0D && vk!=0x1B)   ; VK_RETURN, VK_ESCAPE
+       Return
+
+    ; a held key acts once: it neither picks in the list it opened nor closes the panel after the list
+    If (lParam & 0x40000000)
+       Return 0
+
+    If (ctrlHwnd=hBrushTexturesLV)
+    {
+       If (vk=0x0D || vk=0x20)
+       {
+          Gui, BrushTexturesGUIA: Default
+          pickBrushTexture(LV_GetNext())
+       } Else
+          closeBrushTexturesList()
+       Return 0
+    } Else If isToggle
+    {
+       SetTimer, openBrushTexturesList, -1
+       Return 0
+    }
+}
+
+brushTexturesHover(wP:=0, lP:=0, msg:=0, hwnd:=0) {
+    Global hBrushTexturesLV
+    Static prevPos
+    ; WM_MOUSEMOVE also comes when the list opens under a still mouse
+    DllCall("GetCursorPos", "Int64*", pos)
+    moved := (pos!=prevPos) ? 1 : 0
+    prevPos := pos
+    If (!moved || hwnd!=hBrushTexturesLV)
+       Return
+
+    rowu := LV_EX_ItemHitTest(hBrushTexturesLV, flags, lP & 0xFFFF, lP >> 16)
+    If (rowu>0 && !LV_EX_IsRowSelected(hBrushTexturesLV, rowu))
+    {
+       Gui, BrushTexturesGUIA: Default
+       LV_Modify(rowu, "Select Focus")
+    }
+}
+
+brushTexturesDeactivated(wP, lP, msg, hwnd) {
+    Global hBrushTexturesWin
+    If (hwnd!=hBrushTexturesWin || (wP & 0xFFFF))
+       Return
+
+    lastOtherWinClose := A_TickCount
+    fn := Func("closeBrushTexturesList").Bind(0)
+    SetTimer, % fn, -1
+}
+
+brushTexturesNotify(wP, lP) {
+    Global hBrushTexturesLV
+    If (NumGet(lP + 0, 0, "UPtr")!=hBrushTexturesLV)
+       Return
+
+    codu := NumGet(lP + 0, 2*A_PtrSize, "Int")
+    If (codu=-101)   ; LVN_ITEMCHANGED
+       DllCall("InvalidateRect", "UPtr", hBrushTexturesLV, "UPtr", 0, "Int", 1)
+    If (codu!=-12)   ; NM_CUSTOMDRAW
+       Return
+
+    stage := NumGet(lP + 0, 3*A_PtrSize, "UInt")
+    If (stage=1)     ; CDDS_PREPAINT
+       Return 0x20   ; CDRF_NOTIFYITEMDRAW
+    If (stage!=0x10001)   ; CDDS_ITEMPREPAINT
+       Return
+
+    hDC := NumGet(lP + 0, 4*A_PtrSize, "UPtr")
+    rowu := NumGet(lP + 0, 5*A_PtrSize + 16, "UPtr")
+    VarSetCapacity(pt, 8, 0)
+    SendMessage, 0x1010, % rowu, &pt,, ahk_id %hBrushTexturesLV%   ; LVM_GETITEMPOSITION
+    x := NumGet(pt, 0, "Int")
+    y := NumGet(pt, 4, "Int")
+    SendMessage, 0x1002, 0, 0,, ahk_id %hBrushTexturesLV%   ; LVM_GETIMAGELIST
+    hIL := ErrorLevel
+    If LV_EX_IsRowSelected(hBrushTexturesLV, rowu + 1)
+    {
+       DllCall("Comctl32.dll\ImageList_GetIconSize", "UPtr", hIL, "Int*", w, "Int*", h)
+       b := Round(A_ScreenDPI / 32)
+       hBrush := Gdi_CreateSolidBrush((uiUseDarkMode=1) ? 0xBFB02B : 0xFF9900)   ; BGR
+       Gdi_FillRectangle(hDC, x - b, y - b, w + 2*b, h + 2*b, hBrush)
+       Gdi_DeleteObject(hBrush)
+    }
+
+    DllCall("Comctl32.dll\ImageList_Draw", "UPtr", hIL, "Int", rowu, "UPtr", hDC, "Int", x, "Int", y, "UInt", 0)   ; ILD_NORMAL
+    Return 4   ; CDRF_SKIPDEFAULT
 }
 
 BtnHelpPenPressureBrushes() {
@@ -53614,7 +53871,6 @@ buildVectorShapeThumbPath(pPath, ByRef PointsList, tenzu, closedu) {
 renderVectorShapeThumb(hIL, thumbSize, pointsArray, tenzu, closedu, rotu, cavX, cavY, isEllipse) {
 ; renders the given vector shape as black on white and appends it
 ; to the image list of the shapes gallery ListView
-   thumbIndex := -1
    pBitmap := trGdip_CreateBitmap(A_ThisFunc, thumbSize, thumbSize)
    If !validBMP(pBitmap)
       Return 0
@@ -53660,14 +53916,18 @@ renderVectorShapeThumb(hIL, thumbSize, pointsArray, tenzu, closedu, rotu, cavX, 
 
    Gdip_DeleteGraphics(G)
    Gdip_DeletePath(pPath)
-   hBMPu := Gdip_CreateHBITMAPFromBitmap(pBitmap, "0xFFffFFff")
-   If hBMPu
-   {
-      thumbIndex := DllCall("Comctl32.dll\ImageList_Add", "UPtr", hIL, "UPtr", hBMPu, "UPtr", 0)
-      DeleteObject(hBMPu)
-   }
-
+   thumbIndex := addBitmap2ImageList(hIL, pBitmap)
    trGdip_DisposeImage(pBitmap, 1)
+   Return thumbIndex
+}
+
+addBitmap2ImageList(hIL, pBitmap) {
+   hBMPu := Gdip_CreateHBITMAPFromBitmap(pBitmap, "0xFFffFFff")
+   If !hBMPu
+      Return 0
+
+   thumbIndex := DllCall("Comctl32.dll\ImageList_Add", "UPtr", hIL, "UPtr", hBMPu, "UPtr", 0)
+   DeleteObject(hBMPu)
    Return thumbIndex + 1
 }
 
@@ -103965,6 +104225,7 @@ CloseWindow(forceIT:=0, cleanCaches:=1) {
     stopGIFsPlayback()
 
     ClrPick_Close()
+    closeBrushTexturesList(0)
     Gui, SettingsGUIA: Destroy
     WinActivate, ahk_id %PVhwnd%
     postVectorWinOpen := 0
@@ -107115,6 +107376,7 @@ WM_LBUTTONup(wP, lP, msg, hwnd) {
 }
 
 WM_LBUTTONdown(wP, lP, msg, hwnd) {
+    Global hBrushTextureCtrl
     Static lastInvoked := 1
     uiSlidersArray["pressCtrl"] := hwnd
     uiSlidersArray["pressTime"] := A_TickCount
@@ -107132,6 +107394,14 @@ WM_LBUTTONdown(wP, lP, msg, hwnd) {
     }
 
     colorPickerModeNow := (colorPickerModeNow=1) ? 2 : 0
+    If (AnyWindowOpen=64 && hwnd=hBrushTextureCtrl)
+    {
+       ; the click that closed the list does not open it again
+       If (A_TickCount - lastOtherWinClose>300)
+          SetTimer, openBrushTexturesList, -1
+       Return 0
+    }
+
     If (btnMode=1)
     {
        phwnd := Format("0x{1:x}", hwnd)
@@ -109179,7 +109449,11 @@ Button_BM_SETSTATE(hwnd, mode) {
 OnLButtonDblClk(wParam, lParam, msg, hwnd) {
 ; function by Lexikos; work-around for double-click on Gui Picture Controls
 ; from https://autohotkey.com/board/topic/94962-doubleclick-on-gui-pictures-puts-their-path-in-your-clipboard/
+    Global hBrushTextureCtrl
     Critical, On
+    If (AnyWindowOpen=64 && hwnd=hBrushTextureCtrl)
+       Return 0
+
     WinGetClass, WinClass, ahk_id %hwnd%
     ; ToolTip, % WinClass , , , 2
     If (WinClass="Static")
