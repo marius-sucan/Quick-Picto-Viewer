@@ -61613,7 +61613,7 @@ openBrushColorPicker(activate:=1) {
      hPick := ColorPicker(PVhwnd, "Brush colour", mainSettingsFile, "applyPickedBrushColor", "brushColorPickerClosed", 2, bgrColor, txtColor, "swapBrushColorsPicker", "pipetteBrushColorPicker", "sampleImageColorsGrid")
      styleWindowControls("ClrPick", hPick)
      CP := ClrPick_State()
-     For i, hwnd in [hPick, CP.hWheel, CP.hBar, CP.hSld[1], CP.hSld[2], CP.hSld[3], CP.hSld[4]]
+     For i, hwnd in [hPick, CP.hWheel, CP.hBar, CP.hSat, CP.hSld[1], CP.hSld[2], CP.hSld[3], CP.hSld[4]]
         disableWindowPenServices(hwnd)
      ClrPick_Place(hNear)
   }
