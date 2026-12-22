@@ -8,14 +8,14 @@
 ;    - palette, at the right: a grid with 64 web (CSS) colors and 16 custom colors (kept in
 ;      an INI file, with their opacity). The "Others" button fills the grid with another list
 ;      (see ClrPick_ColorLists), or with colors sampled by the script from its current image.
-;      The "<" button between it and the lightness bar collapses it.
+;      The tall button between it and the lightness bar collapses it.
 ;    - color wheel (hue = angle, saturation = distance from the centre) + lightness bar.
 ;      The square in the wheel's bottom-left corner shows the current color over a
 ;      checkerboard, so the opacity is visible too. The other color of a pair can peek out
 ;      from behind it; a click on either square swaps them. The button in the top-right
 ;      corner picks a color from the viewport.
 ;    - four sliders, in RGBA or HSLA order (the last one is the opacity), and a hex
-;      field. The "^" button below the wheel collapses this part.
+;      field. The wide button below the wheel collapses this part.
 ;
 ;  Every change is reported at once to a callback. The window stays open until the user
 ;  closes it (Esc or the title bar X) or the script calls ClrPick_Close().
@@ -91,7 +91,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.palCtl := [], CP.botCtl := []                       ; control groups for ClrPick_Layout
 
     ; ---- palette (collapsible) -----------------------------------------------------
-    Gui, ClrPick:Add, Button, x234 y4 w16 h348 hwndhTogP gClrPick_OnToggle, <
+    hTogP := GuiAddButton("x234 y4 w16 h348 gClrPick_OnToggle", "•", "Toggle colour palettes",, "ClrPick")
     Gui, ClrPick:Add, Text, x256 y6 w93 h16 hwndhLblWeb        ; name of the list in the grid
     Gui, ClrPick:Add, Button, x353 y4 w48 h18 hwndhOth gClrPick_OnOthers, &Others
     Gui, ClrPick:Add, Text, x256 y173 w93 h16 hwndhLblCust, Custom colours
@@ -134,7 +134,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     }
     Gui, ClrPick:Add, Picture, x4 y2 w204 h204 0xE +0x4000000 hwndhWheel    ; WS_CLIPSIBLINGS
     Gui, ClrPick:Add, Picture, x208 y4 w20 h202 0xE hwndhBar
-    Gui, ClrPick:Add, Button, x4 y212 w224 h16 hwndhTogB gClrPick_OnToggle, ^
+    hTogB := GuiAddButton("x4 y212 w224 h16 gClrPick_OnToggle", "•", "Toggle sliders and hex code",, "ClrPick")
     ClrPick_ClientPos(CP.hGui, hTogB, x, y), ClrPick_ClientSize(hTogB, w, h)
     ClrPick_SwatchGrid(CP.hCust, y + h)                    ; the palette ends level with this button
     for i, hSw in CP.hCust                                 ; final size known: redo the checkerboards
@@ -553,8 +553,6 @@ ClrPick_Layout() {
     ClrPick_ShowGrid()
     for i, hCtrl in CP.botCtl
         GuiControl, % "ClrPick:" (CP.showBot ? "Show" : "Hide"), %hCtrl%
-    GuiControl, ClrPick:, % CP.hTogP, % CP.showPal ? "<" : ">"
-    GuiControl, ClrPick:, % CP.hTogB, % CP.showBot ? "^" : "v"
 
     w := (CP.showPal ? CP.palR : 250) + 4                  ; same units as the Gui, Add lines
     h := (CP.showBot ? CP.botY : 228) + 4
@@ -568,7 +566,7 @@ ClrPick_Layout() {
 ;  Control events
 ; ======================================================================================
 
-; The "<" and "^" buttons.
+; The buttons that collapse the palette and the sliders.
 ClrPick_OnToggle(hCtrl, ev := "", info := "", err := "") {
     local
     CP := ClrPick_State()
