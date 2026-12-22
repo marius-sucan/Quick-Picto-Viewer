@@ -1401,7 +1401,7 @@ ClrPick_FocusFrame(hdc, w, h) {
     t := Round(A_ScreenDPI / 96)
     Loop % 2 * t {
         i := A_Index - 1
-        Gdi_FrameRectangle(hdc, i, i, w - 2 * i, h - 2 * i, Gdi_GetStockObject((i < t) ? 0 : 4))     ; WHITE_BRUSH, BLACK_BRUSH
+        Gdi_FrameRectangle(hdc, i, i, w - 2 * i, h - 2 * i, Gdi_GetStockObject((i < t) ? 2 : 4))     ; GRAY_BRUSH, BLACK_BRUSH
     }
 }
 
