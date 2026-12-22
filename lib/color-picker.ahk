@@ -137,8 +137,8 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
         CP.hPip := hPip + 0
     }
     Gui, ClrPick:Add, Picture, x4 y2 w160 h160 0xE +0x4000000 hwndhWheel    ; WS_CLIPSIBLINGS
-    Gui, ClrPick:Add, Picture, x164 y4 w15 h158 0xE hwndhBar
-    Gui, ClrPick:Add, Picture, x4 y168 w175 h15 0xE hwndhSat
+    Gui, ClrPick:Add, Picture, x164 y4 w15 h158 0xE +TabStop hwndhBar
+    Gui, ClrPick:Add, Picture, x4 y168 w175 h15 0xE +TabStop hwndhSat
     hTogB := GuiAddButton("x4 y189 w175 h16 gClrPick_OnToggle", "•", "Toggle sliders and hex code",, "ClrPick")
     ClrPick_ClientPos(CP.hGui, hTogB, x, y), ClrPick_ClientSize(hTogB, w, h)
     ClrPick_SwatchGrid(CP.hCust, y + h)                    ; the palette ends level with this button
@@ -200,7 +200,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
              , [0x203, Func("ClrPick_OnLButtonDown")]     ; WM_LBUTTONDBLCLK
              , [0x200, Func("ClrPick_OnMouseMove")]       ; WM_MOUSEMOVE
              , [0x202, Func("ClrPick_OnLButtonUp")]       ; WM_LBUTTONUP
-             , [0x100, Func("ClrPick_OnArrowKeys")]       ; WM_KEYDOWN
+             , [0x100, Func("ClrPick_OnKeyDown")]         ; WM_KEYDOWN
              , [0x101, Func("ClrPick_OnAppsKeyUp")]       ; WM_KEYUP
              , [0x7B,  Func("ClrPick_OnAppsKeyUp")]       ; WM_CONTEXTMENU
              , [0x215, Func("ClrPick_OnCaptureChanged")]] ; WM_CAPTURECHANGED
@@ -493,7 +493,7 @@ ClrPick_SliderVal(i, v := "") {
     return ClrPickSlider%i%
 }
 
-; The sliders' texts for screen readers.
+; The texts of the sliders and of the two bars for screen readers.
 ClrPick_SliderTexts() {
     local
     CP := ClrPick_State()
@@ -501,6 +501,14 @@ ClrPick_SliderTexts() {
         return
     for i, hSld in CP.hSld
         GuiUpdateSliderCtrlHiddenLabel(hSld, "ClrPickSlider" i)
+    ClrPick_HiddenText(CP.hBar, "Lightness: " Round(CP.l * 100) "%.`nSlider range: 0 to 100.")
+    ClrPick_HiddenText(CP.hSat, "Saturation: " Round(CP.s * 100) "%.`nSlider range: 0 to 100.")
+}
+
+; A text that is not shown. Controls with SS_BITMAP ignore WM_SETTEXT, their default procedure does not.
+ClrPick_HiddenText(hCtrl, text) {
+    local
+    DllCall("DefWindowProc", "UPtr", hCtrl, "UInt", 0xC, "UPtr", 0, "Str", text, "UPtr")     ; WM_SETTEXT
 }
 
 ; The color as hex text: "RRGGBB", followed by "AA" when it is not opaque (or always,
@@ -880,8 +888,7 @@ ClrPick_SwatchColor(hSw, rgb, a) {
     t := ((sw.kind = "web") ? "Colour item " : "Custom colour ") sw.idx ": " ((rgb = "") ? "empty" : Format("{:06X}", rgb))
     if (rgb != "" && a != "" && a < 255)
         t .= ", alpha " Round(a * 100 / 255) "%"
-    ; a control with SS_BITMAP ignores WM_SETTEXT, its default procedure does not
-    DllCall("DefWindowProc", "UPtr", hSw, "UInt", 0xC, "UPtr", 0, "Str", t, "UPtr")     ; WM_SETTEXT
+    ClrPick_HiddenText(hSw, t)
 }
 
 ; Make a swatch the tab stop of its palette. If another swatch has the focus, it moves here.
@@ -900,15 +907,26 @@ ClrPick_SwatchStop(hSw) {
         GuiControl, ClrPick:Focus, %hSw%
 }
 
+ClrPick_OnKeyDown(wParam, lParam, msg, hwnd) {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.ready)
+        return
+    if CP.sw.HasKey(hwnd)
+        return ClrPick_SwatchKey(hwnd, wParam)
+    if ClrPick_IsBar(hwnd)
+        return ClrPick_BarKey(hwnd, wParam)
+}
+
 ; The arrow keys move the focus inside a palette, Up and Down by one row.
-ClrPick_OnArrowKeys(wParam, lParam, msg, hwnd) {
+ClrPick_SwatchKey(hSw, vk) {
     local
     static steps := {37: -1, 38: -8, 39: 1, 40: 8}         ; VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN
     CP := ClrPick_State()
-    if !(IsObject(CP) && CP.ready && steps.HasKey(wParam) && CP.sw.HasKey(hwnd))
+    if !steps.HasKey(vk)
         return
-    sw := CP.sw[hwnd]
-    i := sw.idx + steps[wParam]
+    sw := CP.sw[hSw]
+    i := sw.idx + steps[vk]
     hNext := (sw.kind = "web") ? CP.hWeb[i] : CP.hCust[i]
     if (hNext && (sw.kind = "cust" || CP.sw[hNext].rgb != ""))     ; a shorter list leaves swatches unused
         ClrPick_SwatchStop(hNext)
@@ -986,11 +1004,55 @@ ClrPick_OnLButtonDown(wParam, lParam, msg, hwnd) {
         CP.drag := 3
     else
         return
-    if (CP.drag != 2 && (CP.l < 0.01 || CP.l > 0.99))      ; black/white: the wheel and the saturation
-        CP.l := 0.5                                        ; bar would otherwise seem to do nothing
+    if (CP.drag != 2)
+        ClrPick_LeaveBlackWhite()
     DllCall("SetCapture", "UPtr", CP.hGui)
     ClrPick_DragTo()
     return 0
+}
+
+; Is this control the lightness or the saturation bar?
+ClrPick_IsBar(hCtrl) {
+    local
+    CP := ClrPick_State()
+    return (IsObject(CP) && hCtrl && (hCtrl + 0 = CP.hBar || hCtrl + 0 = CP.hSat)) ? 1 : 0
+}
+
+; The keys of the sliders: a step past one end goes to the other end.
+ClrPick_BarKey(hBar, vk) {
+    local
+    static steps := {33: 5, 34: -5, 37: -1, 38: 1, 39: 1, 40: -1}      ; VK_PRIOR, VK_NEXT, VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN
+    CP := ClrPick_State()
+    isSat := (hBar = CP.hSat)
+    step := steps.HasKey(vk) ? steps[vk] : 0
+    v := Round((isSat ? CP.s : CP.l) * 100)
+    if (step > 0)
+        v := (v >= 100) ? 0 : Min(v + step, 100)
+    else if (step < 0)
+        v := (v <= 0) ? 100 : Max(v + step, 0)
+    else if (vk = 35)                                      ; VK_END
+        v := 100
+    else if (vk = 36)                                      ; VK_HOME
+        v := 0
+    else if (vk = 8 || vk = 46)                            ; VK_BACK, VK_DELETE: the sliders' defaults
+        v := isSat ? 100 : 50
+    else
+        return
+    if isSat {
+        ClrPick_LeaveBlackWhite()
+        ClrPick_SetHSL(CP.h, v / 100, CP.l)
+    } else
+        ClrPick_SetHSL(CP.h, CP.s, v / 100)
+    ClrPick_Apply()
+    return 0
+}
+
+; On black and white, the wheel and the saturation bar would seem to do nothing.
+ClrPick_LeaveBlackWhite() {
+    local
+    CP := ClrPick_State()
+    if (CP.l < 0.01 || CP.l > 0.99)
+        CP.l := 0.5
 }
 
 ; Is this point of the screen on that bar?
