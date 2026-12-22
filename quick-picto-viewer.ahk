@@ -6316,7 +6316,7 @@ corelivePreviewsImageEditing(modus:=0) {
       Else If (AnyWindowOpen=32 && (okayu=1 || liveDrawingBrushTool=1))
          livePreviewInsertTextinArea(0, liveDrawingBrushTool)
       Else If (AnyWindowOpen=55 && okayu=1)
-         livePreviewDesaturateArea()
+         livePreviewSimpleColorsAdjustImage(0, "desaturate")
       Else If (AnyWindowOpen=65 && okayu=1)
          livePreviewDrawShapesArea()
       Else If (AnyWindowOpen=68 && okayu=1)
@@ -6324,7 +6324,7 @@ corelivePreviewsImageEditing(modus:=0) {
       Else If (AnyWindowOpen=70 && (okayu=1 || liveDrawingBrushTool=1))
          livePreviewAlphaMasking("live")
       Else If (AnyWindowOpen=74)
-         livePreviewAdjustColorsArea()
+         livePreviewSimpleColorsAdjustImage(0, "vp-colors")
       Else If (AnyWindowOpen=81 && okayu=1)
          livePreviewSymmetricaImgArea()
       Else If (AnyWindowOpen=89 && okayu=1)
@@ -7076,14 +7076,6 @@ MenuSelNoVectorPoints() {
    ; lastZeitFileSelect := A_TickCount
    msgBeepTimer("Deselected all " groupDigits(customShapePoints.Count()) " path points", 0)
    SetTimer, dummyForcedRefreshImgSelectionWindow, -25
-}
-
-MenuSetVectorShapeSymmetryXPoint() {
-   configVectorShapeSymmetryPoint("x", 0, 0)
-}
-
-MenuSetVectorShapeSymmetryYPoint() {
-   configVectorShapeSymmetryPoint("y", 0, 0)
 }
 
 configVectorShapeSymmetryPoint(modus, silentu, givenIndex, noChecks:=0, allowReinit:=1) {
@@ -39993,10 +39985,6 @@ ReadSettingsFormatConvert() {
     coreReadSettingsImageProcessing(0)
 }
 
-WriteSettingsFormatConvert() {
-    coreReadSettingsImageProcessing(1)
-}
-
 ReadSettingsImageProcessing() {
     coreReadSettingsImageProcessing(0)
 }
@@ -58218,10 +58206,6 @@ BtnFillBehindSelectedArea() {
    prevImgEditZeit := A_TickCount
 }
 
-livePreviewAdjustColorsArea(modus:=0) {
-   livePreviewSimpleColorsAdjustImage(modus, "vp-colors")
-}
-
 coreSymmetricaImageGenerator(zBitmap) {
    Static lim := 3
    trGdip_GetImageDimensions(zBitmap, rImgW, rImgH)
@@ -58539,10 +58523,6 @@ livePreviewSymmetricaImgArea(modus:=0) {
    Gdip_DeletePath(pPath)
    Gdip_DeletePath(invertPath)
    trGdip_DisposeImage(zBitmap, 1)
-}
-
-livePreviewDesaturateArea(modus:=0) {
-   livePreviewSimpleColorsAdjustImage(modus, "desaturate")
 }
 
 liveCarvePathBitmap(pPath, pBitmap, cX, cY, invertArea) {
@@ -61812,10 +61792,6 @@ OpenUImenu(givenCoords:=0) {
    deleteMenus()
    createMenuInterfaceOptions()
    showThisMenu("PvUIprefs", 0, givenCoords)
-}
-
-createTlbrContextMenu() {
-    invokeTlbrContextMenu("extern")
 }
 
 invokeTlbrContextMenu(givenCoords:=0) {
@@ -75085,7 +75061,7 @@ createMenuInterfaceOptions() {
    kMenu("PvUIprefs", "Add/Uncheck", "Show &toolbar`tShift+F10", "toggleAppToolbar", keyword)
    If (ShowAdvToolbar=1)
    {
-      createTlbrContextMenu()
+      invokeTlbrContextMenu("extern")
       kMenu("PvUIprefs", "Check", "Show &toolbar`tShift+F10")
       kMenu("PvUIprefs", "Add", "&Toolbar options", ":PvUItoolbarMenu")
    }
@@ -83250,14 +83226,6 @@ changeBrushSize(dir) {
 
    SetTimer, RemoveTooltip, % -msgDisplayTime
    SetTimer, MouseMoveResponder, -25
-}
-
-changeBrushShapeRatio(dir) {
-   changeBrushRatioAngle(dir, 1)
-}
-
-changeBrushAnglu(dir) {
-   changeBrushRatioAngle(dir, 2)
 }
 
 changeBrushRatioAngle(dir, what) {
@@ -105805,10 +105773,6 @@ BtnSaveAsSimpleProcessing() {
     BtnPerformSimpleProcessing()
 }
 
-BtnSaveNowSimpleProcessing() {
-    BtnPerformSimpleProcessing("no-prompt")
-}
-
 TglRszMustPerformResize() {
     Gui, SettingsGUIA: Default
     GuiControlGet, ResizeMustPerform, SettingsGUIA:, ResizeMustPerform
@@ -109295,10 +109259,6 @@ tlbrActColorsSwatch() {
    }
 }
 
-tlbrChangeBrushWet(dir) {
-   togglePresetsBrushes(3, dir)
-}
-
 coreTlbrSlider(thisFunc, delayu, invertDir) {
    GetPhysicalCursorPos(oX, oY)
    cX := cY := lastIndex := thisIndex := lastInvoked := 0
@@ -109574,10 +109534,6 @@ CreateSoloSliderWidgetWin(btnHwnd, givenVar, minu, maxu, varDefault, uiLabel, fu
     disableWindowPenServices(r)
     disableWindowPenServices(hSliderWidget)
     SetTimer, mouseTurnOFFtooltip, -150
-}
-
-tlbrChangeBrushFXblur(dir) {
-   togglePresetsBrushes(1, dir)
 }
 
 InvokeSelectAreaAlignMenu(givenCoords:=0) {
