@@ -111326,17 +111326,7 @@ GuiSlidersResponder(a, m_event, keyu) {
       If (isGivenKey=1)
       {
          ; fnOutputDebug(A_ThisFunc " == key")
-         Sleep, -1
-         If (A_TickCount - clickStarted>4000)
-         {
-            Sleep, 25
-            If !InStr(uiSlidersArray[hwnd], "@")
-               GuiControl, %guiu%: Focus, customSliders%whichSlider%
-         } Else
-         {
-            Sleep, % (A_TickCount - clickStarted>2000) ? 50 : 100
-         }
-
+         Sleep, % (A_TickCount - clickStarted>2000) ? 50 : 100
          If (keyu="right" || keyu="WheelUp")
             %givenVar% := (%givenVar%>=maxV) ? minV : clampInRange(%givenVar% + frkA, minV, maxV)
          Else If (keyu="left" || keyu="WheelDown")
@@ -111407,6 +111397,7 @@ GuiSlidersResponder(a, m_event, keyu) {
       ; fnOutputDebug(A_ThisFunc " == E // finish")
       If (sk && !isGivenKey)
          Break
+
       Sleep, -1
       If (A_TickCount - clickStarted>14500)
       {
@@ -111414,12 +111405,6 @@ GuiSlidersResponder(a, m_event, keyu) {
          skipped := 1
          Break
       }
-   }
-
-   If (isGivenKey && !InStr(uiSlidersArray[hwnd], "@"))
-   {
-      Sleep, 100
-      GuiControl, %guiu%: Focus, customSliders%whichSlider%
    }
 
    Sleep, -1
@@ -111435,12 +111420,6 @@ GuiSlidersResponder(a, m_event, keyu) {
    }
 
    whileLoopExec := 0
-   If (isGivenKey && !InStr(uiSlidersArray[hwnd], "@"))
-   {
-      ; force refocus
-      Sleep, 10
-      GuiControl, %guiu%: Focus, customSliders%whichSlider%
-   }
    ; ToolTip, % b "==" a "\w=" w "/" givenVar "|nX=" nX "|r=" rangeu , , , 2
 }
 
