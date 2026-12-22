@@ -964,19 +964,21 @@ ClrPick_DrawSwatch(hSw) {
     m := 0
     if (sw.mark) {
         t := Round(A_ScreenDPI / 96), m := 2 * t
-        ClrPick_FillRect(hdc, 0, 0, w, h, Gdi_GetStockObject(0))              ; WHITE_BRUSH
-        ClrPick_FillRect(hdc, t, t, w - t, h - t, Gdi_GetStockObject(4))      ; BLACK_BRUSH
+        Gdi_FillRectangle(hdc, 0, 0, w, h, Gdi_GetStockObject(0))             ; WHITE_BRUSH
+        Gdi_FillRectangle(hdc, t, t, w - 2 * t, h - 2 * t, Gdi_GetStockObject(4)) ; BLACK_BRUSH
     }
     hbr := Gdi_CreateSolidBrush(ClrPick_BGR((rgb = "") ? CP.bk : ClrPick_Mix(rgb, 0xFFFFFF, op)))
-    ClrPick_FillRect(hdc, m, m, w - m, h - m, hbr)                            ; over the white checks
+    Gdi_FillRectangle(hdc, m, m, w - 2 * m, h - 2 * m, hbr)                   ; over the white checks
     Gdi_DeleteObject(hbr)
     if (op < 1) {                                                             ; over the grey checks
         hbr := Gdi_CreateSolidBrush(ClrPick_BGR(ClrPick_Mix(rgb, 0xB0B0B0, op)))
         cw := (w - 2 * m) / 3, ch := (h - 2 * m) / 3
         Loop 9 {
             col := Mod(A_Index - 1, 3), row := (A_Index - 1) // 3
+            x := Round(col * cw)
+            y := Round(row * ch)
             if ((col + row) & 1)
-                ClrPick_FillRect(hdc, m + Round(col * cw), m + Round(row * ch), m + Round((col + 1) * cw), m + Round((row + 1) * ch), hbr)
+                Gdi_FillRectangle(hdc, m + x, m + y, Round((col + 1) * cw) - x, Round((row + 1) * ch) - y, hbr)
         }
         Gdi_DeleteObject(hbr)
     }
@@ -1232,12 +1234,6 @@ ClrPick_MakeBitmap(w, h) {
     return hbm
 }
 
-; Fill x0, y0 .. x1, y1 (right and bottom edge excluded) with a brush.
-ClrPick_FillRect(hdc, x0, y0, x1, y1, hbr) {
-    local
-    Gdi_FillRectangle(hdc, x0, y0, x1 - x0, y1 - y0, hbr)
-}
-
 ; Write one TRIVERTEX (x, y, 16-bit R G B A) for GradientFill.
 ClrPick_Vertex(ByRef buf, i, x, y, rgb) {
     local
@@ -1259,7 +1255,7 @@ ClrPick_MakeWheel(w, h, r, hbrBg, bg) {
     hbm := ClrPick_MakeBitmap(w, h)
     hdc := Gdi_CreateCompatibleDC()
     ob  := Gdi_SelectObject(hdc, hbm)
-    ClrPick_FillRect(hdc, 0, 0, w, h, hbrBg)
+    Gdi_FillRectangle(hdc, 0, 0, w, h, hbrBg)
 
     VarSetCapacity(vtx, 16 * (n + 1), 0), VarSetCapacity(tri, 12 * n, 0)
     ClrPick_Vertex(vtx, 0, Round(cx), Round(cy), 0x808080)
@@ -1342,9 +1338,9 @@ ClrPick_ColorSquare(hdc, x, y, rgb, a) {
     local
     CP := ClrPick_State()
     n := CP.pvSize, c := CP.pvCell
-    ClrPick_FillRect(hdc, x, y, x + n, y + n, Gdi_GetStockObject(2))             ; GRAY_BRUSH frame
+    Gdi_FillRectangle(hdc, x, y, n, n, Gdi_GetStockObject(2))                    ; GRAY_BRUSH frame
     hbr := Gdi_CreateSolidBrush(ClrPick_BGR(ClrPick_Mix(rgb, 0xFFFFFF, a)))
-    ClrPick_FillRect(hdc, x + 1, y + 1, x + n - 1, y + n - 1, hbr)               ; over the white checks
+    Gdi_FillRectangle(hdc, x + 1, y + 1, n - 2, n - 2, hbr)                      ; over the white checks
     Gdi_DeleteObject(hbr)
     if (a >= 1)
         return
@@ -1352,7 +1348,7 @@ ClrPick_ColorSquare(hdc, x, y, rgb, a) {
     Loop 25 {
         col := Mod(A_Index - 1, 5), row := (A_Index - 1) // 5
         if ((col + row) & 1)
-            ClrPick_FillRect(hdc, x + 1 + col * c, y + 1 + row * c, x + 1 + (col + 1) * c, y + 1 + (row + 1) * c, hbr)
+            Gdi_FillRectangle(hdc, x + 1 + col * c, y + 1 + row * c, c, c, hbr)
     }
     Gdi_DeleteObject(hbr)
 }
@@ -1395,7 +1391,7 @@ ClrPick_FocusFrames() {
     ClrPick_DrawSat()
 }
 
-; A white and a black border, as on the selected swatches.
+; The border of a focused bar: grey outside, black inside.
 ClrPick_FocusFrame(hdc, w, h) {
     local
     t := Round(A_ScreenDPI / 96)
@@ -1418,9 +1414,9 @@ ClrPick_DrawBar() {
     w := CP.bW, h := CP.bH, mid := h // 2
     hdc := Gdi_CreateCompatibleDC()
     ob  := Gdi_SelectObject(hdc, CP.hbmBar)
-    ClrPick_FillRect(hdc, 0, 0, w, h, Gdi_GetStockObject(2))                 ; GRAY_BRUSH frame
-    ClrPick_FillRect(hdc, 1, 1, w - 1, mid, Gdi_GetStockObject(0))           ; WHITE_BRUSH
-    ClrPick_FillRect(hdc, 1, mid, w - 1, h - 1, Gdi_GetStockObject(4))       ; BLACK_BRUSH
+    Gdi_FillRectangle(hdc, 0, 0, w, h, Gdi_GetStockObject(2))                ; GRAY_BRUSH frame
+    Gdi_FillRectangle(hdc, 1, 1, w - 2, mid - 1, Gdi_GetStockObject(0))      ; WHITE_BRUSH
+    Gdi_FillRectangle(hdc, 1, mid, w - 2, h - 1 - mid, Gdi_GetStockObject(4)) ; BLACK_BRUSH
 
     rgbMid := ClrPick_HSL2RGB(CP.h, CP.s, 0.5)
     VarSetCapacity(vtx, 64, 0), VarSetCapacity(mesh, 16, 0)
@@ -1448,9 +1444,9 @@ ClrPick_DrawSat() {
     w := CP.satW, h := CP.satH, rgb := ClrPick_HSL2RGB(CP.h, 1, 0.5)
     hdc := Gdi_CreateCompatibleDC()
     ob  := Gdi_SelectObject(hdc, CP.hbmSat)
-    ClrPick_FillRect(hdc, 0, 0, w, h, Gdi_GetStockObject(2))                 ; GRAY_BRUSH frame and left end
+    Gdi_FillRectangle(hdc, 0, 0, w, h, Gdi_GetStockObject(2))                ; GRAY_BRUSH frame and left end
     hbr := Gdi_CreateSolidBrush(ClrPick_BGR(rgb))
-    ClrPick_FillRect(hdc, w - h, 1, w - 1, h - 1, hbr)
+    Gdi_FillRectangle(hdc, w - h, 1, h - 1, h - 2, hbr)
     Gdi_DeleteObject(hbr)
 
     VarSetCapacity(vtx, 32, 0), VarSetCapacity(mesh, 8, 0)
