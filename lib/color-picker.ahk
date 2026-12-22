@@ -81,7 +81,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
             CP.list := i
 
     ; ---- window ------------------------------------------------------------------
-    Gui, ClrPick:New, +HwndhGui +LabelClrPickGui -MinimizeBox -MaximizeBox, %Title%
+    Gui, ClrPick:New, +HwndhGui +LabelClrPickGui -MinimizeBox -MaximizeBox +ToolWindow, %Title%
     if (hOwner)
         Gui, ClrPick:+Owner%hOwner%
     if (BkColor != "")

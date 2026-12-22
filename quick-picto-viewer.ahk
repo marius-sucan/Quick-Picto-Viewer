@@ -29160,12 +29160,12 @@ repositionWindowCenter(whichGUI, hwndGUI, referencePoint, winTitle:="", winPos:=
           Final_x := mCoordLeft + 1
        If (!Final_y) || (Final_y + 1<mCoordTop)
           Final_y := mCoordTop + 1
-       Gui, %whichGUI%: Show, x%Final_x% y%Final_y%, % Chr(160) winTitle
+       Gui, %whichGUI%: Show, x%Final_x% y%Final_y%, % winTitle
     } Else 
     {
        ; SoundBeep 
        ; ToolTip, % winPos , , , 2
-       Gui, %whichGUI%: Show, AutoSize %winPos%, % Chr(160) winTitle
+       Gui, %whichGUI%: Show, AutoSize %winPos%, % winTitle
     }
     ; SetTimer, highlightActiveCtrl, -100
     SetTimer, resetOpeningPanel, -5
