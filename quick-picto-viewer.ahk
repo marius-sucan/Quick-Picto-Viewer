@@ -111274,7 +111274,9 @@ GuiSlidersResponder(a, m_event, keyu) {
          ClrPick_Show(1, 1)
    } Else keyu := 0
 
-   whileLoopExec := 1
+   If !isVarEqualTo(AnyWindowOpen, 63, 64, 66, 70)
+      whileLoopExec := 1
+
    If (updatePrevu=1)
       GuiUpdateSliders(StrReplace(prevu, "customSliders"), 0)
 
@@ -111414,6 +111416,7 @@ GuiSlidersResponder(a, m_event, keyu) {
 
    Sleep, -1
    Critical, % occ
+   uiChangeMcursor("normal-extra")
    GuiUpdateSliderCtrlHiddenLabel(hwnd, whichSlider)
    p := GuiUpdateSliders(whichSlider, 0, 1)
    %funcu%()
