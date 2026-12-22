@@ -84359,18 +84359,23 @@ ActPaintBrushNow() {
          hFIFtexRescaled := trFreeImage_Rescale(hFIFtex, brImgSelW, brImgSelH, 3)
          FreeImage_UnLoad(hFIFtex)
          hFIFtex := hFIFtexRescaled
-         If (thisToolAngle!=0 && thisToolAngle!=360)
+         ; clockwise, like the brush outline; FreeImage turns anticlockwise
+         texAngle := Mod(180 - thisToolAngle, 360)
+         If texAngle
          {
-            hFIFtexRotated := FreeImage_Rotate(hFIFtex, thisToolAngle)
+            hFIFtexRotated := FreeImage_Rotate(hFIFtex, texAngle)
             If hFIFtexRotated
             {
                FreeImage_UnLoad(hFIFtex)
                hFIFtex := hFIFtexRotated
             }
          }
-         
+
          If hFIFtex
          {
+            If (isLarge=0)   ; the DLL gets the rows of a GDI+ bitmap upside down
+               FreeImage_FlipVertical(hFIFtex)
+
             texBits := FreeImage_GetBits(hFIFtex)
             texPitch := FreeImage_GetStride(hFIFtex)
             texBpp := FreeImage_GetBPP(hFIFtex)
