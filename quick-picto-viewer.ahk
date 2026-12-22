@@ -111574,13 +111574,13 @@ GuiUpdateSliders(whichSlider, isHwnd:=0, fromResponder:=0) {
 }
 
 GuiSliderKnobWidth(h) {
-   Return Round(h*0.4) + 2
+   Return Round(h*0.3) + 3
 }
 
 GuiSliderPointShare(x, w, h) {
 ; the slider's position, from 0 to 1, that brings the middle of the knob at x
    knobW := GuiSliderKnobWidth(h)
-   Return clampInRange((x - knobW/2) / (w - knobW), 0, 1)
+   Return clampInRange((x - knobW//2) / (w - knobW), 0, 1)
 }
 
 GuiSliderCentredShare(varValue, minV, rangeu, ByRef isRight) {

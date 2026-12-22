@@ -482,16 +482,6 @@ static COLORREF tsBlend(COLORREF fg, COLORREF bg, int alpha) {
 
 static HWND tsPressed = NULL;
 
-static int tsLuma(COLORREF c) {
-    return (299 * GetRValue(c) + 587 * GetGValue(c) + 114 * GetBValue(c)) / 1000;
-}
-
-static COLORREF tsKnobInk(const QpvSlider *st, COLORREF knob) {
-// the text or the background colour, whichever stands out more on the knob
-    const int y = tsLuma(knob);
-    return (abs(tsLuma(st->text) - y) >= abs(tsLuma(st->back) - y)) ? st->text : st->back;
-}
-
 static bool tsIsHot(HWND hwnd) {
 // with the button down, only the slider it was pressed on
     if (GetKeyState(VK_LBUTTON) < 0)
@@ -505,23 +495,6 @@ static bool tsIsHot(HWND hwnd) {
 static void tsUpdateHot(HWND hwnd, const QpvSlider *st) {
     if (tsIsHot(hwnd) != st->hot)
        InvalidateRect(hwnd, NULL, FALSE);
-}
-
-static void tsBand(HDC dc, const QpvSlider *st, const RECT *rc, int left, int top, int right, int bottom, COLORREF clr, COLORREF ink) {
-// one part of the slider, with the piece of the label that falls on it
-    if (right <= left || bottom <= top)
-       return;
-
-    dtFill(dc, left, top, right, bottom, clr);
-    if (!st->label[0])
-       return;
-
-    RECT tr = { 0, -1, rc->right, rc->bottom - 1 };
-    const int saved = SaveDC(dc);
-    IntersectClipRect(dc, left, top, right, bottom);
-    SetTextColor(dc, tsBlend(ink, clr, st->textAlpha));
-    DrawTextW(dc, st->label, -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    RestoreDC(dc, saved);
 }
 
 static void tsPaint(HWND hwnd, HDC target, const QpvSlider *st) {
@@ -562,14 +535,23 @@ static void tsPaint(HWND hwnd, HDC target, const QpvSlider *st) {
     } else if (st->fillMode == 3)
        x1 = 0;
 
-    const COLORREF knob = st->hot ? st->knobHot : st->knob;
-    HGDIOBJ oldFont = SelectObject(dc, st->font ? (HGDIOBJ)st->font : GetStockObject(DEFAULT_GUI_FONT));
-    SetBkMode(dc, TRANSPARENT);
-    tsBand(dc, st, &rc, 0, 0, w, h, st->back, st->text);
-    tsBand(dc, st, &rc, x0, 0, x1, h, st->fill, st->text);
+    dtFill(dc, 0, 0, w, h, st->back);
+    if (x1 > x0)
+       dtFill(dc, x0, 0, x1, h, st->fill);
+
     dtFill(dc, k0, 0, k1, h, st->back);
-    tsBand(dc, st, &rc, k0 + edge, edge, k1 - edge, h - edge, knob, tsKnobInk(st, knob));
-    SelectObject(dc, oldFont);
+    if (knobW > edge * 2 && h > edge * 2)
+       dtFill(dc, k0 + edge, edge, k1 - edge, h - edge, st->hot ? st->knobHot : st->knob);
+
+    if (st->label[0])
+    {
+        HGDIOBJ oldFont = SelectObject(dc, st->font ? (HGDIOBJ)st->font : GetStockObject(DEFAULT_GUI_FONT));
+        RECT tr = { 0, -1, w, h - 1 };
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, tsBlend(st->text, st->back, st->textAlpha));
+        DrawTextW(dc, st->label, -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        SelectObject(dc, oldFont);
+    }
 
     if (st->focused)
     {
