@@ -916,15 +916,19 @@ ClrPick_OnKeyDown(wParam, lParam, msg, hwnd) {
         return
     if CP.sw.HasKey(hwnd)
         return ClrPick_SwatchKey(hwnd, wParam)
-    if ClrPick_IsBar(hwnd)
+    if (hwnd = CP.hBar || hwnd = CP.hSat)
         return ClrPick_BarKey(hwnd, wParam)
 }
 
-; The arrow keys move the focus inside a palette, Up and Down by one row.
+; The arrow keys move the focus inside a palette, Up and Down by one row. Space picks the color.
 ClrPick_SwatchKey(hSw, vk) {
     local
     static steps := {37: -1, 38: -8, 39: 1, 40: 8}         ; VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN
     CP := ClrPick_State()
+    if (vk = 32) {                                         ; VK_SPACE
+        ClrPick_OnSwatch(hSw)
+        return 0
+    }
     if !steps.HasKey(vk)
         return
     sw := CP.sw[hSw]
@@ -1011,13 +1015,6 @@ ClrPick_OnLButtonDown(wParam, lParam, msg, hwnd) {
     DllCall("SetCapture", "UPtr", CP.hGui)
     ClrPick_DragTo()
     return 0
-}
-
-; Is this control the lightness or the saturation bar?
-ClrPick_IsBar(hCtrl) {
-    local
-    CP := ClrPick_State()
-    return (IsObject(CP) && hCtrl && (hCtrl + 0 = CP.hBar || hCtrl + 0 = CP.hSat)) ? 1 : 0
 }
 
 ; The keys of the sliders: a step past one end goes to the other end.
