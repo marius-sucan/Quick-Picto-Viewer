@@ -47977,7 +47977,7 @@ openBrushTexturesList() {
     ControlGet, listu, List,,, ahk_id %hBrushTextureCtrl%
     texNames := StrSplit(listu, "`n")
     scaleu := A_ScreenDPI / 96
-    thumbSize := Round(scaleu * ((PrefsLargeFonts=1) ? 96 : 64))
+    thumbSize := Round(scaleu * ((PrefsLargeFonts=1) ? 62 : 42))
     gap := Round(scaleu * 8)
     cellSize := thumbSize + gap
     lstWid := columns * cellSize + gap
@@ -47990,6 +47990,10 @@ openBrushTexturesList() {
 
     ; 0x2040 = LVS_NOSCROLL | LVS_SHAREIMAGELISTS; 0x100 = LVS_AUTOARRANGE; E0x200 = WS_EX_CLIENTEDGE; LV0x30000 = LVS_EX_HIDELABELS | LVS_EX_DOUBLEBUFFER
     hBrushTexturesLV := GuiAddListView("x0 y0 w" lstWid " h" lstHeig " +Icon +0x2040 -0x100 -E0x200 +LV0x30000 -Multi AltSubmit gBTNlvBrushTextures vLVbrushTextures", "Texture", "Brush textures", "BrushTexturesGUIA")
+    ; the list view would show the hidden labels in a tooltip of its own
+    SendMessage, 0x104E, 0, 0,, ahk_id %hBrushTexturesLV%   ; LVM_GETTOOLTIPS
+    SendMessage, 0x401, 0, 0,, ahk_id %ErrorLevel%   ; TTM_ACTIVATE
+
     LV_SetImageList(getBrushTexturesThumbs(thumbSize, texNames.Count()), 0)
     LV_EX_SetIconSpacing(hBrushTexturesLV, cellSize, cellSize)
     For i, namu in texNames
@@ -48099,8 +48103,9 @@ getBrushTexturesThumbs(thumbSize, texCount) {
 }
 
 brushTexturesTooltips(texNames:=0) {
-    Global hBrushTexturesLV
-    hTT := ToolTip2ctrl(hBrushTexturesLV, "")
+    Global hBrushTextureCtrl, hBrushTexturesLV
+    ; the control's own tooltip would cover the list
+    hTT := ToolTip2ctrl(hBrushTextureCtrl, texNames ? "" : "Brush texture")
     If !hTT
        Return
 
