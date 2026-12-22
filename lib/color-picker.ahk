@@ -142,9 +142,9 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.hWheel := hWheel + 0, CP.hBar := hBar + 0, CP.hTogB := hTogB + 0
 
     ; ---- mode, hex field, sliders (collapsible) -------------------------------------
-    Gui, ClrPick:Add, Checkbox, x4 y232 w75 h22 +0x1000 hwndhHSL gClrPick_OnMode, &HSLA    ; BS_PUSHLIKE
-    Gui, ClrPick:Add, Text, x130 y236 w24 h16 hwndhLblHex, He&x
-    Gui, ClrPick:Add, Edit, x156 y232 w72 h22 Center Uppercase Limit10 hwndhHex
+    Gui, ClrPick:Add, Checkbox, x4 y232 w70 h22 hwndhHSL gClrPick_OnMode, &HSLA    ; BS_PUSHLIKE
+    Gui, ClrPick:Add, Text, x130 yp +0x200 hp hwndhLblHex, HEX:
+    Gui, ClrPick:Add, Edit, x156 yp w72 hp +0x200 Center Uppercase Limit10 hwndhHex
     CP.hHSL := hHSL + 0, CP.hHex := hHex + 0
     CP.botCtl.Push(hHSL, hLblHex, hHex)
     CP.hSld := []
