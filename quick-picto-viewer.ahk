@@ -646,7 +646,7 @@ decideBlockKbdKeys(Az, givenKey) {
       || (isVarEqualTo(givenKey, "^Up", "!Up", "!Left", "!BackSpace", "^x", "^c") && omniBoxMode=1)
          blockKey := 1
          GuiControlGet, OutputVname, SettingsGUIA: FocusV
-   } Else If ((Az=hSetWinGui || pickerActive) && InStr(OutputVname, "customSliders") && isVarEqualTo(givenKey, "Left", "Right", "PgUp", "PgDn", "Home", "End", "BackSpace", "Delete"))
+   } Else If ((Az=hSetWinGui || pickerActive) && InStr(OutputVname, "customSliders") && isVarEqualTo(givenKey, "Up", "Down", "Left", "Right", "PgUp", "PgDn", "Home", "End", "BackSpace", "Delete"))
    {
       blockKey := 1
    } Else If (Az=hSetWinGui && isVarEqualTo(givenKey, "Up", "Down"))
@@ -709,6 +709,9 @@ WM_KEYDOWN(wParam, lParam, msg, ctrlHwnd) {
        MsgBoxConflictKeysResponder(vk_code)
        Return
     }
+
+    If !(lParam & 0x40000000)   ; not a repeat of a held key
+       uiSlidersArray["keyCtrl"] := ctrlHwnd
 
     If ( ( (whileLoopExec=1 || runningLongOperation=1) && (vk_code!="1B") )
     || (A_TickCount - lastOtherWinClose<300) || (Awin=PVhwnd) )
@@ -842,7 +845,9 @@ KeyboardResponder(givenKey, thisWin, abusive) {
          If ((Az=hSetWinGui && AnyWindowOpen || Az=hSliderWidget && soloSliderWinVisible=1 || pickerActive) && InStr(OutputVname, "customSliders"))
          {
             GuiControlGet, hVar, %pp%: hwnd, % OutputVname
-            GuiSlidersResponder(hVar, "uiLabel", givenKey)
+            ; a key that moved the focus onto the slider does not change its value
+            If (hVar=uiSlidersArray["keyCtrl"])
+               GuiSlidersResponder(hVar, "uiLabel", givenKey)
          } Else If (Az=hSetWinGui && (givenKey="Up" || givenKey="Down"))
          {
             GuiControlGet, hVar, SettingsGUIA: hwnd, % OutputVname
@@ -111327,9 +111332,9 @@ GuiSlidersResponder(a, m_event, keyu) {
       {
          ; fnOutputDebug(A_ThisFunc " == key")
          Sleep, % (A_TickCount - clickStarted>2000) ? 50 : 100
-         If (keyu="right" || keyu="WheelUp")
+         If (keyu="right" || keyu="up" || keyu="WheelUp")
             %givenVar% := (%givenVar%>=maxV) ? minV : clampInRange(%givenVar% + frkA, minV, maxV)
-         Else If (keyu="left" || keyu="WheelDown")
+         Else If (keyu="left" || keyu="down" || keyu="WheelDown")
             %givenVar% := (%givenVar%<=minV) ? maxV : clampInRange(%givenVar% - frkA, minV, maxV)
          Else If (keyu="PgUp")
             %givenVar% := (%givenVar%>=maxV) ? minV : clampInRange(%givenVar% + frkB, minV, maxV)

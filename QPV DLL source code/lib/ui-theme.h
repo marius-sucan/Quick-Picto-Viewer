@@ -635,10 +635,6 @@ static LRESULT CALLBACK qpvSliderProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
     case WM_MOUSEHWHEEL:
         return DefWindowProcW(hwnd, msg, wParam, lParam);
 
-    case WM_GETDLGCODE:
-        // the dialog manager moves the focus with the arrow keys, as for a static control
-        return CallWindowProcW(prev, hwnd, msg, wParam, lParam) & ~(LRESULT)DLGC_WANTARROWS;
-
     case WM_NCDESTROY:
         if ((WNDPROC)GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == qpvSliderProc)
            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)prev);
