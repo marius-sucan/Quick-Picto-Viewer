@@ -111631,12 +111631,14 @@ GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, fro
    slideColor := isDark ? 0x1E98A6 : 0x83D2F1
    knobColor := isDark ? 0x5CC3CF : 0x1F7FAC
    knobHotColor := isDark ? 0xA8E9EF : 0x0D557A
+   knobPressedColor := isDark ? 0x12626C : 0x062C40
    If !isActive
    {
       bgrColor := isDark ? 0x353535 : 0xE8E8E8
       slideColor := isDark ? 0x494949 : 0xC8C8C8
       knobColor := isDark ? 0x6B6B6B : 0xA0A0A0
       knobHotColor := knobColor
+      knobPressedColor := knobColor
    }
 
    minV := uiSlidersArray[whichSlider, 2]
@@ -111661,7 +111663,7 @@ GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, fro
    initQPVmainDLL()
    kw := GuiSliderKnobWidth(uiSlidersArray[whichSlider, 13])
    If qpvMainDll
-      DllCall("qpvmain.dll\qpvSliderControl", "UPtr", hwnd, "WStr", str, "Int", Round(varValue*scale), "Int", Round(minV*scale), "Int", Round(maxV*scale), "UInt", bgrColor, "UInt", slideColor, "UInt", txtColor, "Int", thisOpacity, "UInt", frameColor, "Int", isFocused, "Float", fsizeu, "Int", isBold, "Int", fillMode, "UInt", knobColor, "UInt", knobHotColor, "Int", knobWidth)
+      DllCall("qpvmain.dll\qpvSliderControl", "UPtr", hwnd, "WStr", str, "Int", Round(varValue*scale), "Int", Round(minV*scale), "Int", Round(maxV*scale), "UInt", bgrColor, "UInt", slideColor, "UInt", txtColor, "Int", thisOpacity, "UInt", frameColor, "Int", isFocused, "Float", fsizeu, "Int", isBold, "Int", fillMode, "UInt", knobColor, "UInt", knobHotColor, "Int", kw, "UInt", knobPressedColor)
 
    factive := isActive ? "" : "Control disabled.`n"
    fkbd := isFocused ? "`nControl has keyboard focus." : ""

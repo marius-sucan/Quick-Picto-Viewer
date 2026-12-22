@@ -10,10 +10,10 @@
 //
 // Sliders, both themes. A horizontal trackbar is painted as a bar with a knob at its
 // position, filled up to the knob, or from the middle of the range out to it, or not at
-// all, with the script's label centred on it. The knob changes its colour while the mouse
-// is over the slider or drags it. The script keeps its own mouse, key and wheel handling:
-// the trackbar's is switched off, and a click or a double click reaches the parent as
-// WM_HSCROLL with QPV_SLIDER_CLICK or QPV_SLIDER_DBLCLICK.
+// all, with the script's label centred on it. The knob has its own colours for the mouse
+// over the slider and for a click or a drag. The script keeps its own mouse, key and wheel
+// handling: the trackbar's is switched off, and a click or a double click reaches the
+// parent as WM_HSCROLL with QPV_SLIDER_CLICK or QPV_SLIDER_DBLCLICK.
 //
 // Buttons, both themes. Push buttons, and check boxes or radio buttons drawn as push
 // buttons, are painted in the script's palette. The button keeps its own states, keys and
@@ -451,19 +451,20 @@ DLL_API int DLL_CALLCONV qpvDarkTabControl(HWND tab, UINT windowRGB, UINT pageRG
 #define QPV_SLIDER_CLICK    9
 #define QPV_SLIDER_DBLCLICK 10
 
+enum { QPV_KNOB_NORMAL, QPV_KNOB_HOT, QPV_KNOB_PRESSED, QPV_KNOB_STATES };
+
 struct QpvSlider {
     WNDPROC  prevProc;
     COLORREF back;
     COLORREF fill;
-    COLORREF knob;
-    COLORREF knobHot;
+    COLORREF knob[QPV_KNOB_STATES];
     COLORREF text;
     COLORREF frame;
     int      textAlpha;
     int      fillMode;
     int      knobW;
+    int      knobState;
     bool     focused;
-    bool     hot;
     HFONT    font;
     int      fontTenths;
     bool     bold;
@@ -482,18 +483,18 @@ static COLORREF tsBlend(COLORREF fg, COLORREF bg, int alpha) {
 
 static HWND tsPressed = NULL;
 
-static bool tsIsHot(HWND hwnd) {
-// with the button down, only the slider it was pressed on
+static int tsKnobState(HWND hwnd) {
+// with the button down, only the slider it was pressed on reacts
     if (GetKeyState(VK_LBUTTON) < 0)
-       return hwnd == tsPressed;
+       return (hwnd == tsPressed) ? QPV_KNOB_PRESSED : QPV_KNOB_NORMAL;
 
     tsPressed = NULL;
     POINT pt;
-    return GetCursorPos(&pt) && WindowFromPoint(pt) == hwnd;
+    return (GetCursorPos(&pt) && WindowFromPoint(pt) == hwnd) ? QPV_KNOB_HOT : QPV_KNOB_NORMAL;
 }
 
-static void tsUpdateHot(HWND hwnd, const QpvSlider *st) {
-    if (tsIsHot(hwnd) != st->hot)
+static void tsUpdateKnob(HWND hwnd, const QpvSlider *st) {
+    if (tsKnobState(hwnd) != st->knobState)
        InvalidateRect(hwnd, NULL, FALSE);
 }
 
@@ -541,7 +542,7 @@ static void tsPaint(HWND hwnd, HDC target, const QpvSlider *st) {
 
     dtFill(dc, k0, 0, k1, h, st->back);
     if (knobW > edge * 2 && h > edge * 2)
-       dtFill(dc, k0 + edge, edge, k1 - edge, h - edge, st->hot ? st->knobHot : st->knob);
+       dtFill(dc, k0 + edge, edge, k1 - edge, h - edge, st->knob[st->knobState]);
 
     if (st->label[0])
     {
@@ -585,7 +586,7 @@ static void tsClick(HWND hwnd, QpvSlider *st, UINT msg, LPARAM lParam) {
     st->clickTime = now;
     st->clickPt = pt;
     tsPressed = hwnd;
-    tsUpdateHot(hwnd, st);
+    tsUpdateKnob(hwnd, st);
     SendMessageW(GetParent(hwnd), WM_HSCROLL, MAKEWPARAM(dbl ? QPV_SLIDER_DBLCLICK : QPV_SLIDER_CLICK, 0), (LPARAM)hwnd);
 }
 
@@ -601,7 +602,7 @@ static LRESULT CALLBACK qpvSliderProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         return 1;
 
     case WM_PAINT:
-        st->hot = tsIsHot(hwnd);
+        st->knobState = tsKnobState(hwnd);
         if (wParam)
         {
             tsPaint(hwnd, (HDC)wParam, st);
@@ -628,16 +629,16 @@ static LRESULT CALLBACK qpvSliderProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
     {
         TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
         TrackMouseEvent(&tme);
-        tsUpdateHot(hwnd, st);
+        tsUpdateKnob(hwnd, st);
         return DefWindowProcW(hwnd, msg, wParam, lParam);
     }
 
     case WM_MOUSELEAVE:
-        tsUpdateHot(hwnd, st);
+        tsUpdateKnob(hwnd, st);
         break;
 
     case WM_LBUTTONUP:
-        tsUpdateHot(hwnd, st);
+        tsUpdateKnob(hwnd, st);
         return DefWindowProcW(hwnd, msg, wParam, lParam);
 
     case WM_KEYDOWN:
@@ -660,13 +661,14 @@ static LRESULT CALLBACK qpvSliderProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
     return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
 }
 
-DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos, int minPos, int maxPos, UINT backRGB, UINT fillRGB, UINT textRGB, int textAlpha, UINT frameRGB, int focused, float fontPoints, int bold, int fillMode, UINT knobRGB, UINT knobHotRGB, int knobWidth) {
+DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos, int minPos, int maxPos, UINT backRGB, UINT fillRGB, UINT textRGB, int textAlpha, UINT frameRGB, int focused, float fontPoints, int bold, int fillMode, UINT knobRGB, UINT knobHotRGB, int knobWidth, UINT knobPressedRGB) {
 // Paints a horizontal trackbar at the given position and range, with the label in the
 // given font size, and blends the 0xRRGGBB text colour by textAlpha (0-255). fillMode 2
 // fills from the middle of the range to the knob, 3 paints the knob alone, and any other
-// value fills from the left. knobHotRGB is the knob's colour under the mouse, knobWidth its
-// width in pixels, border included. Returns 1 when attached, 2 when an attached one was
-// updated, 0 for another control or on failure.
+// value fills from the left. knobHotRGB is the knob's colour under the mouse, knobPressedRGB
+// the one while it is clicked or dragged, and knobWidth its width in pixels, border
+// included. Returns 1 when attached, 2 when an attached one was updated, 0 for another
+// control or on failure.
     WCHAR cls[32];
     if (!IsWindow(hwnd) || !GetClassNameW(hwnd, cls, 32) || lstrcmpiW(cls, TRACKBAR_CLASSW) != 0)
        return 0;
@@ -707,8 +709,9 @@ DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos
     lstrcpynW(st->label, label ? label : L"", 256);
     st->back = dtColour(backRGB);
     st->fill = dtColour(fillRGB);
-    st->knob = dtColour(knobRGB);
-    st->knobHot = dtColour(knobHotRGB);
+    st->knob[QPV_KNOB_NORMAL] = dtColour(knobRGB);
+    st->knob[QPV_KNOB_HOT] = dtColour(knobHotRGB);
+    st->knob[QPV_KNOB_PRESSED] = dtColour(knobPressedRGB);
     st->text = dtColour(textRGB);
     st->frame = dtColour(frameRGB);
     st->textAlpha = (textAlpha < 0) ? 0 : (textAlpha > 255) ? 255 : textAlpha;
