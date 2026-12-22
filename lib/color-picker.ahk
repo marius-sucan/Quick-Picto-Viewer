@@ -100,11 +100,11 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.palCtl.Push(hLblWeb, hOth, hLblCust)
 
     ; Swatches are Text controls that show a bitmap (0x20E = SS_BITMAP | SS_CENTERIMAGE); their texts
-    ; are only for screen readers.
+    ; are only for screen readers. One swatch of each palette is a tab stop.
     CP.sw := {}, CP.hWeb := [], CP.hCust := [], CP.cust := [], CP.webIdx := {}
-    CP.webSel := 0, CP.custSel := 0
+    CP.webSel := 0, CP.custSel := 0, CP.stops := {}
     Loop 64 {                                              ; colored by ClrPick_SetList, shown by ClrPick_ShowGrid
-        Gui, ClrPick:Add, Text, x207 y23 w19 h16 +Border +0x20E hwndhSw gClrPick_OnSwatch, Color item: %A_Index%
+        Gui, ClrPick:Add, Text, x207 y23 w19 h16 +Border +0x20E hwndhSw gClrPick_OnSwatch
         CP.hWeb[A_Index] := hSw + 0
         ClrPick_NewSwatch(hSw, "web", A_Index, "")
     }
@@ -115,7 +115,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
         CP.cust[A_Index] := ClrPick_Parse(v, alpha, false)
         if (CP.cust[A_Index] = "" && !firstFree)
             firstFree := A_Index
-        Gui, ClrPick:Add, Text, x207 y174 w19 h16 +Border +0x20E hwndhSw gClrPick_OnSwatch, Custom color: %A_Index%
+        Gui, ClrPick:Add, Text, x207 y174 w19 h16 +Border +0x20E hwndhSw gClrPick_OnSwatch
         CP.hCust[A_Index] := hSw + 0, CP.palCtl.Push(hSw)
         ClrPick_NewSwatch(hSw, "cust", A_Index, CP.cust[A_Index], (alpha = "") ? 255 : alpha)  ; RRGGBB = opaque
     }
@@ -200,6 +200,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
              , [0x203, Func("ClrPick_OnLButtonDown")]     ; WM_LBUTTONDBLCLK
              , [0x200, Func("ClrPick_OnMouseMove")]       ; WM_MOUSEMOVE
              , [0x202, Func("ClrPick_OnLButtonUp")]       ; WM_LBUTTONUP
+             , [0x100, Func("ClrPick_OnArrowKeys")]       ; WM_KEYDOWN
              , [0x101, Func("ClrPick_OnAppsKeyUp")]       ; WM_KEYUP
              , [0x7B,  Func("ClrPick_OnAppsKeyUp")]       ; WM_CONTEXTMENU
              , [0x215, Func("ClrPick_OnCaptureChanged")]] ; WM_CAPTURECHANGED
@@ -398,6 +399,7 @@ ClrPick_SetList(n) {
         CP.sw[hSw].mark := false
         ClrPick_SwatchColor(hSw, rgb, "")
     }
+    ClrPick_SwatchStop(CP.hWeb[1])
     ClrPick_ShowGrid()
     return true
 }
@@ -740,6 +742,7 @@ ClrPick_OnSwatch(hCtrl, ev := "", info := "", err := "") {
     if !(IsObject(CP) && CP.ready && CP.sw.HasKey(hCtrl + 0))
         return
     sw := CP.sw[hCtrl + 0], rgb := sw.rgb
+    ClrPick_SwatchStop(hCtrl + 0)
     if (sw.kind = "cust")
         ClrPick_SelectCustom(sw.idx)
     if (rgb = "")                                          ; empty custom slot
@@ -815,6 +818,7 @@ ClrPick_SelectCustom(i) {
     if (CP.custSel)
         ClrPick_SwatchMark(CP.hCust[CP.custSel], false)
     ClrPick_SwatchMark(CP.hCust[i], true)
+    ClrPick_SwatchStop(CP.hCust[i])
     CP.custSel := i
 }
 
@@ -846,8 +850,8 @@ ClrPickGuiEscape(hGui) {
 ClrPick_NewSwatch(hSw, kind, idx, rgb, a := "") {
     local
     CP := ClrPick_State()
-    CP.sw[hSw + 0] := {kind: kind, idx: idx, rgb: rgb, a: a, mark: false, hbm: 0}
-    ClrPick_DrawSwatch(hSw + 0)
+    CP.sw[hSw + 0] := {kind: kind, idx: idx, mark: false, hbm: 0}
+    ClrPick_SwatchColor(hSw + 0, rgb, a)
 }
 
 ; Arrange swatches in rows of 8 without gaps, from where the first one was created; if bottom
@@ -869,8 +873,46 @@ ClrPick_SwatchGrid(hSws, bottom := "") {
 ClrPick_SwatchColor(hSw, rgb, a) {
     local
     CP := ClrPick_State()
-    CP.sw[hSw].rgb := rgb, CP.sw[hSw].a := a
+    sw := CP.sw[hSw]
+    sw.rgb := rgb
+    sw.a := a
     ClrPick_DrawSwatch(hSw)
+    t := ((sw.kind = "web") ? "Colour item " : "Custom colour ") sw.idx ": " ((rgb = "") ? "empty" : Format("{:06X}", rgb))
+    if (rgb != "" && a != "" && a < 255)
+        t .= ", alpha " Round(a * 100 / 255) "%"
+    ; a control with SS_BITMAP ignores WM_SETTEXT, its default procedure does not
+    DllCall("DefWindowProc", "UPtr", hSw, "UInt", 0xC, "UPtr", 0, "Str", t, "UPtr")     ; WM_SETTEXT
+}
+
+; Make a swatch the tab stop of its palette. If another swatch has the focus, it moves here.
+ClrPick_SwatchStop(hSw) {
+    local
+    CP := ClrPick_State()
+    kind := CP.sw[hSw].kind
+    if (CP.stops[kind] != hSw) {
+        if (CP.stops[kind])
+            GuiControl, ClrPick:-TabStop, % CP.stops[kind]
+        GuiControl, ClrPick:+TabStop, %hSw%
+        CP.stops[kind] := hSw
+    }
+    hFoc := DllCall("GetFocus", "UPtr")
+    if (hFoc != hSw && CP.sw.HasKey(hFoc))
+        GuiControl, ClrPick:Focus, %hSw%
+}
+
+; The arrow keys move the focus inside a palette, Up and Down by one row.
+ClrPick_OnArrowKeys(wParam, lParam, msg, hwnd) {
+    local
+    static steps := {37: -1, 38: -8, 39: 1, 40: 8}         ; VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.ready && steps.HasKey(wParam) && CP.sw.HasKey(hwnd))
+        return
+    sw := CP.sw[hwnd]
+    i := sw.idx + steps[wParam]
+    hNext := (sw.kind = "web") ? CP.hWeb[i] : CP.hCust[i]
+    if (hNext && (sw.kind = "cust" || CP.sw[hNext].rgb != ""))     ; a shorter list leaves swatches unused
+        ClrPick_SwatchStop(hNext)
+    return 0
 }
 
 ClrPick_SwatchMark(hSw, on) {
