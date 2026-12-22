@@ -202,6 +202,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
              , [0x200, Func("ClrPick_OnMouseMove")]       ; WM_MOUSEMOVE
              , [0x2A3, Func("ClrPick_OnMouseLeave")]      ; WM_MOUSELEAVE
              , [0x202, Func("ClrPick_OnLButtonUp")]       ; WM_LBUTTONUP
+             , [0x6,   Func("ClrPick_OnActivate")]        ; WM_ACTIVATE
              , [0x100, Func("ClrPick_OnKeyDown")]         ; WM_KEYDOWN
              , [0x101, Func("ClrPick_OnAppsKeyUp")]       ; WM_KEYUP
              , [0x7B,  Func("ClrPick_OnAppsKeyUp")]       ; WM_CONTEXTMENU
@@ -693,7 +694,10 @@ ClrPick_OnSlider() {
 ClrPick_OnCommand(wParam, lParam, msg, hwnd) {
     local
     CP := ClrPick_State()
-    if (!(IsObject(CP) && CP.ready) || CP.lock || hwnd != CP.hGui || lParam != CP.hHex)
+    if !(IsObject(CP) && CP.ready && hwnd = CP.hGui)
+        return
+    ClrPick_FocusFrames()                                  ; an access key may have moved the focus
+    if (CP.lock || lParam != CP.hHex)
         return
     code := (wParam >> 16) & 0xFFFF
     if (code = 0x300)                                      ; EN_CHANGE
@@ -1010,6 +1014,10 @@ ClrPick_OnLButtonDown(wParam, lParam, msg, hwnd) {
         CP.drag := 3
     else
         return
+    if (CP.drag > 1) {
+        GuiControl, ClrPick:Focus, % (CP.drag = 2) ? CP.hBar : CP.hSat
+        GuiUpdateFocusedSliders()
+    }
     if (CP.drag != 2)
         ClrPick_LeaveBlackWhite()
     DllCall("SetCapture", "UPtr", CP.hGui)
@@ -1369,12 +1377,41 @@ ClrPick_Ring(hdc, x, y, ro, ri, hbr) {
     Gdi_DeleteObject(hOut), Gdi_DeleteObject(hIn)
 }
 
+; The control with the focus gets or loses it only after this message.
+ClrPick_OnActivate(wParam, lParam, msg, hwnd) {
+    local
+    CP := ClrPick_State()
+    if (IsObject(CP) && hwnd = CP.hGui)
+        SetTimer, ClrPick_FocusFrames, -50
+}
+
+; Frame the bar that has the keyboard focus, if any.
+ClrPick_FocusFrames() {
+    local
+    CP := ClrPick_State()
+    if !(IsObject(CP) && CP.ready)
+        return
+    ClrPick_DrawBar()
+    ClrPick_DrawSat()
+}
+
+; A white and a black border, as on the selected swatches.
+ClrPick_FocusFrame(hdc, w, h) {
+    local
+    t := Round(A_ScreenDPI / 96)
+    Loop % 2 * t {
+        i := A_Index - 1
+        Gdi_FrameRectangle(hdc, i, i, w - 2 * i, h - 2 * i, Gdi_GetStockObject((i < t) ? 0 : 4))     ; WHITE_BRUSH, BLACK_BRUSH
+    }
+}
+
 ; Lightness bar: white -> the current hue/saturation at 50 % -> black. The ends are plain
 ; white and black, so the dot stays inside and shows its exact shade.
 ClrPick_DrawBar() {
     local
     CP := ClrPick_State()
-    key := Round(CP.h, 2) "|" Round(CP.s, 4) "|" Round(CP.l, 4)
+    isFoc := (DllCall("GetFocus", "UPtr") = CP.hBar)
+    key := Round(CP.h, 2) "|" Round(CP.s, 4) "|" Round(CP.l, 4) "|" isFoc
     if (key == CP.barKey)
         return
     CP.barKey := key
@@ -1392,6 +1429,8 @@ ClrPick_DrawBar() {
     NumPut(0, mesh, 0, "UInt"), NumPut(1, mesh, 4, "UInt"), NumPut(2, mesh, 8, "UInt"), NumPut(3, mesh, 12, "UInt")
     Gdi_GradientFill(hdc, &vtx, 4, &mesh, 2, 1)  ; GRADIENT_FILL_RECT_V
 
+    if (isFoc)
+        ClrPick_FocusFrame(hdc, w, h)
     ClrPick_Dot(hdc, w / 2, CP.bTop + Round((1 - CP.l) * (CP.bBot - CP.bTop)))
     Gdi_SelectObject(hdc, ob), Gdi_DeleteDC(hdc)
     Gdi_RedrawWindow(CP.hBar, 0x101)                       ; INVALIDATE | UPDATENOW
@@ -1401,7 +1440,8 @@ ClrPick_DrawBar() {
 ClrPick_DrawSat() {
     local
     CP := ClrPick_State()
-    key := Round(CP.h, 2) "|" Round(CP.s, 4)
+    isFoc := (DllCall("GetFocus", "UPtr") = CP.hSat)
+    key := Round(CP.h, 2) "|" Round(CP.s, 4) "|" isFoc
     if (key == CP.satKey)
         return
     CP.satKey := key
@@ -1418,6 +1458,8 @@ ClrPick_DrawSat() {
     NumPut(1, mesh, 4, "UInt")
     Gdi_GradientFill(hdc, &vtx, 2, &mesh, 1, 0)  ; GRADIENT_FILL_RECT_H
 
+    if (isFoc)
+        ClrPick_FocusFrame(hdc, w, h)
     ClrPick_Dot(hdc, CP.satLo + Round(CP.s * (CP.satHi - CP.satLo)), h / 2)
     Gdi_SelectObject(hdc, ob), Gdi_DeleteDC(hdc)
     Gdi_RedrawWindow(CP.hSat, 0x101)                       ; INVALIDATE | UPDATENOW

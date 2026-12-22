@@ -111725,6 +111725,7 @@ GuiUpdateSliderCtrlHiddenLabel(hwnd, whichSlider) {
 }
 
 GuiUpdateFocusedSliders(modus:=0) {
+   ClrPick_FocusFrames()
    If !(uiSlidersArray.Count()>1 && AnyWindowOpen>0)
       Return
 
