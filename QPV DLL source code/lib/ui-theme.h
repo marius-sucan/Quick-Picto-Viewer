@@ -8,9 +8,10 @@
 // brush. A window procedure chained on the tab control paints its whole strip and frame;
 // one chained on its page gives the page and its static controls the page colour.
 //
-// Sliders, both themes. A horizontal trackbar is painted as a bar filled up to its
-// position, or from the middle of its range out to it, or as a knob at it, with the
-// script's label centred on it. The script keeps its own mouse, key and wheel handling:
+// Sliders, both themes. A horizontal trackbar is painted as a bar with a knob at its
+// position, filled up to the knob, or from the middle of the range out to it, or not at
+// all, with the script's label centred on it. The knob changes its colour while the mouse
+// is over the slider or drags it. The script keeps its own mouse, key and wheel handling:
 // the trackbar's is switched off, and a click or a double click reaches the parent as
 // WM_HSCROLL with QPV_SLIDER_CLICK or QPV_SLIDER_DBLCLICK.
 //
@@ -454,11 +455,15 @@ struct QpvSlider {
     WNDPROC  prevProc;
     COLORREF back;
     COLORREF fill;
+    COLORREF knob;
+    COLORREF knobHot;
     COLORREF text;
     COLORREF frame;
     int      textAlpha;
     int      fillMode;
+    int      knobW;
     bool     focused;
+    bool     hot;
     HFONT    font;
     int      fontTenths;
     bool     bold;
@@ -475,14 +480,47 @@ static COLORREF tsBlend(COLORREF fg, COLORREF bg, int alpha) {
                (GetBValue(fg) * alpha + GetBValue(bg) * b + 127) / 255);
 }
 
-static void tsDrawLabel(HDC dc, const QpvSlider *st, RECT *tr, int left, int right, int h, COLORREF under) {
-    if (right <= left)
+static HWND tsPressed = NULL;
+
+static int tsLuma(COLORREF c) {
+    return (299 * GetRValue(c) + 587 * GetGValue(c) + 114 * GetBValue(c)) / 1000;
+}
+
+static COLORREF tsKnobInk(const QpvSlider *st, COLORREF knob) {
+// the text or the background colour, whichever stands out more on the knob
+    const int y = tsLuma(knob);
+    return (abs(tsLuma(st->text) - y) >= abs(tsLuma(st->back) - y)) ? st->text : st->back;
+}
+
+static bool tsIsHot(HWND hwnd) {
+// with the button down, only the slider it was pressed on
+    if (GetKeyState(VK_LBUTTON) < 0)
+       return hwnd == tsPressed;
+
+    tsPressed = NULL;
+    POINT pt;
+    return GetCursorPos(&pt) && WindowFromPoint(pt) == hwnd;
+}
+
+static void tsUpdateHot(HWND hwnd, const QpvSlider *st) {
+    if (tsIsHot(hwnd) != st->hot)
+       InvalidateRect(hwnd, NULL, FALSE);
+}
+
+static void tsBand(HDC dc, const QpvSlider *st, const RECT *rc, int left, int top, int right, int bottom, COLORREF clr, COLORREF ink) {
+// one part of the slider, with the piece of the label that falls on it
+    if (right <= left || bottom <= top)
        return;
 
+    dtFill(dc, left, top, right, bottom, clr);
+    if (!st->label[0])
+       return;
+
+    RECT tr = { 0, -1, rc->right, rc->bottom - 1 };
     const int saved = SaveDC(dc);
-    IntersectClipRect(dc, left, 0, right, h);
-    SetTextColor(dc, tsBlend(st->text, under, st->textAlpha));
-    DrawTextW(dc, st->label, -1, tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    IntersectClipRect(dc, left, top, right, bottom);
+    SetTextColor(dc, tsBlend(ink, clr, st->textAlpha));
+    DrawTextW(dc, st->label, -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     RestoreDC(dc, saved);
 }
 
@@ -507,57 +545,31 @@ static void tsPaint(HWND hwnd, HDC target, const QpvSlider *st) {
     const int minPos = (int)SendMessageW(hwnd, TBM_GETRANGEMIN, 0, 0);
     const int maxPos = (int)SendMessageW(hwnd, TBM_GETRANGEMAX, 0, 0);
     const int pos = (int)SendMessageW(hwnd, TBM_GETPOS, 0, 0);
-    const bool centred = (st->fillMode == 2);
-    const double half = (maxPos - minPos) / 2.0;
-    const double off = pos - (minPos + half);
-    double share;
-    if (centred)
-       share = (half > 0.0) ? ((off < 0.0) ? -off : off) / half : 0.0;
-    else
-       share = (maxPos > minPos) ? (double)(pos - minPos) / (maxPos - minPos) : 0.0;
+    const double share = (maxPos > minPos) ? (double)(pos - minPos) / (maxPos - minPos) : 0.0;
 
-    // as the script's own sliders: the fill, or the knob's centre, kept between 3 px and w - 1 px
-    int fillW = (int)((centred ? w / 2.0 : w) * share + 0.5);
-    if (fillW > w - 1)
-       fillW = w - 1;
-    if (fillW < 3)
-       fillW = 3;
-    if (fillW > w)
-       fillW = w;
-
+    // the knob's border has the background colour; the knob stays whole at both ends
+    const int edge = (h < 38) ? 1 : h / 19;
+    const int knobW = (st->knobW < w) ? st->knobW : w;
+    const int k0 = (int)((w - knobW) * share + 0.5);
+    const int k1 = k0 + knobW;
     int x0 = 0;
-    int x1 = fillW;
-    if (centred)
+    int x1 = k0;
+    if (st->fillMode == 2)
     {
-        // a centred bar at the middle of its range fills left of the centre
-        x0 = (off > 0.0) ? (w + 1) / 2 : (w + 1) / 2 - fillW;
-        x1 = x0 + fillW;
+        const int mid = (w + 1) / 2;
+        x0 = (k0 > mid) ? mid : k1;
+        x1 = (k0 > mid) ? k0 : mid;
     } else if (st->fillMode == 3)
-    {
-        // a knob h/2.8 wide, centred on the position and cut at the ends
-        const double phw = h / 1.4;
-        const double left = fillW - phw / 4;
-        x0 = (int)(left + 0.5);
-        x1 = (int)(left + phw / 2 + 0.5);
-    }
+       x1 = 0;
 
-    if (x0 < 0)
-       x0 = 0;
-    if (x1 > w)
-       x1 = w;
-
-    dtFill(dc, 0, 0, w, h, st->back);
-    dtFill(dc, x0, 0, x1, h, st->fill);
-    if (st->label[0])
-    {
-        HGDIOBJ oldFont = SelectObject(dc, st->font ? (HGDIOBJ)st->font : GetStockObject(DEFAULT_GUI_FONT));
-        SetBkMode(dc, TRANSPARENT);
-        RECT tr = { 0, -1, w, h - 1 };
-        tsDrawLabel(dc, st, &tr, 0, x0, h, st->back);
-        tsDrawLabel(dc, st, &tr, x0, x1, h, st->fill);
-        tsDrawLabel(dc, st, &tr, x1, w, h, st->back);
-        SelectObject(dc, oldFont);
-    }
+    const COLORREF knob = st->hot ? st->knobHot : st->knob;
+    HGDIOBJ oldFont = SelectObject(dc, st->font ? (HGDIOBJ)st->font : GetStockObject(DEFAULT_GUI_FONT));
+    SetBkMode(dc, TRANSPARENT);
+    tsBand(dc, st, &rc, 0, 0, w, h, st->back, st->text);
+    tsBand(dc, st, &rc, x0, 0, x1, h, st->fill, st->text);
+    dtFill(dc, k0, 0, k1, h, st->back);
+    tsBand(dc, st, &rc, k0 + edge, edge, k1 - edge, h - edge, knob, tsKnobInk(st, knob));
+    SelectObject(dc, oldFont);
 
     if (st->focused)
     {
@@ -590,6 +602,8 @@ static void tsClick(HWND hwnd, QpvSlider *st, UINT msg, LPARAM lParam) {
     st->clicked = !dbl;
     st->clickTime = now;
     st->clickPt = pt;
+    tsPressed = hwnd;
+    tsUpdateHot(hwnd, st);
     SendMessageW(GetParent(hwnd), WM_HSCROLL, MAKEWPARAM(dbl ? QPV_SLIDER_DBLCLICK : QPV_SLIDER_CLICK, 0), (LPARAM)hwnd);
 }
 
@@ -605,6 +619,7 @@ static LRESULT CALLBACK qpvSliderProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         return 1;
 
     case WM_PAINT:
+        st->hot = tsIsHot(hwnd);
         if (wParam)
         {
             tsPaint(hwnd, (HDC)wParam, st);
@@ -627,8 +642,22 @@ static LRESULT CALLBACK qpvSliderProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         tsClick(hwnd, st, msg, lParam);
         return 0;
 
-    case WM_LBUTTONUP:
     case WM_MOUSEMOVE:
+    {
+        TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
+        tsUpdateHot(hwnd, st);
+        return DefWindowProcW(hwnd, msg, wParam, lParam);
+    }
+
+    case WM_MOUSELEAVE:
+        tsUpdateHot(hwnd, st);
+        break;
+
+    case WM_LBUTTONUP:
+        tsUpdateHot(hwnd, st);
+        return DefWindowProcW(hwnd, msg, wParam, lParam);
+
     case WM_KEYDOWN:
     case WM_KEYUP:
     case WM_MOUSEWHEEL:
@@ -649,12 +678,13 @@ static LRESULT CALLBACK qpvSliderProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
     return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
 }
 
-DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos, int minPos, int maxPos, UINT backRGB, UINT fillRGB, UINT textRGB, int textAlpha, UINT frameRGB, int focused, float fontPoints, int bold, int fillMode) {
+DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos, int minPos, int maxPos, UINT backRGB, UINT fillRGB, UINT textRGB, int textAlpha, UINT frameRGB, int focused, float fontPoints, int bold, int fillMode, UINT knobRGB, UINT knobHotRGB, int knobWidth) {
 // Paints a horizontal trackbar at the given position and range, with the label in the
 // given font size, and blends the 0xRRGGBB text colour by textAlpha (0-255). fillMode 2
-// fills from the middle of the range, as the script's centred sliders, 3 paints a knob at
-// the position, and any other value fills from the left. Returns 1 when attached, 2 when
-// an attached one was updated, 0 for another control or on failure.
+// fills from the middle of the range to the knob, 3 paints the knob alone, and any other
+// value fills from the left. knobHotRGB is the knob's colour under the mouse, knobWidth its
+// width in pixels, border included. Returns 1 when attached, 2 when an attached one was
+// updated, 0 for another control or on failure.
     WCHAR cls[32];
     if (!IsWindow(hwnd) || !GetClassNameW(hwnd, cls, 32) || lstrcmpiW(cls, TRACKBAR_CLASSW) != 0)
        return 0;
@@ -695,11 +725,14 @@ DLL_API int DLL_CALLCONV qpvSliderControl(HWND hwnd, const WCHAR *label, int pos
     lstrcpynW(st->label, label ? label : L"", 256);
     st->back = dtColour(backRGB);
     st->fill = dtColour(fillRGB);
+    st->knob = dtColour(knobRGB);
+    st->knobHot = dtColour(knobHotRGB);
     st->text = dtColour(textRGB);
     st->frame = dtColour(frameRGB);
     st->textAlpha = (textAlpha < 0) ? 0 : (textAlpha > 255) ? 255 : textAlpha;
     st->fillMode = fillMode;
     st->focused = focused != 0;
+    st->knobW = (knobWidth > 5) ? knobWidth : 5;
     if (!attached)
     {
         if (!SetPropW(hwnd, QPV_SLIDER_PROP, (HANDLE)st))

@@ -111307,7 +111307,7 @@ GuiSlidersResponder(a, m_event, keyu, clickMsgPos:=0) {
 
    onX := clampInRange(onX, 2, w)
    onXz := onX / w
-   onXKz := onXz * rangeu
+   onXKz := GuiSliderPointShare(onX, w, h) * rangeu
    Sleep, -1   ; the excessive amount of added Sleeps is to prevent potential lock-ups/dead locks
    While, ((determineLClickState()=1 || (m_event="uiLabel" || tapPass=1) && A_Index=1 || GetKeyState(keyu, "P") && isGivenKey=1) && isActive=1)
    {
@@ -111364,7 +111364,7 @@ GuiSlidersResponder(a, m_event, keyu, clickMsgPos:=0) {
          znx := nX - onX
          pxkzp := clampInRange(nX / w, -2, 2) - onXz
          pkxz := clampInRange( pxkzp , -1, 1)
-         xxpkxz := clampInRange(nX / w, 0, 1)
+         xxpkxz := GuiSliderPointShare(nX, w, h)
          xkzp := ( pkxz * pkxz ) * rangeu
          If (pkxz<0)
             xkzp := -1 * xkzp
@@ -111573,6 +111573,16 @@ GuiUpdateSliders(whichSlider, isHwnd:=0, fromResponder:=0) {
       GuiUpdateSliders(givenVar)
 }
 
+GuiSliderKnobWidth(h) {
+   Return Round(h*0.4) + 2
+}
+
+GuiSliderPointShare(x, w, h) {
+; the slider's position, from 0 to 1, that brings the middle of the knob at x
+   knobW := GuiSliderKnobWidth(h)
+   Return clampInRange((x - knobW/2) / (w - knobW), 0, 1)
+}
+
 GuiSliderCentredShare(varValue, minV, rangeu, ByRef isRight) {
    isRight := (abs(varValue - minV)>rangeu/2) ? 1 : 0
    mvarValue := (isRight=1) ? abs(varValue - minV) - rangeu/2 : abs(varValue)
@@ -111619,10 +111629,14 @@ GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, fro
    isDark := (uiUseDarkMode=1) ? 1 : 0
    bgrColor := isDark ? 0x151515 : 0xD9D9D9
    slideColor := isDark ? 0x1E98A6 : 0x83D2F1
+   knobColor := isDark ? 0x5CC3CF : 0x1F7FAC
+   knobHotColor := isDark ? 0xA8E9EF : 0x0D557A
    If !isActive
    {
       bgrColor := isDark ? 0x353535 : 0xE8E8E8
       slideColor := isDark ? 0x494949 : 0xC8C8C8
+      knobColor := isDark ? 0x6B6B6B : 0xA0A0A0
+      knobHotColor := knobColor
    }
 
    minV := uiSlidersArray[whichSlider, 2]
@@ -111646,7 +111660,7 @@ GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, fro
    scale := InStr(uiSlidersArray[whichSlider, 4], "f") ? 2000 : 1
    initQPVmainDLL()
    If qpvMainDll
-      DllCall("qpvmain.dll\qpvSliderControl", "UPtr", hwnd, "WStr", str, "Int", Round(varValue*scale), "Int", Round(minV*scale), "Int", Round(maxV*scale), "UInt", bgrColor, "UInt", slideColor, "UInt", txtColor, "Int", thisOpacity, "UInt", frameColor, "Int", isFocused, "Float", fsizeu, "Int", isBold, "Int", fillMode)
+      DllCall("qpvmain.dll\qpvSliderControl", "UPtr", hwnd, "WStr", str, "Int", Round(varValue*scale), "Int", Round(minV*scale), "Int", Round(maxV*scale), "UInt", bgrColor, "UInt", slideColor, "UInt", txtColor, "Int", thisOpacity, "UInt", frameColor, "Int", isFocused, "Float", fsizeu, "Int", isBold, "Int", fillMode, "UInt", knobColor, "UInt", knobHotColor, "Int", GuiSliderKnobWidth(uiSlidersArray[whichSlider, 13]))
 
    factive := isActive ? "" : "Control disabled.`n"
    fkbd := isFocused ? "`nControl has keyboard focus." : ""
