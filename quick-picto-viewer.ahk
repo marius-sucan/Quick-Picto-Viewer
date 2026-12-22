@@ -111574,7 +111574,7 @@ GuiUpdateSliders(whichSlider, isHwnd:=0, fromResponder:=0) {
 }
 
 GuiSliderKnobWidth(h) {
-   Return Round(h*0.3) + 3
+   Return Round(h*0.25) + 3
 }
 
 GuiSliderPointShare(x, w, h) {
