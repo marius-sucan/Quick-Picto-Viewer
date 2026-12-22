@@ -47895,7 +47895,7 @@ PanelBrushTool(dummy:=0, modus:=0) {
     GuiAddSlider("BrushToolAngle", -180,180, 0, "Angle: $€°", "updateUIbrushTool", 2, "x+10 wp hp")
     GuiAddSlider("BrushToolSoftness", 1,100, 35, "Softness", "updateUIbrushTool", 1, "xs y+10 wp hp")
     GuiAddSlider("BrushToolDryingRate", 0,20, 0, "Dry-out rate", "updateUIbrushTool", 1, "x+10 wp hp")
-    hBrushTextureCtrl := GuiAddDropDownList("xs y+10 wp AltSubmit gupdateUIbrushTool Choose" BrushToolTexture " vBrushToolTexture", "Soft circle|Decals A|Cloudies|Scratchy|Decals B|Decals C|Gradial|Dots|Vertical dots", "Brush texture")
+    hBrushTextureCtrl := GuiAddDropDownList("xs y+10 wp AltSubmit gupdateUIbrushTool Choose" BrushToolTexture " vBrushToolTexture", "Soft circle|Decals A|Cloudies|Scratchy|Decals B|Decals C|Gradial|Dots|Vertical dots|Spatter|Chalk|Bristles|Sponge|Stain|Hatching", "Brush texture")
     GuiAddDropDownList("x+10 wp gupdateUIbrushTool AltSubmit Choose" BrushToolOutsideSelection " vBrushToolOutsideSelection", "Ignore selection area|Paint inside selection|Paint outside selection", "Selection fill mode`nShortcut in viewport: Shift + K")
 
     gW := gH := (PrefsLargeFonts=1) ? 60 : 45
@@ -47969,7 +47969,7 @@ PanelBrushTool(dummy:=0, modus:=0) {
 
 openBrushTexturesList() {
     Global hBrushTextureCtrl, hBrushTexturesWin, hBrushTexturesLV, LVbrushTextures
-    Static columns := 3
+    Static columns := 5
     If (AnyWindowOpen!=64 || hBrushTexturesWin || whileLoopExec=1 || runningLongOperation=1)
        Return
 
@@ -51634,7 +51634,7 @@ ReadSettingsBrushPanel(act:=0) {
       RegAction(act, "BrushToolPressureCeiling",, 2, 0, 100)
       RegAction(act, "BrushToolPressureMinAt",, 2, 0, 95)
       RegAction(act, "BrushToolPressureMaxAt",, 2, 5, 100)
-      RegAction(act, "BrushToolTexture",, 2, 1, 9)
+      RegAction(act, "BrushToolTexture",, 2, 1, 15)
       RegAction(act, "BrushToolBlurStrength",, 2, 0, 99)
       RegAction(act, "BrushToolDynamicCloner",, 1)
       RegAction(act, "BrushToolEraserRestore",, 1)
