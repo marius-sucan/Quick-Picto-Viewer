@@ -13,8 +13,8 @@
 ;      right and saturation bar below it.
 ;      The square in the wheel's bottom-left corner shows the current color over a
 ;      checkerboard, so the opacity is visible too. The other color of a pair can peek out
-;      from behind it; a click on either square swaps them. The button in the top-right
-;      corner picks a color from the viewport.
+;      from behind it; a click on either square swaps them, and with the mouse on them both
+;      are shown opaque. The button in the top-right corner picks a color from the viewport.
 ;    - four sliders, in RGBA or HSLA order (the last one is the opacity), and a hex
 ;      field. The wide button below the saturation bar collapses this part.
 ;
@@ -65,6 +65,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.bk      := (BkColor = "") ? ClrPick_BGR(Gdi_GetSysColor(15)) : BkColor + 0     ; COLOR_BTNFACE
     CP.rgb := 0xFFFFFF, CP.h := 0.0, CP.s := 0.0, CP.l := 1.0, CP.a := 1.0
     CP.rgb2 := "", CP.a2 := 1.0                            ; the color behind; "" = none
+    CP.hover := false                                      ; is the mouse on the color squares?
     CP.lastHex := ClrPick_Hex(true)                        ; last color reported to Callback
     IniRead, mode, % CP.ini, ColorPicker, Mode, RGB
     IniRead, showPal, % CP.ini, ColorPicker, ShowPalette, 1
@@ -199,6 +200,7 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
              , [0x201, Func("ClrPick_OnLButtonDown")]     ; WM_LBUTTONDOWN
              , [0x203, Func("ClrPick_OnLButtonDown")]     ; WM_LBUTTONDBLCLK
              , [0x200, Func("ClrPick_OnMouseMove")]       ; WM_MOUSEMOVE
+             , [0x2A3, Func("ClrPick_OnMouseLeave")]      ; WM_MOUSELEAVE
              , [0x202, Func("ClrPick_OnLButtonUp")]       ; WM_LBUTTONUP
              , [0x100, Func("ClrPick_OnKeyDown")]         ; WM_KEYDOWN
              , [0x101, Func("ClrPick_OnAppsKeyUp")]       ; WM_KEYUP
@@ -1078,11 +1080,19 @@ ClrPick_OnEmptyArea(hCtrl) {
         return true
     if (hCtrl + 0 != CP.hWheel)
         return false
+    ClrPick_MouseOnWheel(x, y)
+    return !(ClrPick_OnDisc(x, y) || ClrPick_OnSquares(x, y))
+}
+
+; The mouse position in the wheel's bitmap.
+ClrPick_MouseOnWheel(ByRef x, ByRef y) {
+    local
+    CP := ClrPick_State()
     VarSetCapacity(pt, 8, 0)
     DllCall("GetCursorPos", "UPtr", &pt)
     rc := Gdi_GetWindowRect(CP.hWheel, w, h, 0)
-    x := NumGet(pt, 0, "Int") - rc.x1, y := NumGet(pt, 4, "Int") - rc.y1
-    return !(ClrPick_OnDisc(x, y) || ClrPick_OnSquares(x, y))
+    x := NumGet(pt, 0, "Int") - rc.x1
+    y := NumGet(pt, 4, "Int") - rc.y1
 }
 
 ; Is this point of the wheel's bitmap on one of the two color squares?
@@ -1098,14 +1108,45 @@ ClrPick_OnSquares(x, y) {
 ClrPick_OnMouseMove(wParam, lParam, msg, hwnd) {
     local
     CP := ClrPick_State()
-    if !(IsObject(CP) && CP.drag)
+    if !(IsObject(CP) && CP.ready)
         return
+    if !CP.drag {
+        if (hwnd = CP.hGui) {
+            ClrPick_MouseOnWheel(x, y)
+            ClrPick_HoverSquares(ClrPick_OnSquares(x, y))
+        }
+        return
+    }
     if !(wParam & 1) {                                     ; MK_LBUTTON gone: button-up was missed
         ClrPick_EndDrag()
         return
     }
     ClrPick_DragTo()
     return 0
+}
+
+ClrPick_OnMouseLeave(wParam, lParam, msg, hwnd) {
+    local
+    CP := ClrPick_State()
+    if (IsObject(CP) && CP.ready && hwnd = CP.hGui)
+        ClrPick_HoverSquares(false)
+}
+
+; With the mouse on them, the color squares show their colors opaque.
+ClrPick_HoverSquares(on) {
+    local
+    CP := ClrPick_State()
+    if (on = CP.hover)
+        return
+    CP.hover := on
+    if (on) {
+        VarSetCapacity(tme, 24, 0)                         ; TRACKMOUSEEVENT
+        NumPut(24, tme, 0, "UInt")
+        NumPut(2, tme, 4, "UInt")                          ; TME_LEAVE
+        NumPut(CP.hGui, tme, 8, "UPtr")
+        DllCall("TrackMouseEvent", "UPtr", &tme)
+    }
+    ClrPick_DrawWheel()
 }
 
 ClrPick_OnLButtonUp(wParam, lParam, msg, hwnd) {
@@ -1271,7 +1312,7 @@ ClrPick_DrawWheel() {
     rad := CP.h * 0.0174532925199433
     f := Mod(CP.mk, 1)                                     ; 0.5 for a dot of an odd size
     x := Round(CP.wCX + CP.s * CP.wR * Cos(rad) - f) + f, y := Round(CP.wCY - CP.s * CP.wR * Sin(rad) - f) + f
-    key := x "|" y "|" CP.rgb "|" Round(CP.a * 255) "|" CP.rgb2 "|" Round(CP.a2 * 255)
+    key := x "|" y "|" CP.rgb "|" Round(CP.a * 255) "|" CP.rgb2 "|" Round(CP.a2 * 255) "|" CP.hover
     if (key == CP.wKey)
         return
     CP.wKey := key
@@ -1283,8 +1324,8 @@ ClrPick_DrawWheel() {
 
     n := CP.pvSize, o := (CP.rgb2 = "") ? 0 : CP.pvOff
     if (o)
-        ClrPick_ColorSquare(hdcD, o, CP.wH - n, CP.rgb2, CP.a2)
-    ClrPick_ColorSquare(hdcD, 0, CP.wH - n - o, CP.rgb, CP.a)
+        ClrPick_ColorSquare(hdcD, o, CP.wH - n, CP.rgb2, CP.hover ? 1 : CP.a2)
+    ClrPick_ColorSquare(hdcD, 0, CP.wH - n - o, CP.rgb, CP.hover ? 1 : CP.a)
     ClrPick_Dot(hdcD, x, y)
     Gdi_SelectObject(hdcS, obS), Gdi_SelectObject(hdcD, obD)
     Gdi_DeleteDC(hdcS), Gdi_DeleteDC(hdcD)
