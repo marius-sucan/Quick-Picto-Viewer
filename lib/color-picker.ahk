@@ -23,7 +23,7 @@
 ;  Usage:
 ;      hPick := ColorPicker(hMyGui, "Text color", "my.ini", "OnLivePick", "OnPickerClosed")
 ;      ClrPick_SetColor("1E90FF", 255, "Text color", "FFFFFF", 255)
-;      ClrPick_PlaceBeside(hMyGui)
+;      ClrPick_Place(hMyGui)
 ;      ClrPick_Show(1)
 ; ======================================================================================
 
@@ -192,6 +192,8 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
              , [0x203, Func("ClrPick_OnLButtonDown")]     ; WM_LBUTTONDBLCLK
              , [0x200, Func("ClrPick_OnMouseMove")]       ; WM_MOUSEMOVE
              , [0x202, Func("ClrPick_OnLButtonUp")]       ; WM_LBUTTONUP
+             , [0x101, Func("ClrPick_OnAppsKeyUp")]       ; WM_KEYUP
+             , [0x7B,  Func("ClrPick_OnAppsKeyUp")]       ; WM_CONTEXTMENU
              , [0x215, Func("ClrPick_OnCaptureChanged")]] ; WM_CAPTURECHANGED
     for i, m in CP.mon
         OnMessage(m[1], m[2])
@@ -251,12 +253,22 @@ ClrPick_IsActive() {
     return (IsObject(CP) && WinActive("ahk_id " CP.hGui)) ? 1 : 0
 }
 
-; Move the picker to the right of a window, or to its left when there is no room.
-ClrPick_PlaceBeside(hNear) {
+; Move the picker where it was when it last closed. The first time, or if its title bar would
+; be off-screen, it goes to the right of hNear, or to its left when there is no room.
+ClrPick_Place(hNear) {
     local
     CP := ClrPick_State()
     if !IsObject(CP)
         return
+    if (last := ClrPick_LastPos()) {
+        VarSetCapacity(rc, 16, 0)                                                     ; the part of the title bar to grab
+        NumPut(last.x1 + 30, rc, 0, "Int"), NumPut(last.y1, rc, 4, "Int")
+        NumPut(last.x2 - 30, rc, 8, "Int"), NumPut(last.y1 + 20, rc, 12, "Int")
+        if DllCall("MonitorFromRect", "Ptr", &rc, "UInt", 0, "Ptr") {                 ; MONITOR_DEFAULTTONULL
+            DllCall("SetWindowPos", "Ptr", CP.hGui, "Ptr", 0, "Int", last.x1, "Int", last.y1, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
+            return
+        }
+    }
     rcN := Gdi_GetWindowRect(hNear, wN, hN, 0), Gdi_GetWindowRect(CP.hGui, w, h, 0)   ; 0 = as SetWindowPos wants it
     VarSetCapacity(mi, 40, 0), NumPut(40, mi, 0, "UInt")
     hMon := DllCall("MonitorFromWindow", "Ptr", hNear, "UInt", 2, "Ptr")              ; MONITOR_DEFAULTTONEAREST
@@ -277,6 +289,7 @@ ClrPick_Close(byUser := false) {
     CP := ClrPick_State()
     if !IsObject(CP)
         return
+    ClrPick_LastPos(Gdi_GetWindowRect(CP.hGui, w, h, 0))
     CP.ready := false
     if (CP.drag)
         ClrPick_EndDrag()
@@ -401,6 +414,15 @@ ClrPick_State(set := false, value := "") {
     if (set)
         CP := value
     return CP
+}
+
+; Where the picker was when it last closed, in this session.
+ClrPick_LastPos(rc := "") {
+    local
+    static last := ""
+    if IsObject(rc)
+        last := rc
+    return last
 }
 
 ; Take a new color from an RGB source. Hue and saturation are kept where RGB cannot
@@ -661,6 +683,15 @@ ClrPick_OnCommand(wParam, lParam, msg, hwnd) {
     }
 }
 
+; The Apps key opens the script's menu when it goes down; its release would open the hex
+; field's own menu.
+ClrPick_OnAppsKeyUp(wParam, lParam, msg, hwnd) {
+    local
+    isKey := (msg = 0x7B) ? ((lParam & 0xFFFFFFFF) = 0xFFFFFFFF) : (wParam = 0x5D)     ; -1 = from the keyboard; VK_APPS
+    if (isKey && ClrPick_IsActive())
+        return 0
+}
+
 ClrPick_HexChanged() {
     local
     Loop 8 {
@@ -724,7 +755,13 @@ ClrPick_OnSetCustom(p*) {
 ClrPickGuiContextMenu(hGui, hCtrl, info, isRightClick, x, y) {
     local
     CP := ClrPick_State()
-    if !(IsObject(CP) && CP.ready && hCtrl != "" && CP.sw.HasKey(hCtrl + 0))
+    if !(IsObject(CP) && CP.ready)
+        return
+    if (isRightClick && ClrPick_OnEmptyArea(hCtrl)) {
+        invokePrefsPanelsContextMenu("picker")
+        return
+    }
+    if (hCtrl = "" || !CP.sw.HasKey(hCtrl + 0))
         return
     sw := CP.sw[hCtrl + 0]
     if (sw.kind != "cust")
@@ -896,8 +933,7 @@ ClrPick_OnLButtonDown(wParam, lParam, msg, hwnd) {
     DllCall("GetCursorPos", "Ptr", &pt)
     px := NumGet(pt, 0, "Int"), py := NumGet(pt, 4, "Int")
     rc := Gdi_GetWindowRect(CP.hWheel, w, h, 0)
-    dx := px - rc.x1 - CP.wCX, dy := py - rc.y1 - CP.wCY
-    if (dx * dx + dy * dy <= (CP.wR + 3) * (CP.wR + 3)) {
+    if ClrPick_OnDisc(px - rc.x1, py - rc.y1) {
         CP.drag := 1
         if (CP.l < 0.01 || CP.l > 0.99)                    ; black/white: the wheel would
             CP.l := 0.5                                    ; otherwise seem to do nothing
@@ -914,6 +950,29 @@ ClrPick_OnLButtonDown(wParam, lParam, msg, hwnd) {
     DllCall("SetCapture", "Ptr", CP.hGui)
     ClrPick_DragTo()
     return 0
+}
+
+; Is this point of the wheel's bitmap on the wheel itself?
+ClrPick_OnDisc(x, y) {
+    local
+    CP := ClrPick_State()
+    dx := x - CP.wCX, dy := y - CP.wCY
+    return (dx * dx + dy * dy <= (CP.wR + 3) * (CP.wR + 3))
+}
+
+; Is the mouse on no control, or in a free corner of the wheel's bitmap?
+ClrPick_OnEmptyArea(hCtrl) {
+    local
+    CP := ClrPick_State()
+    if (hCtrl = "")
+        return true
+    if (hCtrl + 0 != CP.hWheel)
+        return false
+    VarSetCapacity(pt, 8, 0)
+    DllCall("GetCursorPos", "Ptr", &pt)
+    rc := Gdi_GetWindowRect(CP.hWheel, w, h, 0)
+    x := NumGet(pt, 0, "Int") - rc.x1, y := NumGet(pt, 4, "Int") - rc.y1
+    return !(ClrPick_OnDisc(x, y) || ClrPick_OnSquares(x, y))
 }
 
 ; Is this point of the wheel's bitmap on one of the two color squares?

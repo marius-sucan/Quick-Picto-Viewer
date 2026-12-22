@@ -668,7 +668,9 @@ decideBlockKbdKeys(Az, givenKey) {
          BtnCloseWindow()
    } Else If (givenKey="AppsKey") || (givenKey="Enter" && (A_TickCount - lastOtherWinClose>300))
    {
-      If (imgEditPanelOpened=1 || AnyWindowOpen>0) && (Az=hSetWinGui)
+      If (pickerActive && givenKey="AppsKey")
+         invokePrefsPanelsContextMenu("picker")
+      Else If (imgEditPanelOpened=1 || AnyWindowOpen>0) && (Az=hSetWinGui)
          blockKey := externalinvokedSettingsContextMenu(givenKey, 1)
    }
    Return blockKey
@@ -28499,14 +28501,14 @@ invokePrefsPanelsContextMenu(modus:=0, addBonus:=0) {
        }
        kMenu("ContextMenu", "Add", "&Close panel`tEscape", "QuickMenuSearchGUIAGuiClose")
     } Else
-       kMenu("ContextMenu", "Add", "&Close panel`tEscape", "CloseWindow")
+       kMenu("ContextMenu", "Add", "&Close panel`tEscape", (modus="picker") ? "ClrPickGuiClose" : "CloseWindow")
 
     kMenu("ContextMenu", "Add/UnCheck", "Dar&k mode UI", "ToggleDarkModus")
     If (uiUseDarkMode=1)
        kMenu("ContextMenu", "Check", "Dar&k mode UI")
 
     kMenu("ContextMenu", "Add/UnCheck", "&Large UI fonts", "ToggleLargeUIfonts")
-    If (imgEditPanelOpened=1 && modus!="omni")
+    If (imgEditPanelOpened=1 && !modus)
        kMenu("ContextMenu", "Add", "C&ollapse panel`tF11", "toggleImgEditPanelWindow")
     Menu, ContextMenu, Add,
     If (PrefsLargeFonts=1)
@@ -33705,6 +33707,16 @@ PasteFilesIntoGivenFolder(folderPath) {
 
    SetTimer, ResetImgLoadStatus, -50
    msgBeepTimer("", (abandonAll=1) ? 300 : 900)
+}
+
+reopenCurrentPanel() {
+   pickerOpen := ClrPick_State() ? 1 : 0
+   pickerActive := ClrPick_IsActive()
+   BtnCloseWindow()
+   Sleep, 5
+   openPreviousPanel("forced")
+   If pickerOpen
+      openBrushColorPicker(pickerActive)
 }
 
 BtnCloseWindow() {
@@ -61587,7 +61599,7 @@ InvokeStandardDialogColorPicker(hC, event, c) {
      updateUIprintPreview()
 }
 
-openBrushColorPicker() {
+openBrushColorPicker(activate:=1) {
   If (AnyWindowOpen!=64 || BrushToolType>2)
      Return
 
@@ -61601,11 +61613,12 @@ openBrushColorPicker() {
      CP := ClrPick_State()
      For i, hwnd in [hPick, CP.hWheel, CP.hBar, CP.hSld[1], CP.hSld[2], CP.hSld[3], CP.hSld[4]]
         disableWindowPenServices(hwnd)
-     ClrPick_PlaceBeside(hNear)
+     ClrPick_Place(hNear)
   }
 
   syncBrushColorPicker()
-  ClrPick_Show(1, 1)
+  If activate
+     ClrPick_Show(1, 1)
 }
 
 syncBrushColorPicker() {
@@ -76402,9 +76415,7 @@ ToggleLargeUIfonts() {
        PanelEnableFilesFilter("rebuild")
     } Else If (AnyWindowOpen && thisfunc)
     {
-       BtnCloseWindow()
-       Sleep, 5
-       openPreviousPanel("forced")
+       reopenCurrentPanel()
     } Else
     {
        friendly := (PrefsLargeFonts=1) ? "ACTIVATED" : "DEACTIVATED"
@@ -76461,9 +76472,7 @@ ToggleDarkModus() {
        PanelEnableFilesFilter("rebuild")
     } Else If (AnyWindowOpen && thisfunc)
     {
-       BtnCloseWindow()
-       Sleep, 5
-       openPreviousPanel("forced")
+       reopenCurrentPanel()
     }
 }
 
