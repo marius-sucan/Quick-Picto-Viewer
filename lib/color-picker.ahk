@@ -62,7 +62,6 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.onPip   := IsObject(OnPipette) ? OnPipette : (OnPipette = "" ? "" : Func(OnPipette))
     CP.onSmpl  := IsObject(OnSample) ? OnSample : (OnSample = "" ? "" : Func(OnSample))
     CP.bk      := (BkColor = "") ? ClrPick_BGR(Gdi_GetSysColor(15)) : BkColor + 0     ; COLOR_BTNFACE
-    CP.dark    := (TxColor != "")
     CP.rgb := 0xFFFFFF, CP.h := 0.0, CP.s := 0.0, CP.l := 1.0, CP.a := 1.0
     CP.rgb2 := "", CP.a2 := 1.0                            ; the color behind; "" = none
     CP.lastHex := ClrPick_Hex(true)                        ; last color reported to Callback
@@ -127,13 +126,14 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     }
 
     ; ---- wheel and lightness bar: Picture controls that show a GDI bitmap ----------
-    ; (y2 instead of the usual 4: the bitmaps already have an empty edge, for the marker ring)
+    ; (the wheel at y2 instead of the usual 4: its bitmap has an empty edge, for the marker ring;
+    ;  the bar goes from the top of the pipette button to the bottom of the color squares)
     if (CP.onPip) {                                        ; created first = above the wheel
         hPip := GuiAddPickerColor("x178 y4 w26 h26 gClrPick_OnPipette", "", "ClrPick")
         CP.hPip := hPip + 0
     }
     Gui, ClrPick:Add, Picture, x4 y2 w204 h204 0xE +0x4000000 hwndhWheel    ; WS_CLIPSIBLINGS
-    Gui, ClrPick:Add, Picture, x208 y2 w20 h204 0xE hwndhBar
+    Gui, ClrPick:Add, Picture, x208 y4 w20 h202 0xE hwndhBar
     Gui, ClrPick:Add, Button, x4 y212 w224 h16 hwndhTogB gClrPick_OnToggle, ^
     ClrPick_ClientPos(CP.hGui, hTogB, x, y), ClrPick_ClientSize(hTogB, w, h)
     ClrPick_SwatchGrid(CP.hCust, y + h)                    ; the palette ends level with this button
@@ -178,8 +178,9 @@ ColorPicker(hOwner := 0, Title := "Colour picker", IniFile := "", Callback := ""
     CP.hbmWheel  := ClrPick_MakeWheel(w, h, CP.wR, CP.hbrBg, CP.bk)
     CP.hbmWheelD := ClrPick_MakeBitmap(w, h)                   ; wheel + marker (shown)
     ClrPick_ClientSize(CP.hBar, w, h)
-    CP.bW := w, CP.bH := h, CP.bTop := pad, CP.bBot := h - pad
-    CP.bArrow := Round(8 * sc), CP.barKey := ""
+    CP.bW := w, CP.bH := h, CP.barKey := ""
+    CP.bTop := w / 2, CP.bBot := h - w / 2                 ; the dot's centre at 100 % and at 0 % lightness
+    CP.bDot := w / 2 - 1 - CP.mkE                          ; its radius
     CP.hbmBar := ClrPick_MakeBitmap(w, h)
     DllCall("SendMessage", "Ptr", CP.hWheel, "UInt", 0x172, "Ptr", 0, "Ptr", CP.hbmWheelD, "Ptr")  ; STM_SETIMAGE
     DllCall("SendMessage", "Ptr", CP.hBar,   "UInt", 0x172, "Ptr", 0, "Ptr", CP.hbmBar,    "Ptr")
@@ -982,7 +983,7 @@ ClrPick_DragTo() {
         }
     } else {
         rc := Gdi_GetWindowRect(CP.hBar, rw, rh, 0)
-        l := 1 - (NumGet(pt, 4, "Int") - rc.y1 - CP.bTop) / (CP.bBot - 1 - CP.bTop)
+        l := 1 - (NumGet(pt, 4, "Int") - rc.y1 - CP.bTop) / (CP.bBot - CP.bTop)
         ClrPick_SetHSL(CP.h, CP.s, l < 0 ? 0 : l > 1 ? 1 : l)
     }
     ClrPick_Apply()
@@ -1152,7 +1153,8 @@ ClrPick_Ring(hdc, x, y, ro, ri, hbr) {
     Gdi_DeleteObject(hOut), Gdi_DeleteObject(hIn)
 }
 
-; Lightness bar: white -> the current hue/saturation at 50 % -> black, plus an arrow.
+; Lightness bar: white -> the current hue/saturation at 50 % -> black, with a ring as its
+; dot. The ends are plain white and black, so the dot stays inside and shows its exact shade.
 ClrPick_DrawBar() {
     local
     CP := ClrPick_State()
@@ -1160,27 +1162,26 @@ ClrPick_DrawBar() {
     if (key == CP.barKey)
         return
     CP.barKey := key
-    x1 := CP.bW - CP.bArrow, top := CP.bTop, bot := CP.bBot, mid := (top + bot) // 2
+    w := CP.bW, h := CP.bH, mid := h // 2
     hdc := Gdi_CreateCompatibleDC()
     ob  := Gdi_SelectObject(hdc, CP.hbmBar)
-    ClrPick_FillRect(hdc, 0, 0, CP.bW, CP.bH, CP.hbrBg)
-    ClrPick_FillRect(hdc, 0, top - 1, x1, bot + 1, Gdi_GetStockObject(2))   ; GRAY_BRUSH frame
+    ClrPick_FillRect(hdc, 0, 0, w, h, Gdi_GetStockObject(2))                 ; GRAY_BRUSH frame
+    ClrPick_FillRect(hdc, 1, 1, w - 1, mid, Gdi_GetStockObject(0))           ; WHITE_BRUSH
+    ClrPick_FillRect(hdc, 1, mid, w - 1, h - 1, Gdi_GetStockObject(4))       ; BLACK_BRUSH
 
     rgbMid := ClrPick_HSL2RGB(CP.h, CP.s, 0.5)
     VarSetCapacity(vtx, 64, 0), VarSetCapacity(mesh, 16, 0)
-    ClrPick_Vertex(vtx, 0, 1, top, 0xFFFFFF), ClrPick_Vertex(vtx, 1, x1 - 1, mid, rgbMid)
-    ClrPick_Vertex(vtx, 2, 1, mid, rgbMid),   ClrPick_Vertex(vtx, 3, x1 - 1, bot, 0x000000)
+    ClrPick_Vertex(vtx, 0, 1, Floor(CP.bTop), 0xFFFFFF), ClrPick_Vertex(vtx, 1, w - 1, mid, rgbMid)
+    ClrPick_Vertex(vtx, 2, 1, mid, rgbMid),              ClrPick_Vertex(vtx, 3, w - 1, Ceil(CP.bBot), 0x000000)
     NumPut(0, mesh, 0, "UInt"), NumPut(1, mesh, 4, "UInt"), NumPut(2, mesh, 8, "UInt"), NumPut(3, mesh, 12, "UInt")
     Gdi_GradientFill(hdc, &vtx, 4, &mesh, 2, 1)  ; GRADIENT_FILL_RECT_V
 
-    y := top + Round((1 - CP.l) * (bot - 1 - top))         ; arrow, pointing at the bar
-    xa := x1 + 2, xb := CP.bW - 1, ah := xb - xa
-    oBr  := Gdi_SelectObject(hdc, Gdi_GetStockObject(CP.dark ? 0 : 4))   ; WHITE_BRUSH / BLACK_BRUSH
-    oPen := Gdi_SelectObject(hdc, Gdi_GetStockObject(CP.dark ? 6 : 7))   ; WHITE_PEN / BLACK_PEN
-    Gdi_Polygon(hdc, [xa, y, xb, y - ah, xb, y + ah])
-    Gdi_SelectObject(hdc, oBr), Gdi_SelectObject(hdc, oPen)
+    y  := CP.bTop + Round((1 - CP.l) * (CP.bBot - CP.bTop))
+    ro := CP.bDot - CP.mkE, ri := ro - 2 * CP.mkW
+    ClrPick_Ring(hdc, w / 2, y, CP.bDot, ri - CP.mkE, Gdi_GetStockObject(4)) ; BLACK_BRUSH
+    ClrPick_Ring(hdc, w / 2, y, ro, ri, Gdi_GetStockObject(0))               ; WHITE_BRUSH
     Gdi_SelectObject(hdc, ob), Gdi_DeleteDC(hdc)
-    Gdi_RedrawWindow(CP.hBar, 0x101)
+    Gdi_RedrawWindow(CP.hBar, 0x101)                       ; INVALIDATE | UPDATENOW
 }
 
 ; ======================================================================================
