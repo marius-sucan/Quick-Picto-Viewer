@@ -111659,8 +111659,9 @@ GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, fro
    ; trackbars hold whole numbers
    scale := InStr(uiSlidersArray[whichSlider, 4], "f") ? 2000 : 1
    initQPVmainDLL()
+   kw := GuiSliderKnobWidth(uiSlidersArray[whichSlider, 13])
    If qpvMainDll
-      DllCall("qpvmain.dll\qpvSliderControl", "UPtr", hwnd, "WStr", str, "Int", Round(varValue*scale), "Int", Round(minV*scale), "Int", Round(maxV*scale), "UInt", bgrColor, "UInt", slideColor, "UInt", txtColor, "Int", thisOpacity, "UInt", frameColor, "Int", isFocused, "Float", fsizeu, "Int", isBold, "Int", fillMode, "UInt", knobColor, "UInt", knobHotColor, "Int", GuiSliderKnobWidth(uiSlidersArray[whichSlider, 13]))
+      DllCall("qpvmain.dll\qpvSliderControl", "UPtr", hwnd, "WStr", str, "Int", Round(varValue*scale), "Int", Round(minV*scale), "Int", Round(maxV*scale), "UInt", bgrColor, "UInt", slideColor, "UInt", txtColor, "Int", thisOpacity, "UInt", frameColor, "Int", isFocused, "Float", fsizeu, "Int", isBold, "Int", fillMode, "UInt", knobColor, "UInt", knobHotColor, "Int", knobWidth)
 
    factive := isActive ? "" : "Control disabled.`n"
    fkbd := isFocused ? "`nControl has keyboard focus." : ""
