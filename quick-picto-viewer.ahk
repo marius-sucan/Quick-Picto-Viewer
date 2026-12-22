@@ -107152,6 +107152,9 @@ WM_LBUTTONup(wP, lP, msg, hwnd) {
 
 WM_LBUTTONdown(wP, lP, msg, hwnd) {
     Static lastInvoked := 1
+    uiSlidersArray["pressCtrl"] := hwnd
+    uiSlidersArray["pressTime"] := A_TickCount
+    uiSlidersArray["pressPos"] := DllCall("GetMessagePos", "UInt")
     thisWin := WinActive("A")
     If (!isVarEqualTo(thisWin, hSliderWidget, hQPVtoolbar, PVhwnd) && soloSliderWinVisible=1)
        destroySoloSliderWidget()
@@ -111169,21 +111172,50 @@ CoreGUItoolbar(scopul:=0, whichList:=0) {
 }
 
 GuiNativeSlidersResponder(hwnd, m_event, info) {
+   Static lastHwnd := 0
+   clickMsgPos := (uiSlidersArray["pressCtrl"]=hwnd) ? uiSlidersArray["pressPos"] : DllCall("GetMessagePos", "UInt")  ; see GetClickCoord2wind()
    ; a slider's A_GuiEvent is Chr(48 + code): qpvSliderControl() sends 9 for a click, 10 for a double-click
    code := Asc(m_event) - 48
-   If (code=9)
-      GuiSlidersResponder(hwnd, "Normal", info)
-   Else If (code=10)
-      GuiSlidersResponder(hwnd, "DoubleClick", info)
+   If (code!=9 && code!=10)
+      Return
+
+   ; two clicks on a slider are not a double-click when another slider was clicked in between
+   m_event := (code=10 && hwnd=lastHwnd) ? "DoubleClick" : "Normal"
+   lastHwnd := hwnd
+   GuiSlidersClicksQueue([hwnd, m_event, info, clickMsgPos, A_Gui])
 }
 
-GuiSlidersResponder(a, m_event, keyu) {
+GuiSlidersClicksQueue(newClick:=0) {
+; AutoHotkey discards the clicks on a control while its g-label is running; this
+; is why they wait here and are handled one by one from a timer
+   Static clicks := []
+   If newClick
+   {
+      clicks.Push(newClick)
+      SetTimer, GuiSlidersClicksHandler, -1
+   }
+   Return clicks
+}
+
+GuiSlidersClicksHandler() {
+   clicks := GuiSlidersClicksQueue()
+   While, clicks.Length()
+   {
+      c := clicks.RemoveAt(1)
+      Gui, % c[5] ": Default"
+      GuiSlidersResponder(c[1], c[2], c[3], c[4])
+   }
+}
+
+GuiSlidersResponder(a, m_event, keyu, clickMsgPos:=0) {
    Static lastInvoked := 1
 
-   clickMsgPos := DllCall("GetMessagePos", "UInt")  ; has to be read before anything below pumps messages, see GetClickCoord2wind()
    hwnd := (m_event="uiLabel") ? a : "0x" Format("{:x}", a)
    GetMouseCoord2wind(hwnd, nX, nY)
    whichSlider := uiSlidersArray[hwnd]
+   If !whichSlider   ; its panel was closed
+      Return
+
    ; winHwnd := WinActive("A")
    ; whichCursor := uiSlidersArray[hwnd ":" winHwnd]
 
@@ -111297,6 +111329,7 @@ GuiSlidersResponder(a, m_event, keyu) {
    isGivenKey := (keyu && mouseMode!=1 && isGivenKey=1 && isActive=1) ? 1 : 0
    tinyPreview := isVarEqualTo(AnyWindowOpen, 26, 43, 44, 64, 69, 78, 79)
    clickStarted := A_TickCount
+   pressTime := uiSlidersArray["pressTime"]
    occ := A_IsCritical
    allowExpo := (w<rangeu * 2 || doFloat=1) ? 1 : 0 ; this enables precise adjustments of slider values, when the range is much higher than the available width
 
@@ -111355,10 +111388,21 @@ GuiSlidersResponder(a, m_event, keyu) {
             %givenVar% := (%givenVar%<=minV) ? maxV : clampInRange(%givenVar% - frkB, minV, maxV)
       } Else 
       {
-         If (useClickPos=1 && A_Index=1 && mouseMode!=1)
-            nX := clickX, nY := clickY   ; a tap already released: honour where it landed, not where the pen hovers now
-         Else
-            GetMouseCoord2wind(hwnd, nX, nY)
+         GetMouseCoord2wind(hwnd, nX, nY)
+         Sleep, -1   ; let in the button's release and any newer click
+         isNewerPress := (uiSlidersArray["pressCtrl"]!=hwnd || uiSlidersArray["pressTime"]!=pressTime || GuiSlidersClicksQueue().Length()) ? 1 : 0
+         If (isNewerPress=1 || determineLClickState()!=1)
+         {
+            If (A_Index>1 && (isNewerPress=1 || !isInRange(nY, 0, h)))
+               Break
+
+            If (A_Index=1 && useClickPos=1)
+            {
+               ; honour where the click landed, not where the pointer is now
+               nX := clickX
+               nY := clickY
+            }
+         }
 
          nX := clampInRange(nX, -w, w*2)
          znx := nX - onX
