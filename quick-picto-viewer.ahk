@@ -51900,7 +51900,7 @@ ReadSettingsBrushPanel(act:=0) {
       delayedWriteTlbrColors(act)
 
    RegAction(act, "autoApplyVPcolors",, 1)
-   RegAction(act, "BrushToolSize",, 2, 2, 990)
+   RegAction(act, "BrushToolSize",, 2, 1, 990)
    RegAction(act, "BrushToolAutoAngle",, 1)
    RegAction(act, "BrushToolDoubleSize",, 1)
    RegAction(act, "BrushToolSoftness",, 2, 1, 100)
@@ -61155,7 +61155,7 @@ uiADDalphaMaskTabs(t1, t2, labelu) {
 
     ToolTip2ctrl(hBtnTglClrA, "Toggle active colour")
     ToolTip2ctrl(hBtnTglClrB, "Toggle active colour")
-    GuiAddSlider("BrushToolSize", 2,980, 25, "Brush size: $€", labelu, 1, "xs y+15 w" slideWid " hp")
+    GuiAddSlider("BrushToolSize", 1,990, 25, "Brush size: $€", labelu, 1, "xs y+15 w" slideWid " hp")
     GuiAddSlider("BrushToolStepping", 0,251, 0, ".updateLabelBrushStep", labelu, 1, "x+10 wp hp")
     GuiAddSlider("BrushToolAspectRatio", -100,100, 0, "Aspect ratio", labelu, 2, "xs y+10 wp hp")
     GuiAddSlider("BrushToolAngle", -180,180, 0, "Angle: $€°", labelu, 2, "x+10 wp hp")
@@ -82977,7 +82977,7 @@ wrapResizeImageGDIwin() {
 toggleBrushDoubleSize() {
    BrushToolDoubleSize := !BrushToolDoubleSize
    friendly := (BrushToolDoubleSize=1) ? "RADIUS" : "DIAMETER"
-   showTOOLtip("Brush " friendly " size: " BrushToolSize " px", A_ThisFunc, 1, BrushToolSize/950)
+   showTOOLtip("Brush " friendly " size: " BrushToolSize " px", A_ThisFunc, 1, BrushToolSize/990)
    If isVarEqualTo(AnyWindowOpen, 64, 24, 31, 23, 32, 70, 74, 89)
    {
       GuiControl, SettingsGUIA:, BrushToolDoubleSize, % BrushToolDoubleSize
@@ -83780,8 +83780,8 @@ changeBrushSize(dir) {
    endCaptureCloneBrush()
    BrushToolSize := clampInRange(BrushToolSize, 1, 990)
    friendly := (BrushToolDoubleSize=1) ? "RADIUS" : "DIAMETER"
-   RegAction(1, "BrushToolSize",, 2, 2, 990)
-   showTOOLtip("Brush " friendly " size: " groupDigits(BrushToolSize) " px", A_ThisFunc, 2, BrushToolSize/950)
+   RegAction(1, "BrushToolSize",, 2, 1, 990)
+   showTOOLtip("Brush " friendly " size: " groupDigits(BrushToolSize) " px", A_ThisFunc, 2, BrushToolSize/990)
    If (AnyWindowOpen=64 || isAlphaMaskWindow()=1)
    {
       theSize := (BrushToolDoubleSize!=1) ? "Diameter: $€ px." : "Radius: $€ px."
@@ -110005,7 +110005,7 @@ tlbrBrushSlidersInvoker(m) {
    Else If (m=2)
       CreateSoloSliderWidgetWin(lastTlbrClicked, "@BrushToolAspectRatio", -100,100, 0, "Aspect ratio", "updateUIbrushSoloSlidersTool", 2)
    Else If (m=3)
-      CreateSoloSliderWidgetWin(lastTlbrClicked, "@BrushToolSize", 2,950, 25, "Brush size: $€", "updateUIbrushSoloSlidersTool", 1)
+      CreateSoloSliderWidgetWin(lastTlbrClicked, "@BrushToolSize", 1,990, 25, "Brush size: $€", "updateUIbrushSoloSlidersTool", 1)
    Else If (m=4)
       CreateSoloSliderWidgetWin(lastTlbrClicked, "@BrushToolAngle", -180,180, 0, "Angle: $€°", "updateUIbrushSoloSlidersTool", 2)
    Else If (m=5)
