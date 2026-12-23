@@ -418,7 +418,8 @@ d) How an image is loaded and displayed on screen
    calls retrieveQPVscreenImgSection() instead. This function renders
    and displays very large images. Internally, it caches a
    viewport-sized image. Its quality follows "userImgQuality", but it
-   is always low while the paint brushes panel is open.
+   is always low while the paint brushes panel is open. In low quality,
+   FreeImage resizes the image with FILTER_NEAREST at each zoom level.
 
    decideGDIPimageFX() is used to obtain GDI+ objects that can alter 
    the display of colours: a colour matrix and an Effects object.
