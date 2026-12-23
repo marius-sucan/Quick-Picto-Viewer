@@ -6019,7 +6019,7 @@ MouseMoveResponder(actu:=0, hNear:=0, showMark:=0) {
      Gdip_ResetClip(2NDglPG)
      vpWinClientSize(mainWidth, mainHeight)
      Gdip_GraphicsClear(2NDglPG, "0x00" WindowBgrColor)
-     If (GetKeyState("CapsLock", "T") || mustCaptureCloneBrush=1 || whileLoopExec=1)
+     If (GetKeyState("CapsLock", "T") || mustCaptureCloneBrush=1 || whileLoopExec=1 && actu!="near")
      {
         doLayeredWinUpdate(A_ThisFunc, hGDIinfosWin, 2NDglHDC)
         Return
@@ -6105,7 +6105,7 @@ MouseMoveResponder(actu:=0, hNear:=0, showMark:=0) {
         ; ToolTip, % BrushToolAngle " == " newAngle , , , 2
 
         brushSofty := (100 - BrushToolSoftness)/100
-        brushSize := (brushSize*brushSofty)*zoomLevel
+        brushSize := thisSize*brushSofty
         If (BrushToolType!=1 && BrushToolType!=6 && isInRange(BrushToolSoftness, 2, 98) && brushSize>9)
         {
            tmpPath2 := createBrushShapePath(brushSize, mX, mY, thisAR, BrushToolAngle + 180)
@@ -27835,7 +27835,7 @@ placeBrushOutlineNear(hCtrl, thisSize, mainWidth, mainHeight, ByRef mX, ByRef mY
 }
 
 showBrushOutlineNear(whichVar, hCtrl) {
-    If (AnyWindowOpen=64 && isVarEqualTo(whichVar, "BrushToolSize", "BrushToolSoftness", "BrushToolAspectRatio", "BrushToolAngle"))
+    If ((AnyWindowOpen=64 || isNowAlphaPainting()) && isVarEqualTo(whichVar, "BrushToolSize", "BrushToolSoftness", "BrushToolAspectRatio", "BrushToolAngle"))
        MouseMoveResponder("near", hCtrl, (whichVar="BrushToolAngle") ? 1 : 0)
 }
 
@@ -110189,7 +110189,7 @@ updateUIbrushSoloSlidersTool(ctrlu:=0,m:=0) {
       GuiUpdateSliders(OutputVar)
 
    SetTimer, updateUIbrushTool, -50
-   If (AnyWindowOpen!=64 || m="given")
+   If (AnyWindowOpen!=64 && !isNowAlphaPainting() || m="given")
       SetTimer, MouseMoveResponder, -50
    lastInvoked := A_TickCount
 }
