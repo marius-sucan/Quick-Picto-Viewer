@@ -5964,7 +5964,8 @@ drawInactiveSelArea() {
    Gdip_ResetWorldTransform(2NDglPG)
 }
 
-MouseMoveResponder(actu:=0) {
+MouseMoveResponder(actu:=0, hNear:=0) {
+; actu="near": the brush outline is drawn next to the control hNear instead of at the cursor
   Static prevState := "C", prevMouseCoords := [], lastInvoked := 1, prevDotu := -1
   If (actu="rem")
   {
@@ -5980,7 +5981,7 @@ MouseMoveResponder(actu:=0) {
      Return
   }
 
-  If ((A_TickCount - lastOSDtooltipInvoked<625) || whileLoopExec=1 || determineLClickState()=1 || runningLongOperation=1)
+  If (actu!="near" && ((A_TickCount - lastOSDtooltipInvoked<625) || whileLoopExec=1 || determineLClickState()=1 || runningLongOperation=1))
   {
      SetTimer, MouseMoveResponder, -350
      Return
@@ -6019,7 +6020,7 @@ MouseMoveResponder(actu:=0) {
      {
         ; Gdip_SetClipRect(2NDglPG, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, 0)
         Gdip_SetClipRect(2NDglPG, 0, 0, mainWidth, mainHeight, 0)
-        If (BrushToolOutsideSelection>1 && AnyWindowOpen=64 && editingSelectionNow=1)
+        If (BrushToolOutsideSelection>1 && AnyWindowOpen=64 && editingSelectionNow=1 && actu!="near")
         {
            trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
            ViewPortSelectionManageCoords(mainWidth, mainHeight, prevDestPosX, prevDestPosY, imgW, imgH, nImgSelX1, nImgSelY1, nImgSelX2, nImgSelY2, zImgSelX1, zImgSelY1, zImgSelX2, zImgSelY2, imgSelW, imgSelH, imgSelPx, imgSelPy)
@@ -6028,8 +6029,12 @@ MouseMoveResponder(actu:=0) {
            Gdip_SetClipPath(2NDglPG, ImgSelPath, modus)
         }
 
-        GetMouseCoord2wind(PVhwnd, mX, mY)
-        If ((A_TickCount - lastInvoked > 90) && BrushToolAutoAngle=1 && BrushToolType<=6)
+        If (actu="near")
+           placeBrushOutlineNear(hNear, thisSize, mainWidth, mainHeight, mX, mY)
+        Else
+           GetMouseCoord2wind(PVhwnd, mX, mY)
+
+        If (actu!="near" && (A_TickCount - lastInvoked > 90) && BrushToolAutoAngle=1 && BrushToolType<=6)
         {
            If (prevMouseCoords[1] && prevMouseCoords[2]
            && !isDotInRect(mX, mY, prevMouseCoords[1] - 10, prevMouseCoords[1] + 10, prevMouseCoords[2] - 10, prevMouseCoords[2] + 10))
@@ -27690,6 +27695,17 @@ updateCollapsedBrushWidget(forced:=0) {
     }
 }
 
+placeBrushOutlineNear(hCtrl, thisSize, mainWidth, mainHeight, ByRef mX, ByRef mY) {
+; the centre of the outline, under the control or above it, inside the viewport if there is room
+    thisWin := (ShowAdvToolbar=1 && lockToolbar2Win=1) ? hGDIwin : PVhwnd
+    WinGetPos, bX, bY, bW, bH, ahk_id %hCtrl%
+    JEE_ScreenToClient(thisWin, bX + bW//2, bY, bX, bY)
+    r := thisSize/2 + 8
+    mX := clampInRange(bX, min(r, mainWidth/2), max(mainWidth - r, mainWidth/2))
+    mY := (mainHeight - bY - bH>=bY) ? bY + bH + r : bY - r
+    mY := clampInRange(mY, min(r, mainHeight/2), max(mainHeight - r, mainHeight/2))
+}
+
 isBrushWidgetBusy() {
     Return (whileLoopExec=1 || runningLongOperation=1 || mustCaptureCloneBrush=1 || colorPickerModeNow>=1) ? 1 : 0
 }
@@ -27715,7 +27731,9 @@ pressBrushWidget(hwnd) {
 }
 
 dragBrushWidgetValue(whichVar) {
+    Global brushWidgetCtrls
     Critical, off
+    hBtn := brushWidgetCtrls[whichVar].btn
     minV := uiSlidersArray[whichVar, 2]
     maxV := uiSlidersArray[whichVar, 3]
     rangeu := maxV - minV
@@ -27737,6 +27755,10 @@ dragBrushWidgetValue(whichVar) {
           oX := mX
           If (whichVar="BrushToolAngle" && BrushToolAutoAngle=1)
              toggleBrushMouseAngle()
+
+          ; the message on screen and the outline share the same layer
+          SetTimer, RemoveTooltip, Off
+          RemoveTooltip()
        }
 
        diffu := mX - oX
@@ -27747,6 +27769,8 @@ dragBrushWidgetValue(whichVar) {
        {
           %whichVar% := newV
           updateCollapsedBrushWidget()
+          If (whichVar!="BrushToolDryingRate")
+             MouseMoveResponder("near", hBtn)
        }
     }
 
@@ -27754,8 +27778,8 @@ dragBrushWidgetValue(whichVar) {
     If (hasMoved=1)
     {
        GuiUpdateSliders(whichVar)
+       SetTimer, MouseMoveResponder, Off
        SetTimer, updateUIbrushTool, -50
-       SetTimer, MouseMoveResponder, -50
        SetTimer, WriteSettingsBrushPanel, -300
     }
     WinActivate, ahk_id %PVhwnd%
