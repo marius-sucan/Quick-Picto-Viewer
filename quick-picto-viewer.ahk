@@ -47947,7 +47947,6 @@ PanelBrushTool(dummy:=0, modus:=0) {
     ToolTip2ctrl(hTemp, "This requires a pressure-sensitive pen and Windows 8 or newer.`nWhen no pen is in use, the brush behaves exactly as it does with a mouse.")
     sml := (PrefsLargeFonts=1) ? 35 : 25
     GuiAddButton("x+1 w" sml " hp gBtnHelpPenPressureBrushes", " ?", "Help")
-    Gui, Add, Checkbox, x+5 hp gupdateUIbrushTool Checked%BrushToolPenData% vBrushToolPenData, Display pen data
     GuiAddSlider("BrushToolPressureOpacity", 0,100, 100, "Opacity influence", "updateUIbrushTool", 1, "xs y+15 w" slideWid " h" hasa)
     GuiAddSlider("BrushToolPressureSize", 0,100, 60, "Size influence", "updateUIbrushTool", 1, "x+10 wp hp")
     GuiAddSlider("BrushToolPressureMinAt", 0,95, 0, "Softest press", "updateUIbrushTool", 1, "xs y+15 wp hp", "How hard you must press before the brush starts to react.`nRaise it when the pen already paints at the slightest touch.`nAnything softer than this yields the «Minimum output» below.")
@@ -47955,6 +47954,7 @@ PanelBrushTool(dummy:=0, modus:=0) {
     GuiAddSlider("BrushToolPressureFloor", 0,100, 10, "Minimum output", "updateUIbrushTool", 1, "xs y+15 wp hp", "Raise this slider if the lightest strokes vanish entirely.")
     GuiAddSlider("BrushToolPressureCeiling", 0,100, 100, "Maximum output", "updateUIbrushTool", 1, "x+10 wp hp", "The strongest the brush may get, however hard you press.")
     GuiAddSlider("BrushToolPressureCurve", -100,100, 0, "Sensitivity", "updateUIbrushTool", 2, "xs y+15 wp hp", "Shapes the ramp between the minimum and the maximum output.")
+    Gui, Add, Checkbox, xs y+10 gupdateUIbrushTool Checked%BrushToolPenData% vBrushToolPenData, Display pen data
 
     Gui, Tab
     btnWid := (PrefsLargeFonts=1) ? 90 : 55
