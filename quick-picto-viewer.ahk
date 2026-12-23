@@ -47943,7 +47943,7 @@ PanelBrushTool(dummy:=0, modus:=0) {
     Gui, Add, Text, xs y+10, Please read the help section for more details.
 
     Gui, Tab, 4 ; pen pressure
-    Gui, Add, Checkbox, xs y+15 w%slideWid% h%hasa% +0x1000 gupdateUIbrushTool Checked%BrushToolPenPressure% vBrushToolPenPressure +hwndhTemp, Enable &pen pressure
+    Gui, Add, Checkbox, xs y+15 w%slideWid% h%hasa% gupdateUIbrushTool Checked%BrushToolPenPressure% vBrushToolPenPressure +hwndhTemp, Enable &pen pressure
     ToolTip2ctrl(hTemp, "This requires a pressure-sensitive pen and Windows 8 or newer.`nWhen no pen is in use, the brush behaves exactly as it does with a mouse.")
     sml := (PrefsLargeFonts=1) ? 35 : 25
     GuiAddButton("x+1 w" sml " hp gBtnHelpPenPressureBrushes", " ?", "Help")
