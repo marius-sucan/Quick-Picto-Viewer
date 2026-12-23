@@ -88548,6 +88548,8 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
        mustPlayAnim := 1
 
     freePanning := (IMGresizingMode=4 && allowFreeIMGpanning=1) ? 1 : 0
+    ; the paint brushes panel [64] always uses a low quality viewport
+    highQuality := (userimgQuality=1 && AnyWindowOpen!=64) ? 1 : 0
     liveBrushModeUpdates := (liveDrawingBrushTool=1 && whileLoopExec=1 && AnyWindowOpen) ? 1 : 0
     mustGenerate := 0
     If (mustPlayAnim!=1 && freePanning=0 && liveBrushModeUpdates=0)
@@ -88555,7 +88557,7 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
        stopGIFsPlayback()
        ; a reduced copy of the image serves the picture only while it is shown at the copy's size or smaller
        gdiSmallSize := determineGDIsmallCacheSize(mainWidth, mainHeight)
-       If (IMGresizingMode=3 || zoomLevel=1 || userimgQuality!=1)
+       If (IMGresizingMode=3 || zoomLevel=1 || highQuality!=1)
           mustGenerate := 0
        Else If (newW<=gdiSmallSize.Wsmall && newH<=gdiSmallSize.Hsmall && gdiSmallSize.Small<gdiSmallSize.Main)
           mustGenerate := 2
@@ -88586,7 +88588,7 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
     prevDestPosX := DestPosX
     prevDestPosY := DestPosY
     diffIMGdecX := diffIMGdecY := 0
-    If (r := retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, newH))
+    If (r := retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, newH, highQuality))
     {
        If (mustRecordSeenImgs=1 && gdiBMPchanged=1 && !InStr(r, "error"))
           recordSeenIMGdbEntry(imgPath, currentFileIndex)
@@ -88608,7 +88610,7 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
     ; It is reused while nothing it shows has changed, unless it was drawn in a lower quality than the one wanted now.
     wantsLowQ := (userimgQuality!=1 || mustGoIntoLowQuality>0) ? 1 : 0
     thisVPcacheID := "a" gdiBitmap "|" currentFileIndex "|" imgPath "|" desiredFrameIndex "|" currentUndoLevel "|" UserMemBMP "|" undoLevelsRecorded "|" UserVPalphaBgrStyle "|" WindowBgrColor "|" newW "|" newH "|" DestPosX "|" DestPosY "|" mainWidth "|" mainHeight "|" clrMatrix "|" isAlphaMaskMode
-    qualityChanged := (prevVPcacheLowQ=1 && wantsLowQ=0 || prevVPcacheLowQ=0 && userimgQuality!=1) ? 1 : 0
+    qualityChanged := (prevVPcacheLowQ=1 && wantsLowQ=0 || prevVPcacheLowQ=0 && highQuality!=1) ? 1 : 0
     If (thisVPcacheID!=prevVPcacheID || qualityChanged=1 || gdiBMPchanged=1 || liveBrushModeUpdates=1 || !validBMP(ViewPortBMPcache))
     {
        ; a reduced copy is made when the picture changes size on screen; one already made is used as it is
@@ -88844,7 +88846,7 @@ killQPVscreenImgSection() {
     retrieveQPVscreenImgSection("kill", 0, 0, 0, 0, 0)
 }
 
-retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, newH) {
+retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, newH, highQuality:=0) {
    Static vpCacheBmp, prevState, wasEntireX := 0, wasEntireY := 0, prevZoom := 0, prevImgIDu := "", entireVpCacheBmp, entireVpCacheIDu
         , tdpX, tdpY, timgW, timgH, mpxVpCacheBmp, mpxVpCacheIDu
 
@@ -88964,7 +88966,7 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
 
    sizeuX := (newW>mainWidth || wasEntireX!=1) ? "ax." sfPosX1 sfPosX2 kW sfW : "ax."
    sizeuY := (newH>mainHeight || wasEntireY!=1) ? "ay." sfPosY1 sfPosY2 kH sfH : "ay."
-   imgIDu := viewportQPVimage.ImgFile "|" viewportQPVimage.imgHandle
+   imgIDu := viewportQPVimage.ImgFile "|" viewportQPVimage.imgHandle "|" highQuality
    If (wasEntireX=1 && wasEntireY=1 && newW<=mainWidth && newH<=mainHeight && zoomLevel<=prevZoom && imgIDu=prevImgIDu)
    {
       sizeuX := "ax."
@@ -88991,7 +88993,7 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
          vpCacheBmp := trGdip_CloneBitmap(A_ThisFunc, entireVpCacheBmp)
       } Else 
       {
-         vpCacheBmp := viewportQPVimage.ImageGetResizedRect(sfPosX1, sfPosY1, sfW, sfH, kW, kH, userimgQuality)
+         vpCacheBmp := viewportQPVimage.ImageGetResizedRect(sfPosX1, sfPosY1, sfW, sfH, kW, kH, highQuality)
          If (wasEntireX=1 && wasEntireY=1 && (kW>mainWidth*0.85 || kH>mainHeight*0.85))
          {
             entireVpCacheBmp := trGdip_DisposeImage(entireVpCacheBmp, 1)
@@ -89030,6 +89032,8 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
 
    ; fnOutputDebug(A_ThisFunc ": " tdpX "|" tdpY "|" timgW "|" timgH)
    ; fnOutputDebug(A_ThisFunc ": " newH "|" mainHeight "|" dpY "|" DestPosY)
+   ; 7 = InterpolationModeHighQualityBicubic, 5 = InterpolationModeNearestNeighbor
+   Gdip_SetInterpolationMode(glPG, (highQuality=1) ? 7 : 5)
    tzGdip_DrawImage(glPG, lolBMP, tdpX, tdpY, timgW, timgH)
    trGdip_DisposeImage(lolBMP)
 

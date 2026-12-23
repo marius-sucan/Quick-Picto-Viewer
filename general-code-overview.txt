@@ -400,7 +400,8 @@ d) How an image is loaded and displayed on screen
      - the dimensions are calculated in determineGDIsmallCacheSize()
 
    These are obtained by resizing "gdiBitmap", the bitmap returned 
-   by CloneScreenMainBMP(), but only if "userImgQuality" is set to 1.
+   by CloneScreenMainBMP(), but only if "userImgQuality" is set to 1
+   and the paint brushes panel is closed.
    A copy is made when the image changes its size on screen, and
    it is used only while the image is shown at the size of the copy
    or smaller.
@@ -414,7 +415,8 @@ d) How an image is loaded and displayed on screen
    are not created: gdiBMPvPsize, gdiBitmapSmall. QPV_ShowImgonGui()
    calls retrieveQPVscreenImgSection() instead. This function renders
    and displays very large images. Internally, it caches a
-   viewport-sized image.
+   viewport-sized image. Its quality follows "userImgQuality", but it
+   is always low while the paint brushes panel is open.
 
    decideGDIPimageFX() is used to obtain GDI+ objects that can alter 
    the display of colours: a colour matrix and an Effects object.
