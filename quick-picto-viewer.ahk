@@ -28046,7 +28046,7 @@ showBrushWidgetMenu(whichVar, ctrlHwnd) {
 
     For i, namu in getBrushListNames(whichVar)
     {
-       kMenu("PV" whichVar, "Add/Uncheck", namu, "MenuPickBrushWidgetOption")
+       kMenu("PV" whichVar, "Add", namu, "MenuPickBrushWidgetOption")
        If (i=%whichVar%)
           kMenu("PV" whichVar, "Check", namu)
     }
