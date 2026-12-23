@@ -27577,7 +27577,7 @@ CreateCollapsedPanelBrushWidget() {
        ll .= addBrushWidgetOption("BrushToolSize", w, "brush-set-size", "Brush size", "Brush size in pixels [ [, ] ]" dragu, "990")
        ll .= addBrushWidgetOption("BrushToolSoftness", w, "brush-set-soft", "Brush softness", "Brush softness [ Shift+[, Shift+] ]" dragu, "100%")
        ll .= addBrushWidgetOption("BrushToolDryingRate", w, "brush-dry", "Dry-out rate", "Dry-out rate" dragu, "100%")
-       ll .= addBrushWidgetOption("BrushToolAngle", w, "brush-set-angle", "Brush angle", "Brush angle [ Ctrl+[, Ctrl+] ]" dragu "`nAUTO: the angle follows the mouse movements", "AUTO")
+       ll .= addBrushWidgetOption("BrushToolAngle", w, "brush-set-angle", "Brush angle", "Brush angle [ Ctrl+[, Ctrl+] ]" dragu "`nAUTO: the angle follows the mouse movements", "AUTO`n-180°")
        ll .= addBrushWidgetOption("BrushToolTexture", w, "", "Brush texture")
        ll .= addBrushWidgetOption("BrushToolOverDraw", w, "brush-airbrush", "Airbrush mode", "Airbrush mode [T]")
        ll .= addBrushWidgetOption("BrushToolBlendMode", w, "blending-modes", "Blending mode")
