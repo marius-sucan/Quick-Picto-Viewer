@@ -106,6 +106,9 @@ dispatchLButtonDbl(wP, lP, msg, hwnd) {
 }
 
 dispatchMouseWheel(wP, lP, msg, hwnd) {
+   If (AnyWindowOpen=64 && panelWinCollapsed=1 && msg=0x20A && wheelBrushWidget(wP))   ; WM_MOUSEWHEEL
+      Return 0
+
    If isUIrootWin(hwnd)
       Return WM_MOUSEWHEEL(wP, lP, msg, hwnd)
    Return adjustWheelNumbersEditFields(wP, lP, msg)  ; it declares 3 params [the loader enforces arity on direct calls; monitors never did]

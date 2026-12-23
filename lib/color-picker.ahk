@@ -266,7 +266,7 @@ ClrPick_IsActive() {
 }
 
 ; Move the picker where it was when it last closed. The first time, or if its title bar would
-; be off-screen, it goes to the right of hNear, or to its left when there is no room.
+; be off-screen, it goes to the right of hNear, or where there is room: left, under or above.
 ClrPick_Place(hNear) {
     local
     CP := ClrPick_State()
@@ -289,9 +289,15 @@ ClrPick_Place(hNear) {
     mL := NumGet(mi, 20, "Int"), mT := NumGet(mi, 24, "Int")                          ; rcWork
     mR := NumGet(mi, 28, "Int"), mB := NumGet(mi, 32, "Int")
     x := (rcN.x2 + w > mR) ? rcN.x1 - w : rcN.x2
-    if (x < mL)
+    y := rcN.y1
+    if (x < mL) {
         x := mR - w
-    y := (rcN.y1 + h > mB) ? mB - h : rcN.y1
+        if (rcN.y2 + h <= mB || rcN.y1 - h >= mT) {
+            x := Max(mL, Min(rcN.x1, x))
+            y := (rcN.y2 + h <= mB) ? rcN.y2 : rcN.y1 - h
+        }
+    }
+    y := (y + h > mB) ? mB - h : y
     y := (y < mT) ? mT : y
     DllCall("SetWindowPos", "UPtr", CP.hGui, "UPtr", 0, "Int", x, "Int", y, "Int", 0, "Int", 0, "UInt", 0x15)  ; NOSIZE | NOZORDER | NOACTIVATE
 }

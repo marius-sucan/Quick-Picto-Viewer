@@ -649,9 +649,12 @@ g) Windows, AHK GUIs, Menus, Toolbar
    7. CreateCollapsedPanelWidget() - collapsed panel widget
       hCollapseWidget, collapseWidgetGUIA
       It is invokable by collapsing the panel of a live tool.
+      placeCollapsedWidget() positions it. The place the user drags it
+      to is kept in the INI file [collapsedWidgetPos], for all the tools.
       CreateCollapsedPanelBrushWidget() creates the one of the brush
-      tool. It has in addition ten brush options, listed in
-      brushWidgetCtrls.
+      tool. It has in addition the brush options, listed in
+      brushWidgetCtrls. isBrushOptionAvailable() decides which ones the
+      brush type has; layoutBrushWidget() hides the others.
 
 
    QPV shows messages in the viewport using CreateOSDinfoLine(),
