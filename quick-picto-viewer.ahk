@@ -27505,19 +27505,30 @@ collapseWidgetGUIAGuiEscape:
 Return
 
 CreateCollapsedPanelWidget(modus:=0) {
+    If beginCollapsedPanelWidget((modus="kill") ? "kill" : "panel", w, ll)
+       endCollapsedPanelWidget(w, ll)
+}
+
+beginCollapsedPanelWidget(modus, ByRef w, ByRef ll) {
+; returns 1 if the widget was recreated and needs its buttons
+    Global brushWidgetCtrls
     Static lastState := -1
     If (modus="kill")
     {
        Gui, collapseWidgetGUIA: Destroy
+       brushWidgetCtrls := ""
        lastState := ""
-       Return
+       Return 0
     }
 
-    thisState := "a" uiUseDarkMode ToolbarScaleFactor PrefsLargeFonts colorPickerModeNow mustCaptureCloneBrush
+    w := Round(OSDfontSize*1.5 * ToolbarScaleFactor)
+    thisState := "a" modus w uiUseDarkMode ToolbarScaleFactor PrefsLargeFonts colorPickerModeNow mustCaptureCloneBrush
     If (thisState=lastState)
-       Return
+       Return 0
 
     Gui, collapseWidgetGUIA: Destroy
+    brushWidgetCtrls := ""
+    lastState := thisState
     Sleep, 2
     Gui, collapseWidgetGUIA: Default
     Gui, collapseWidgetGUIA: -DPIScale +Border -MaximizeBox -MinimizeBox -SysMenu +hwndhCollapseWidget +Owner%PVhwnd% -Caption
@@ -27534,24 +27545,268 @@ CreateCollapsedPanelWidget(modus:=0) {
     If (PrefsLargeFonts=1)
        Gui, Font, Bold Q4
 
-    ToolBarBtnWidth := Round(OSDfontSize*1.5 * ToolbarScaleFactor)
-    w := h := ToolBarBtnWidth
     ww := Round(15*ToolbarScaleFactor)
     pk := (uiUseDarkMode=1) ? "" : "-dark"
     pp := mainExecPath "\resources\toolbar\"
-    ; w := (PrefsLargeFonts=1) ? 64 : 58
-    Gui, Add, Picture, x1 y1 w%ww% h%h% +Border Center +0x200 gDragCollapsedWidget +hwndhTemp, % mainExecPath "\resources\toolbar\dragger.png"
+    Gui, Add, Picture, x1 y1 w%ww% h%w% +Border Center +0x200 gDragCollapsedWidget +hwndhTemp, % pp "dragger.png"
     ToolTip2ctrl(hTemp, "Click and drag to reposition this widget")
     ll := hCollapseWidget "|" hTemp "|"
     ll .= GuiAddButton("x+2 yp w" w " hp gtoggleImgEditPanelWindow", pp "triangle-down" pk ".png", "Show tool panel. F11", "Show panel for the current tool [F11]", "collapseWidgetGUIA") "|"
-    ll .= GuiAddButton("x+2 yp wp hp gPanelQuickSearchMenuOptions", pp "loupe" pk ".png", "Quick search panel options. Semi-colon", "Quick search menu options [ `; ]", "collapseWidgetGUIA") "|"
+    Return 1
+}
+
+endCollapsedPanelWidget(w, ll) {
+    pk := (uiUseDarkMode=1) ? "" : "-dark"
+    pp := mainExecPath "\resources\toolbar\"
+    ll .= GuiAddButton("x+2 yp w" w " hp gPanelQuickSearchMenuOptions", pp "loupe" pk ".png", "Quick search panel options. Semi-colon", "Quick search menu options [ `; ]", "collapseWidgetGUIA") "|"
     ll .= GuiAddButton("x+2 yp wp hp gtoggleAppToolbar", pp "toolbar" pk ".png", "Toggle toolbar. Shift+F10", "Toggle toolbar [Shift+F10]", "collapseWidgetGUIA") "|"
     ll .= GuiAddButton("x+2 yp wp hp gToggleMenuBaru", pp "menu" pk ".png", "Toggle menu bar. F10", "Toggle menu bar [F10]", "collapseWidgetGUIA") "|"
     ll .= GuiAddButton("x+2 yp wp hp gBtnCloseWindow", pp "cancel-tool.png", "Cancel tool and close panel. Escape", "Close / cancel current tool [Esc]", "collapseWidgetGUIA") "|"
-
-    lastState := thisState
     Loop, Parse, % ll, "|"
           disableWindowPenServices(A_LoopField)
+}
+
+CreateCollapsedPanelBrushWidget() {
+    Global brushWidgetCtrls
+    If beginCollapsedPanelWidget("brush", w, ll)
+    {
+       brushWidgetCtrls := []
+       Gui, Font, % "s" max(7, Round(w * 26 / A_ScreenDPI))
+       dragu := "`nClick and drag left or right to adjust it"
+       ll .= addBrushWidgetOption("BrushToolType", w, "brush-main", "Brush type")
+       ll .= addBrushWidgetOption("BrushToolSize", w, "brush-set-size", "Brush size", "Brush size in pixels [ [, ] ]" dragu, "990")
+       ll .= addBrushWidgetOption("BrushToolSoftness", w, "brush-set-soft", "Brush softness", "Brush softness [ Shift+[, Shift+] ]" dragu, "100%")
+       ll .= addBrushWidgetOption("BrushToolDryingRate", w, "brush-dry", "Dry-out rate", "Dry-out rate" dragu, "100%")
+       ll .= addBrushWidgetOption("BrushToolAngle", w, "brush-set-angle", "Brush angle", "Brush angle [ Ctrl+[, Ctrl+] ]" dragu "`nAUTO: the angle follows the mouse movements", "AUTO")
+       ll .= addBrushWidgetOption("BrushToolTexture", w, "", "Brush texture")
+       ll .= addBrushWidgetOption("BrushToolOverDraw", w, "brush-airbrush", "Airbrush mode", "Airbrush mode [T]")
+       ll .= addBrushWidgetOption("BrushToolBlendMode", w, "blending-modes", "Blending mode")
+       ll .= addBrushWidgetOption("uiBtnSetCloner", w, "brush-cloner", "Define cloner source", "Define cloner source [S]")
+       ll .= addBrushWidgetOption("BrushToolEraserRestore", w, "eraser", "Eraser mode: redefine opacity")
+       endCollapsedPanelWidget(w, ll)
+    }
+    updateCollapsedBrushWidget(1)
+}
+
+addBrushWidgetOption(whichVar, w, icon, labelu, tipu:=0, widestValue:="") {
+    Global brushWidgetCtrls
+    pk := (uiUseDarkMode=1) ? "" : "-dark"
+    pp := mainExecPath "\resources\toolbar\" icon pk ".png"
+    options := "x+2 yp w" w " h" w " gBtnBrushWidget"
+    If isVarEqualTo(whichVar, "BrushToolOverDraw", "BrushToolEraserRestore")
+       hBtn := GuiAddCheckBox(options, labelu, pp, "collapseWidgetGUIA", tipu)
+    Else
+       hBtn := GuiAddButton(options, pp, labelu, tipu, "collapseWidgetGUIA")
+
+    If widestValue
+    {
+       Gui, collapseWidgetGUIA: Add, Text, x+1 yp h%w% +0x300 Center +hwndhTxt, % widestValue   ; SS_NOTIFY | SS_CENTERIMAGE
+       ToolTip2ctrl(hTxt, tipu)
+       brushWidgetCtrls[hTxt + 0] := whichVar
+    }
+
+    brushWidgetCtrls[hBtn + 0] := whichVar
+    brushWidgetCtrls[whichVar] := {btn: hBtn, txt: hTxt, labelu: labelu, isOn: 1}
+    Return hBtn "|" hTxt "|"
+}
+
+isBrushOptionAvailable(whichVar) {
+    t := BrushToolType
+    If (whichVar="BrushToolSoftness")
+       Return (t=1 || t=6 || BrushToolTexture>1 && t<=5) ? 0 : 1
+    Else If (whichVar="BrushToolDryingRate")
+       Return (t=6) ? 0 : 1
+    Else If (whichVar="BrushToolAngle")
+       Return (t>6) ? 0 : 1
+    Else If (whichVar="BrushToolTexture")
+       Return isInRange(t, 2, 5)
+    Else If (whichVar="BrushToolOverDraw")
+       Return (t>=6 || t=1 && BrushToolSymmetryX=1 && BrushToolSymmetryY=1 && !viewportQPVimage.imgHandle) ? 0 : 1
+    Else If (whichVar="BrushToolBlendMode")
+       Return (t=1 || t=4) ? 0 : 1
+    Else If (whichVar="uiBtnSetCloner")
+       Return (t=3) ? 1 : 0
+    Else If (whichVar="BrushToolEraserRestore")
+       Return (t=4) ? 1 : 0
+    Return 1
+}
+
+getBrushListNames(whichVar) {
+; the entries of the drop-down list from the brush panel
+    GuiControlGet, hList, SettingsGUIA: hwnd, %whichVar%
+    ControlGet, listu, List,,, ahk_id %hList%
+    Return StrSplit(listu, "`n")
+}
+
+updateCollapsedBrushWidget(forced:=0) {
+    Global brushWidgetCtrls
+    If (AnyWindowOpen!=64 || !IsObject(brushWidgetCtrls) || panelWinCollapsed!=1 && forced!=1)
+       Return
+
+    For whichVar, c in brushWidgetCtrls
+    {
+       If !IsObject(c)
+          Continue
+
+       isOn := isBrushOptionAvailable(whichVar)
+       If (isOn!=c.isOn)
+       {
+          GuiControl, collapseWidgetGUIA: Enable%isOn%, % c.btn
+          If c.txt
+             GuiControl, collapseWidgetGUIA: Enable%isOn%, % c.txt
+          c.isOn := isOn
+       }
+
+       valu := (whichVar="uiBtnSetCloner") ? "" : %whichVar%
+       If isVarEqualTo(whichVar, "BrushToolOverDraw", "BrushToolEraserRestore")
+       {
+          GuiControl, collapseWidgetGUIA:, % c.btn, % valu
+          Continue
+       }
+
+       If (whichVar="BrushToolSoftness")
+          valu .= "%"
+       Else If (whichVar="BrushToolDryingRate")
+          valu := Round(valu * 5) "%"
+       Else If (whichVar="BrushToolAngle")
+          valu := (BrushToolAutoAngle=1) ? "AUTO" : valu "°"
+
+       If (valu=c.valu)
+          Continue
+
+       c.valu := valu
+       If c.txt
+       {
+          GuiControl, collapseWidgetGUIA:, % c.txt, % valu
+       } Else
+       {
+          labelu := c.labelu ": " getBrushListNames(whichVar)[valu]
+          GuiControl, collapseWidgetGUIA:, % c.btn, % labelu
+          If (whichVar="BrushToolTexture")
+             SetImgButtonStyle(c.btn, mainExecPath "\resources\brush-texture-" valu - 1 ".png")
+          Else
+             ToolTip2ctrl(c.btn, labelu)
+       }
+    }
+}
+
+isBrushWidgetBusy() {
+    Return (whileLoopExec=1 || runningLongOperation=1 || mustCaptureCloneBrush=1 || colorPickerModeNow>=1) ? 1 : 0
+}
+
+pressBrushWidget(hwnd) {
+; mouse button down: the drag starts and the list of textures opens before the release
+    Global brushWidgetCtrls
+    whichVar := brushWidgetCtrls[hwnd]
+    isDraggable := brushWidgetCtrls[whichVar].txt ? 1 : 0
+    If (!isDraggable && whichVar!="BrushToolTexture")
+       Return 0
+
+    If isBrushWidgetBusy()
+       Return 1
+
+    If isDraggable
+    {
+       fn := Func("dragBrushWidgetValue").Bind(whichVar)
+       SetTimer, % fn, -1
+    } Else If (A_TickCount - lastOtherWinClose>300)
+       SetTimer, openBrushTexturesList, -1
+    Return 1
+}
+
+dragBrushWidgetValue(whichVar) {
+    Critical, off
+    minV := uiSlidersArray[whichVar, 2]
+    maxV := uiSlidersArray[whichVar, 3]
+    rangeu := maxV - minV
+    pxStep := (rangeu<50) ? 8 : (rangeu<150) ? 2 : 1
+    startV := %whichVar%
+    hasMoved := 0
+    MouseGetPos, oX
+    DllCall("SetCapture", "UPtr", hCollapseWidget)
+    While, (determineLClickState()=1 && AnyWindowOpen=64)
+    {
+       Sleep, 10
+       MouseGetPos, mX
+       If (hasMoved=0)
+       {
+          If (abs(mX - oX)<4)
+             Continue
+
+          hasMoved := 1
+          oX := mX
+          If (whichVar="BrushToolAngle" && BrushToolAutoAngle=1)
+             toggleBrushMouseAngle()
+       }
+
+       diffu := mX - oX
+       If (rangeu>500)
+          diffu += diffu * abs(diffu) / 400
+       newV := clampInRange(Round(startV + diffu/pxStep), minV, maxV)
+       If (newV!=%whichVar%)
+       {
+          %whichVar% := newV
+          updateCollapsedBrushWidget()
+       }
+    }
+
+    DllCall("ReleaseCapture")
+    If (hasMoved=1)
+    {
+       GuiUpdateSliders(whichVar)
+       SetTimer, updateUIbrushTool, -50
+       SetTimer, MouseMoveResponder, -50
+       SetTimer, WriteSettingsBrushPanel, -300
+    }
+    WinActivate, ahk_id %PVhwnd%
+}
+
+BtnBrushWidget(ctrlHwnd) {
+    Global brushWidgetCtrls
+    Static sliderz := {BrushToolSoftness: 1, BrushToolSize: 3, BrushToolAngle: 4, BrushToolDryingRate: 9}
+    whichVar := brushWidgetCtrls[ctrlHwnd + 0]
+    If isBrushWidgetBusy()
+    {
+       updateCollapsedBrushWidget()
+       Return
+    }
+
+    If (whichVar="BrushToolTexture")
+    {
+       openBrushTexturesList()
+       Return
+    } Else If sliderz[whichVar]   ; keyboard or screen reader; the mouse drags
+    {
+       lastTlbrClicked := ctrlHwnd
+       tlbrBrushSlidersInvoker(sliderz[whichVar])
+       Return
+    } Else If isVarEqualTo(whichVar, "BrushToolType", "BrushToolBlendMode")
+       showBrushWidgetMenu(whichVar, ctrlHwnd)
+    Else If (whichVar="BrushToolOverDraw")
+       toggleBrushAirMode()
+    Else If (whichVar="BrushToolEraserRestore")
+       toggleBrushEraserMode()
+    Else
+       BtnSetClonerBrushSource()
+
+    WinActivate, ahk_id %PVhwnd%
+}
+
+showBrushWidgetMenu(whichVar, ctrlHwnd) {
+    deleteMenus()
+    For i, namu in getBrushListNames(whichVar)
+    {
+       kMenu("PV" whichVar, "Add/Uncheck", namu, "MenuPickBrushWidgetOption")
+       If (i=%whichVar%)
+          kMenu("PV" whichVar, "Check", namu)
+    }
+    showThisMenu("PV" whichVar, 0, "hwnd", ctrlHwnd)
+}
+
+MenuPickBrushWidgetOption(itemName:="", itemPos:=0, menuName:="") {
+    whichVar := SubStr(menuName, 3)
+    If (itemPos && AnyWindowOpen=64)
+       GuiControl, SettingsGUIA: Choose, %whichVar%, |%itemPos%
 }
 
 PanelDefineKbdShortcut(givenRow:=0) {
@@ -27813,6 +28068,7 @@ GuiAddCheckBox(options, readerLabel, uiLabel, guiu:="SettingsGUIA", ttip:=0) {
     SetImgButtonStyle(hTemp, uiLabel)
     thisu := ttip ? ttip : readerLabel
     ToolTip2ctrl(hTemp, thisu)
+    Return hTemp
 }
 
 GuiAddFlipBlendLayers(options, guiu:="SettingsGUIA") {
@@ -47968,14 +48224,23 @@ PanelBrushTool(dummy:=0, modus:=0) {
 }
 
 openBrushTexturesList() {
-    Global hBrushTextureCtrl, hBrushTexturesWin, hBrushTexturesLV, LVbrushTextures
+    Global hBrushTextureCtrl, hBrushTexturesWin, hBrushTexturesLV, LVbrushTextures, hBrushTexturesNear, brushWidgetCtrls
     Static columns := 5
     If (AnyWindowOpen!=64 || hBrushTexturesWin || whileLoopExec=1 || runningLongOperation=1)
        Return
 
-    GuiControl, SettingsGUIA: Focus, BrushToolTexture
-    ControlGet, listu, List,,, ahk_id %hBrushTextureCtrl%
-    texNames := StrSplit(listu, "`n")
+    If (panelWinCollapsed=1)
+    {
+       hBrushTexturesNear := brushWidgetCtrls["BrushToolTexture"].btn
+       hOwner := hCollapseWidget
+    } Else
+    {
+       hBrushTexturesNear := hBrushTextureCtrl
+       hOwner := hSetWinGui
+       GuiControl, SettingsGUIA: Focus, BrushToolTexture
+    }
+
+    texNames := getBrushListNames("BrushToolTexture")
     scaleu := A_ScreenDPI / 96
     thumbSize := Round(scaleu * ((PrefsLargeFonts=1) ? 62 : 42))
     gap := Round(scaleu * 8)
@@ -47983,7 +48248,7 @@ openBrushTexturesList() {
     lstWid := columns * cellSize + gap
     lstHeig := Ceil(texNames.Count() / columns) * cellSize + gap
 
-    Gui, BrushTexturesGUIA: New, -Caption +Border +ToolWindow -DPIScale +Owner%hSetWinGui% +hwndhBrushTexturesWin
+    Gui, BrushTexturesGUIA: New, -Caption +Border +ToolWindow -DPIScale +Owner%hOwner% +hwndhBrushTexturesWin
     Gui, BrushTexturesGUIA: Margin, 0, 0
     If (uiUseDarkMode=1)
        Gui, BrushTexturesGUIA: Color, 303030, 303030
@@ -48014,8 +48279,8 @@ openBrushTexturesList() {
 
     Gui, BrushTexturesGUIA: Show, Hide AutoSize, Brush textures
     GetWinClientSize(Wid, Heig, hBrushTexturesWin, 1)
-    WinGetPos, cX, cY,, cH, ahk_id %hBrushTextureCtrl%
-    mon := calcScreenLimits(hBrushTextureCtrl)
+    WinGetPos, cX, cY,, cH, ahk_id %hBrushTexturesNear%
+    mon := calcScreenLimits(hBrushTexturesNear)
     x := max(mon.mCLeft, min(cX, mon.mCRight - Wid))
     y := cY + cH
     If (y + Heig>mon.mCBottom)
@@ -48032,8 +48297,9 @@ closeBrushTexturesList(backToPanel:=1) {
     brushTexturesTooltips()
     hBrushTexturesWin := hBrushTexturesLV := ""
     lastOtherWinClose := A_TickCount
+    thisWin := (panelWinCollapsed=1) ? PVhwnd : hSetWinGui
     If (backToPanel=1)
-       WinActivate, ahk_id %hSetWinGui%
+       WinActivate, ahk_id %thisWin%
     Gui, BrushTexturesGUIA: Destroy
 }
 
@@ -48103,9 +48369,9 @@ getBrushTexturesThumbs(thumbSize, texCount) {
 }
 
 brushTexturesTooltips(texNames:=0) {
-    Global hBrushTextureCtrl, hBrushTexturesLV
+    Global hBrushTexturesNear, hBrushTexturesLV
     ; the control's own tooltip would cover the list
-    hTT := ToolTip2ctrl(hBrushTextureCtrl, texNames ? "" : "Brush texture")
+    hTT := ToolTip2ctrl(hBrushTexturesNear, texNames ? "" : "Brush texture")
     If !hTT
        Return
 
@@ -48907,18 +49173,18 @@ updateUIbrushTool() {
       }
 
       ; the smudge [type 6] ignores the stepping, softness, dry-out rate, texture and airbrush mode
-      actu := (BrushToolType>=6) ? "SettingsGUIA: Disable" : "SettingsGUIA: Enable"
+      actu := isBrushOptionAvailable("BrushToolOverDraw") ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
       GuiControl, % actu, BrushToolOverDraw
 
       uiSlidersArray["BrushToolStepping", 10] :=  (BrushToolType>=6) ? 0 : 1
-      uiSlidersArray["BrushToolSoftness", 10] := (BrushToolTexture>1 && BrushToolType<=5 || BrushToolType=1 || BrushToolType=6) ? 0 : 1
+      uiSlidersArray["BrushToolSoftness", 10] := isBrushOptionAvailable("BrushToolSoftness")
       uiSlidersArray["BrushToolAspectRatio", 10] := (BrushToolTexture>1 && isInRange(BrushToolType, 2, 5) || BrushToolType>6) ? 0 : 1
-      uiSlidersArray["BrushToolDryingRate", 10] := (BrushToolType=6) ? 0 : 1
+      uiSlidersArray["BrushToolDryingRate", 10] := isBrushOptionAvailable("BrushToolDryingRate")
 
-      actu := !isInRange(BrushToolType, 2, 5) ? "SettingsGUIA: Disable" : "SettingsGUIA: Enable"
+      actu := isBrushOptionAvailable("BrushToolTexture") ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
       GuiControl, % actu, BrushToolTexture
 
-      actu := (BrushToolType=3) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
+      actu := isBrushOptionAvailable("uiBtnSetCloner") ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
       GuiControl, % actu, uiBtnSetCloner
 
       actu := (BrushToolType>6) ? "SettingsGUIA: Hide" : "SettingsGUIA: Show"
@@ -48927,22 +49193,17 @@ updateUIbrushTool() {
       actu := (BrushToolType=3) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
       GuiControl, % actu, BrushToolDynamicCloner
 
-      actu := (BrushToolType=4) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
+      actu := isBrushOptionAvailable("BrushToolEraserRestore") ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
       GuiControl, % actu, BrushToolEraserRestore
 
-      uiSlidersArray["BrushToolAngle", 10] := (BrushToolType>6) ? 0 : !BrushToolAutoAngle
-      If (BrushToolType=1 && BrushToolSymmetryX=1 && BrushToolSymmetryY=1 && !viewportQPVimage.imgHandle)
-         GuiControl, SettingsGUIA: Disable, BrushToolOverDraw
-      Else If (BrushToolType=1 || BrushToolType=2)
-         GuiControl, SettingsGUIA: Enable, BrushToolOverDraw
-
+      uiSlidersArray["BrushToolAngle", 10] := isBrushOptionAvailable("BrushToolAngle") ? !BrushToolAutoAngle : 0
       SetTimer, WriteSettingsBrushPanel, -300
    } Else If (CurrentPanelTab=2)
    {
       uiSlidersArray["BrushToolWetness", 10] := (BrushToolType<=2 || BrushToolType>=6) ? 1 : 0
       uiSlidersArray["BrushToolBlurStrength", 10] := (BrushToolType=5) ? 1 : 0
 
-      actu := (BrushToolType=2 || BrushToolType=3 || BrushToolType>=5) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
+      actu := isBrushOptionAvailable("BrushToolBlendMode") ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
       GuiControl, % actu, BrushToolBlendMode
       GuiControl, % actu, BlendModesFlipped
       GuiControl, % actu, BlendModesPreserveAlpha
@@ -49022,6 +49283,7 @@ updateUIbrushTool() {
 
    createLivePreviewBrush()
    GuiRefreshSliders()
+   updateCollapsedBrushWidget()
    SetTimer, dummyRefreshImgSelectionWindow, -400
 }
 
@@ -74601,7 +74863,7 @@ deleteMenus() {
     ; DeleteAll empties menus in place, without destroying them.
     ; A whole-menu Delete would orphan the bar attachment and the WM_INITMENUPOPUP JIT map;
     Static menusKeepHandle := "PValpha|PVslide|PVnav|PVview|PVprefs|PvUIprefs|PVsort|PVselv|PVsounds|PVlTools|PVhelp"
-         , menusDeleteWhole := "PVmenu|PVtFileOpen|PVtFileImgAct|PVselSize|PVselRatio|PVimgTransform|PVimgCreate|PVimgFilters|PVimgDraw|PVperfs|PVfileSel|PVfList|PVtActFile|PVfilesActs|PVfaves|PVopenF|PVedit|PvImgAdapt|PVimgColorsFX|PVimgSdepth|PVimgVProt|PVimgHistos|PVstats|PvUItoolbarMenu|PVshapeTension|PVselAlign"
+         , menusDeleteWhole := "PVmenu|PVtFileOpen|PVtFileImgAct|PVselSize|PVselRatio|PVimgTransform|PVimgCreate|PVimgFilters|PVimgDraw|PVperfs|PVfileSel|PVfList|PVtActFile|PVfilesActs|PVfaves|PVopenF|PVedit|PvImgAdapt|PVimgColorsFX|PVimgSdepth|PVimgVProt|PVimgHistos|PVstats|PvUItoolbarMenu|PVshapeTension|PVselAlign|PVBrushToolType|PVBrushToolBlendMode"
     menuCustomNames := []
     kMenu(0, "Reset", 0)
     Loop, Parse, menusKeepHandle, |
@@ -82713,6 +82975,7 @@ toggleBrushAirMode() {
    If isVarEqualTo(AnyWindowOpen, 64, 24, 31, 23, 32, 70, 74, 89)
       GuiControl, SettingsGUIA:, BrushToolOverDraw, % BrushToolOverDraw
 
+   updateCollapsedBrushWidget()
    RegAction(1, "BrushToolOverDraw",, 1)
    showTOOLtip("Airbrush mode: " friendly moreinfos, A_ThisFunc, 1)
    SetTimer, RemoveTooltip, % -msgDisplayTime
@@ -82842,6 +83105,7 @@ toggleBrushSymmetryModes() {
    {
       GuiControl, SettingsGUIA:, BrushToolSymmetryX, % BrushToolSymmetryX
       GuiControl, SettingsGUIA:, BrushToolSymmetryY, % BrushToolSymmetryY
+      updateCollapsedBrushWidget()
    }
 
    If (hasRan<4)
@@ -83206,6 +83470,18 @@ toggleBrushTypeEraser() {
    }
 
    msgBeepTimer(moreinfos, 0)
+}
+
+toggleBrushEraserMode() {
+   BrushToolEraserRestore := !BrushToolEraserRestore
+   If (AnyWindowOpen=64)
+      GuiControl, SettingsGUIA:, BrushToolEraserRestore, % BrushToolEraserRestore
+
+   updateCollapsedBrushWidget()
+   RegAction(1, "BrushToolEraserRestore",, 1)
+   friendly := (BrushToolEraserRestore=1) ? "ACTIVATED" : "DEACTIVATED"
+   showTOOLtip("Eraser brush - redefine opacity: " friendly, A_ThisFunc, 1)
+   SetTimer, RemoveTooltip, % -msgDisplayTime
 }
 
 toggleBrushTypeFX(modus:=0) {
@@ -95901,9 +96177,15 @@ toggleImgEditPanelWindow(modus:="") {
    } Else If (panelWinCollapsed=0)
    {
       WinGetPos, x, y,,, ahk_id %hSetWinGui%
-      CreateCollapsedPanelWidget()
+      If (AnyWindowOpen=64)
+         CreateCollapsedPanelBrushWidget()
+      Else
+         CreateCollapsedPanelWidget()
+
       Gui, SettingsGUIA: Hide
-      Gui, collapseWidgetGUIA: Show, NoActivate x%x% y%y% AutoSize
+      Gui, collapseWidgetGUIA: Show, Hide AutoSize
+      adjustWin2MonLimits(hCollapseWidget, x, y, x, y, Wid, Heig)
+      Gui, collapseWidgetGUIA: Show, NoActivate x%x% y%y%
       WinActivate, ahk_id %PVhwnd%
       disableWindowPenServices(hCollapseWidget)
       panelWinCollapsed := 1
@@ -107410,6 +107692,9 @@ WM_LBUTTONdown(wP, lP, msg, hwnd) {
     }
 
     colorPickerModeNow := (colorPickerModeNow=1) ? 2 : 0
+    If (AnyWindowOpen=64 && panelWinCollapsed=1 && pressBrushWidget(hwnd))
+       Return 0
+
     If (AnyWindowOpen=64 && hwnd=hBrushTextureCtrl)
     {
        ; the click that closed the list does not open it again
@@ -109468,6 +109753,9 @@ OnLButtonDblClk(wParam, lParam, msg, hwnd) {
     Global hBrushTextureCtrl
     Critical, On
     If (AnyWindowOpen=64 && hwnd=hBrushTextureCtrl)
+       Return 0
+
+    If (AnyWindowOpen=64 && panelWinCollapsed=1 && pressBrushWidget(hwnd))
        Return 0
 
     WinGetClass, WinClass, ahk_id %hwnd%
@@ -111861,6 +112149,8 @@ GuiUpdateSliders(whichSlider, isHwnd:=0, fromResponder:=0) {
    GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, fromResponder)
    If (updateSibling=1)
       GuiUpdateSliders(givenVar)
+   If (AnyWindowOpen=64 && panelWinCollapsed=1)
+      updateCollapsedBrushWidget()
 }
 
 GuiSliderKnobWidth(h) {

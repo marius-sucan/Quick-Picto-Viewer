@@ -649,6 +649,9 @@ g) Windows, AHK GUIs, Menus, Toolbar
    7. CreateCollapsedPanelWidget() - collapsed panel widget
       hCollapseWidget, collapseWidgetGUIA
       It is invokable by collapsing the panel of a live tool.
+      CreateCollapsedPanelBrushWidget() creates the one of the brush
+      tool. It has in addition ten brush options, listed in
+      brushWidgetCtrls.
 
 
    QPV shows messages in the viewport using CreateOSDinfoLine(),
@@ -865,7 +868,8 @@ i) Image live editing
    invoked by keyboard shortcuts, menus or via the toolbar.
 
    When a live editor panel is opened, it can be collapsed into a small
-   widget. The widget is created with CreateCollapsedPanelWidget(). The 
+   widget. The widget is created with CreateCollapsedPanelWidget() or,
+   for the brush tool, with CreateCollapsedPanelBrushWidget(). The
    viewport is also responsive to clicks and keyboard actions specific
    to this mode. The toolbar is also updated with specific icons, based
    on the active tool, via createGUItoolbar() and CoreGUItoolbar(). 
