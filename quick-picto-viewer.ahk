@@ -27552,6 +27552,26 @@ placeCollapsedWidget(x:="", y:="", modus:="") {
    Gui, collapseWidgetGUIA: Show, NoActivate x%x% y%y%
 }
 
+prepareCollapsedWidget() {
+; creates or updates the widget of the current panel, hidden and sized around its visible icons
+    If (AnyWindowOpen=64)
+       CreateCollapsedPanelBrushWidget()
+    Else
+       CreateCollapsedPanelWidget()
+
+    Gui, collapseWidgetGUIA: Show, Hide AutoSize
+}
+
+refreshCollapsedWidget() {
+; for changes of the icons' size while the widget is visible
+    If (panelWinCollapsed!=1 || !AnyWindowOpen)
+       Return
+
+    closeBrushTexturesList(0)   ; owned by the widget
+    prepareCollapsedWidget()
+    placeCollapsedWidget()
+}
+
 CreateCollapsedPanelWidget(modus:=0) {
     If beginCollapsedPanelWidget((modus="kill") ? "kill" : "panel", w, ll)
        endCollapsedPanelWidget(w, ll)
@@ -27612,6 +27632,7 @@ endCollapsedPanelWidget(w, ByRef ll) {
     ll .= GuiAddButton("x+2 yp wp hp gBtnCloseWindow", pp "cancel-tool.png", "Cancel tool and close panel. Escape", "Close / cancel current tool [Esc]", "collapseWidgetGUIA") "|"
     Loop, Parse, % ll, "|"
           disableWindowPenServices(A_LoopField)
+    Gui, collapseWidgetGUIA: Show, Hide   ; AHK limits only the first Show to the width of the screen
 }
 
 CreateCollapsedPanelBrushWidget() {
@@ -27621,8 +27642,8 @@ CreateCollapsedPanelBrushWidget() {
        brushWidgetCtrls := []
        Gui, Font, % "s" max(7, Round(w * 26 / A_ScreenDPI))
        dragu := "`nClick and drag left or right, or use the mouse wheel, to adjust it`nCtrl + click to type a value"
-       ll .= addBrushWidgetOption("BrushToolType", w, "brush-main", "Brush type")
-       ll .= addBrushWidgetOption("brushFrontColor", w, "", "Brush colour", "Brush colour`nClick to open the colour picker")
+       ll .= addBrushWidgetOption("BrushToolType", w, "brush-main", "Brush type", 0, getBrushTypeWord(0))
+       ll .= addBrushWidgetOption("brushFrontColor", w, "", "Brush colour", "Brush colour`nClick to open or close the colour picker")
        ll .= addBrushWidgetOption("brushBackColor", w, "", "Secondary brush colour", "Secondary brush colour`nClick to swap the colours")
        ll .= addBrushWidgetOption("BrushToolAopacity", w, "brush-set-opacity", "Brush opacity", "Brush opacity" dragu, "100%")
        ll .= addBrushWidgetOption("BrushToolSize", w, "brush-set-size", "Brush size", "Brush size in pixels [ [, ] ]`nClick to toggle double size [Shift+S]" dragu, "990", "double size")
@@ -27649,8 +27670,23 @@ CreateCollapsedPanelBrushWidget() {
     updateCollapsedBrushWidget(1)
 }
 
+getBrushTypeWord(typu) {
+; the first word of the type's name; with 0, the words of all types, one on each line
+    words := ""
+    For i, namu in getBrushListNames("BrushToolType")
+    {
+       wordu := StrSplit(namu, " ")[1]
+       If (i=typu)
+          Return wordu
+       words .= wordu "`n"
+    }
+    Return Trim(words, "`n")
+}
+
 addBrushWidgetOption(whichVar, w, icon, labelu, tipu:=0, widestValue:="", clickToggles:="") {
+; the value next to the icon can be dragged, except the brush type
     Global brushWidgetCtrls
+    isType := (whichVar="BrushToolType") ? 1 : 0
     pk := (uiUseDarkMode=1) ? "" : "-dark"
     pp := mainExecPath "\resources\toolbar\" icon pk ".png"
     options := "x+2 yp w" w " h" w " gBtnBrushWidget"
@@ -27668,13 +27704,15 @@ addBrushWidgetOption(whichVar, w, icon, labelu, tipu:=0, widestValue:="", clickT
     If widestValue
     {
        ; the extra digit is the space before the next icon
-       Gui, collapseWidgetGUIA: Add, Text, x+1 yp h%w% +0x300 +hwndhTxt, % StrReplace(widestValue, "`n", "0`n") "0"   ; SS_NOTIFY | SS_CENTERIMAGE
-       ToolTip2ctrl(hTxt, tipu)
+       options := isType ? "gBtnBrushWidget" : ""
+       Gui, collapseWidgetGUIA: Add, Text, x+1 yp h%w% +0x300 +hwndhTxt %options%, % StrReplace(widestValue, "`n", "0`n") "0"   ; SS_NOTIFY | SS_CENTERIMAGE
+       GuiControl, collapseWidgetGUIA: Move, % hTxt, h%w%   ; AHK makes room for all the lines of the text
+       ToolTip2ctrl(hTxt, tipu ? tipu : labelu)
        brushWidgetCtrls[hTxt + 0] := whichVar
     }
 
     brushWidgetCtrls[hBtn + 0] := whichVar
-    brushWidgetCtrls[whichVar] := {btn: hBtn, txt: hTxt, labelu: labelu, tipu: tipu, isOn: 1}
+    brushWidgetCtrls[whichVar] := {btn: hBtn, txt: hTxt, labelu: labelu, tipu: tipu, isOn: 1, canDrag: (hTxt && !isType) ? 1 : 0}
     Return hBtn "|" hTxt "|"
 }
 
@@ -27781,7 +27819,7 @@ updateCollapsedBrushWidget(forced:=0) {
           Continue
 
        c.valu := valu
-       If c.txt
+       If c.canDrag
        {
           GuiControl, collapseWidgetGUIA:, % c.txt, % valu
        } Else
@@ -27792,6 +27830,12 @@ updateCollapsedBrushWidget(forced:=0) {
              SetImgButtonStyle(c.btn, mainExecPath "\resources\brush-texture-" valu - 1 ".png")
           Else
              ToolTip2ctrl(c.btn, labelu)
+
+          If c.txt
+          {
+             GuiControl, collapseWidgetGUIA:, % c.txt, % getBrushTypeWord(valu)
+             ToolTip2ctrl(c.txt, labelu)
+          }
        }
     }
 
@@ -27858,7 +27902,7 @@ pressBrushWidget(hwnd) {
 ; mouse button down: the drag starts and the list of textures opens before the release
     Global brushWidgetCtrls
     whichVar := brushWidgetCtrls[hwnd]
-    isDraggable := brushWidgetCtrls[whichVar].txt ? 1 : 0
+    isDraggable := brushWidgetCtrls[whichVar].canDrag
     If (!isDraggable && whichVar!="BrushToolTexture")
        Return 0
 
@@ -27880,7 +27924,7 @@ wheelBrushWidget(wParam) {
     Static deltaSum := 0, prevVar := ""
     MouseGetPos,,,, hwnd, 2
     whichVar := brushWidgetCtrls[hwnd + 0]
-    If !brushWidgetCtrls[whichVar].txt
+    If !brushWidgetCtrls[whichVar].canDrag
        Return 0
 
     delta := (wParam >> 16) & 0xFFFF
@@ -28003,11 +28047,14 @@ BtnBrushWidget(ctrlHwnd) {
        Return
     } Else If (whichVar="brushFrontColor")
     {
-       openBrushColorPicker()
+       If ClrPick_State().shown
+          ClrPick_Close(true)
+       Else
+          openBrushColorPicker()
        Return
     } Else If isVarEqualTo(whichVar, "BrushToolSize", "BrushToolAngle")
        toggleBrushWidgetOption(whichVar)
-    Else If brushWidgetCtrls[whichVar].txt   ; keyboard or screen reader; the mouse drags
+    Else If brushWidgetCtrls[whichVar].canDrag   ; keyboard or screen reader; the mouse drags
     {
        lastTlbrClicked := ctrlHwnd
        If sliderz[whichVar]
@@ -28018,7 +28065,7 @@ BtnBrushWidget(ctrlHwnd) {
     } Else If (whichVar="brushBackColor")
        BtnToggleBrushColors("infoz", "no-leds")
     Else If isVarEqualTo(whichVar, "BrushToolType", "BrushToolBlendMode")
-       showBrushWidgetMenu(whichVar, ctrlHwnd)
+       showBrushWidgetMenu(whichVar, brushWidgetCtrls[whichVar].btn)
     Else If (whichVar="BrushToolOverDraw")
        toggleBrushAirMode()
     Else If (whichVar="BrushToolEraserRestore")
@@ -62658,6 +62705,7 @@ SetToolbarScaling(a, b, c) {
    ToolbarScaleFactor := StrReplace(a, "x")
    IniAction(1, "ToolbarScaleFactor", "General")
    createGUItoolbar()
+   refreshCollapsedWidget()
 }
 
 InvokeOpenRecentMenu(givenCoords:=0) {
@@ -81210,6 +81258,7 @@ changeOSDfontSize(direction) {
 
   If (ShowAdvToolbar=1)
      SetTimer, createGUItoolbar, -500
+  SetTimer, refreshCollapsedWidget, -550
 }
 
 determineGDIsmallCacheSize(mainWidth, mainHeight) {
@@ -96439,11 +96488,7 @@ toggleImgEditPanelWindow(modus:="") {
    } Else If (panelWinCollapsed=0)
    {
       WinGetPos, x, y,,, ahk_id %hSetWinGui%
-      If (AnyWindowOpen=64)
-         CreateCollapsedPanelBrushWidget()
-      Else
-         CreateCollapsedPanelWidget()
-
+      prepareCollapsedWidget()
       IniRead, savedPos, % mainSettingsFile, General, collapsedWidgetPos, %A_Space%
       p := StrSplit(savedPos, "|")
       If (isNumber(p[1]) && isNumber(p[2]) && MDMF_FromPoint(p[1] + 8, p[2] + 8))
@@ -96453,7 +96498,6 @@ toggleImgEditPanelWindow(modus:="") {
       }
 
       Gui, SettingsGUIA: Hide
-      Gui, collapseWidgetGUIA: Show, Hide AutoSize
       placeCollapsedWidget(x, y)
       WinActivate, ahk_id %PVhwnd%
       disableWindowPenServices(hCollapseWidget)

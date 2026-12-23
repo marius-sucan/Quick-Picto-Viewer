@@ -657,6 +657,9 @@ g) Windows, AHK GUIs, Menus, Toolbar
       brush type has; layoutBrushWidget() hides the others.
       A click on the brush size or angle toggles the double size or
       the auto-rotate mode; a drag changes the value.
+      A click on the colour swatch opens or closes the colour picker.
+      refreshCollapsedWidget() recreates the widget when the toolbar
+      scale or the OSD font size changes: they set the size of its icons.
 
 
    QPV shows messages in the viewport using CreateOSDinfoLine(),
