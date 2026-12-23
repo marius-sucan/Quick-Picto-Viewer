@@ -70062,7 +70062,7 @@ ForceRemoveTooltip() {
    Tooltip
    lastOSDtooltipInvoked := 1
    BalloonTip_Kill()
-   CreateOSDinfoLine(2, 1)
+   CreateOSDinfoLine(0, 2)
 }
 
 PanelAssociateQPV() {
@@ -104705,7 +104705,7 @@ drawLiveViewportSection(Gu, mainWidth, mainHeight) {
 
 CreateOSDinfoLine(msg:=0, killWin:=0, forceDarker:=0, perc:=0, funcu:=0, typeFuncu:=0) {
     Critical, On
-    Static prevMsg, preventKill, lastInvoked := 1
+    Static holdTime := 0, lastInvoked := 1
 
     If (TouchScreenMode=1 && typeFuncu=1)
     {
@@ -104715,33 +104715,21 @@ CreateOSDinfoLine(msg:=0, killWin:=0, forceDarker:=0, perc:=0, funcu:=0, typeFun
 
     If (killWin=1 || killWin=2 || StrLen(msg)<3)
     {
-       If (A_TickCount - lastInvoked<msgDisplayTime + 900) && (preventKill=1)
-       || (A_TickCount - lastInvoked<350) && (killWin=1 && slideShowRunning!=1)
+       timeLeft := lastInvoked + holdTime - A_TickCount
+       If (timeLeft>0 && killWin!=2)
        {
-          If (killWin!=2)
-          {
-             SetTimer, RemoveTooltip, -400
-             Return
-          }
+          lastOSDtooltipInvoked := A_TickCount + timeLeft - 625
+          SetTimer, RemoveTooltip, % -timeLeft
+          Return
        }
 
        toolTipGuiCreated := 0
        QPV_post("uiAccessUpdateOSDmsg", "-", 0, 0)
        clearGivenGDIwin(A_ThisFunc, 2NDglPG, 2NDglHDC, hGDIinfosWin)
        hudBTNtypeFuncu := hudBTNfuncu := 0
-       preventKill := 0
+       holdTime := 0
        Return
     }
-
-    If (A_TickCount - lastInvoked<95) && (forceDarker!=1)
-    {
-       fn := Func("showTOOLtip").Bind("nully",0,0,0)
-       SetTimer, % fn, -200
-       Return
-    }
-
-    If (A_TickCount - lastInvoked<msgDisplayTime - 300) && (preventKill=1 && prevMsg!=msg && runningLongOperation!=1)
-       msgBoxWrapper(appTitle ": ERROR", prevMsg, 0, 0, "error")
 
     If perc
        mp .= ". Range: " Round(perc*100) "%."
@@ -104753,10 +104741,10 @@ CreateOSDinfoLine(msg:=0, killWin:=0, forceDarker:=0, perc:=0, funcu:=0, typeFun
     Else
        trGdip_GraphicsClear(A_ThisFunc, 2NDglPG, "0x00" WindowBgrColor, 1)
 
-    preventKill := 0
+    holdTime := 1
     If RegExMatch(msg, "i)^(error|failed)")
     {
-       preventKill := 1
+       holdTime := 2000
        uBrushA := Gdip_BrushCreateSolid("0xEEFF2200")
     } Else If RegExMatch(msg, "i)^(WARNING|operation aborted)")
        uBrushA := Gdip_BrushCreateSolid("0xEEFFDE21")
@@ -104821,11 +104809,9 @@ CreateOSDinfoLine(msg:=0, killWin:=0, forceDarker:=0, perc:=0, funcu:=0, typeFun
     trGdip_DisposeImage(BoxBMP, 1)
     Gdip_DeleteBrush(uBrushA)
     toolTipGuiCreated := 1
-    prevMsg := msg
-    If (prevMsg!=msg)
-       lastInvoked := A_TickCount
-
-    lastOSDtooltipInvoked := A_TickCount
+    lastInvoked := A_TickCount
+    ; MouseMoveResponder() draws on the same layer 625 ms after this time
+    lastOSDtooltipInvoked := lastInvoked + max(holdTime - 625, 0)
 }
 
 Fnt_GetListOfFontsSimplified() {
