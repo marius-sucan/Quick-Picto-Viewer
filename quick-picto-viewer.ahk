@@ -59410,7 +59410,7 @@ livePreviewSimpleColorsAdjustImage(modus:=0, extraMode:=0) {
    If validBMP(zBitmap)
    {
       allowAlphaMasking := live := 0
-      If (alphaMaskingMode>1 && liveDrawingBrushTool=1 && AnyWindowOpen=89)
+      If (alphaMaskingMode>1 && liveDrawingBrushTool=1 && isVarEqualTo(AnyWindowOpen, 74, 89))
          live := 1
       Else
          allowAlphaMasking := (extraMode="desaturate") ?  decideAlphaMaskingFeaseable(EraseAreaUseAlpha) : decideAlphaMaskingFeaseable(1)
