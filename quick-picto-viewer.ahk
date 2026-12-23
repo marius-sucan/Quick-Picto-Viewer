@@ -27909,7 +27909,6 @@ askBrushWidgetValue(whichVar) {
 }
 
 setBrushWidgetValue(whichVar, newV) {
-; draws the outline of the brush next to its icon
     Global brushWidgetCtrls
     newV := clampInRange(newV, uiSlidersArray[whichVar, 2], uiSlidersArray[whichVar, 3])
     If (whichVar="BrushToolAngle" && BrushToolAutoAngle=1)
@@ -48973,8 +48972,7 @@ ResetColorsToBW() {
       syncBrushColorPicker()
       delayedWriteTlbrColors(1)
       showLEDprimaryColor()
-      If (ShowAdvToolbar=1)
-         updateTlbrColorsSwatch()
+      updateTlbrColorsSwatch()
       lastInvoked := A_TickCount
    }
 }
@@ -110191,7 +110189,8 @@ updateUIbrushSoloSlidersTool(ctrlu:=0,m:=0) {
       GuiUpdateSliders(OutputVar)
 
    SetTimer, updateUIbrushTool, -50
-   SetTimer, MouseMoveResponder, -50
+   If (AnyWindowOpen!=64 || m="given")
+      SetTimer, MouseMoveResponder, -50
    lastInvoked := A_TickCount
 }
 
@@ -112112,6 +112111,13 @@ GuiSlidersResponder(a, m_event, keyu, clickMsgPos:=0) {
       {
          If (isInRange(mX, zX - 2, zX + 2) && isInRange(mY, zY - 2, zY + 2) && A_Index>1)
          {
+            If (skipped>0)
+            {
+               skipped := 0
+               GuiUpdateSliders(whichSlider, 0, 1)
+               showBrushOutlineNear(givenVar, hNear)
+            }
+
             Sleep, 10
             If (A_TickCount - clickStarted>14500)
                Break
