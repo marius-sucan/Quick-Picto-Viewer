@@ -88548,8 +88548,8 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
        mustPlayAnim := 1
 
     freePanning := (IMGresizingMode=4 && allowFreeIMGpanning=1) ? 1 : 0
-    ; the paint brushes panel [64] always uses a low quality viewport
-    highQuality := (userimgQuality=1 && AnyWindowOpen!=64) ? 1 : 0
+    ; the paint brushes panel [64] and the alpha mask painting mode always use a low quality viewport
+    highQuality := (userimgQuality=1 && AnyWindowOpen!=64 && isNowAlphaPainting()!=1) ? 1 : 0
     liveBrushModeUpdates := (liveDrawingBrushTool=1 && whileLoopExec=1 && AnyWindowOpen) ? 1 : 0
     mustGenerate := 0
     If (mustPlayAnim!=1 && freePanning=0 && liveBrushModeUpdates=0)
@@ -88678,8 +88678,10 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
           }
        }
 
-       ViewPortBMPcache := trGdip_DisposeImage(ViewPortBMPcache, 1)
+       ; the old frame is freed last: the live previews tell the frames apart by their handles
+       oldVPcache := ViewPortBMPcache
        ViewPortBMPcache := trGdip_CreateBitmapFromHBITMAP(A_ThisFunc, glHbitmap)
+       trGdip_DisposeImage(oldVPcache, 1)
        prevVPcacheID := thisVPcacheID
        prevVPcacheLowQ := wantsLowQ
        lowQframe := wantsLowQ
