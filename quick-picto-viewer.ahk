@@ -5964,10 +5964,8 @@ drawInactiveSelArea() {
    Gdip_ResetWorldTransform(2NDglPG)
 }
 
-MouseMoveResponder(actu:=0, hNear:=0, showMark:=0) {
-; actu="near": the brush outline is drawn next to the control hNear instead of at the cursor
-; actu="angle": the outline shows the direction of a round brush for 2 seconds; showMark=1 does it in this call only
-  Static prevState := "C", prevMouseCoords := [], lastInvoked := 1, prevDotu := -1, angleZeit := -2000
+MouseMoveResponder(actu:=0) {
+  Static prevState := "C", prevMouseCoords := [], lastInvoked := 1, prevDotu := -1
   If (actu="rem")
   {
      prevMouseCoords := []
@@ -5976,22 +5974,13 @@ MouseMoveResponder(actu:=0, hNear:=0, showMark:=0) {
      Return
   }
 
-  If (actu="near")
-  {
-     ; the message on screen shares the layer with the outline
-     SetTimer, RemoveTooltip, Off
-     If toolTipGuiCreated
-        ForceRemoveTooltip()
-  } Else If (actu="angle")
-     angleZeit := A_TickCount
-
   If (toolTipGuiCreated=2)
   {
      SetTimer, RemoveTooltip, % -msgDisplayTime*4
      Return
   }
 
-  If (actu!="near" && ((A_TickCount - lastOSDtooltipInvoked<625) || whileLoopExec=1 || determineLClickState()=1 || runningLongOperation=1))
+  If ((A_TickCount - lastOSDtooltipInvoked<625) || whileLoopExec=1 || determineLClickState()=1 || runningLongOperation=1)
   {
      SetTimer, MouseMoveResponder, -350
      Return
@@ -6030,7 +6019,7 @@ MouseMoveResponder(actu:=0, hNear:=0, showMark:=0) {
      {
         ; Gdip_SetClipRect(2NDglPG, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, 0)
         Gdip_SetClipRect(2NDglPG, 0, 0, mainWidth, mainHeight, 0)
-        If (BrushToolOutsideSelection>1 && AnyWindowOpen=64 && editingSelectionNow=1 && actu!="near")
+        If (BrushToolOutsideSelection>1 && AnyWindowOpen=64 && editingSelectionNow=1)
         {
            trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
            ViewPortSelectionManageCoords(mainWidth, mainHeight, prevDestPosX, prevDestPosY, imgW, imgH, nImgSelX1, nImgSelY1, nImgSelX2, nImgSelY2, zImgSelX1, zImgSelY1, zImgSelX2, zImgSelY2, imgSelW, imgSelH, imgSelPx, imgSelPy)
@@ -6039,12 +6028,8 @@ MouseMoveResponder(actu:=0, hNear:=0, showMark:=0) {
            Gdip_SetClipPath(2NDglPG, ImgSelPath, modus)
         }
 
-        If (actu="near")
-           placeBrushOutlineNear(hNear, thisSize, mainWidth, mainHeight, mX, mY)
-        Else
-           GetMouseCoord2wind(PVhwnd, mX, mY)
-
-        If (actu!="near" && (A_TickCount - lastInvoked > 90) && BrushToolAutoAngle=1 && BrushToolType<=6)
+        GetMouseCoord2wind(PVhwnd, mX, mY)
+        If ((A_TickCount - lastInvoked > 90) && BrushToolAutoAngle=1 && BrushToolType<=6)
         {
            If (prevMouseCoords[1] && prevMouseCoords[2]
            && !isDotInRect(mX, mY, prevMouseCoords[1] - 10, prevMouseCoords[1] + 10, prevMouseCoords[2] - 10, prevMouseCoords[2] + 10))
@@ -6072,16 +6057,6 @@ MouseMoveResponder(actu:=0, hNear:=0, showMark:=0) {
         mY := (FlipImgV=1) ? mainHeight - mY : mY
         thisAR := (BrushToolType>6) ? 0 : BrushToolAspectRatio
         tmpPath := createBrushShapePath(thisSize, mX, mY, thisAR, BrushToolAngle + 180)
-        markTime := (actu="near") ? 0 : angleZeit + 2000 - A_TickCount
-        If ((showMark=1 || markTime>0) && Abs(thisAR)<10 && BrushToolType<=6)
-        {
-           radAngle := BrushToolAngle * 0.01745329252
-           Gdip_StartPathFigure(tmpPath)
-           Gdip_AddPathLine(tmpPath, mX, mY, mX + Sin(radAngle)*thisSize/2, mY - Cos(radAngle)*thisSize/2)
-           If (markTime>0)
-              SetTimer, MouseMoveResponder, % -markTime
-        }
-
         Gdip_SetPenWidth(pPen1d, SelDotsSize/3 + 1)
         Gdip_SetPenWidth(pPen2, SelDotsSize/5 + 1)
         Gdip_ResetWorldTransform(2NDglPG)
@@ -27813,32 +27788,6 @@ layoutBrushWidget() {
     }
 }
 
-placeBrushOutlineNear(hCtrl, thisSize, mainWidth, mainHeight, ByRef mX, ByRef mY) {
-; the centre of the outline, under the control or above it, inside the viewport if there is room;
-; for a control of the panel, next to the panel
-    thisWin := (ShowAdvToolbar=1 && lockToolbar2Win=1) ? hGDIwin : PVhwnd
-    r := thisSize/2 + 8
-    WinGetPos, bX, bY, bW, bH, ahk_id %hCtrl%
-    If (DllCall("user32\GetAncestor", "UPtr", hCtrl, "UInt", 2, "UPtr")=hSetWinGui)   ; GA_ROOT
-    {
-       WinGetPos, pX,, pW,, ahk_id %hSetWinGui%
-       JEE_ScreenToClient(thisWin, pX, bY + bH//2, pX, mY)
-       mX := (mainWidth - pX - pW>=pX) ? pX + pW + r : pX - r
-    } Else
-    {
-       JEE_ScreenToClient(thisWin, bX + bW//2, bY, mX, bY)
-       mY := (mainHeight - bY - bH>=bY) ? bY + bH + r : bY - r
-    }
-
-    mX := clampInRange(mX, min(r, mainWidth/2), max(mainWidth - r, mainWidth/2))
-    mY := clampInRange(mY, min(r, mainHeight/2), max(mainHeight - r, mainHeight/2))
-}
-
-showBrushOutlineNear(whichVar, hCtrl) {
-    If (AnyWindowOpen=64 && isVarEqualTo(whichVar, "BrushToolSize", "BrushToolSoftness", "BrushToolAspectRatio", "BrushToolAngle"))
-       MouseMoveResponder("near", hCtrl, (whichVar="BrushToolAngle") ? 1 : 0)
-}
-
 isBrushWidgetBusy() {
     Return (whileLoopExec=1 || runningLongOperation=1 || mustCaptureCloneBrush=1 || colorPickerModeNow>=1) ? 1 : 0
 }
@@ -27909,7 +27858,6 @@ askBrushWidgetValue(whichVar) {
 }
 
 setBrushWidgetValue(whichVar, newV) {
-    Global brushWidgetCtrls
     newV := clampInRange(newV, uiSlidersArray[whichVar, 2], uiSlidersArray[whichVar, 3])
     If (whichVar="BrushToolAngle" && BrushToolAutoAngle=1)
        toggleBrushMouseAngle()
@@ -27918,13 +27866,12 @@ setBrushWidgetValue(whichVar, newV) {
 
     %whichVar% := newV
     updateCollapsedBrushWidget()
-    showBrushOutlineNear(whichVar, brushWidgetCtrls[whichVar].btn)
 }
 
 endBrushWidgetChange(whichVar) {
-    SetTimer, MouseMoveResponder, Off
     GuiUpdateSliders(whichVar)
     SetTimer, updateUIbrushTool, -50
+    SetTimer, MouseMoveResponder, -50
     SetTimer, WriteSettingsBrushPanel, -300
 }
 
@@ -84007,7 +83954,6 @@ changeBrushRatioAngle(dir, what) {
 
       showTOOLtip("Brush angle: " BrushToolAngle "° ", 0, 0, (BrushToolAngle + 180)/361)
       RegAction(1, "BrushToolAngle",, 2, -180, 180)
-      MouseMoveResponder("angle")
    }
 
    SetTimer, RemoveTooltip, % -msgDisplayTime
@@ -104920,7 +104866,6 @@ CreateOSDinfoLine(msg:=0, killWin:=0, forceDarker:=0, perc:=0, funcu:=0, typeFun
        timeLeft := lastInvoked + holdTime - A_TickCount
        If (timeLeft>0 && killWin!=2)
        {
-          lastOSDtooltipInvoked := A_TickCount + timeLeft - 625
           SetTimer, RemoveTooltip, % -timeLeft
           Return
        }
@@ -105012,8 +104957,7 @@ CreateOSDinfoLine(msg:=0, killWin:=0, forceDarker:=0, perc:=0, funcu:=0, typeFun
     Gdip_DeleteBrush(uBrushA)
     toolTipGuiCreated := 1
     lastInvoked := A_TickCount
-    ; MouseMoveResponder() draws on the same layer 625 ms after this time
-    lastOSDtooltipInvoked := lastInvoked + max(holdTime - 625, 0)
+    lastOSDtooltipInvoked := A_TickCount
 }
 
 Fnt_GetListOfFontsSimplified() {
@@ -110189,8 +110133,7 @@ updateUIbrushSoloSlidersTool(ctrlu:=0,m:=0) {
       GuiUpdateSliders(OutputVar)
 
    SetTimer, updateUIbrushTool, -50
-   If (AnyWindowOpen!=64 || m="given")
-      SetTimer, MouseMoveResponder, -50
+   SetTimer, MouseMoveResponder, -50
    lastInvoked := A_TickCount
 }
 
@@ -112075,7 +112018,6 @@ GuiSlidersResponder(a, m_event, keyu, clickMsgPos:=0) {
    mouseMode := determineLClickState()
    isGivenKey := (keyu && mouseMode!=1 && isGivenKey=1 && isActive=1) ? 1 : 0
    tinyPreview := isVarEqualTo(AnyWindowOpen, 26, 43, 44, 64, 69, 78, 79)
-   hNear := (guiu="SoloSliderWidgetGUIA") ? hSliderWidget : hwnd
    clickStarted := A_TickCount
    pressTime := uiSlidersArray["pressTime"]
    occ := A_IsCritical
@@ -112111,13 +112053,6 @@ GuiSlidersResponder(a, m_event, keyu, clickMsgPos:=0) {
       {
          If (isInRange(mX, zX - 2, zX + 2) && isInRange(mY, zY - 2, zY + 2) && A_Index>1)
          {
-            If (skipped>0)
-            {
-               skipped := 0
-               GuiUpdateSliders(whichSlider, 0, 1)
-               showBrushOutlineNear(givenVar, hNear)
-            }
-
             Sleep, 10
             If (A_TickCount - clickStarted>14500)
                Break
@@ -112205,7 +112140,6 @@ GuiSlidersResponder(a, m_event, keyu, clickMsgPos:=0) {
          Else
             %funcu%()
 
-         showBrushOutlineNear(givenVar, hNear)
          ; fnOutputDebug(A_ThisFunc " == D // viewport preview done")
          lastu := A_TickCount
          skipped := 0
@@ -112230,9 +112164,6 @@ GuiSlidersResponder(a, m_event, keyu, clickMsgPos:=0) {
    uiChangeMcursor("normal-extra")
    GuiUpdateSliderCtrlHiddenLabel(hwnd, whichSlider)
    p := GuiUpdateSliders(whichSlider, 0, 1)
-   If (isActive=1)
-      showBrushOutlineNear(givenVar, hNear)
-
    %funcu%()
    If InStr(uiSlidersArray[hwnd], "@")
    {
