@@ -27620,15 +27620,16 @@ CreateCollapsedPanelBrushWidget() {
     {
        brushWidgetCtrls := []
        Gui, Font, % "s" max(7, Round(w * 26 / A_ScreenDPI))
-       dragu := "`nClick and drag left or right, or use the mouse wheel, to adjust it`nDouble-click to reset it, Ctrl + click to type a value"
+       dragu := "`nClick and drag left or right, or use the mouse wheel, to adjust it`nCtrl + click to type a value"
        ll .= addBrushWidgetOption("BrushToolType", w, "brush-main", "Brush type")
        ll .= addBrushWidgetOption("brushFrontColor", w, "", "Brush colour", "Brush colour`nClick to open the colour picker")
        ll .= addBrushWidgetOption("brushBackColor", w, "", "Secondary brush colour", "Secondary brush colour`nClick to swap the colours")
-       ll .= addBrushWidgetOption("BrushToolSize", w, "brush-set-size", "Brush size", "Brush size in pixels [ [, ] ]" dragu, "990")
+       ll .= addBrushWidgetOption("BrushToolAopacity", w, "brush-set-opacity", "Brush opacity", "Brush opacity" dragu, "100%")
+       ll .= addBrushWidgetOption("BrushToolSize", w, "brush-set-size", "Brush size", "Brush size in pixels [ [, ] ]`nClick to toggle double size [Shift+S]" dragu, "990", "double size")
        ll .= addBrushWidgetOption("BrushToolSoftness", w, "brush-set-soft", "Brush softness", "Brush softness [ Shift+[, Shift+] ]" dragu, "100%")
        ll .= addBrushWidgetOption("BrushToolDryingRate", w, "brush-dry", "Dry-out rate", "Dry-out rate" dragu, "100%")
        ll .= addBrushWidgetOption("BrushToolWetness", w, "brush-wet", "Wetness", "Wetness" dragu, "22")
-       ll .= addBrushWidgetOption("BrushToolAngle", w, "brush-set-angle", "Brush angle", "Brush angle [ Ctrl+[, Ctrl+] ]" dragu "`nAUTO: the angle follows the mouse movements", "AUTO`n-180°")
+       ll .= addBrushWidgetOption("BrushToolAngle", w, "brush-set-angle", "Brush angle", "Brush angle [ Ctrl+[, Ctrl+] ]`nClick to toggle auto-rotate: the angle follows the mouse movements" dragu, "AUTO`n-180°", "auto-rotate")
        ll .= addBrushWidgetOption("BrushToolTexture", w, "", "Brush texture")
        ll .= addBrushWidgetOption("BrushToolOverDraw", w, "brush-airbrush", "Airbrush mode", "Airbrush mode [T]")
        ll .= addBrushWidgetOption("BrushToolBlendMode", w, "blending-modes", "Blending mode")
@@ -27648,14 +27649,14 @@ CreateCollapsedPanelBrushWidget() {
     updateCollapsedBrushWidget(1)
 }
 
-addBrushWidgetOption(whichVar, w, icon, labelu, tipu:=0, widestValue:="") {
+addBrushWidgetOption(whichVar, w, icon, labelu, tipu:=0, widestValue:="", clickToggles:="") {
     Global brushWidgetCtrls
     pk := (uiUseDarkMode=1) ? "" : "-dark"
     pp := mainExecPath "\resources\toolbar\" icon pk ".png"
     options := "x+2 yp w" w " h" w " gBtnBrushWidget"
-    If isVarEqualTo(whichVar, "BrushToolOverDraw", "BrushToolEraserRestore")
+    If (clickToggles || isVarEqualTo(whichVar, "BrushToolOverDraw", "BrushToolEraserRestore"))
     {
-       hBtn := GuiAddCheckBox(options, labelu, pp, "collapseWidgetGUIA", tipu)
+       hBtn := GuiAddCheckBox(options, clickToggles ? labelu ": " clickToggles : labelu, pp, "collapseWidgetGUIA", tipu)
     } Else If isVarEqualTo(whichVar, "brushFrontColor", "brushBackColor")
     {
        options .= (whichVar="brushBackColor") ? " w" w//2 : ""
@@ -27666,7 +27667,8 @@ addBrushWidgetOption(whichVar, w, icon, labelu, tipu:=0, widestValue:="") {
 
     If widestValue
     {
-       Gui, collapseWidgetGUIA: Add, Text, x+1 yp h%w% +0x300 Center +hwndhTxt, % widestValue   ; SS_NOTIFY | SS_CENTERIMAGE
+       ; the extra digit is the space before the next icon
+       Gui, collapseWidgetGUIA: Add, Text, x+1 yp h%w% +0x300 +hwndhTxt, % StrReplace(widestValue, "`n", "0`n") "0"   ; SS_NOTIFY | SS_CENTERIMAGE
        ToolTip2ctrl(hTxt, tipu)
        brushWidgetCtrls[hTxt + 0] := whichVar
     }
@@ -27686,6 +27688,8 @@ isBrushOptionAvailable(whichVar) {
        Return (t<=2 || t>=6) ? 1 : 0
     Else If (whichVar="BrushToolAngle")
        Return (t>6) ? 0 : 1
+    Else If (whichVar="BrushToolAopacity")   ; the brushes with a colour have it in the colour picker
+       Return (t<=2 || t=6) ? 0 : 1
     Else If (whichVar="BrushToolTexture")
        Return isInRange(t, 2, 5)
     Else If (whichVar="BrushToolOverDraw")
@@ -27763,8 +27767,15 @@ updateCollapsedBrushWidget(forced:=0) {
           valu .= "%"
        Else If (whichVar="BrushToolDryingRate")
           valu := Round(valu * 5) "%"
+       Else If (whichVar="BrushToolAopacity")
+          valu := Round(valu/255*100) "%"
+       Else If (whichVar="BrushToolSize")
+          GuiControl, collapseWidgetGUIA:, % c.btn, % BrushToolDoubleSize
        Else If (whichVar="BrushToolAngle")
+       {
           valu := (BrushToolAutoAngle=1) ? "AUTO" : valu "°"
+          GuiControl, collapseWidgetGUIA:, % c.btn, % BrushToolAutoAngle
+       }
 
        If (valu=c.valu)
           Continue
@@ -27843,7 +27854,7 @@ isBrushWidgetBusy() {
     Return (whileLoopExec=1 || runningLongOperation=1 || mustCaptureCloneBrush=1 || colorPickerModeNow>=1) ? 1 : 0
 }
 
-pressBrushWidget(hwnd, isDouble:=0) {
+pressBrushWidget(hwnd) {
 ; mouse button down: the drag starts and the list of textures opens before the release
     Global brushWidgetCtrls
     whichVar := brushWidgetCtrls[hwnd]
@@ -27856,7 +27867,7 @@ pressBrushWidget(hwnd, isDouble:=0) {
 
     If isDraggable
     {
-       fn := GetKeyState("Ctrl", "P") ? Func("askBrushWidgetValue").Bind(whichVar) : Func("dragBrushWidgetValue").Bind(whichVar, isDouble)
+       fn := GetKeyState("Ctrl", "P") ? Func("askBrushWidgetValue").Bind(whichVar) : Func("dragBrushWidgetValue").Bind(whichVar, hwnd)
        SetTimer, % fn, -1
     } Else If (A_TickCount - lastOtherWinClose>300)
        SetTimer, openBrushTexturesList, -1
@@ -27892,17 +27903,21 @@ wheelBrushWidget(wParam) {
 
 stepBrushWidgetValue(whichVar, steps) {
     Critical, off
-    setBrushWidgetValue(whichVar, %whichVar% + steps)
+    newV := %whichVar% + steps
+    If (whichVar="BrushToolAopacity")   ; one percent for each notch
+       newV := Round((Round(%whichVar%/2.55) + steps)*2.55)
+    setBrushWidgetValue(whichVar, newV)
     endBrushWidgetChange(whichVar)
 }
 
 askBrushWidgetValue(whichVar) {
     Global brushWidgetCtrls
-    oldV := %whichVar%
-    newV := PanelAskSliderValue(whichVar, uiSlidersArray[whichVar, 2], uiSlidersArray[whichVar, 3], oldV, uiSlidersArray[whichVar, 4], brushWidgetCtrls[whichVar].labelu)
+    factoru := (whichVar="BrushToolAopacity") ? 2.55 : 1   ; typed in percents, as shown
+    oldV := Round(%whichVar%/factoru)
+    newV := PanelAskSliderValue(whichVar, Round(uiSlidersArray[whichVar, 2]/factoru), Round(uiSlidersArray[whichVar, 3]/factoru), oldV, Round(uiSlidersArray[whichVar, 4]/factoru), brushWidgetCtrls[whichVar].labelu)
     If (newV!=oldV && AnyWindowOpen=64)
     {
-       setBrushWidgetValue(whichVar, newV)
+       setBrushWidgetValue(whichVar, Round(newV*factoru))
        endBrushWidgetChange(whichVar)
     }
     WinActivate, ahk_id %PVhwnd%
@@ -27928,7 +27943,9 @@ endBrushWidgetChange(whichVar) {
     SetTimer, WriteSettingsBrushPanel, -300
 }
 
-dragBrushWidgetValue(whichVar, isDouble) {
+dragBrushWidgetValue(whichVar, hwnd) {
+; a click on the icon, without a drag, toggles the double size or the auto-rotate mode
+    Global brushWidgetCtrls
     Critical, off
     rangeu := uiSlidersArray[whichVar, 3] - uiSlidersArray[whichVar, 2]
     pxStep := (rangeu<50) ? 8 : (rangeu<150) ? 2 : 1
@@ -27956,23 +27973,23 @@ dragBrushWidgetValue(whichVar, isDouble) {
     }
 
     DllCall("ReleaseCapture")
-    If (hasMoved=0 && isDouble=1 && AnyWindowOpen=64)
-    {
-       hasMoved := 1
-       defV := uiSlidersArray[whichVar, 4]
-       If (whichVar="BrushToolAngle" && BrushToolAutoAngle!=1 && BrushToolAngle=defV)
-          defV := 90
-       setBrushWidgetValue(whichVar, defV)
-    }
-
+    WinActivate, ahk_id %PVhwnd%   ; after the toggle, it would cancel a quick second click
     If (hasMoved=1)
        endBrushWidgetChange(whichVar)
-    WinActivate, ahk_id %PVhwnd%
+    Else If (AnyWindowOpen=64 && hwnd=brushWidgetCtrls[whichVar].btn)
+       toggleBrushWidgetOption(whichVar)
+}
+
+toggleBrushWidgetOption(whichVar) {
+    If (whichVar="BrushToolSize")
+       toggleBrushDoubleSize()
+    Else If (whichVar="BrushToolAngle")
+       toggleBrushMouseAngle()
 }
 
 BtnBrushWidget(ctrlHwnd) {
     Global brushWidgetCtrls
-    Static sliderz := {BrushToolSoftness: 1, BrushToolSize: 3, BrushToolAngle: 4, BrushToolDryingRate: 9}
+    Static sliderz := {BrushToolSoftness: 1, BrushToolDryingRate: 9}
     whichVar := brushWidgetCtrls[ctrlHwnd + 0]
     If isBrushWidgetBusy()
     {
@@ -27988,7 +28005,9 @@ BtnBrushWidget(ctrlHwnd) {
     {
        openBrushColorPicker()
        Return
-    } Else If brushWidgetCtrls[whichVar].txt   ; keyboard or screen reader; the mouse drags
+    } Else If isVarEqualTo(whichVar, "BrushToolSize", "BrushToolAngle")
+       toggleBrushWidgetOption(whichVar)
+    Else If brushWidgetCtrls[whichVar].txt   ; keyboard or screen reader; the mouse drags
     {
        lastTlbrClicked := ctrlHwnd
        If sliderz[whichVar]
@@ -28012,6 +28031,19 @@ BtnBrushWidget(ctrlHwnd) {
 
 showBrushWidgetMenu(whichVar, ctrlHwnd) {
     deleteMenus()
+    If (whichVar="BrushToolBlendMode")
+    {
+       kMenu("PV" whichVar, "Add/Uncheck", "Protect alpha channel", "MenuToggleBrushBlendOption")
+       If (BlendModesPreserveAlpha=1)
+          kMenu("PV" whichVar, "Check", "Protect alpha channel")
+
+       kMenu("PV" whichVar, "Add/Uncheck", "Swap blended layers", "MenuToggleBrushBlendOption")
+       If (BlendModesFlipped=1)
+          kMenu("PV" whichVar, "Check", "Swap blended layers")
+
+       kMenu("PV" whichVar, "AddSeparator", 0)
+    }
+
     For i, namu in getBrushListNames(whichVar)
     {
        kMenu("PV" whichVar, "Add/Uncheck", namu, "MenuPickBrushWidgetOption")
@@ -28023,8 +28055,19 @@ showBrushWidgetMenu(whichVar, ctrlHwnd) {
 
 MenuPickBrushWidgetOption(itemName:="", itemPos:=0, menuName:="") {
     whichVar := SubStr(menuName, 3)
-    If (itemPos && AnyWindowOpen=64)
+    If (whichVar="BrushToolBlendMode")   ; the two toggles and the separator
+       itemPos -= 3
+    If (itemPos>0 && AnyWindowOpen=64)
        GuiControl, SettingsGUIA: Choose, %whichVar%, |%itemPos%
+}
+
+MenuToggleBrushBlendOption(itemName:="", itemPos:=0) {
+    If (AnyWindowOpen!=64)
+       Return
+
+    whichVar := (itemPos=1) ? "BlendModesPreserveAlpha" : "BlendModesFlipped"
+    GuiControl, SettingsGUIA:, %whichVar%, % !%whichVar%
+    updateUIbrushTool()
 }
 
 PanelDefineKbdShortcut(givenRow:=0) {
@@ -109967,7 +110010,7 @@ OnLButtonDblClk(wParam, lParam, msg, hwnd) {
     If (AnyWindowOpen=64 && hwnd=hBrushTextureCtrl)
        Return 0
 
-    If (AnyWindowOpen=64 && panelWinCollapsed=1 && pressBrushWidget(hwnd, 1))
+    If (AnyWindowOpen=64 && panelWinCollapsed=1 && pressBrushWidget(hwnd))
        Return 0
 
     WinGetClass, WinClass, ahk_id %hwnd%
