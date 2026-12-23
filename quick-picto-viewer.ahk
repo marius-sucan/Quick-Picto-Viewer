@@ -27758,7 +27758,7 @@ dragBrushWidgetValue(whichVar) {
 
           ; the message on screen and the outline share the same layer
           SetTimer, RemoveTooltip, Off
-          RemoveTooltip()
+          ForceRemoveTooltip()
        }
 
        diffu := mX - oX
@@ -27774,11 +27774,11 @@ dragBrushWidgetValue(whichVar) {
        }
     }
 
+    SetTimer, MouseMoveResponder, Off
     DllCall("ReleaseCapture")
     If (hasMoved=1)
     {
        GuiUpdateSliders(whichVar)
-       SetTimer, MouseMoveResponder, Off
        SetTimer, updateUIbrushTool, -50
        SetTimer, WriteSettingsBrushPanel, -300
     }
