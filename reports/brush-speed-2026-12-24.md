@@ -175,7 +175,7 @@ To watch for:
 - Symmetry needs a rectangle for each mirrored dab.
 - Huge images need the same through `ImageGetResizedRect()`. Not tried.
 
-**A2. Skip the two overlay pushes during a stroke.** *Script, a few lines.* While `whileLoopExec=1` in the brush panel, `drawHUDelements()` would not call `additionalHUDelements()`. That removes 39 of 81 ms (Wine, from the profile), and the navigation box's rebuild with it. A1 includes this.
+✅ **A2. Skip the two overlay pushes during a stroke.** *Script, a few lines.* While `whileLoopExec=1` in the brush panel, `drawHUDelements()` would not call `additionalHUDelements()`. That removes 39 of 81 ms (Wine, from the profile), and the navigation box's rebuild with it. The first step of a stroke still draws both layers: the symmetry axis appears with it. In the info box, the memory usage and the refresh speed stay as they are until the stroke ends. A1 includes this.
 
 ✅ **A3. Leave the navigation box and the histogram alone during a stroke.** *Script, a few lines.* They refresh when the stroke ends. With both shown on a 100 MP normal image, a step went from 582 to 96 ms (Wine, zoom 100%). If you want the box live, building it with `OpenCV_GdipResizeBitmap()` instead of GDI+ costs 3.5 instead of 50 ms on a 24 MP image (Wine). This helps outside the brush too, whenever the box is built.
 

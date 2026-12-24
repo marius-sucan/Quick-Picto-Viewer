@@ -83060,7 +83060,7 @@ coreCreateVPnavBox(modus:=0) {
    }
 
    thisCall := "a" whichBitmap MD5name imgPath thumbsDisplaying gdiBitmapIDcall currentFileIndex getIDimage(currentFileIndex) currentUndoLevel undoLevelsRecorded UserMemBMP imgHUDbaseUnit OSDfontSize HUDnavBoxSize FlipImgH FlipImgV imgFxMode thumbsW thumbsH
-   If ((thisCall=lastCall || isBrushStrokeNow()=1) && validBMP(prevBMP))
+   If ((thisCall=lastCall || isBrushStrokeNow()>0) && validBMP(prevBMP))
       Return prevBMP
 
    If !validBMP(whichBitmap)
@@ -85298,6 +85298,7 @@ ActPaintBrushNow() {
          retrieveQPVscreenImgSection("kill", 0, 0, 0, 0, 0)
          ViewPortBMPcache := trGdip_DisposeImage(ViewPortBMPcache, 1)
          dummyResizeImageGDIwin()
+         isBrushStrokeNow(2)
       }
    }
 
@@ -85557,7 +85558,7 @@ getPixelColorAvgFreeImage(hFIF, kX, kY, startToolColor) {
 }
 
 isBrushStrokeNow(newState:="") {
-; the navigation box and the histogram stay as they are while this is 1
+; 1 = a stroke has started, 2 = its first step is drawn: the overlays stay as they are until it ends
    Static state := 0
    If (newState!="")
       state := newState
@@ -85950,7 +85951,7 @@ drawHUDelements(mode, mainWidth, mainHeight, newW, newH, DestPosX, DestPosY, img
     {
        thisImgCall := imgPath currentFileIndex zoomLevel IMGresizingMode imgFxMode showHistogram gdiBitmap undoLevelsRecorded currentUndoLevel UserMemBMP OSDfontSize histogramMode
        thisSizingModes := isVarEqualTo(IMGresizingMode, 1, 2, 5) || (IMGresizingMode=4 && IMGlargerViewPort!=1) ? 1 : 0
-       If (isBrushStrokeNow()=1 && validBMP(HistogramBMP))
+       If (isBrushStrokeNow()>0 && validBMP(HistogramBMP))
        {
           prevImgPath := 0
        } Else If (imgFxMode!=1 || thisSizingModes!=1 || animGIFplaying=1 || desiredFrameIndex>0 || viewportQPVimage.imgHandle)
@@ -86167,7 +86168,8 @@ drawHUDelements(mode, mainWidth, mainHeight, newW, newH, DestPosX, DestPosY, img
        QPV_post("uiAccessUpdateHistoBox", "hide", 0, 0, 0, 0)
     }
 
-    additionalHUDelements(mode, mainWidth, mainHeight, newW, newH, DestPosX, DestPosY, 1)
+    If (isBrushStrokeNow()!=2)
+       additionalHUDelements(mode, mainWidth, mainHeight, newW, newH, DestPosX, DestPosY, 1)
 }
 
 calculateScrollBars(newW, newH, DestPosX, DestPosY, mainWidth, mainHeight, ByRef knobW, ByRef knobH, ByRef knobX, ByRef knobY) {
