@@ -27573,12 +27573,7 @@ refreshCollapsedWidget() {
 }
 
 CreateCollapsedPanelWidget(modus:=0) {
-    If beginCollapsedPanelWidget((modus="kill") ? "kill" : "panel", w, ll)
-       endCollapsedPanelWidget(w, ll)
-}
-
-beginCollapsedPanelWidget(modus, ByRef w, ByRef ll) {
-; returns 1 if the widget was recreated and needs its buttons
+; brushWidgetCtrls is an object only while the window holds the brush toolbar
     Global brushWidgetCtrls
     Static lastState := -1
     If (modus="kill")
@@ -27586,13 +27581,13 @@ beginCollapsedPanelWidget(modus, ByRef w, ByRef ll) {
        Gui, collapseWidgetGUIA: Destroy
        brushWidgetCtrls := ""
        lastState := ""
-       Return 0
+       Return
     }
 
     w := Round(OSDfontSize*1.5 * ToolbarScaleFactor)
-    thisState := "a" modus w uiUseDarkMode ToolbarScaleFactor PrefsLargeFonts colorPickerModeNow mustCaptureCloneBrush
-    If (thisState=lastState)
-       Return 0
+    thisState := "a" w uiUseDarkMode ToolbarScaleFactor PrefsLargeFonts colorPickerModeNow mustCaptureCloneBrush
+    If (thisState=lastState && !IsObject(brushWidgetCtrls))
+       Return
 
     Gui, collapseWidgetGUIA: Destroy
     brushWidgetCtrls := ""
@@ -27619,30 +27614,37 @@ beginCollapsedPanelWidget(modus, ByRef w, ByRef ll) {
     Gui, Add, Picture, x1 y1 w%ww% h%w% +Border Center +0x200 gDragCollapsedWidget +hwndhTemp, % pp "dragger.png"
     ToolTip2ctrl(hTemp, "Click and drag to reposition this widget")
     ll := hCollapseWidget "|" hTemp "|"
-    ttip := (AnyWindowOpen=64) ? "Show the brush panel options [F11]" : "Show panel for the current tool [F11]"
-    ll .= GuiAddButton("x+2 yp w" w " hp gtoggleImgEditPanelWindow", pp "triangle-down" pk ".png", "Show tool panel. F11", ttip, "collapseWidgetGUIA") "|"
-    Return 1
-}
-
-endCollapsedPanelWidget(w, ByRef ll) {
-    pk := (uiUseDarkMode=1) ? "" : "-dark"
-    pp := mainExecPath "\resources\toolbar\"
-    If (AnyWindowOpen!=64)
-       ll .= GuiAddButton("x+2 yp w" w " hp gPanelQuickSearchMenuOptions", pp "loupe" pk ".png", "Quick search panel options. Semi-colon", "Quick search menu options [ `; ]", "collapseWidgetGUIA") "|"
+    ll .= GuiAddButton("x+2 yp w" w " hp gtoggleImgEditPanelWindow", pp "triangle-down" pk ".png", "Show tool panel. F11", "Show panel for the current tool [F11]", "collapseWidgetGUIA") "|"
+    ll .= GuiAddButton("x+2 yp wp hp gPanelQuickSearchMenuOptions", pp "loupe" pk ".png", "Quick search panel options. Semi-colon", "Quick search menu options [ `; ]", "collapseWidgetGUIA") "|"
     ll .= GuiAddButton("x+2 yp wp hp gtoggleAppToolbar", pp "toolbar" pk ".png", "Toggle toolbar. Shift+F10", "Toggle toolbar [Shift+F10]", "collapseWidgetGUIA") "|"
     ll .= GuiAddButton("x+2 yp wp hp gToggleMenuBaru", pp "menu" pk ".png", "Toggle menu bar. F10", "Toggle menu bar [F10]", "collapseWidgetGUIA") "|"
     ll .= GuiAddButton("x+2 yp wp hp gBtnCloseWindow", pp "cancel-tool.png", "Cancel tool and close panel. Escape", "Close / cancel current tool [Esc]", "collapseWidgetGUIA") "|"
-    Loop, Parse, % ll, "|"
-          disableWindowPenServices(A_LoopField)
+    Loop, Parse, % ll, |
+       disableWindowPenServices(A_LoopField)
     Gui, collapseWidgetGUIA: Show, Hide   ; AHK limits only the first Show to the width of the screen
 }
 
 CreateCollapsedPanelBrushToolbar() {
+; uses the window of CreateCollapsedPanelWidget(), in the colours of the main toolbar
     Global brushWidgetCtrls
-    If beginCollapsedPanelWidget("brush", w, ll)
+    w := Round(OSDfontSize*1.5 * ToolbarScaleFactor)
+    thisState := "a" w ToolbarScaleFactor PrefsLargeFonts colorPickerModeNow mustCaptureCloneBrush ToolbarBgrColor TLBRinvertColors
+    If (brushWidgetCtrls.state!=thisState)
     {
-       brushWidgetCtrls := []
-       Gui, Font, % "s" max(7, Round(w * 26 / A_ScreenDPI))
+       Gui, collapseWidgetGUIA: Destroy
+       brushWidgetCtrls := {state: thisState, row: []}
+       Sleep, 2
+       Gui, collapseWidgetGUIA: Default
+       Gui, collapseWidgetGUIA: -DPIScale +Border -MaximizeBox -MinimizeBox -SysMenu +hwndhCollapseWidget +Owner%PVhwnd% -Caption
+       Gui, collapseWidgetGUIA: Margin, 1, 1
+       Gui, collapseWidgetGUIA: Color, % ToolbarBgrColor, % ToolbarBgrColor
+       If (PrefsLargeFonts=1)
+          Gui, Font, Bold Q4
+
+       Gui, Font, % "s" max(7, Round(w * 26 / A_ScreenDPI)) ((TLBRinvertColors=1) ? " c000000" : " cFFffFF")
+       brushWidgetCtrls.dragger := addBrushToolbarButton("dragger", "x1 y1 -TabStop", Round(15*ToolbarScaleFactor), w, "Reposition toolbar", "Click and drag to reposition this toolbar")
+       ll := brushWidgetCtrls.dragger "|"
+       ll .= addBrushToolbarButton("triangle-down", "x+2 yp gtoggleImgEditPanelWindow", w, w, "Show tool panel. F11", "Show the brush panel options [F11]") "|"
        dragu := "" ; "`nClick and drag left or right, or use the mouse wheel, to adjust it`nCtrl + click to type a value"
        ll .= addBrushWidgetOption("BrushToolType", w, "brush-main", "Brush type", 0, getBrushTypeWord(0))
        ll .= addBrushWidgetOption("brushFrontColor", w, "", "Brush colour", "Brush colour`nClick to open colour picker")
@@ -27660,18 +27662,32 @@ CreateCollapsedPanelBrushToolbar() {
        ll .= addBrushWidgetOption("uiBtnSetCloner", w, "brush-cloner", "Define cloner source", "Define cloner source [S]")
        ll .= addBrushWidgetOption("BrushToolDynamicCloner", w, "brush-cloner-dynamic", "Dynamic X/Y source coordinates", "Dynamic X/Y source coordinates [J]")
        ll .= addBrushWidgetOption("BrushToolEraserRestore", w, "eraser", "Eraser mode: redefine opacity")
-       endCollapsedPanelWidget(w, ll)
-       brushWidgetCtrls.row := []
+       ll .= addBrushToolbarButton("toolbar", "x+2 yp gtoggleAppToolbar", w, w, "Toggle toolbar. Shift+F10", "Toggle toolbar [Shift+F10]") "|"
+       ll .= addBrushToolbarButton("menu", "x+2 yp gToggleMenuBaru", w, w, "Toggle menu bar. F10", "Toggle menu bar [F10]") "|"
+       ll .= addBrushToolbarButton("cancel-tool", "x+2 yp gBtnCloseWindow", w, w, "Cancel tool and close panel. Escape", "Close / cancel current tool [Esc]")
+       disableWindowPenServices(hCollapseWidget)
        Loop, Parse, % ll, |
        {
-          If (A_LoopField && A_Index>1)
-          {
-             GuiControlGet, ctrlu, collapseWidgetGUIA: Pos, % A_LoopField
-             brushWidgetCtrls.row.Push([A_LoopField, ctrluX])
-          }
+          If !A_LoopField
+             Continue
+
+          disableWindowPenServices(A_LoopField)
+          GuiControlGet, ctrlu, collapseWidgetGUIA: Pos, % A_LoopField
+          brushWidgetCtrls.row.Push([A_LoopField, ctrluX])
        }
+       Gui, collapseWidgetGUIA: Show, Hide   ; AHK limits only the first Show to the width of the screen
     }
     updateCollapsedBrushWidget(1)
+}
+
+addBrushToolbarButton(icon, options, wi, he, labelu, tipu:=0, isToggle:=0) {
+    ctrlType := isToggle ? "Checkbox" : "Button"
+    options .= isToggle ? " +0x9000" : " +0x8000"   ; BS_FLAT, with BS_PUSHLIKE for the toggles
+    Gui, collapseWidgetGUIA: Add, %ctrlType%, %options% w%wi% h%he% +hwndhBtn, % labelu
+    If icon
+       tlbrSetImageIcon(icon, hBtn, wi, he, isToggle)
+    ToolTip2ctrl(hBtn, tipu ? tipu : labelu)
+    Return hBtn
 }
 
 getBrushTypeWord(typu) {
@@ -27691,19 +27707,8 @@ addBrushWidgetOption(whichVar, w, icon, labelu, tipu:=0, widestValue:="", clickT
 ; the value next to the icon can be dragged, except the brush type
     Global brushWidgetCtrls
     isType := (whichVar="BrushToolType") ? 1 : 0
-    pk := (uiUseDarkMode=1) ? "" : "-dark"
-    pp := mainExecPath "\resources\toolbar\" icon pk ".png"
-    options := "x+2 yp w" w " h" w " gBtnBrushWidget"
-    If (clickToggles || isVarEqualTo(whichVar, "BrushToolOverDraw", "BrushToolDynamicCloner", "BrushToolEraserRestore"))
-    {
-       hBtn := GuiAddCheckBox(options, clickToggles ? labelu ": " clickToggles : labelu, pp, "collapseWidgetGUIA", tipu)
-    } Else If isVarEqualTo(whichVar, "brushFrontColor", "brushBackColor")
-    {
-       options .= (whichVar="brushBackColor") ? " w" w//2 : ""
-       Gui, collapseWidgetGUIA: Add, Button, %options% +0x8000 +hwndhBtn, % labelu   ; BS_FLAT
-       ToolTip2ctrl(hBtn, tipu)
-    } Else
-       hBtn := GuiAddButton(options, pp, labelu, tipu, "collapseWidgetGUIA")
+    isToggle := (clickToggles || isVarEqualTo(whichVar, "BrushToolOverDraw", "BrushToolDynamicCloner", "BrushToolEraserRestore")) ? 1 : 0
+    hBtn := addBrushToolbarButton(icon, "x+2 yp gBtnBrushWidget", (whichVar="brushBackColor") ? w//2 : w, w, clickToggles ? labelu ": " clickToggles : labelu, tipu, isToggle)
 
     If widestValue
     {
@@ -27833,7 +27838,7 @@ updateCollapsedBrushWidget(forced:=0) {
           labelu := c.labelu ": " getBrushListNames(whichVar)[valu]
           GuiControl, collapseWidgetGUIA:, % c.btn, % labelu
           If (whichVar="BrushToolTexture")
-             SetImgButtonStyle(c.btn, mainExecPath "\resources\brush-texture-" valu - 1 ".png")
+             tlbrSetButtonStyle(c.btn, mainExecPath "\resources\brush-texture-" valu - 1 ".png")
           Else
              ToolTip2ctrl(c.btn, labelu)
 
@@ -27909,6 +27914,12 @@ isBrushWidgetBusy() {
 pressBrushWidget(hwnd) {
 ; mouse button down: the drag starts and the list of textures opens before the release
     Global brushWidgetCtrls
+    If (hwnd=brushWidgetCtrls.dragger)
+    {
+       SetTimer, DragCollapsedWidget, -1
+       Return 1
+    }
+
     whichVar := brushWidgetCtrls[hwnd]
     isDraggable := brushWidgetCtrls[whichVar].canDrag
     If (!isDraggable && whichVar!="BrushToolTexture")
@@ -109898,7 +109909,7 @@ tlbrAddNewIcon(obju, wi, he, IconSpacing, noSpacing, simpleRefresh) {
     tlbrIconzList[btnID] := [hwndul, icoFile, btnName, btnType, indexBtn, actu2, wi, he, paramu, btnID, menuMode]
 }
 
-tlbrSetImageIcon(icoFile, hwnd, W, H) {
+tlbrSetImageIcon(icoFile, hwnd, W, H, isToggle:=0) {
     Static pPenA, pPenB, pPenX, cachedIcos := []
     If (icoFile="kill" && hwnd="kill")
     {
@@ -109973,7 +109984,14 @@ tlbrSetImageIcon(icoFile, hwnd, W, H) {
        }
     }
 
-    Static lastClr := 0, b, c, d
+    tlbrSetButtonStyle(hwnd, z, isToggle)
+    If mustDispose
+       trGdip_DisposeImage(icoBMP, 1)
+}
+
+tlbrSetButtonStyle(hwnd, uiLabel, isToggle:=0) {
+; flat button in the toolbar's colours; uiLabel: an image file, drawn 3 px away from the edges, or PBMP:pBitmap
+    Static lastClr := "", b, c, d
     If (lastClr!=ToolbarBgrColor)
     {
        lastClr := ToolbarBgrColor
@@ -109982,17 +110000,15 @@ tlbrSetImageIcon(icoFile, hwnd, W, H) {
        d := MixRGBcolrs(ToolbarBgrColor, "000000", 0.7)
     }
 
-    d1 := [0, "0xFF" ToolbarBgrColor,"0xFF" ToolbarBgrColor,,,,, 0, 1, z] ; normal
-    d2 := [0, "0xFF" b,"0xFF" b,,,,, 0, 1, z] ; hover
-    d3 := [0, "0xFF" d,"0xFF" d,,,,, 0, 1, z] ; clicked
-    d4 := [0, "0xFF" ToolbarBgrColor,"0xFF" ToolbarBgrColor,,,,, 0, 1, z] ; disabled
-    d5 := [0, "0xFF" c,"0xFF" c,,,,, 0, 1, z] ; active/focused
+    e := isToggle ? "1E98A6" : d
+    d1 := [0, "0xFF" ToolbarBgrColor,"0xFF" ToolbarBgrColor,,,,, 3, 1, uiLabel] ; normal
+    d2 := [0, "0xFF" b,"0xFF" b,,,,, 3, 1, uiLabel] ; hover
+    d3 := [0, "0xFF" e,"0xFF" e,,,,, 3, 1, uiLabel] ; clicked, checked
+    d4 := [0, "0xFF" ToolbarBgrColor,"0xFF" ToolbarBgrColor,,,,, 3, 1, uiLabel] ; disabled
+    d5 := [0, "0xFF" c,"0xFF" c,,,,, 3, 1, uiLabel] ; active/focused
     r := ImageButton.Create(hwnd, d1, d2, d3, d4, d5)
     If (r[1]!="")
        trackImageListButtons("record", r[1], 0, r[2], "toolbar")
-
-    If mustDispose
-       trGdip_DisposeImage(icoBMP, 1)
 }
 
 tlbrInvokeFunction(a, b, c) {

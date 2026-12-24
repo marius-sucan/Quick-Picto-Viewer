@@ -656,10 +656,13 @@ g) Windows, AHK GUIs, Menus, Toolbar
       It is invokable by collapsing the panel of a live tool.
       placeCollapsedWidget() positions it. The place the user drags it
       to is kept in the INI file [collapsedWidgetPos], for all the tools.
-      CreateCollapsedPanelBrushWidget() creates the one of the brush
-      tool. It has in addition the brush options, listed in
-      brushWidgetCtrls. isBrushOptionAvailable() decides which ones the
+      CreateCollapsedPanelBrushToolbar() creates the one of the brush
+      tool, in the same window. It has in addition the brush options,
+      listed in brushWidgetCtrls, an object only while the window holds
+      the brush toolbar. isBrushOptionAvailable() decides which ones the
       brush type has; layoutBrushWidget() hides the others.
+      It has the colours, icons and flat buttons of the main toolbar,
+      through tlbrSetImageIcon() and tlbrSetButtonStyle().
       A click on the brush size or angle toggles the double size or
       the auto-rotate mode; a drag changes the value.
       A click on the colour swatch opens or closes the colour picker.
@@ -774,6 +777,8 @@ g) Windows, AHK GUIs, Menus, Toolbar
    The buttons are typical AHK / Win32 button controls customized 
    using the ImageButton class. It is a class that assigns ImageLists
    to push buttons using the ImageList_Create Win32 API function.
+   tlbrSetButtonStyle() derives the colours of the button states from
+   ToolbarBgrColor; tlbrSetImageIcon() loads the icon and calls it.
 
    The toolbar can be customized by users via PanelCustomizeToolbar().
    The custom toolbar is loaded only if userCustomizedToolbar equals 1.
@@ -882,7 +887,7 @@ i) Image live editing
 
    When a live editor panel is opened, it can be collapsed into a small
    widget. The widget is created with CreateCollapsedPanelWidget() or,
-   for the brush tool, with CreateCollapsedPanelBrushWidget(). The
+   for the brush tool, with CreateCollapsedPanelBrushToolbar(). The
    viewport is also responsive to clicks and keyboard actions specific
    to this mode. The toolbar is also updated with specific icons, based
    on the active tool, via createGUItoolbar() and CoreGUItoolbar(). 
