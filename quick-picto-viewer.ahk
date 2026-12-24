@@ -84870,7 +84870,8 @@ ActPaintBrushNow() {
    mX := (FlipImgH=1) ? mainWidth - mX : mX
    mY := (FlipImgV=1) ? mainHeight - mY : mY
    imgPath := getIDimage(currentFileIndex)
-   thisZeit := A_TickCount - 100
+   exactClock := (BrushToolType<7) ? 1 : 0
+   thisZeit := brushLoopClock(exactClock) - 100
    thisIndex := 0
    prevState := "a"
    imgBits := imgPitch := 0
@@ -85147,7 +85148,7 @@ ActPaintBrushNow() {
       }
 
       thisState := "a" mX mY kX kY
-      If (prevState!=thisState && (A_TickCount - thisZeit>dabsDelay))
+      If (prevState!=thisState && (brushLoopClock(exactClock) - thisZeit>dabsDelay))
       {
          If !prevMX
             prevMX := kX 
@@ -85194,7 +85195,7 @@ ActPaintBrushNow() {
                smudgePrevX := kX
                smudgePrevY := kY
             }
-            thisZeit := A_TickCount
+            thisZeit := brushLoopClock(exactClock)
          } Else Loop
          {
             Xgood := Ygood := 0
@@ -85282,7 +85283,7 @@ ActPaintBrushNow() {
                thisOpacity -= thisDryRate
             }
 
-            thisZeit := A_TickCount
+            thisZeit := brushLoopClock(exactClock)
             If (Xgood=1 && Ygood=1 && A_Index>1 || stepu<=1 && BrushToolType>5 || BrushToolStepping=0 && brushSize>1 || BrushToolType>=7 || brushSize<1 || thisOpacity<0.005)
                Break
          }
@@ -85555,6 +85556,18 @@ getPixelColorAvgFreeImage(hFIF, kX, kY, startToolColor) {
    Else
       coloruY := startToolColor
    Return coloruY
+}
+
+brushLoopClock(exact) {
+; milliseconds; A_TickCount moves in jumps of 15 or 16. Bulge and pinch deform at each step: it sets their strength
+   Static freq := 0
+   If (exact!=1)
+      Return A_TickCount
+
+   If !freq
+      DllCall("QueryPerformanceFrequency", "Int64*", freq)
+   DllCall("QueryPerformanceCounter", "Int64*", counter)
+   Return counter*1000/freq
 }
 
 isBrushStrokeNow(newState:="") {

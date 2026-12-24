@@ -45,7 +45,7 @@ Where a time comes from is always said: **Wine** = the application or the DLL un
 | Order | Option | What it gives | Where | Result on screen or in the image |
 |---|---|---|---|---|
 | 1 | A1: repaint only what the dabs touched | the largest gain, for every brush and image | script | same image; tiny preview differences during the stroke |
-| 2 | B1: an exact clock for the loop | up to 65 steps a second instead of 40 | script | denser strokes with stepping NONE |
+| 2 | ✅ B1: an exact clock for the loop | up to 65 steps a second instead of 40 | script | denser strokes with stepping NONE |
 | 3 | C1: copy less when a stroke ends (normal images) | half the pause between strokes on large images | script | identical |
 | 4 | D1: faster paint rows | large solid and soft brushes | DLL | identical |
 | 5 | D2 + D3: tables and original pixels once | effects brush; small brushes with Hard light and most of the blend modes after it | DLL | identical |
@@ -185,7 +185,7 @@ To watch for:
 
 ### B. The loop
 
-**B1. An exact clock.** *Script, about five lines.* Use `QueryPerformanceCounter` for `thisZeit` in the loop, with the same 15 and 5 ms. On its own it does nothing visible while a step takes longer than 15 ms.
+✅ **B1. An exact clock.** *Script, about five lines.* `QueryPerformanceCounter` sets `thisZeit` in the loop, with the same 15 and 5 ms. On its own it does nothing visible while a step takes longer than 15 ms. With a 9 ms repaint and a tick of 15.6 ms (both simulated under Wine), a stroke goes from 31 to 52 steps a second with stepping on, and from 62 to 95 with NONE. Bulge and pinch keep the coarse tick: they deform the image at each step, so more steps would make them stronger.
 
 **A1 and B1 change how stepping NONE looks.** NONE lays one dab for each pointer position read, so faster steps mean more dabs and smaller gaps. I expect this to be welcome, but it is a visible change. In airbrush mode the opacity follows the distance travelled (`brushAirFlowOpacity()`, :85536), so the paint should not get darker.
 
@@ -254,7 +254,7 @@ Painting on a thread of its own, or drawing the viewport with Direct2D, would se
 1. **Run the timing script first?** It takes half a minute and tells whether A1 deserves the first place. I suggest yes, and to send me the results file.
 2. **A1 or A2 + A3?** A1 gains the most and adds a second way to draw the picture. A2 and A3 are a handful of lines for about half the gain. I suggest A1.
 3. ✅ **Navigation box and histogram during a stroke:** still until the stroke ends, or live? Decided: still.
-4. **The loop's delay with an exact clock (B1):** keep 15 and 5 ms, or lower the 15? I suggest keeping both.
+4. ✅ **The loop's delay with an exact clock (B1):** keep 15 and 5 ms, or lower the 15? Decided: keep both.
 5. **Whole undo levels on normal images:** keep them (C1 only), or plan C1b as separate work? I suggest C1 now.
 6. **The DLL options:** D1, D2 and D3 together need one build from you. D2 and D3 are small; D1 is the larger one, with a 32-bit version to write. Take all three?
 
