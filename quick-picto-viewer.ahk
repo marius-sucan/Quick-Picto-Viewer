@@ -27555,7 +27555,7 @@ placeCollapsedWidget(x:="", y:="", modus:="") {
 prepareCollapsedWidget() {
 ; creates or updates the widget of the current panel, hidden and sized around its visible icons
     If (AnyWindowOpen=64)
-       CreateCollapsedPanelBrushWidget()
+       CreateCollapsedPanelBrushToolbar()
     Else
        CreateCollapsedPanelWidget()
 
@@ -27626,7 +27626,8 @@ beginCollapsedPanelWidget(modus, ByRef w, ByRef ll) {
 endCollapsedPanelWidget(w, ByRef ll) {
     pk := (uiUseDarkMode=1) ? "" : "-dark"
     pp := mainExecPath "\resources\toolbar\"
-    ll .= GuiAddButton("x+2 yp w" w " hp gPanelQuickSearchMenuOptions", pp "loupe" pk ".png", "Quick search panel options. Semi-colon", "Quick search menu options [ `; ]", "collapseWidgetGUIA") "|"
+    If (AnyWindowOpen!=64)
+       ll .= GuiAddButton("x+2 yp w" w " hp gPanelQuickSearchMenuOptions", pp "loupe" pk ".png", "Quick search panel options. Semi-colon", "Quick search menu options [ `; ]", "collapseWidgetGUIA") "|"
     ll .= GuiAddButton("x+2 yp wp hp gtoggleAppToolbar", pp "toolbar" pk ".png", "Toggle toolbar. Shift+F10", "Toggle toolbar [Shift+F10]", "collapseWidgetGUIA") "|"
     ll .= GuiAddButton("x+2 yp wp hp gToggleMenuBaru", pp "menu" pk ".png", "Toggle menu bar. F10", "Toggle menu bar [F10]", "collapseWidgetGUIA") "|"
     ll .= GuiAddButton("x+2 yp wp hp gBtnCloseWindow", pp "cancel-tool.png", "Cancel tool and close panel. Escape", "Close / cancel current tool [Esc]", "collapseWidgetGUIA") "|"
@@ -27635,22 +27636,22 @@ endCollapsedPanelWidget(w, ByRef ll) {
     Gui, collapseWidgetGUIA: Show, Hide   ; AHK limits only the first Show to the width of the screen
 }
 
-CreateCollapsedPanelBrushWidget() {
+CreateCollapsedPanelBrushToolbar() {
     Global brushWidgetCtrls
     If beginCollapsedPanelWidget("brush", w, ll)
     {
        brushWidgetCtrls := []
        Gui, Font, % "s" max(7, Round(w * 26 / A_ScreenDPI))
-       dragu := "`nClick and drag left or right, or use the mouse wheel, to adjust it`nCtrl + click to type a value"
+       dragu := "" ; "`nClick and drag left or right, or use the mouse wheel, to adjust it`nCtrl + click to type a value"
        ll .= addBrushWidgetOption("BrushToolType", w, "brush-main", "Brush type", 0, getBrushTypeWord(0))
-       ll .= addBrushWidgetOption("brushFrontColor", w, "", "Brush colour", "Brush colour`nClick to open or close the colour picker")
+       ll .= addBrushWidgetOption("brushFrontColor", w, "", "Brush colour", "Brush colour`nClick to open colour picker")
        ll .= addBrushWidgetOption("brushBackColor", w, "", "Secondary brush colour", "Secondary brush colour`nClick to swap the colours")
        ll .= addBrushWidgetOption("BrushToolAopacity", w, "brush-set-opacity", "Brush opacity", "Brush opacity" dragu, "100%")
        ll .= addBrushWidgetOption("BrushToolSize", w, "brush-set-size", "Brush size", "Brush size in pixels [ [, ] ]`nClick to toggle double size [Shift+S]" dragu, "990", "double size")
        ll .= addBrushWidgetOption("BrushToolSoftness", w, "brush-set-soft", "Brush softness", "Brush softness [ Shift+[, Shift+] ]" dragu, "100%")
        ll .= addBrushWidgetOption("BrushToolDryingRate", w, "brush-dry", "Dry-out rate", "Dry-out rate" dragu, "100%")
-       ll .= addBrushWidgetOption("BrushToolWetness", w, "brush-wet", "Wetness", "Wetness" dragu, "22")
-       ll .= addBrushWidgetOption("BrushToolAngle", w, "brush-set-angle", "Brush angle", "Brush angle [ Ctrl+[, Ctrl+] ]`nClick to toggle auto-rotate: the angle follows the mouse movements" dragu, "AUTO`n-180°", "auto-rotate")
+       ll .= addBrushWidgetOption("BrushToolWetness", w, "brush-wet", "Wetness", "Wetness (colours mixing)" dragu, "22")
+       ll .= addBrushWidgetOption("BrushToolAngle", w, "brush-set-angle", "Brush angle", "Brush angle [ Ctrl+[, Ctrl+] ]`nClick to toggle auto-rotate:`nthe angle follows the mouse movements" dragu, "AUTO`n-180°", "auto-rotate")
        ll .= addBrushWidgetOption("BrushToolTexture", w, "", "Brush texture")
        ll .= addBrushWidgetOption("BrushToolOverDraw", w, "brush-airbrush", "Airbrush mode", "Airbrush mode [T]")
        ll .= addBrushWidgetOption("BrushToolBlendMode", w, "blending-modes", "Blending mode")
@@ -28106,6 +28107,7 @@ MenuPickBrushWidgetOption(itemName:="", itemPos:=0, menuName:="") {
        itemPos -= 3
     If (itemPos>0 && AnyWindowOpen=64)
        GuiControl, SettingsGUIA: Choose, %whichVar%, |%itemPos%
+    refreshCollapsedWidget()
 }
 
 MenuToggleBrushBlendOption(itemName:="", itemPos:=0) {
@@ -48431,7 +48433,7 @@ PanelBrushTool(dummy:=0, modus:=0) {
     hasa := (PrefsLargeFonts=1) ? 27 : 18
     Gui, Add, Tab3, AltSubmit Choose%thisPanelTab% vCurrentPanelTab gBtnTabsInfoUpdate hwndhCurrTab, General|Effects|Randomize|Pen pressure
     Gui, Tab, 1 ; general
-    GuiAddDropDownList("x+15 y+15 w" slideWid " Section AltSubmit gupdateUIbrushTool Choose" BrushToolType " vBrushToolType", "Simple solid colour|Soft edges brush|Cloner|Eraser|Effects|Smudge|Pinch|Bulge", "Brush type")
+    GuiAddDropDownList("x+15 y+15 w" slideWid " Section AltSubmit gupdateUIbrushTool Choose" BrushToolType " vBrushToolType", "Solid brush|Soft brush|Cloner|Eraser|Effects|Smudge|Pinch|Bulge", "Brush type")
     wo := (PrefsLargeFonts=1) ? slideWid // 2 + 75 : slideWid // 2 + 30
     Gui, Add, Checkbox, x+10 hp w%wo% +0x1000 gupdateUIbrushTool Checked%BrushToolEraserRestore% vBrushToolEraserRestore , Redefine opacity
     Gui, Add, Button, xp yp hp wp gBtnSetClonerBrushSource vuiBtnSetCloner +hwndhTemp, &Define source
@@ -49498,7 +49500,7 @@ updateUIbrushTool() {
       actu := (BrushToolType>6) ? "SettingsGUIA: Hide" : "SettingsGUIA: Show"
       GuiControl, % actu, BrushToolAutoAngle
 
-      actu := (BrushToolType=3) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
+      actu := (BrushToolType=3) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
       GuiControl, % actu, BrushToolDynamicCloner
 
       actu := isBrushOptionAvailable("BrushToolEraserRestore") ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
