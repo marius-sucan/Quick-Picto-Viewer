@@ -88668,6 +88668,7 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
     wantsLowQ := (userimgQuality!=1 || mustGoIntoLowQuality>0) ? 1 : 0
     thisVPcacheID := "a" gdiBitmap "|" currentFileIndex "|" imgPath "|" desiredFrameIndex "|" currentUndoLevel "|" UserMemBMP "|" undoLevelsRecorded "|" UserVPalphaBgrStyle "|" WindowBgrColor "|" newW "|" newH "|" DestPosX "|" DestPosY "|" mainWidth "|" mainHeight "|" clrMatrix "|" isAlphaMaskMode
     qualityChanged := (prevVPcacheLowQ=1 && wantsLowQ=0 || prevVPcacheLowQ=0 && highQuality!=1) ? 1 : 0
+    mustRedrawFrame := (FlipImgV=1 || FlipImgH=1 || (pEffect || imageAttribs) && isAlphaMaskMode!=1 || isVarEqualTo(UserVPalphaBgrStyle, 2, 4, 5) && currIMGdetails.HasAlpha=1) ? 1 : 0
     If (thisVPcacheID!=prevVPcacheID || qualityChanged=1 || gdiBMPchanged=1 || liveBrushModeUpdates=1 || !validBMP(ViewPortBMPcache))
     {
        ; a reduced copy is made when the picture changes size on screen; one already made is used as it is
@@ -88735,10 +88736,14 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
           }
        }
 
-       ; the old frame is freed last: the live previews tell the frames apart by their handles
-       oldVPcache := ViewPortBMPcache
-       ViewPortBMPcache := trGdip_CreateBitmapFromHBITMAP(A_ThisFunc, glHbitmap)
-       trGdip_DisposeImage(oldVPcache, 1)
+       If (isBrushStrokeNow()=0 || mustRedrawFrame=1)
+       {
+          ; the old frame is freed last: the live previews tell the frames apart by their handles
+          oldVPcache := ViewPortBMPcache
+          ViewPortBMPcache := trGdip_CreateBitmapFromHBITMAP(A_ThisFunc, glHbitmap)
+          trGdip_DisposeImage(oldVPcache, 1)
+       }
+
        prevVPcacheID := thisVPcacheID
        prevVPcacheLowQ := wantsLowQ
        lowQframe := wantsLowQ
@@ -88758,7 +88763,7 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
     }
 
     confirmTexBGR := isVarEqualTo(vpIMGrotation, 0, 90, 180, 270) && (usrTextureBGR=1 && gdiAmbientalTexBrush && (IMGentirelylargerThanVP!=1 || freePanning=1)) ? 1 : 0
-    If (FlipImgV=1 || FlipImgH=1 || pEffect || imageAttribs || wasVPcached=1 || isVarEqualTo(UserVPalphaBgrStyle, 2, 4, 5) && currIMGdetails.HasAlpha=1)
+    If (mustRedrawFrame=1 || wasVPcached=1)
     {
        ; the kept frame goes on the canvas again, with the colour effects and the flips
        If ((imageAlignVPtopLeft=1 || allowFreeIMGpanning=1 && imageAlignVPtopLeft=0) && wasVPcached=0 && (FlipImgV=1 || FlipImgH=1))

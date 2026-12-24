@@ -179,7 +179,7 @@ To watch for:
 
 ✅ **A3. Leave the navigation box and the histogram alone during a stroke.** *Script, a few lines.* They refresh when the stroke ends. With both shown on a 100 MP normal image, a step went from 582 to 96 ms (Wine, zoom 100%). If you want the box live, building it with `OpenCV_GdipResizeBitmap()` instead of GDI+ costs 3.5 instead of 50 ms on a 24 MP image (Wine). This helps outside the brush too, whenever the box is built.
 
-**A4. Do not copy the canvas into `ViewPortBMPcache` during a stroke.** *Script, one condition.* Saves 2.4 ms per step at 0.69 MP and 3.5 ms at 2 MP (Wine). The full redraw after the stroke must then rebuild it. A1 includes this.
+✅ **A4. Do not copy the canvas into `ViewPortBMPcache` during a stroke.** *Script, one condition.* Saves 2.4 ms per step at 0.69 MP and 3.5 ms at 2 MP (Wine). The full redraw after the stroke rebuilds it. The copy stays when the view is flipped or has colour effects, and with some backgrounds of transparent images: the redraw needs it there. A1 includes this.
 
 **A5. Do not post the «hide» messages during a stroke.** *Script.* A1 and A2 remove most of them. Otherwise, `QPV_post()` could keep one pending timer for each target.
 
