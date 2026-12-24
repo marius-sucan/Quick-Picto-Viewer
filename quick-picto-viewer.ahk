@@ -28067,10 +28067,7 @@ BtnBrushWidget(ctrlHwnd) {
        Return
     } Else If (whichVar="brushFrontColor")
     {
-       If ClrPick_State().shown
-          ClrPick_Close(true)
-       Else
-          openBrushColorPicker()
+       toggleBrushColorPicker()
        Return
     } Else If isVarEqualTo(whichVar, "BrushToolSize", "BrushToolAngle")
        toggleBrushWidgetOption(whichVar)
@@ -62458,6 +62455,13 @@ openBrushColorPicker(activate:=1) {
   syncBrushColorPicker()
   If activate
      ClrPick_Show(1, 1)
+}
+
+toggleBrushColorPicker() {
+  If ClrPick_State().shown
+     ClrPick_Close(true)
+  Else
+     openBrushColorPicker()
 }
 
 syncBrushColorPicker() {
@@ -110167,7 +110171,7 @@ tlbrActColorsSwatch() {
 
    If (AnyWindowOpen=64)
    {
-      openBrushColorPicker()
+      toggleBrushColorPicker()
       Return
    }
 
