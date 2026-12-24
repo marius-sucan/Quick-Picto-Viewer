@@ -83109,7 +83109,18 @@ coreCreateVPnavBox(modus:=0) {
             trGdip_DisposeImage(thisBitmap, 1)
          } Else E := "fail"
       }
-   } Else E := trGdip_DrawImage(A_ThisFunc, Gu, whichBitmap, posX, posY, ResizedW, ResizedH)
+   } Else
+   {
+      ; cv::resize() modes: 6 = nearest neighbour on pixel centres, 1 = linear
+      thisInterpolation := (rImgW>ResizedW*4) ? 6 : 1
+      thisBitmap := OpenCV_GdipResizeBitmap(A_ThisFunc, whichBitmap, ResizedW, ResizedH, 0, 0, 0, 0, thisInterpolation)
+      If validBMP(thisBitmap)
+      {
+         E := trGdip_DrawImage(A_ThisFunc, Gu, thisBitmap, posX, posY, ResizedW, ResizedH)
+         trGdip_DisposeImage(thisBitmap, 1)
+      } Else
+         E := trGdip_DrawImage(A_ThisFunc, Gu, whichBitmap, posX, posY, ResizedW, ResizedH)
+   }
 
    Gdip_DeleteGraphics(Gu)
    prevBMP := (E!="fail") ? pBitmap : ""
