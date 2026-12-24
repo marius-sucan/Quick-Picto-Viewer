@@ -27682,7 +27682,8 @@ CreateCollapsedPanelBrushToolbar() {
 
 addBrushToolbarButton(icon, options, wi, he, labelu, tipu:=0, isToggle:=0) {
     ctrlType := isToggle ? "Checkbox" : "Button"
-    options .= isToggle ? " +0x9000" : " +0x8000"   ; BS_FLAT, with BS_PUSHLIKE for the toggles
+    ; +0x9000 = BS_PUSHLIKE | BS_FLAT; cDefault: AHK strips the theme of a check box with coloured text
+    options .= isToggle ? " +0x9000 cDefault" : " +0x8000"   ; BS_FLAT
     Gui, collapseWidgetGUIA: Add, %ctrlType%, %options% w%wi% h%he% +hwndhBtn, % labelu
     If icon
        tlbrSetImageIcon(icon, hBtn, wi, he, isToggle)
