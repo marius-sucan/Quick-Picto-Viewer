@@ -1,0 +1,66 @@
+﻿Brush: building blocks, 2026-12-24 21:34
+AutoHotkey 1.1.33.02, 64-bit, Windows 10.0.19045, canvas 1920x1200 = 2.30 MP, 168 dpi, qpvmain.dll loaded
+Each line: median of 9 runs, in milliseconds.
+
+A. Handing a layer to its window; three layers cover the screen. The call's own time; the compositor works after it
+    1.383  the whole layer [UpdateLayeredWindow]
+    0.305  320x320 of it as a dirty rectangle [UpdateLayeredWindowIndirect]
+    0.813  a square of up to 1000 px of it as a dirty rectangle
+    3.120  three whole layers one after the other, as a brush step does
+   16.633  one whole layer and the wait for the compositor's next frame [DwmFlush]
+
+B. The canvas of the viewport, 1920x1200
+    0.458  clear, whole [GdipGraphicsClear]
+    1.593  1:1 draw of the picture, whole
+    0.016  clear, clipped to 320x320 [GdipGraphicsClear]
+    0.070  1:1 draw of the picture, clipped to 320x320
+    2.391  copy of the canvas into a new bitmap [GdipCreateBitmapFromHBITMAP]
+
+C. A normal image of 6000x4000, as the brush meets it [32-bit ARGB]
+   26.404  the navigation box: the whole image drawn into 300x200 [GDI+, nearest]
+    2.874  the same by OpenCV [openCVresizeGdipBitmap, nearest]
+    5.628  the picture of the viewport: the whole image resized to 1920x1200 by OpenCV, nearest
+    0.004  copy of the whole image [the end of a stroke makes two], 3 runs
+    0.008  lock and unlock of 54x54
+    0.008  lock and unlock of 304x304
+    0.008  lock and unlock of 994x994
+
+D. PaintBrushLarge() of the DLL, per dab, along a stroke of 8 dabs in memory, without any lock
+   'after a pause' = 15 ms without any call before each dab, as between two steps
+    0.016  solid, airbrush on, opacity 128, 20 px
+    0.033     the same after a pause
+    0.028  solid, airbrush on, opacity 128, 50 px
+    0.047     the same after a pause
+    0.187  solid, airbrush on, opacity 128, 300 px
+    1.849  solid, airbrush on, opacity 128, 990 px
+    0.016  soft 60, airbrush off, 20 px
+    0.038     the same after a pause
+    0.034  soft 60, airbrush off, 50 px
+    0.053     the same after a pause
+    0.263  soft 60, airbrush off, 300 px
+    2.879  soft 60, airbrush off, 990 px
+    0.092  soft 60, airbrush off, Hard light [8]: keeps the original pixels, 20 px
+    0.136     the same after a pause
+    0.157  soft 60, airbrush off, Hard light [8]: keeps the original pixels, 50 px
+    0.215     the same after a pause
+    0.565  soft 60, airbrush off, Hard light [8]: keeps the original pixels, 300 px
+    4.625  soft 60, airbrush off, Hard light [8]: keeps the original pixels, 990 px
+    0.344  effects, light 30 and contrast 20, 20 px
+    0.375     the same after a pause
+    0.356  effects, light 30 and contrast 20, 50 px
+    0.387     the same after a pause
+    0.630  effects, light 30 and contrast 20, 300 px
+    3.434  effects, light 30 and contrast 20, 990 px
+    0.068  effects, blur 25, 20 px
+    0.122     the same after a pause
+    0.092  effects, blur 25, 50 px
+    0.159     the same after a pause
+    0.664  effects, blur 25, 300 px
+   18.239  effects, blur 25, 990 px
+
+E. Clocks of the paint loops
+   15.987  Sleep, 1
+   15.834  Sleep, 2
+   15.562  Sleep, 15
+   64.000  steps a second that 'A_TickCount - last > 5' allows when a step costs nothing
+   40.000  steps a second that 'A_TickCount - last > 15' allows when a step costs nothing
