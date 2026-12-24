@@ -85067,6 +85067,8 @@ ActPaintBrushNow() {
    whileLoopExec := 1
    isBrushStrokeNow(1)
    dabsDelay := (BrushToolStepping=0) ? 5 : 15
+   ; NONE lays one dab per step, the smudge drags the paint once per step, random positions leave the pointer's way
+   followsWay := (BrushToolStepping>0 && BrushToolType<6 && BrushToolRandomPosX<1 && BrushToolRandomPosY<1) ? 1 : 0
    While, (determineLClickState()=1 || A_Index<2)
    {
       If (thisOpacity<0.005 || brushSize<1)
@@ -85077,6 +85079,8 @@ ActPaintBrushNow() {
       }
 
       GetMouseCoord2wind(PVhwnd, mX, mY)
+      rawX := mX
+      rawY := mY
       thisPenPressure := getBrushPenPressure(rawPressure)
       If (rawPressure>0)
          penInContact := 1
@@ -85171,6 +85175,29 @@ ActPaintBrushNow() {
          distStepY := (maxDistuK=2) ? stepu : otherStepu
          tkX := prevMX
          tkY := prevMY
+         wayDabs := []
+         If (followsWay=1 && thisIndex>0 && penInContact=0)
+         {
+            wayPoints := [[prevMX, prevMY]]
+            For i, point in getPointerWay(PVhwnd, wayX, wayY, rawX, rawY, wayTick)
+            {
+               pX := (FlipImgH=1) ? mainWidth - point[1] : point[1]
+               pY := (FlipImgV=1) ? mainHeight - point[2] : point[2]
+               MouseCoords2Image(pX, pY, 0, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, pX, pY, whichBitmap, 1, imgW, imgH)
+               If isDotInRect(pX, pY, 0 - brushSize//2, imgW + brushSize//2, 0 - brushSize//2, imgH + brushSize//2)
+                  wayPoints.Push([pX, pY])
+            }
+
+            If (wayPoints.Count()>1)
+            {
+               wayPoints.Push([kX, kY])
+               wayDabs := spreadBrushDabs(wayPoints, stepu)
+            }
+         }
+
+         wayX := rawX
+         wayY := rawY
+         wayTick := A_TickCount
          thisIndex++
          If (BrushToolType=6)
          {
@@ -85199,28 +85226,37 @@ ActPaintBrushNow() {
          } Else Loop
          {
             Xgood := Ygood := 0
-            If (dirX=1)
+            If wayDabs.Count()
             {
-               tkX := clampInRange(tkX + distStepX, prevMX, kX)
-               If (tkX>=kX)
-                  Xgood := 1
+               thisDab := wayDabs[Min(A_Index, wayDabs.Count())]
+               tkX := thisDab[1]
+               tkY := thisDab[2]
+               Xgood := Ygood := (A_Index>=wayDabs.Count()) ? 1 : 0
             } Else
             {
-               tkX := clampInRange(tkX - distStepX, kX, prevMX)
-               If (tkX<=kX)
-                  Xgood := 1
-            }
+               If (dirX=1)
+               {
+                  tkX := clampInRange(tkX + distStepX, prevMX, kX)
+                  If (tkX>=kX)
+                     Xgood := 1
+               } Else
+               {
+                  tkX := clampInRange(tkX - distStepX, kX, prevMX)
+                  If (tkX<=kX)
+                     Xgood := 1
+               }
 
-            If (dirY=1)
-            {
-               tkY := clampInRange(tkY + distStepY, prevMY, kY)
-               If (tkY>=kY)
-                  Ygood := 1
-            } Else
-            {
-               tkY := clampInRange(tkY - distStepY, kY, prevMY)
-               If (tkY<=kY)
-                  Ygood := 1
+               If (dirY=1)
+               {
+                  tkY := clampInRange(tkY + distStepY, prevMY, kY)
+                  If (tkY>=kY)
+                     Ygood := 1
+               } Else
+               {
+                  tkY := clampInRange(tkY - distStepY, kY, prevMY)
+                  If (tkY<=kY)
+                     Ygood := 1
+               }
             }
 
             offX := oMx - tkX
@@ -85568,6 +85604,82 @@ brushLoopClock(exact) {
       DllCall("QueryPerformanceFrequency", "Int64*", freq)
    DllCall("QueryPerformanceCounter", "Int64*", counter)
    Return counter*1000/freq
+}
+
+getPointerWay(hwnd, x1, y1, x2, y2, sinceTick) {
+; the positions Windows recorded between two readings of GetMouseCoord2wind(), the oldest first; sinceTick is the time of the first one
+   Static cbSize := (A_PtrSize=8) ? 24 : 16   ; MOUSEMOVEPOINT
+   way := []
+   thisWin := (hwnd=PVhwnd && ShowAdvToolbar=1 && lockToolbar2Win=1) ? hGDIwin : hwnd
+   JEE_ClientToScreen(thisWin, 0, 0, oX, oY)
+   VarSetCapacity(mPoint, cbSize, 0)
+   VarSetCapacity(mPoints, cbSize*64, 0)
+   NumPut((x2 + oX) & 0xFFFF, mPoint, 0, "Int")
+   NumPut((y2 + oY) & 0xFFFF, mPoint, 4, "Int")
+   pointsFound := DllCall("GetMouseMovePointsEx", "UInt", cbSize, "UPtr", &mPoint, "UPtr", &mPoints, "Int", 64, "UInt", 1)   ; GMMP_USE_DISPLAY_POINTS
+   thisTick := A_TickCount
+   maxAge := (thisTick - sinceTick) & 0xFFFFFFFF
+   newer := 0
+   Loop, % pointsFound
+   {
+      offsetu := (A_Index - 1)*cbSize
+      x := NumGet(mPoints, offsetu, "Int")
+      y := NumGet(mPoints, offsetu + 4, "Int")
+      x := (x>32767) ? x - 65536 - oX : x - oX
+      y := (y>32767) ? y - 65536 - oY : y - oY
+      thisAge := (thisTick - NumGet(mPoints, offsetu + 8, "UInt")) & 0xFFFFFFFF
+      If (A_Index=1)
+      {
+         If (x!=x2 || y!=y2)
+            Break
+         Continue
+      }
+
+      If (x=x1 && y=y1)
+      {
+         newer := way.Count()
+         Break
+      }
+
+      If (thisAge>maxAge)
+         Break
+
+      ; without the first reading in the list, the positions of its own tick are left out
+      way.InsertAt(1, [x, y])
+      If (thisAge<maxAge)
+         newer := way.Count()
+   }
+
+   If (way.Count()>newer)
+      way.RemoveAt(1, way.Count() - newer)
+   Return way
+}
+
+spreadBrushDabs(points, stepu) {
+; positions along a path, stepu apart as on a straight line, the last one on its end
+   dabs := []
+   pX := points[1, 1]
+   pY := points[1, 2]
+   nextDab := stepu
+   Loop, % points.Count() - 1
+   {
+      dX := points[A_Index + 1, 1] - pX
+      dY := points[A_Index + 1, 2] - pY
+      segment := Max(Abs(dX), Abs(dY))
+      While, (nextDab<=segment)
+      {
+         dabs.Push([pX + dX*nextDab/segment, pY + dY*nextDab/segment])
+         nextDab += stepu
+      }
+
+      nextDab -= segment
+      pX += dX
+      pY += dY
+   }
+
+   If (nextDab<stepu)
+      dabs.Push([pX, pY])
+   Return dabs
 }
 
 isBrushStrokeNow(newState:="") {

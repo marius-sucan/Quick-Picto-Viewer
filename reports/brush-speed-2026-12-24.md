@@ -189,7 +189,7 @@ To watch for:
 
 **A1 and B1 change how stepping NONE looks.** NONE lays one dab for each pointer position read, so faster steps mean more dabs and smaller gaps. I expect this to be welcome, but it is a visible change. In airbrush mode the opacity follows the distance travelled (`brushAirFlowOpacity()`, :85536), so the paint should not get darker.
 
-**B2. Read the pointer's path between steps.** *Script.* `GetMouseMovePointsEx()` returns the positions Windows recorded since the last step. A fast curve would then be painted as a curve, not as straight segments. This is about quality more than speed, and matters less once steps are frequent. Try it after A1 and B1.
+✅ **B2. Read the pointer's path between steps.** *Script.* `GetMouseMovePointsEx()` returns the positions Windows recorded since the last step, up to 64. With stepping on, a fast curve is painted as a curve, not as straight segments; the dabs keep their spacing. This is about quality more than speed, and matters less once steps are frequent. Straight segments remain for a pen with pressure on, for random positions, and when the recorded positions do not end where the loop read the pointer. Stepping NONE keeps one dab per step (decided), and the smudge, bulge and pinch brushes work once per step.
 
 **B3. Small per-dab work.** *Script.* The script spends 0.1 to 0.3 ms per dab outside the DLL (Wine). Working out the stroke's constants before the loop would save part of it. Only worth it for small brushes with dense stepping, about 20 dabs per step in the runs.
 
