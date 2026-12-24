@@ -28109,7 +28109,6 @@ MenuPickBrushWidgetOption(itemName:="", itemPos:=0, menuName:="") {
        itemPos -= 3
     If (itemPos>0 && AnyWindowOpen=64)
        GuiControl, SettingsGUIA: Choose, %whichVar%, |%itemPos%
-    refreshCollapsedWidget()
 }
 
 MenuToggleBrushBlendOption(itemName:="", itemPos:=0) {
