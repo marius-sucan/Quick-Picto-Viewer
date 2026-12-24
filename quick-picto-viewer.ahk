@@ -27846,6 +27846,8 @@ updateCollapsedBrushWidget(forced:=0) {
     {
        Gui, collapseWidgetGUIA: Show, NoActivate AutoSize
        placeCollapsedWidget()
+       ; the moved controls carry along the pixels of those they overlapped
+       Gdi_RedrawWindow(hCollapseWidget, 0x185)   ; RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW
     }
 }
 
