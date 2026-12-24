@@ -83017,6 +83017,10 @@ coreCreateVPnavBox(modus:=0) {
       prevBMP := trGdip_DisposeImage(prevBMP, 1)
       prevBMP := lastCall := ""
       Return
+   } Else If (modus="expire")
+   {
+      lastCall := ""
+      Return
    }
 
    whichBitmap := useGdiBitmap()
@@ -83051,7 +83055,7 @@ coreCreateVPnavBox(modus:=0) {
    }
 
    thisCall := "a" whichBitmap MD5name imgPath thumbsDisplaying gdiBitmapIDcall currentFileIndex getIDimage(currentFileIndex) currentUndoLevel undoLevelsRecorded UserMemBMP imgHUDbaseUnit OSDfontSize HUDnavBoxSize FlipImgH FlipImgV imgFxMode thumbsW thumbsH
-   If (thisCall=lastCall && validBMP(prevBMP))
+   If ((thisCall=lastCall || isBrushStrokeNow()=1) && validBMP(prevBMP))
       Return prevBMP
 
    If !validBMP(whichBitmap)
@@ -85044,6 +85048,7 @@ ActPaintBrushNow() {
 
    penInContact := 0
    whileLoopExec := 1
+   isBrushStrokeNow(1)
    dabsDelay := (BrushToolStepping=0) ? 5 : 15
    While, (determineLClickState()=1 || A_Index<2)
    {
@@ -85274,17 +85279,19 @@ ActPaintBrushNow() {
          If (thisIndex=1)
             oMx := tkX, oMy := tkY
 
-         killQPVscreenImgSection()
+         retrieveQPVscreenImgSection("kill", 0, 0, 0, 0, 0)
          ViewPortBMPcache := trGdip_DisposeImage(ViewPortBMPcache, 1)
          dummyResizeImageGDIwin()
       }
    }
 
+   isBrushStrokeNow(0)
    If (thisIndex>0)
    {
+      coreCreateVPnavBox("expire")
       If (isLarge=1)
       {
-         killQPVscreenImgSection()
+         retrieveQPVscreenImgSection("kill", 0, 0, 0, 0, 0)
          setHugeImageActionsCount(viewportQPVimage.actions + 1)
       }
       dummyTimerDelayiedImageDisplay(500)
@@ -85531,6 +85538,14 @@ getPixelColorAvgFreeImage(hFIF, kX, kY, startToolColor) {
    Else
       coloruY := startToolColor
    Return coloruY
+}
+
+isBrushStrokeNow(newState:="") {
+; the navigation box and the histogram stay as they are while this is 1
+   Static state := 0
+   If (newState!="")
+      state := newState
+   Return state
 }
 
 brushAirFlowOpacity(opacity, size, aspectRatio, angle, softness, x, y, ByRef prevX, ByRef prevY, ByRef moved) {
@@ -85919,7 +85934,10 @@ drawHUDelements(mode, mainWidth, mainHeight, newW, newH, DestPosX, DestPosY, img
     {
        thisImgCall := imgPath currentFileIndex zoomLevel IMGresizingMode imgFxMode showHistogram gdiBitmap undoLevelsRecorded currentUndoLevel UserMemBMP OSDfontSize histogramMode
        thisSizingModes := isVarEqualTo(IMGresizingMode, 1, 2, 5) || (IMGresizingMode=4 && IMGlargerViewPort!=1) ? 1 : 0
-       If (imgFxMode!=1 || thisSizingModes!=1 || animGIFplaying=1 || desiredFrameIndex>0 || viewportQPVimage.imgHandle)
+       If (isBrushStrokeNow()=1 && validBMP(HistogramBMP))
+       {
+          prevImgPath := 0
+       } Else If (imgFxMode!=1 || thisSizingModes!=1 || animGIFplaying=1 || desiredFrameIndex>0 || viewportQPVimage.imgHandle)
        {
           prevImgPath := 0
           thisPosX := (DestPosX<0) ? 0 : DestPosX

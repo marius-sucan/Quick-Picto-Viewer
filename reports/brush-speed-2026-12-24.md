@@ -177,7 +177,7 @@ To watch for:
 
 **A2. Skip the two overlay pushes during a stroke.** *Script, a few lines.* While `whileLoopExec=1` in the brush panel, `drawHUDelements()` would not call `additionalHUDelements()`. That removes 39 of 81 ms (Wine, from the profile), and the navigation box's rebuild with it. A1 includes this.
 
-**A3. Leave the navigation box and the histogram alone during a stroke.** *Script, a few lines.* They refresh when the stroke ends. If you want the box live, building it with `OpenCV_GdipResizeBitmap()` instead of GDI+ costs 3.5 instead of 50 ms on a 24 MP image (Wine). This helps outside the brush too, whenever the box is built.
+✅ **A3. Leave the navigation box and the histogram alone during a stroke.** *Script, a few lines.* They refresh when the stroke ends. With both shown on a 100 MP normal image, a step went from 582 to 96 ms (Wine, zoom 100%). If you want the box live, building it with `OpenCV_GdipResizeBitmap()` instead of GDI+ costs 3.5 instead of 50 ms on a 24 MP image (Wine). This helps outside the brush too, whenever the box is built.
 
 **A4. Do not copy the canvas into `ViewPortBMPcache` during a stroke.** *Script, one condition.* Saves 2.4 ms per step at 0.69 MP and 3.5 ms at 2 MP (Wine). The full redraw after the stroke must then rebuild it. A1 includes this.
 
@@ -253,7 +253,7 @@ Painting on a thread of its own, or drawing the viewport with Direct2D, would se
 
 1. **Run the timing script first?** It takes half a minute and tells whether A1 deserves the first place. I suggest yes, and to send me the results file.
 2. **A1 or A2 + A3?** A1 gains the most and adds a second way to draw the picture. A2 and A3 are a handful of lines for about half the gain. I suggest A1.
-3. **Navigation box and histogram during a stroke:** still until the stroke ends, or live? I suggest still.
+3. ✅ **Navigation box and histogram during a stroke:** still until the stroke ends, or live? Decided: still.
 4. **The loop's delay with an exact clock (B1):** keep 15 and 5 ms, or lower the 15? I suggest keeping both.
 5. **Whole undo levels on normal images:** keep them (C1 only), or plan C1b as separate work? I suggest C1 now.
 6. **The DLL options:** D1, D2 and D3 together need one build from you. D2 and D3 are small; D1 is the larger one, with a 32-bit version to write. Take all three?
