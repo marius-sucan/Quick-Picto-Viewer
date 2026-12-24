@@ -27652,10 +27652,12 @@ CreateCollapsedPanelBrushToolbar() {
        ll .= addBrushWidgetOption("BrushToolDryingRate", w, "brush-dry", "Dry-out rate", "Dry-out rate" dragu, "100%")
        ll .= addBrushWidgetOption("BrushToolWetness", w, "brush-wet", "Wetness", "Wetness (colours mixing)" dragu, "22")
        ll .= addBrushWidgetOption("BrushToolAngle", w, "brush-set-angle", "Brush angle", "Brush angle [ Ctrl+[, Ctrl+] ]`nClick to toggle auto-rotate:`nthe angle follows the mouse movements" dragu, "AUTO`n-180°", "auto-rotate")
+       ll .= addBrushWidgetOption("BrushToolBlurStrength", w, "brush-blur-strength", "Blur strength", "Blur strength" dragu, "99%")
        ll .= addBrushWidgetOption("BrushToolTexture", w, "", "Brush texture")
        ll .= addBrushWidgetOption("BrushToolOverDraw", w, "brush-airbrush", "Airbrush mode", "Airbrush mode [T]")
        ll .= addBrushWidgetOption("BrushToolBlendMode", w, "blending-modes", "Blending mode")
        ll .= addBrushWidgetOption("uiBtnSetCloner", w, "brush-cloner", "Define cloner source", "Define cloner source [S]")
+       ll .= addBrushWidgetOption("BrushToolDynamicCloner", w, "brush-cloner-dynamic", "Dynamic X/Y source coordinates", "Dynamic X/Y source coordinates [J]")
        ll .= addBrushWidgetOption("BrushToolEraserRestore", w, "eraser", "Eraser mode: redefine opacity")
        endCollapsedPanelWidget(w, ll)
        brushWidgetCtrls.row := []
@@ -27691,7 +27693,7 @@ addBrushWidgetOption(whichVar, w, icon, labelu, tipu:=0, widestValue:="", clickT
     pk := (uiUseDarkMode=1) ? "" : "-dark"
     pp := mainExecPath "\resources\toolbar\" icon pk ".png"
     options := "x+2 yp w" w " h" w " gBtnBrushWidget"
-    If (clickToggles || isVarEqualTo(whichVar, "BrushToolOverDraw", "BrushToolEraserRestore"))
+    If (clickToggles || isVarEqualTo(whichVar, "BrushToolOverDraw", "BrushToolDynamicCloner", "BrushToolEraserRestore"))
     {
        hBtn := GuiAddCheckBox(options, clickToggles ? labelu ": " clickToggles : labelu, pp, "collapseWidgetGUIA", tipu)
     } Else If isVarEqualTo(whichVar, "brushFrontColor", "brushBackColor")
@@ -27729,13 +27731,15 @@ isBrushOptionAvailable(whichVar) {
        Return (t>6) ? 0 : 1
     Else If (whichVar="BrushToolAopacity")   ; the brushes with a colour have it in the colour picker
        Return (t<=2 || t=6) ? 0 : 1
+    Else If (whichVar="BrushToolBlurStrength")
+       Return (t=5) ? 1 : 0
     Else If (whichVar="BrushToolTexture")
        Return isInRange(t, 2, 5)
     Else If (whichVar="BrushToolOverDraw")
        Return (t>=6 || t=1 && BrushToolSymmetryX=1 && BrushToolSymmetryY=1 && !viewportQPVimage.imgHandle) ? 0 : 1
     Else If (whichVar="BrushToolBlendMode")
        Return (t=1 || t=4) ? 0 : 1
-    Else If (whichVar="uiBtnSetCloner")
+    Else If isVarEqualTo(whichVar, "uiBtnSetCloner", "BrushToolDynamicCloner")
        Return (t=3) ? 1 : 0
     Else If (whichVar="BrushToolEraserRestore")
        Return (t=4) ? 1 : 0
@@ -27785,7 +27789,7 @@ updateCollapsedBrushWidget(forced:=0) {
        }
 
        valu := %whichVar%
-       If isVarEqualTo(whichVar, "BrushToolOverDraw", "BrushToolEraserRestore")
+       If isVarEqualTo(whichVar, "BrushToolOverDraw", "BrushToolDynamicCloner", "BrushToolEraserRestore")
        {
           GuiControl, collapseWidgetGUIA:, % c.btn, % valu
           Continue
@@ -27802,7 +27806,7 @@ updateCollapsedBrushWidget(forced:=0) {
              ToolTip2ctrl(c.btn, c.tipu)
              ToolTip2ctrl(c.txt, c.tipu)
           }
-       } Else If (whichVar="BrushToolSoftness")
+       } Else If isVarEqualTo(whichVar, "BrushToolSoftness", "BrushToolBlurStrength")
           valu .= "%"
        Else If (whichVar="BrushToolDryingRate")
           valu := Round(valu * 5) "%"
@@ -28071,6 +28075,8 @@ BtnBrushWidget(ctrlHwnd) {
        showBrushWidgetMenu(whichVar, brushWidgetCtrls[whichVar].btn)
     Else If (whichVar="BrushToolOverDraw")
        toggleBrushAirMode()
+    Else If (whichVar="BrushToolDynamicCloner")
+       toggleBrushTypeCloner("dynamic")
     Else If (whichVar="BrushToolEraserRestore")
        toggleBrushEraserMode()
     Else
@@ -49501,7 +49507,7 @@ updateUIbrushTool() {
       actu := (BrushToolType>6) ? "SettingsGUIA: Hide" : "SettingsGUIA: Show"
       GuiControl, % actu, BrushToolAutoAngle
 
-      actu := (BrushToolType=3) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
+      actu := isBrushOptionAvailable("BrushToolDynamicCloner") ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
       GuiControl, % actu, BrushToolDynamicCloner
 
       actu := isBrushOptionAvailable("BrushToolEraserRestore") ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
@@ -49512,7 +49518,7 @@ updateUIbrushTool() {
    } Else If (CurrentPanelTab=2)
    {
       uiSlidersArray["BrushToolWetness", 10] := isBrushOptionAvailable("BrushToolWetness")
-      uiSlidersArray["BrushToolBlurStrength", 10] := (BrushToolType=5) ? 1 : 0
+      uiSlidersArray["BrushToolBlurStrength", 10] := isBrushOptionAvailable("BrushToolBlurStrength")
 
       actu := isBrushOptionAvailable("BrushToolBlendMode") ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
       GuiControl, % actu, BrushToolBlendMode
@@ -83935,11 +83941,11 @@ toggleBrushDrawInOutModes() {
       quickBarLater("Show selection,,quickBarShowSelection")
 }
 
-toggleBrushTypeCloner() {
+toggleBrushTypeCloner(modus:=0) {
    If (isNowAlphaPainting()=1)
       Return
 
-   If (BrushToolType=3 && liveDrawingBrushTool=1)
+   If (BrushToolType=3 && (liveDrawingBrushTool=1 || modus="dynamic"))
       BrushToolDynamicCloner := !BrushToolDynamicCloner
 
    BrushToolType := 3
