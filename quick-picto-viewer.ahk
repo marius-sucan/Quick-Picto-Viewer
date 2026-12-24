@@ -88968,7 +88968,7 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
 
    sizeuX := (newW>mainWidth || wasEntireX!=1) ? "ax." sfPosX1 sfPosX2 kW sfW : "ax."
    sizeuY := (newH>mainHeight || wasEntireY!=1) ? "ay." sfPosY1 sfPosY2 kH sfH : "ay."
-   imgIDu := viewportQPVimage.ImgFile "|" viewportQPVimage.imgHandle "|" highQuality
+   imgIDu := viewportQPVimage.ImgFile "|" viewportQPVimage.imgHandle "|" currentFileIndex
    ; in low quality, FreeImage resizes the image at each zoom level, with FILTER_NEAREST
    If (highQuality=1 && wasEntireX=1 && wasEntireY=1 && newW<=mainWidth && newH<=mainHeight && zoomLevel<=prevZoom && imgIDu=prevImgIDu)
    {
