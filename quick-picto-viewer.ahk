@@ -27619,7 +27619,8 @@ beginCollapsedPanelWidget(modus, ByRef w, ByRef ll) {
     Gui, Add, Picture, x1 y1 w%ww% h%w% +Border Center +0x200 gDragCollapsedWidget +hwndhTemp, % pp "dragger.png"
     ToolTip2ctrl(hTemp, "Click and drag to reposition this widget")
     ll := hCollapseWidget "|" hTemp "|"
-    ll .= GuiAddButton("x+2 yp w" w " hp gtoggleImgEditPanelWindow", pp "triangle-down" pk ".png", "Show tool panel. F11", "Show panel for the current tool [F11]", "collapseWidgetGUIA") "|"
+    ttip := (AnyWindowOpen=64) ? "Show the brush panel options [F11]" : "Show panel for the current tool [F11]"
+    ll .= GuiAddButton("x+2 yp w" w " hp gtoggleImgEditPanelWindow", pp "triangle-down" pk ".png", "Show tool panel. F11", ttip, "collapseWidgetGUIA") "|"
     Return 1
 }
 
