@@ -300,13 +300,11 @@ stroke(way, b, x1, y1, x2, y2, symmetry) {
       {
          offX := (b.typu=6) ? x - prevX : 0
          offY := (b.typu=6) ? y - prevY : 0
+         pad := b.size//2 + Abs(b.warp) + 2
+         t := qpc()
          If (way!="TODAY")
-         {
-            pad := b.size//2 + Abs(b.warp) + 2
-            t := qpc()
             saveTiles(way, p[1] - pad - Abs(offX), p[2] - pad - Abs(offY), p[1] + pad + Abs(offX), p[2] + pad + Abs(offY))
-            res.slowest := max(res.slowest, qpc() - t)
-         }
+         res.slowest := max(res.slowest, qpc() - t)
          dab(b, p[1], p[2], offX, offY)
       }
       prevX := x
@@ -418,16 +416,16 @@ timeStrokes(w, h) {
    note("The pauses in milliseconds; 'dab' is the longest wait added to a single dab. MB = memory in use for the undo at the end of the stroke.")
    note("In the DLL, A could use several processor cores at the end; here it uses one.")
    note("")
-   note(Format("{:-30}{:5}   |{:9}{:7} |{:7}{:7}{:7}{:7} |{:7}{:7}{:7}{:7}", "", "box", "TODAY", "", "A", "", "", "", "B", "", "", ""))
-   note(Format("{:-30}{:5}   |{:9}{:7} |{:7}{:7}{:7}{:7} |{:7}{:7}{:7}{:7}", "stroke", "%", "start", "MB", "start", "dab", "end", "MB", "start", "dab", "end", "MB"))
+   note(Format("{:-30}{:5}   |{:9}{:7}{:7}{:7} |{:9}{:7}{:7}{:7} |{:9}{:7}{:7}{:7}", "", "box", "TODAY", "", "", "", "A", "", "", "", "B", "", "", ""))
+   note(Format("{:-30}{:5}   |{:9}{:7}{:7}{:7} |{:9}{:7}{:7}{:7} |{:9}{:7}{:7}{:7}", "stroke", "%", "start", "dab", "end", "MB", "start", "dab", "end", "MB", "start", "dab", "end", "MB"))
    For i, s in strokes
    {
-      t := sums["TODAY", i]
-      a := sums["A", i]
-      c := sums["B", i]
-      line := Format("{:-30}{:5}   |{:9.1f}{:7}", s[1], Round(a.share, 1), median(t.start), Round(t.ram/1048576))
-      line .= Format(" |{:7.1f}{:7.1f}{:7.1f}{:7}", median(a.start), median(a.slowest), median(a.end), Round(a.ram/1048576))
-      line .= Format(" |{:7.1f}{:7.1f}{:7.1f}{:7}", median(c.start), median(c.slowest), median(c.end), Round(c.ram/1048576))
+      line := Format("{:-30}{:5}   ", s[1], Round(sums["A", i].share, 1))
+      For j, way in ["TODAY", "A", "B"]
+      {
+         q := sums[way, i]
+         line .= Format("|{:9.1f}{:7.1f}{:7.1f}{:7} ", median(q.start), median(q.slowest), median(q.end), Round(q.ram/1048576))
+      }
       note(line)
    }
    fimUnload(img.dib)
