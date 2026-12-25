@@ -76,10 +76,11 @@ Image of 400 MP, 32-bit (1,526 MB), brush of 300 px, `undo-bench.ahk` under Wine
 
 At 400 MP in the application, a stroke needs about 105 ms more until its first frame is on screen, against about 45 ms for the next ones. Some 20 ms of it clear the info line and 38 ms redraw the overlays, at each start. These are figures from Wine; on Windows they may be quite different.
 
-## Found on the way, not changed
+## Found on the way
 
-1. **With stepping at NONE, the dabs do not follow the pointer exactly.** `stepu` is 0 then, so the step on the longer axis is 0 and the one on the other axis is blank. A dab gets one coordinate of the previous pointer position and, on some moves, the other one of the current position. The last position of a stroke is never painted. Seen on the unmodified script: the pointer went through (1366, 900), the dab was painted at (1366, 882).
+1. ✅ **With stepping at NONE, the dabs did not follow the pointer exactly.** `stepu` is 0 then, so the step on the longer axis was 0 and the one on the other axis was blank. A dab got one coordinate of the previous pointer position and, on some moves, the other one of the current position. The last position of a stroke was never painted. Now the step is the whole move, so its only dab lands under the pointer. Checked in the application under Wine on regular and huge images, dab by dab: brush types 1 to 5, the four directions, straight moves, flips, symmetry, Shift. Strokes with stepping on are unchanged.
 2. **The cloner brush copies the metadata and the colour profile of a huge image with each dab**, through `FreeImage_Copy()`. With a profile of 4 MB that is about 4 ms per dab.
+3. **The same lateness, not changed:** the bulge and pinch brushes, at any stepping (their step is fixed at 2 px, one dab per move), and the alpha mask brush with stepping at NONE (1 px, one dab per move). Both confirmed by a run.
 
 ## The regular path: images up to 536 MP
 
