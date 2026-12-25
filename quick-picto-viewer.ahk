@@ -105633,6 +105633,7 @@ UpdateUIautoCropParams() {
     If (AnyWindowOpen!=17)
        Return
 
+    Gui, SettingsGUIA: Default
     GuiControlGet, usrAutoCropDeviationSnap
     GuiControlGet, usrAutoCropDeviationPixels
     GuiControlGet, AutoCropAdaptiveMode
@@ -112329,12 +112330,16 @@ CoreGUItoolbar(scopul:=0, whichList:=0) {
 }
 
 GuiNativeSlidersResponder(hwnd, m_event, info) {
+   Static lastHwnd := 0
    ; a slider's A_GuiEvent is Chr(48 + code): qpvSliderControl() sends 9 for a click, 10 for a double-click
    code := Asc(m_event) - 48
-   If (code=9)
-      GuiSlidersResponder(hwnd, "Normal", info)
-   Else If (code=10)
-      GuiSlidersResponder(hwnd, "DoubleClick", info)
+   If (code!=9 && code!=10)
+      Return
+
+   ; not a double-click if another slider was clicked in between
+   m_event := (code=10 && hwnd=lastHwnd) ? "DoubleClick" : "Normal"
+   lastHwnd := hwnd
+   GuiSlidersResponder(hwnd, m_event, info)
 }
 
 GuiSlidersResponder(a, m_event, keyu) {
@@ -112570,8 +112575,12 @@ GuiSlidersResponder(a, m_event, keyu) {
          p := GuiUpdateSliders(whichSlider, 0, 1)
          Sleep, -1
          ; fnOutputDebug(A_ThisFunc " == D // slider updated")
+         ; the refresh of these panels can skip the preview
+         isTap := (tapPass=1 && guiu="SettingsGUIA" && determineLClickState()!=1 && !isVarEqualTo(AnyWindowOpen, 30, 65, 68, 70)) ? 1 : 0
          If (guiu="ClrPick")
             %funcu%()
+         Else If (isTap=1)
+            skipped := 0   ; the panel's refresh draws the preview
          Else If (AnyWindowOpen=10 || AnyWindowOpen=74)
             livePreviewColorsAdjustVP()
          Else If (imgEditPanelOpened=1)
@@ -112609,7 +112618,12 @@ GuiSlidersResponder(a, m_event, keyu) {
    If (isActive=1)
       showBrushOutlineNear(givenVar, hNear)
 
-   %funcu%()
+   ; AutoHotkey drops the clicks on a slider until its g-label ends
+   If (guiu="SettingsGUIA")
+      SetTimer, % funcu, -1
+   Else
+      %funcu%()
+
    If InStr(uiSlidersArray[hwnd], "@")
    {
       thisuv := uiSlidersArray[hwnd] ; StrReplace(whichSlider, "@")
@@ -112743,11 +112757,14 @@ GuiUpdateSliders(whichSlider, isHwnd:=0, fromResponder:=0) {
    minV := uiSlidersArray[whichSlider, 2]
    maxV := uiSlidersArray[whichSlider, 3]
    rangeu := maxV - minV
+   occ := A_IsCritical
+   Critical, on   ; otherwise a newer value can be drawn over by this one
    varValue := %givenVar%
    perc := (varValue - minV) / rangeu
    hwnd := (isHwnd=1) ? whichSlider : uiSlidersArray[whichSlider, 1]
    isActive := uiSlidersArray[whichSlider, 10]
    GuiUpdateNativeSlider(whichSlider, givenVar, hwnd, varValue, perc, isActive, fromResponder)
+   Critical, % occ
    If (updateSibling=1)
       GuiUpdateSliders(givenVar)
    If (AnyWindowOpen=64 && panelWinCollapsed=1)
@@ -112873,9 +112890,9 @@ GuiUpdateSliderCtrlHiddenLabel(hwnd, whichSlider) {
    lastInvoked := A_TickCount
    guiu := uiSlidersArray[whichSlider, 11]
    GuiControl, %guiu%:, customLblSliders%whichSlider%, % msgu
+   SetControlDelay, -1
    ControlSetText, , % msgu, ahk_id %hwnd%
    prevu := thisu
-   Sleep, 1
 }
 
 GuiUpdateFocusedSliders(modus:=0) {
