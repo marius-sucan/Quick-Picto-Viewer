@@ -650,6 +650,8 @@ g) Windows, AHK GUIs, Menus, Toolbar
       hSliderWidget, SoloSliderWidgetGUIA
       It is used as a popup for some tools found in the
       toolbar.
+      The buttons at its ends change the value by one unit;
+      held down, they repeat: repeatSoloSliderStep().
 
    7. CreateCollapsedPanelWidget() - collapsed panel widget
       hCollapseWidget, collapseWidgetGUIA

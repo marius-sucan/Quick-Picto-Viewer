@@ -108230,6 +108230,9 @@ WM_LBUTTONdown(wP, lP, msg, hwnd) {
     If (!isVarEqualTo(thisWin, hSliderWidget, hQPVtoolbar, PVhwnd) && soloSliderWinVisible=1)
        destroySoloSliderWidget()
 
+    If (soloSliderWinVisible=1)
+       pressSoloSliderBtn(hwnd)
+
     If (ShowAdvToolbar=1)
     {
        MouseGetPos, ,, OutputVarWin, OutputVarControl, 2
@@ -108289,7 +108292,7 @@ adjustWheelNumbersEditFields(wParam, lParam, msg) {
    If (A_Gui="SoloSliderWidgetGUIA" && soloSliderWinVisible=1)
    {
       guiu := A_Gui
-      OutputVname := A_GuiControl
+      OutputVname := "customSliders" uiSlidersArray["soloSlider"]
    } Else
    {
       guiu := (AnyWindowOpen=64 && ClrPick_IsActive()) ? "ClrPick" : "SettingsGUIA"
@@ -110310,6 +110313,9 @@ OnLButtonDblClk(wParam, lParam, msg, hwnd) {
     If (AnyWindowOpen=64 && panelWinCollapsed=1 && pressBrushWidget(hwnd))
        Return 0
 
+    If (soloSliderWinVisible=1)
+       pressSoloSliderBtn(hwnd)
+
     WinGetClass, WinClass, ahk_id %hwnd%
     ; ToolTip, % WinClass , , , 2
     If (WinClass="Static")
@@ -110518,7 +110524,7 @@ updateUIbrushSoloSlidersTool(ctrlu:=0,m:=0) {
 
    ; MouseMoveResponder()
    If (soloSliderWinVisible=1)
-      GuiControlGet, OutputVar, SoloSliderWidgetGUIA: FocusV 
+      OutputVar := uiSlidersArray["soloSlider"]
 
    If (m="given")
       OutputVar := ctrlu 
@@ -110648,11 +110654,19 @@ CreateSoloSliderWidgetWin(btnHwnd, givenVar, minu, maxu, varDefault, uiLabel, fu
        setDarkWinAttribs(hSliderWidget)
     }
 
+    If (PrefsLargeFonts=1)
+       Gui, Font, s%LargeUIfontValue%
+
     ; WinSet, Transparent, 215, ahk_id %hSliderWidget%
-    h := (PrefsLargeFonts=1) ? 28 : 18
+    h := (PrefsLargeFonts=1) ? 28 : 19
     soloSliderWinVisible := 1
-    r := GuiAddSlider(givenVar, minu, maxu, varDefault, uiLabel, func2exec, fillMode, "x1 y1 w" w " h" h, 0, 1, "SoloSliderWidgetGUIA")
-    ControlFocus, ahk_id %r%
+    hMinus := GuiAddButton("x1 y1 w" h " h" h " gBtnSoloSliderStep", "−", "Decrease", 0, "SoloSliderWidgetGUIA")
+    r := GuiAddSlider(givenVar, minu, maxu, varDefault, uiLabel, func2exec, fillMode, "x+1 yp w" w " h" h, 0, 1, "SoloSliderWidgetGUIA")
+    hPlus := GuiAddButton("x+1 yp w" h " h" h " gBtnSoloSliderStep", "+", "Increase", 0, "SoloSliderWidgetGUIA")
+    uiSlidersArray["soloSlider"] := givenVar
+    uiSlidersArray["minusBtn"] := hMinus
+    uiSlidersArray["plusBtn"] := hPlus
+    GuiControl, SoloSliderWidgetGUIA: Focus, customSliders%givenVar%
     Gui, SoloSliderWidgetGUIA: Show, Hide Autosize %coords%, QPV slider
     If (coords)
     {
@@ -110663,8 +110677,68 @@ CreateSoloSliderWidgetWin(btnHwnd, givenVar, minu, maxu, varDefault, uiLabel, fu
     Gui, SoloSliderWidgetGUIA: Show, Autosize %coords%, QPV slider
     GuiUpdateSliders(givenVar)
     disableWindowPenServices(r)
+    disableWindowPenServices(hMinus)
+    disableWindowPenServices(hPlus)
     disableWindowPenServices(hSliderWidget)
     SetTimer, mouseTurnOFFtooltip, -150
+}
+
+pressSoloSliderBtn(hwnd) {
+   If !isVarEqualTo(hwnd, uiSlidersArray["minusBtn"], uiSlidersArray["plusBtn"])
+      Return
+
+   uiSlidersArray["keyCtrl"] := 0
+   uiSlidersArray["pressCtrl"] := hwnd
+   uiSlidersArray["pressTime"] := A_TickCount
+   stepSoloSlider(hwnd)
+   SetTimer, repeatSoloSliderStep, -500
+}
+
+BtnSoloSliderStep(hwnd) {
+   ; a mouse click was already handled by pressSoloSliderBtn()
+   If (uiSlidersArray["pressCtrl"]!=hwnd || uiSlidersArray["keyCtrl"]=hwnd)
+      stepSoloSlider(hwnd)
+   Else If (determineLClickState()!=1)
+      GuiControl, SoloSliderWidgetGUIA: Focus, % "customSliders" uiSlidersArray["soloSlider"]
+}
+
+stepSoloSlider(hwnd) {
+   whichSlider := uiSlidersArray["soloSlider"]
+   keyu := (hwnd=uiSlidersArray["plusBtn"]) ? "plus" : "minus"
+   GuiSlidersClicksQueue([uiSlidersArray[whichSlider, 1], "uiLabel", keyu, 0, "SoloSliderWidgetGUIA"])
+}
+
+repeatSoloSliderStep() {
+   Critical, off
+   hwnd := uiSlidersArray["pressCtrl"]
+   If (soloSliderWinVisible!=1 || !isVarEqualTo(hwnd, uiSlidersArray["minusBtn"], uiSlidersArray["plusBtn"]))
+      Return
+
+   pressTime := uiSlidersArray["pressTime"]
+   If (determineLClickState()!=1)
+   {
+      Sleep, 1   ; let in the click's g-label
+      If (pressTime=uiSlidersArray["pressTime"])
+      {
+         uiSlidersArray["pressCtrl"] := 0
+         If !uiSlidersArray["keyCtrl"]   ; no key was pressed since
+            GuiControl, SoloSliderWidgetGUIA: Focus, % "customSliders" uiSlidersArray["soloSlider"]
+      }
+      Return
+   }
+
+   whichSlider := uiSlidersArray["soloSlider"]
+   givenVar := SubStr(whichSlider, 2)
+   limitu := uiSlidersArray[whichSlider, (hwnd=uiSlidersArray["plusBtn"]) ? 3 : 2]
+   SendMessage, 0xF2, 0, 0,, ahk_id %hwnd%   ; BM_GETSTATE
+   If ((ErrorLevel & 0x4) && %givenVar%!=limitu)   ; BST_PUSHED
+   {
+      stepSoloSlider(hwnd)
+      GuiSlidersClicksHandler()
+   }
+
+   If (pressTime=uiSlidersArray["pressTime"])
+      SetTimer, repeatSoloSliderStep, % (A_TickCount - pressTime>3000) ? -50 : -100
 }
 
 InvokeSelectAreaAlignMenu(givenCoords:=0) {
@@ -112328,10 +112402,13 @@ GuiSlidersResponder(a, m_event, keyu, clickMsgPos:=0) {
       Sleep, -1
    }
 
-   GuiControl, %guiu%:Focus , % "customSliders" whichSlider
+   ; a held button must keep the focus, otherwise it is released
+   isBtnStep := isVarEqualTo(keyu, "plus", "minus")
+   If !isBtnStep
+      GuiControl, %guiu%:Focus , % "customSliders" whichSlider
    ; ToolTip, % guiu "|" whichSlider , , , 2
    prevu := uiSlidersArray["focused"]
-   newu := "customSliders" whichSlider
+   newu := isBtnStep ? prevu : "customSliders" whichSlider
    updatePrevu := (InStr(prevu, "customSliders") && prevu!=newu) ? 1 : 0
    uiSlidersArray["focused"] := newu
    isActive := uiSlidersArray[whichSlider, 10]
@@ -112379,6 +112456,10 @@ GuiSlidersResponder(a, m_event, keyu, clickMsgPos:=0) {
          %givenVar% := minV
       Else If (keyu="BackSpace" || keyu="Delete")
          %givenVar% := defVal
+      Else If (keyu="plus")
+         %givenVar% := clampInRange(%givenVar% + 1, minV, maxV)
+      Else If (keyu="minus")
+         %givenVar% := clampInRange(%givenVar% - 1, minV, maxV)
       Else 
          isGivenKey := 1
 
