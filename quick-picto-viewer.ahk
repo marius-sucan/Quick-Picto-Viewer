@@ -85066,7 +85066,7 @@ ActPaintBrushNow() {
    penInContact := 0
    whileLoopExec := 1
    isBrushStrokeNow(1)
-   dabsDelay := (BrushToolStepping=0) ? 5 : 15
+   dabsDelay := (BrushToolStepping=0) ? 5 : 16
    ; NONE lays one dab per step, the smudge drags the paint once per step, random positions leave the pointer's way
    followsWay := (BrushToolStepping>0 && BrushToolType<6 && BrushToolRandomPosX<1 && BrushToolRandomPosY<1) ? 1 : 0
    While, (determineLClickState()=1 || A_Index<2)
