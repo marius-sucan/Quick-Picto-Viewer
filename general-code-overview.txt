@@ -964,6 +964,12 @@ i) Image live editing
    only a subsection of the image is recorded, when possible, and it can
    be at a colour depth of 24 or 32 bits.
 
+   For such images, the brush tool records tiles of 128 x 128 pixels, as
+   the stroke reaches them, through saveBrushUndoTiles(). The previous undo
+   level is dropped only by the first dab. undoRedoHugeImagesAct() swaps
+   the recorded pixels with those of the image, be they one rectangle
+   or many tiles; the same swap is also the redo.
+
    Many of the image editing tools rely on C++ functions invoked via
    DLL calls from "qpvmain.dll" written by me.
 

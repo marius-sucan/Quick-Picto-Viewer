@@ -49,7 +49,7 @@ Where a time comes from is always said: **Wine** = the application or the DLL un
 | 3 | C1: copy less when a stroke ends (normal images) | half the pause between strokes on large images | script | identical |
 | 4 | D1: faster paint rows | large solid and soft brushes | DLL | identical |
 | 5 | D2 + D3: tables and original pixels once | effects brush; small brushes with Hard light and most of the blend modes after it | DLL | identical |
-| 6 | C2: undo by touched tiles (huge images) | no whole-image copy at the start of a stroke | DLL + script | identical |
+| 6 | ✅ C2: undo by touched tiles (huge images) | no whole-image copy at the start of a stroke | script | identical |
 
 **This order rests on what a push and a clear cost, and I only know that under Wine,** where they take 60 of the 83 ms. It holds if sections A and B of the timing script (section 7) show whole-layer pushes and clears of several ms on your machine. If they take about 1 ms, the loop's clock is already the limit today: B1, C1 and D1 come first and A1 last. Please run the script before choosing.
 
@@ -206,7 +206,7 @@ The loop does not read the pointer during these, so a quick second stroke can lo
 
 **C1b. Undo levels that hold only the stroke's rectangle.** *Script, larger.* This removes the other half and most of the memory: a stroke over a tenth of a 100 MP image would keep 40 MB, not 403. `recordUndoLevelNow()` (:17398) already stores an offset with each level, but nothing reads it back: undo restores the whole bitmap (:17690-17703). Undo and redo would have to apply rectangles, for every tool that records levels. I would treat it as a project of its own.
 
-**C2. Huge images: save tiles as the stroke reaches them.** *DLL and script.* The DLL already divides the image into 128x128 tiles for the opacity map. Saving a tile's pixels the first time a dab enters it would replace the whole copy. «Undo» puts the tiles back. The cost then follows the stroke, not the image. By proportion, a click on a 1,000 MP image costs about half a second today.
+✅ **C2. Huge images: save tiles as the stroke reaches them.** *Script; no change in the DLL was needed, see `brush-undo-2026-12-25.md`.* The DLL already divides the image into 128x128 tiles for the opacity map. Saving a tile's pixels the first time a dab enters it would replace the whole copy. «Undo» puts the tiles back. The cost then follows the stroke, not the image. By proportion, a click on a 1,000 MP image costs about half a second today.
 
 ### D. The DLL
 

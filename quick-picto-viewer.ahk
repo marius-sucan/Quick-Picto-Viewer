@@ -21372,6 +21372,14 @@ recordUndoLevelHugeImagesNow(imgSelPx, imgSelPy, imgSelW, imgSelH, invertArea:=0
       Return
    }
 
+   If (lastu[2]="brush-tiles")
+   {
+      ; hFIFimgA is left alone: the next tool that needs a copy of that size refills it
+      For i, tile in lastu[11]
+         FreeImage_UnLoad(tile[1])
+      lastu := []
+   }
+
    If (imgSelPx="kill" || preventImgEditUndoLevels=1)
    {
       FreeImage_UnLoad(hFIFimgA)
@@ -21386,7 +21394,7 @@ recordUndoLevelHugeImagesNow(imgSelPx, imgSelPy, imgSelW, imgSelH, invertArea:=0
    recordSelUndoLevelNow()
    bpp := FreeImage_GetBPP(viewportQPVimage.imgHandle)
    isFIM := (viewportQPVimage.LoadedWith="FIM" && isVarEqualTo(bpp, 24, 32)) ? 1 : 0
-   copiesPixels := (imgSelPx!="entire-vp" && (invertArea=1 || isNumber(imgSelPx))) ? 1 : 0
+   copiesPixels := (imgSelPx!="entire-vp" && (invertArea=1 || isNumber(imgSelPx) || imgSelPx="brush-tiles")) ? 1 : 0
    If (hFIFimgA && !(isFIM && copiesPixels))
       recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
 
@@ -21403,6 +21411,13 @@ recordUndoLevelHugeImagesNow(imgSelPx, imgSelPy, imgSelW, imgSelH, invertArea:=0
    }
 
    FreeImage_GetImageDimensions(viewportQPVimage.imgHandle, imgW, imgH)
+   If (imgSelPx="brush-tiles")
+   {
+      ; saveBrushUndoTiles() fills the two lists: the copied areas and the tiles they cover
+      lastu := [0, "brush-tiles", 0, 0, imgW, imgH, EllipseSelectMode, VPselRotation, innerSelectionCavityX, innerSelectionCavityY, [], []]
+      Return 1
+   }
+
    If (imgSelPx="entire-vp")
    {
       ; the image itself becomes the level; with no copy made, the test is on the current memory load
@@ -21508,6 +21523,89 @@ refillUndoLevelHugeImages(hFIFimgA, x1, y1, x2, y2) {
    Return r
 }
 
+saveBrushUndoTiles(x1, y1, x2, y2) {
+; fills the "brush-tiles" undo level: copies the tiles of 128 x 128 pixels under the given box the stroke has not reached yet
+; the coordinates are top-down; to be called before anything is painted in the box
+   Static uncheckedPx := 0
+   obju := recordUndoLevelHugeImagesNow("get-bmp", 0, 0, 0)
+   If (obju[2]!="brush-tiles")
+      Return
+
+   imgW := obju[5]
+   imgH := obju[6]
+   colA := Floor(clampInRange(x1, 0, imgW - 1))//128
+   colB := Floor(clampInRange(x2, 0, imgW - 1))//128
+   row := Floor(clampInRange(y1, 0, imgH - 1))//128
+   rowB := Floor(clampInRange(y2, 0, imgH - 1))//128
+   savedAreas := obju[11]
+   savedTiles := obju[12]
+   newAreas := []
+   While (row<=rowB)
+   {
+      col := colA
+      While (col<=colB)
+      {
+         startCol := col
+         While (col<=colB && !savedTiles[row, col])
+         {
+            savedTiles[row, col] := 1
+            col++
+         }
+
+         If (col=startCol)
+         {
+            col++
+            Continue
+         }
+
+         ; adjacent tiles are copied together
+         lastIndex := newAreas.Count()
+         lastArea := newAreas[lastIndex]
+         If (lastArea[1]=startCol && lastArea[3]=col && lastArea[4]=row)
+            lastArea[4] := row + 1
+         Else
+            newAreas.Push([startCol, row, col, row + 1])
+      }
+      row++
+   }
+
+   If !newAreas.Count()
+      Return
+
+   ; a bare header over the image: when cropped, the image itself would pass its metadata and colour profile on to every copy
+   hFIFimgX := viewportQPVimage.imgHandle
+   bpp := FreeImage_GetBPP(hFIFimgX)
+   hFIFbare := FreeImage_AllocateHeaderForBits(FreeImage_GetBits(hFIFimgX), FreeImage_GetStride(hFIFimgX), 1, imgW, imgH, bpp)   ; FIT_BITMAP
+   For i, area in newAreas
+   {
+      x := area[1]*128
+      y := area[2]*128
+      w := Min(area[3]*128, imgW) - x
+      h := Min(area[4]*128, imgH) - y
+      uncheckedPx += w*h
+      hFIFtile := FreeImage_Crop(hFIFbare, x, y, w, h)
+      If !hFIFtile
+         Break
+
+      savedAreas.Push([hFIFtile, x, imgH - y - h, w, h])
+   }
+
+   FreeImage_UnLoad(hFIFbare)
+   isMemoryLow := 0
+   If (uncheckedPx>16777216)
+   {
+      ; memoryUsageWarning() is too slow to be called for each dab
+      uncheckedPx := 0
+      isMemoryLow := memoryUsageWarning(1, 1, bpp, 2, 0, 0)
+   }
+
+   If (!hFIFtile || isMemoryLow=1)
+   {
+      addJournalEntry("WARNING: Undo level not recorded for the brush stroke. " (hFIFtile ? "Memory usage too high." : "Failed to copy a part of the image."))
+      recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
+   }
+}
+
 undoRedoHugeImagesAct() {
    If (preventImgEditUndoLevels=1)
    {
@@ -21534,13 +21632,22 @@ undoRedoHugeImagesAct() {
       FreeImage_GetImageDimensions(viewportQPVimage.imgHandle, imgW, imgH)
       defineRelativeSelCoords(imgW, imgH)
       HugeImagesFlipHVinvert(obju[2])
-   } Else If ((obju[2]="img-crop" || obju[2]="invertArea") && obju[1])
+   } Else If ((obju[2]="img-crop" || obju[2]="invertArea") && obju[1] || obju[2]="brush-tiles" && obju[11].Count())
    {
       inv := (obju[2]="invertArea") ? 1 : 0
-      hFIFimgA := obju[1]
       hFIFimgX := viewportQPVimage.imgHandle
+      FreeImage_GetImageDimensions(hFIFimgX, imgW, imgH)
+      ; each saved area: its bitmap, left, bottom, width and height
+      savedAreas := []
+      If (obju[2]="brush-tiles")
+         savedAreas := obju[11]
+      Else If (inv=1)
+         savedAreas[1] := [obju[1], 0, 0, imgW, imgH]
+      Else
+         savedAreas[1] := [obju[1], obju[3], obju[4], obju[5], obju[6]]
+
       bpp := FreeImage_GetBPP(hFIFimgX)
-      Abpp := FreeImage_GetBPP(hFIFimgA)
+      Abpp := FreeImage_GetBPP(savedAreas[1, 1])
       If (bpp!=Abpp)
       {
          addJournalEntry("Error: undo level has a different colour depth than the viewport bitmap: " Abpp " // " bpp)
@@ -21549,18 +21656,22 @@ undoRedoHugeImagesAct() {
          Return
       }
 
-      FreeImage_GetImageDimensions(hFIFimgX, imgW, imgH)
-      FreeImage_GetImageDimensions(hFIFimgA, mW, mH)
-      X1 := (inv=1) ? 0    : obju[3],         Y1 := (inv=1) ? 0    : obju[4]
-      X2 := (inv=1) ? imgW : X1 + obju[5],    Y2 := (inv=1) ? imgH : Y1 + obju[6]
       ; UndoAiderSwapPixelRegions() refuses a rectangle past the image but cannot see the saved copy's height
-      If (X1<0 || Y1<0 || X2>imgW || Y2>imgH || mW!=(X2 - X1) || mH!=(Y2 - Y1))
+      For i, area in savedAreas
       {
-         addJournalEntry("Error: undo level " X1 "," Y1 " - " X2 "," Y2 " [" mW "x" mH "] does not fit the viewport bitmap: " imgW "x" imgH)
-         recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
-         msgBeepTimer("WARNING: The recorded undo level does not fit the image in the viewport.`nUnable to undo.")
-         ResetImgLoadStatus()
-         Return
+         X1 := area[2]
+         Y1 := area[3]
+         X2 := X1 + area[4]
+         Y2 := Y1 + area[5]
+         FreeImage_GetImageDimensions(area[1], mW, mH)
+         If (X1<0 || Y1<0 || X2>imgW || Y2>imgH || mW!=area[4] || mH!=area[5])
+         {
+            addJournalEntry("Error: undo level " X1 "," Y1 " - " X2 "," Y2 " [" mW "x" mH "] does not fit the viewport bitmap: " imgW "x" imgH)
+            recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
+            msgBeepTimer("WARNING: The recorded undo level does not fit the image in the viewport.`nUnable to undo.")
+            ResetImgLoadStatus()
+            Return
+         }
       }
 
       EllipseSelectMode := obju[7],      VPselRotation := obju[8]
@@ -21576,13 +21687,18 @@ undoRedoHugeImagesAct() {
       }
 
       pBitsAll := FreeImage_GetBits(hFIFimgX)
-      pBitsMini := FreeImage_GetBits(hFIFimgA)
       Stride := FreeImage_GetStride(hFIFimgX)
-      mStride := FreeImage_GetStride(hFIFimgA)
       showTOOLtip("Performing the undo action")
       startZeit := A_TickCount
-      ; the two strides are INT64 on the other side; "int" pushes only 4 bytes on x86
-      r := DllCall("qpvmain.dll\UndoAiderSwapPixelRegions", "UPtr", pBitsAll, "Int", imgW, "Int", imgH, "Int64", Stride, "UPtr", pBitsMini, "Int64", mStride, "int", bpp, "int", X1, "int", Y1, "int", X2, "int", Y2)
+      For i, area in savedAreas
+      {
+         pBitsMini := FreeImage_GetBits(area[1])
+         mStride := FreeImage_GetStride(area[1])
+         ; the two strides are INT64 on the other side; "int" pushes only 4 bytes on x86
+         r := DllCall("qpvmain.dll\UndoAiderSwapPixelRegions", "UPtr", pBitsAll, "Int", imgW, "Int", imgH, "Int64", Stride, "UPtr", pBitsMini, "Int64", mStride, "int", bpp, "int", area[2], "int", area[3], "int", area[2] + area[4], "int", area[3] + area[5])
+         If !r
+            Break
+      }
       ; ToolTip, % A_TickCount - startZeit , , , 2
       If !r
       {
@@ -84955,18 +85071,11 @@ ActPaintBrushNow() {
    thisOpacity := (BrushToolType=6) ? 255 : (thisUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity
    useSelArea := (editingSelectionNow=1 && BrushToolOutsideSelection>1) ? 1 : 0
    If (isLarge=1 || useSelArea=1)
-   {
       defineRelativeSelCoords(imgW, imgH)
-      objuSel := InitHugeImgSelPath(0, imgW, imgH)
-      ; only «Paint inside selection» keeps the strokes within the selection's box
-      If (isLarge=1 && useSelArea=1 && BrushToolOutsideSelection=2)
-         recordUndoLevelHugeImagesNow(objuSel.bX1, objuSel.bY1, objuSel.bImgSelW, objuSel.bImgSelH)
-      Else If (isLarge=1)
-         recordUndoLevelHugeImagesNow(0, 0, imgW, imgH)
-   }
 
    If (useSelArea=1)
    {
+      objuSel := InitHugeImgSelPath(0, imgW, imgH)
       thisInvert := (BrushToolOutsideSelection=3) ? 1 : 0
       showTOOLtip("Preparing selection area...")
       QPV_PrepareHugeImgSelectionArea(objuSel.x1, objuSel.y1, objuSel.x2 - 1, objuSel.y2 - 1, objuSel.imgSelW, objuSel.imgSelH, EllipseSelectMode, VPselRotation, 0, thisInvert, "a", "a", 1)
@@ -85020,6 +85129,7 @@ ActPaintBrushNow() {
    If (isLarge=0 && undoLevelsRecorded<2 && preventImgEditUndoLevels!=1)
       recordUndoLevelNow("init", 0)
 
+   isUndoOpened := 0
    dryZeit := A_TickCount
    dryRateZeit := (BrushToolOverDraw=1) ? 50 + BrushToolDryingRate//4 : 10 + BrushToolDryingRate
    thisDryRate := clampInRange(BrushToolDryingRate/4, 0.5, 20)
@@ -85313,8 +85423,7 @@ ActPaintBrushNow() {
          setHugeImageActionsCount(viewportQPVimage.actions + 1)
       }
       dummyTimerDelayiedImageDisplay(500)
-   } Else If (isLarge=1)
-      recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
+   }
 
    whileLoopExec := 0
    DllCall("qpvmain.dll\discardFilledPolygonCache", "int", 0)
@@ -85411,6 +85520,15 @@ DrawPaintBrushNowStep:
       }
    }
 
+   ; how far around cur_tk the pixels are used; for a huge image, the whole box PaintBrushLarge() may paint in
+   padX1 := padX2 := padY1 := padY2 := (isLarge=1) ? Max(cur_brushSize, texW, texH)//2 + Abs(thisBulgePinchFactor) + 2 : dllRad
+   If (BrushToolType=6)
+   {
+      ; the smudge drags the pixels from where its previous dab lay, cur_off behind the stamp
+      padX1 += Max(0, cur_offX), padX2 += Max(0, -cur_offX)
+      padY1 += Max(0, cur_offY), padY2 += Max(0, -cur_offY)
+   }
+
    overDraw := (BrushToolBlendMode=25) ? 1 : BrushToolOverDraw
    If (isLarge=1)
    {
@@ -85422,6 +85540,15 @@ DrawPaintBrushNowStep:
       dll_angle := thisToolAngle
       lockX := lockY := lockW := lockH := 0
       okBits := 1
+
+      ; the undo level is opened by the first dab: a click outside the image leaves the previous one in place
+      If !isUndoOpened
+      {
+         isUndoOpened := 1
+         recordUndoLevelHugeImagesNow("brush-tiles", 0, 0, 0)
+      }
+
+      saveBrushUndoTiles(cur_tkX - padX1, cur_tkY - padY1, cur_tkX + padX2, cur_tkY + padY2)
    } Else
    {
       ; GDI+ bitmaps are top-down and the DLL expects bottom-up rows - flip Y;
@@ -85430,13 +85557,6 @@ DrawPaintBrushNowStep:
       dll_tkY := imgH - 1 - cur_tkY
       dll_offY := -cur_offY
       dll_angle := -thisToolAngle
-      padX1 := padX2 := padY1 := padY2 := dllRad
-      If (BrushToolType=6)
-      {
-         ; the smudge reads the pixels where its previous dab lay, cur_off behind the stamp
-         padX1 += Max(0, cur_offX), padX2 += Max(0, -cur_offX)
-         padY1 += Max(0, cur_offY), padY2 += Max(0, -cur_offY)
-      }
       lockX := Round(Max(0, Floor(cur_tkX - padX1)))
       lockY := Round(Max(0, Floor(cur_tkY - padY1)))
       lockW := Round(Min(imgW - lockX, Ceil(padX1 + padX2)))

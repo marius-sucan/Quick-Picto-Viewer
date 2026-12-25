@@ -1,13 +1,11 @@
 # Undo for brush strokes on huge images
 
-About option C2 of `reports/brush-speed-2026-12-24.md`. Nothing in the application has changed. Lines are those of commit 5058a32.
+About option C2 of `reports/brush-speed-2026-12-24.md`. **✅ TILES, the first section below, is applied.** The other ways stay here for comparison. Lines are those of commit 5058a32.
 
 **Files, in `reports/brush-undo-2026-12-25/`**
 
-- `undo-bench.ahk`: times today's way, A, B, TILES and VIEW on your machine, on an image of 400 MP. It writes `undo-bench-results-400mp.txt`; `undo-bench-results.txt` holds the earlier run at 552 MP.
-- `option-tiles.patch`: the whole code change of TILES. It needs no build of `qpvmain.dll`. Run it with AutoHotkey 1.1, 64-bit. It takes about a minute and writes `undo-bench-results.txt` beside itself. It uses the DLLs you already have, and paints only on an image made in memory.
-- `option-view.patch`: the whole code change of VIEW. It needs no build of `qpvmain.dll`.
-- `option-a.patch`, `option-b.patch`: the same for options A and B. Each needs a new build of `qpvmain.dll`.
+- `undo-bench.ahk`: times today's way, A, B, TILES and VIEW on your machine, on an image of 400 MP. It writes `undo-bench-results-400mp.txt`; `undo-bench-results.txt` holds the earlier run at 552 MP. Run it with AutoHotkey 1.1, 64-bit; it took two and a half minutes here. It uses the DLLs you already have, and paints only on an image made in memory.
+- `option-view.patch`, `option-a.patch`, `option-b.patch`: the whole code changes of VIEW, A and B, against commit 5058a32. A and B need a new build of `qpvmain.dll`.
 
 **Words used here**
 
@@ -16,7 +14,7 @@ About option C2 of `reports/brush-speed-2026-12-24.md`. Nothing in the applicati
 - **Box**: the smallest rectangle of tiles that holds everything the stroke painted.
 - **Recorder**: `recordUndoLevelHugeImagesNow()` (:21362), which every tool for huge images uses to make its level.
 
-## TILES: keep the painted tiles, and let undo swap them back
+## ✅ TILES: keep the painted tiles, and let undo swap them back
 
 A and B lose their time after the stroke, when they turn the tiles into one rectangle. Undo does not need a rectangle: `UndoAiderSwapPixelRegions()` swaps any part of the image, so it can be called once for each saved part.
 
@@ -50,29 +48,38 @@ Image of 400 MP, 32-bit (1,526 MB), brush of 300 px, `undo-bench.ahk` under Wine
 | one undo | about 265 ms | 45 to 145 ms |
 | one step of a 3960 px brush | 109 ms | 124 ms |
 
-### The code: script +118 / -6 lines, no change in the DLL
+### ✅ The code: in `quick-picto-viewer.ahk`, no change in the DLL
 
-1. `ActPaintBrushNow()`: the two calls of the recorder at the start of the stroke become `recordUndoLevelHugeImagesNow("brush-tiles", 0, 0, 0)`, which only opens an empty level.
-2. `DrawPaintBrushNowStep`, huge images only: before `PaintBrushLarge()`, one call of the new `saveBrushUndoTiles()` with the dab's box. The box is half the brush, or half the texture, plus the pinch and bulge factor, plus the smudge's move: the same box as in `brushSetupClone()`, and a margin of 3 px.
-3. `saveBrushUndoTiles()`: finds the tiles not saved yet, joins neighbours and copies each group with `FreeImage_Crop()`.
-4. `undoRedoHugeImagesAct()`: one more branch, which calls the new `swapBrushUndoTiles()`.
-5. `recordUndoLevelHugeImagesNow()`: frees the tiles when the level is replaced. The large block of another tool is kept, so that tool does not have to allocate it again.
+1. `saveBrushUndoTiles()`, new: finds the tiles under a dab that the stroke has not reached yet, joins neighbours and copies each group. It copies through a bare header over the image's pixels. `FreeImage_Copy()` on the image itself clones its metadata and colour profile into every copy: with a profile of 4 MB, 200 tiles took 828 ms that way, and 39 ms now.
+2. `DrawPaintBrushNowStep`, huge images only: the first dab opens the level, and each dab calls `saveBrushUndoTiles()` with its box before `PaintBrushLarge()`. The box is the one of `brushSetupClone()`, with a margin of 2 px. The padding for the smudge brush is shared with the regular path.
+3. `recordUndoLevelHugeImagesNow()`: a new kind of level, "brush-tiles". Its tiles are freed when the next level is recorded. The large block of another tool is kept, so that tool refills it instead of allocating it again.
+4. `undoRedoHugeImagesAct()`: works on a list of saved areas, one for the other tools and many for the brush. All of them are checked before the first one is swapped.
+
+**What else changes.** A click that lays no dab, such as one outside the image, keeps the previous undo level; before, it was lost. A dab that the selection hides entirely still replaces the level, as before.
 
 ### Where it loses
 
 - **Very large brushes.** The copying is spread over the dabs, but in total it takes longer than one copy of the whole image: 528 ms against 239 with the 4000 px brush across two thirds of the image.
-- **The first other tool after opening an image.** Today a brush stroke already leaves a block as large as the image, which a fill or a filter of the whole image then refills in 160 ms. After a TILES stroke, the first such tool allocates it: about 700 ms, once per image.
-- **No memory check.** If the memory runs out during a stroke, the undo level is dropped and a line is written to the journal. Today the check is made before the stroke.
+- **The first other tool after opening an image.** A whole-image copy by the brush used to leave a block that a fill or a filter of the whole image then refilled in 160 ms. Now the first such tool allocates it: about 700 ms, once per image.
+- **Low memory.** `memoryUsageWarning()` is asked each time some 17 million pixels were copied, because it is too slow for each dab. If it refuses, or a copy fails, the stroke goes on, its undo level is dropped and a line is written to the journal.
 
-### What was checked
+### What was checked, in the application under Wine
 
-- 45 checks in the application on 3000 x 2000 images treated as huge, 24 and 32-bit: the eight brush types, the window's edges and beyond, flips, symmetry, random position and size, a turned texture, the selection modes, and strokes between flips, inversions and rotations. Every undo and redo was exact. With the dab's box made too small on purpose, 11 of 14 strokes failed.
-- On the 400 MP image, a stroke of 300 px and one of 3960 px were undone exactly.
+- **288 random strokes**, 24 and 32-bit, one image with rows that need padding bytes: random type, size up to 2800 px, softness, angle, texture, blending mode, symmetry, random position and size, zoom, flips and selection, some right after a level of another tool. Undo, redo and a second undo restored every byte. Two copies of the script, broken on purpose in the size of the box, failed.
+- **45 chosen strokes and sequences**: the eight brush types at the window's edges and beyond, and strokes between flips, inversions and rotations.
+- **16 special cases**: clicks that lay no dab, the first or a later copy failing, the memory guard refusing, undo levels turned off or purged, a stroke between two whole-image levels, an image with a large colour profile.
+- **A 720 MP image opened directly** (24000 x 30000, 2,060 MB): strokes over its whole height, past 2^31 bytes.
+- **At 400 MP**, the painted pixels are the same as with the previous code, by checksum. On the regular path, whose padding code was moved, strokes with the eight types also gave the same picture.
 - Not run: Windows, a pen.
 
 ## What no undo can remove
 
 At 400 MP in the application, a stroke needs about 105 ms more until its first frame is on screen, against about 45 ms for the next ones. Some 20 ms of it clear the info line and 38 ms redraw the overlays, at each start. These are figures from Wine; on Windows they may be quite different.
+
+## Found on the way, not changed
+
+1. **With stepping at NONE, the dabs do not follow the pointer exactly.** `stepu` is 0 then, so the step on the longer axis is 0 and the one on the other axis is blank. A dab gets one coordinate of the previous pointer position and, on some moves, the other one of the current position. The last position of a stroke is never painted. Seen on the unmodified script: the pointer went through (1366, 900), the dab was painted at (1366, 882).
+2. **The cloner brush copies the metadata and the colour profile of a huge image with each dab**, through `FreeImage_Copy()`. With a profile of 4 MB that is about 4 ms per dab.
 
 ## The regular path: images up to 536 MP
 
