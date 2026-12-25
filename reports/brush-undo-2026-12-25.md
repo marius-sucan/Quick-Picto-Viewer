@@ -1,11 +1,12 @@
-# Undo for brush strokes on huge images: options A and B
+# Undo for brush strokes on huge images
 
 About option C2 of `reports/brush-speed-2026-12-24.md`. Nothing in the application has changed. Lines are those of commit 5058a32.
 
 **Files, in `reports/brush-undo-2026-12-25/`**
 
-- `undo-bench.ahk`: times today's way, A and B on your machine. Run it with AutoHotkey 1.1, 64-bit. It takes about a minute and writes `undo-bench-results.txt` beside itself. It uses the DLLs you already have, and paints only on an image made in memory.
-- `option-a.patch`, `option-b.patch`: the whole code change of each option, to read or to try with `git apply`. Each needs a new build of `qpvmain.dll`.
+- `undo-bench.ahk`: times today's way, A, B and VIEW on your machine. Run it with AutoHotkey 1.1, 64-bit. It takes about a minute and writes `undo-bench-results.txt` beside itself. It uses the DLLs you already have, and paints only on an image made in memory.
+- `option-view.patch`: the whole code change of section 0. It needs no build of `qpvmain.dll`.
+- `option-a.patch`, `option-b.patch`: the same for options A and B. Each needs a new build of `qpvmain.dll`.
 
 **Words used here**
 
@@ -13,6 +14,43 @@ About option C2 of `reports/brush-speed-2026-12-24.md`. Nothing in the applicati
 - **Tile**: a square of 128 x 128 pixels of the image.
 - **Box**: the smallest rectangle of tiles that holds everything the stroke painted.
 - **Recorder**: `recordUndoLevelHugeImagesNow()` (:21362), which every tool for huge images uses to make its level.
+
+## 0. VIEW: copy only what the window shows
+
+Marius' idea: when zoomed in, the brush cannot go further than the visible part of the image and its own size.
+
+**What it does.** Before the stroke, the recorder copies the visible part of the image and the brush's reach around it, instead of the whole image. Nothing else changes: same recorder, same undo and redo, nothing to do after the stroke, no change in the DLL.
+
+**The pause before a stroke**, image of 552 MP, window of 1024 x 768, brush of 300 px, under Wine:
+
+| Zoom | Copied, % of the image | First stroke | Next strokes |
+|---|---|---|---|
+| 400% | 0.1 | 128 ms | 0.1 ms |
+| 100% | 0.3 | 128 ms | 0.7 ms |
+| 50% | 0.8 | 133 ms | 2.3 ms |
+| 25% | 2.8 | 159 ms | 7.5 ms |
+| 10% | 15 | 314 ms | 41 ms |
+| whole image shown | 100 | 1,218 ms | 263 ms, as today |
+
+*«First» is the worst case: the stroke before it needed the whole image, and freeing that memory takes most of the time. If no such stroke came before, the first one at 100% takes 3 ms. A larger window copies more.*
+
+### The code: script +76 / -5 lines, all in or beside `ActPaintBrushNow()`
+
+1. `getBrushReachableArea()` turns the window's corners into image coordinates with `MouseCoords2Image()`, as the stroke does for the pointer. It adds the brush's radius, the random position and size, and the mirrored places when the symmetry is on.
+2. The two calls of the recorder at the start of the stroke (:84963-84965) become one, with that area. «Paint inside selection» still limits it to the selection's box.
+3. `widenBrushUndoArea()` is asked before each dab whether the dab stays inside the area. **This is needed, because the limit is not strict:** the pointer can be dragged out of a window that does not fill the screen, and the brush keeps painting there. The level then grows: the recorder takes a wider area from the image as painted so far, and the pixels kept before go back over it.
+4. When the area is more than 30% of the image, the whole image is copied as today. A level of another size needs new memory, which is slower to fill than the one already kept.
+
+### Against A and B
+
+- It is the smallest change, and the only one without a DLL build. The recorder, which the other tools share, is not touched.
+- Strokes on a zoomed-out image keep today's pause; A and B avoid it for short strokes there.
+- With symmetry, the area also holds the mirrored places. If they are far apart, the whole image is copied, as today.
+- The first stroke after zooming back out needs new memory for the whole image, like the first stroke on an image today.
+
+### What was checked
+
+36 strokes in the application itself under Wine, on an image of 3000 x 2000 treated as huge, 24 and 32-bit: all eight brush types, the window's edges, out of the window, flips, symmetry, random position and size, a turned texture, the three selection modes. After undo and after redo, every pixel was right. With step 3 switched off, exactly the strokes that leave the window failed. Not run: Windows, a pen, a second monitor.
 
 ## 1. What happens today
 
@@ -163,18 +201,31 @@ One image of 24000 x 23000 pixels, 32-bit (2,106 MB), brush of 300 px, the strok
 - A click after a large stroke costs B more than the first click, because the memory of the large level is freed then.
 - The script copies on one processor core. In the DLL, A could use several for the rest of the box.
 
+### On Marius' machine (`undo-bench-results.txt`, Windows 10, 38.5 GB free)
+
+| Stroke | Box | Today: pause before | A: pause after | B: pause after |
+|---|---|---|---|---|
+| a click | 0% | 412 | 0 | 0.4 |
+| a short stroke, zoomed in | 0.4% | 156 | 1.3 | 2.9 |
+| across a third of the image | 11% | 154 | 83 | 58 |
+| across two thirds of it | 45% | 155 | 270 | 244 |
+| from corner to corner | 100% | 155 | 368 | 477 |
+| from corner to corner, again | 100% | 155 | 168 | 562 |
+| a click with both symmetries | 84% | 153 | 142 | 487 |
+| a click | 0% | 156 | 0 | 99 |
+
 ## 6. A correction
 
-Before these runs I told you that a stroke over the whole image would cost A 250 to 410 ms. The first such stroke measured well above that, and above today's pause. The advantage of A over B is also smaller than I said for strokes over a third to two thirds of the image.
+Before these runs I told you that a stroke over the whole image would cost A 250 to 410 ms. The first such stroke measured well above that, and above today's pause. The advantage of A over B is also smaller than I said for strokes over a third to two thirds of the image; on Windows, B is the quicker one there.
 
-## 7. How to choose
+## 7. How to choose between A and B
 
-Run the script and read the «end» columns for the strokes you really make on huge images.
+Read the «end» columns for the strokes you really make on huge images.
 
 | If | Then |
 |---|---|
 | you mostly paint zoomed in | both remove the pause; B changes less code and uses less memory |
-| you often paint across half the image or more, or with symmetry | A pauses less than B, and only once its block is filled is it about as quick as today |
+| you often paint across the whole image, or with symmetry far from its axis | A pauses less than B, and only once its block is filled is it about as quick as today |
 | the pause at the end bothers you more than the one at the start | change nothing |
 
 Either can be undone by reverting one commit. Going from B to A later would keep the part of the DLL that finds and saves the tiles.

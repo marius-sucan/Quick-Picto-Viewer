@@ -74,9 +74,11 @@ note("")
 note("TODAY  the whole image is copied before each stroke")
 note("A      one block of memory as large as the image, kept between strokes; only the painted tiles, then the rest of the stroke's box, are copied")
 note("B      the painted tiles are kept apart; after the stroke, the box is copied into new memory and the tiles are put in it")
+note("VIEW   the part of the image visible in the window, and the brush around it, is copied before each stroke")
 note("")
 checkUndo()
 timeStrokes(imgW, imgH)
+timeViews(imgW, imgH)
 FileDelete, % A_ScriptDir "\undo-bench-results.txt"
 FileAppend, % outText, % A_ScriptDir "\undo-bench-results.txt", UTF-8
 ToolTip
@@ -427,6 +429,63 @@ timeStrokes(w, h) {
          line .= Format("|{:9.1f}{:7.1f}{:7.1f}{:7} ", median(q.start), median(q.slowest), median(q.end), Round(q.ram/1048576))
       }
       note(line)
+   }
+   fimUnload(img.dib)
+}
+
+; the whole image against what a window as large as the screen shows of it, at several zoom levels
+timeViews(w, h) {
+   If !useImage(w, h, 32)
+      Return
+
+   ToolTip, Copying the visible area...
+   y := 0
+   While (y<h)
+   {
+      rows := min(256, h - y)
+      DllCall("RtlFillMemory", "UPtr", img.bits + y*img.pitch, "UPtr", rows*img.pitch, "UChar", Mod(y//256*37, 251) + 1)
+      y += 256
+   }
+
+   reach := 180   ; a brush of 300 px and a margin
+   note("")
+   note("VIEW: the pause before a stroke, in a window of " A_ScreenWidth "x" A_ScreenHeight ", brush of 300 px, milliseconds. There is none during or after the stroke.")
+   note("first = the first stroke after one that needed the whole image, whose memory has to be freed; next = the following ones, also after panning, away from the image's edges")
+   note("When more than 30% of the image is visible, the whole image is copied, as today.")
+   note("")
+   note(Format("{:-18}{:16}{:7} |{:9}{:9}{:7}", "zoom", "area copied", "%", "first", "next", "MB"))
+   For i, zoom in [4, 2, 1, 0.5, 0.25, 0.1, 0]
+   {
+      vW := zoom ? min(Round(A_ScreenWidth/zoom) + 2*reach, w) : w
+      vH := zoom ? min(Round(A_ScreenHeight/zoom) + 2*reach, h) : h
+      x := (w - vW)//2
+      y := (h - vH)//2
+      If (vW*vH>w*h*0.3)
+      {
+         vW := w
+         vH := h
+         x := y := 0
+      }
+
+      first := ""
+      next := ""
+      Loop, 3
+      {
+         level := (vW=w && vH=h) ? 0 : fimCopy(img.dib, 0, 0, w, h)
+         t := qpc()
+         fimUnload(level)
+         level := fimCopy(img.dib, x, y, x + vW, y + vH)
+         first .= (qpc() - t) "|"
+         Loop, 3
+         {
+            pan := min(A_Index*20, x)
+            t := qpc()
+            fimPasteArea(level, img.dib, x - pan, y, x - pan + vW, y + vH, 0, 0)
+            next .= (qpc() - t) "|"
+         }
+         fimUnload(level)
+      }
+      note(Format("{:-18}{:16}{:7.1f} |{:9.1f}{:9.1f}{:7}", zoom ? Round(zoom*100) "%" : "whole image shown", vW "x" vH, vW*vH*100/(w*h), median(first), median(next), Round(vW*vH*4/1048576)))
    }
    fimUnload(img.dib)
 }

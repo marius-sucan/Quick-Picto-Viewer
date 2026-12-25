@@ -1,0 +1,105 @@
+diff --git a/quick-picto-viewer.ahk b/quick-picto-viewer.ahk
+--- a/quick-picto-viewer.ahk
++++ b/quick-picto-viewer.ahk
+@@ -84818,6 +84818,68 @@
+       skY := tkY
+ }
+ 
++getBrushReachableArea(imgW, imgH, winW, winH, brushSize, limits) {
++; the visible part of the image, the brush around it and, with the symmetry on, their mirrored places
++   reach := brushSize * (0.5 + BrushToolRandomSize/200)
++   If (BrushToolTexture>1)
++      reach *= 1.5
++   If (BrushToolType<6)
++      reach += brushSize * Max(BrushToolRandomPosX, BrushToolRandomPosY)/100
++
++   reach := Ceil(reach) + 30
++   MouseCoords2Image(0, 0, 0, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, x1, y1, 0, 1, imgW, imgH)
++   MouseCoords2Image(winW, winH, 0, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, x2, y2, 0, 1, imgW, imgH)
++   x1 := Max(x1, 0) - reach
++   y1 := Max(y1, 0) - reach
++   x2 := Min(x2, imgW) + reach
++   y2 := Min(y2, imgH) + reach
++   If isPaintSymmetryModeAllowed()
++   {
++      calcBrushSymmetryCoords(x1, y1, imgW, imgH, aX, aY)
++      calcBrushSymmetryCoords(x2, y2, imgW, imgH, bX, bY)
++      x1 := Min(x1, aX, bX)
++      y1 := Min(y1, aY, bY)
++      x2 := Max(x2, aX, bX)
++      y2 := Max(y2, aY, bY)
++   }
++
++   area := [Max(x1, limits[1]), Max(y1, limits[2]), Min(x2, limits[3]), Min(y2, limits[4])]
++   ; an area of another size needs new memory, which is slower to fill than the kept level: a large area is not worth it
++   isSmall := ((area[3] - area[1])*(area[4] - area[2])<(limits[3] - limits[1])*(limits[4] - limits[2])*0.3) ? 1 : 0
++   Return (isSmall=1 && area[3]>area[1] && area[4]>area[2]) ? area : limits
++}
++
++widenBrushUndoArea(area, limits, imgH, x1, y1, x2, y2) {
++; the pointer can be dragged out of the window: when a dab reaches past the recorded area, the undo level grows to hold it
++   x1 := Max(Floor(x1), limits[1])
++   y1 := Max(Floor(y1), limits[2])
++   x2 := Min(Ceil(x2), limits[3])
++   y2 := Min(Ceil(y2), limits[4])
++   If (x2<=x1 || y2<=y1 || x1>=area[1] && y1>=area[2] && x2<=area[3] && y2<=area[4])
++      Return area
++
++   obju := recordUndoLevelHugeImagesNow("get-bmp", 0, 0, 0)
++   If !obju[1]
++      Return area
++
++   ; the wider level is taken from the image as painted so far; the pixels kept before go back over it
++   moreW := (area[3] - area[1])//2
++   moreH := (area[4] - area[2])//2
++   wider := []
++   wider[1] := (x1<area[1]) ? Max(x1 - moreW, limits[1]) : area[1]
++   wider[2] := (y1<area[2]) ? Max(y1 - moreH, limits[2]) : area[2]
++   wider[3] := (x2>area[3]) ? Min(x2 + moreW, limits[3]) : area[3]
++   wider[4] := (y2>area[4]) ? Min(y2 + moreH, limits[4]) : area[4]
++   hFIFkept := FreeImage_Clone(obju[1])
++   recordUndoLevelHugeImagesNow(wider[1], imgH - wider[4], wider[3] - wider[1], wider[4] - wider[2])
++   obju := recordUndoLevelHugeImagesNow("get-bmp", 0, 0, 0)
++   r := (hFIFkept && obju[1]) ? FreeImage_Paste(obju[1], hFIFkept, area[1] - wider[1], area[2] - wider[2], 256) : 0
++   FreeImage_UnLoad(hFIFkept)
++   If !r
++      recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
++   Return wider
++}
++
+ ActPaintBrushNow() {
+    Critical, on
+    Static prevMX, prevMY
+@@ -84958,11 +85020,16 @@
+    {
+       defineRelativeSelCoords(imgW, imgH)
+       objuSel := InitHugeImgSelPath(0, imgW, imgH)
+-      ; only «Paint inside selection» keeps the strokes within the selection's box
+-      If (isLarge=1 && useSelArea=1 && BrushToolOutsideSelection=2)
+-         recordUndoLevelHugeImagesNow(objuSel.bX1, objuSel.bY1, objuSel.bImgSelW, objuSel.bImgSelH)
+-      Else If (isLarge=1)
+-         recordUndoLevelHugeImagesNow(0, 0, imgW, imgH)
++      If (isLarge=1)
++      {
++         ; only «Paint inside selection» keeps the strokes within the selection's box
++         undoLimits := [0, 0, imgW, imgH]
++         If (useSelArea=1 && BrushToolOutsideSelection=2)
++            undoLimits := [objuSel.bX1, imgH - objuSel.bY1 - objuSel.bImgSelH, objuSel.bX1 + objuSel.bImgSelW, imgH - objuSel.bY1]
++
++         undoArea := getBrushReachableArea(imgW, imgH, mainWidth, mainHeight, o_brushSize, undoLimits)
++         recordUndoLevelHugeImagesNow(undoArea[1], imgH - undoArea[4], undoArea[3] - undoArea[1], undoArea[4] - undoArea[2])
++      }
+    }
+ 
+    If (useSelArea=1)
+@@ -85422,6 +85489,10 @@
+       dll_angle := thisToolAngle
+       lockX := lockY := lockW := lockH := 0
+       okBits := 1
++      dabReach := Max(cur_brushSize, texW, texH)//2 + Abs(thisBulgePinchFactor) + 3
++      If (BrushToolType=6)
++         dabReach += Max(Abs(cur_offX), Abs(cur_offY))
++      undoArea := widenBrushUndoArea(undoArea, undoLimits, imgH, cur_tkX - dabReach, cur_tkY - dabReach, cur_tkX + dabReach, cur_tkY + dabReach)
+    } Else
+    {
+       ; GDI+ bitmaps are top-down and the DLL expects bottom-up rows - flip Y;
