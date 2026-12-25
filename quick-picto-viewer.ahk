@@ -85154,6 +85154,9 @@ ActPaintBrushNow() {
       imgBits := FreeImage_GetBits(viewportQPVimage.imgHandle)
       imgPitch := FreeImage_GetStride(viewportQPVimage.imgHandle)
       imgBpp := FreeImage_GetBPP(viewportQPVimage.imgHandle)
+      ; a bare header over the image: copied from the image itself, each clone area would also get its metadata and colour profile
+      If (BrushToolType=3)
+         hFIFbare := FreeImage_AllocateHeaderForBits(imgBits, imgPitch, 1, imgW, imgH, imgBpp)   ; FIT_BITMAP
    }
    If ((isLarge=1) ? (imgBpp=32 && BrushToolType=4) : (BrushToolType=4 || BrushToolBlendMode=25)) ; eraser brush
       currIMGdetails.HasAlpha := 1
@@ -85432,6 +85435,8 @@ ActPaintBrushNow() {
    DllCall("qpvmain.dll\ResetBrushOpacityMap")
    If hFIFtex
       FreeImage_UnLoad(hFIFtex)
+   If hFIFbare
+      FreeImage_UnLoad(hFIFbare)
 
    If (isLarge=0)
    {
@@ -85495,7 +85500,7 @@ DrawPaintBrushNowStep:
       {
          If (isLarge=1)
          {
-            cloneBMP := FreeImage_Copy(viewportQPVimage.imgHandle, src_lockX, src_lockY, src_lockX + src_lockW, src_lockY + src_lockH)
+            cloneBMP := FreeImage_Copy(hFIFbare, src_lockX, src_lockY, src_lockX + src_lockW, src_lockY + src_lockH)
             If cloneBMP
             {
                cBits := FreeImage_GetBits(cloneBMP)
