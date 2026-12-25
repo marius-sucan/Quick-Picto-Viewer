@@ -1,0 +1,434 @@
+﻿; Undo for brush strokes on huge images: today's way against options A and B of reports/brush-speed-2026-12-24.md [C2].
+; Run it with AutoHotkey 1.1 [64-bit, Unicode] from this folder; it writes undo-bench-results.txt beside itself.
+; It paints on an image made in memory. No file of yours is opened or changed.
+; Arguments: 'quiet' = no message at the end; two numbers = image width and height; a path = the folder with the DLLs.
+
+#NoEnv
+#SingleInstance Force
+SetBatchLines, -1
+ListLines, Off
+Global outText := ""
+Global TILE := 128
+Global FIM := "FreeImage.dll\FreeImage_"
+Global img := {}
+Global undoB := {}
+Global tileMap := ""
+Global mapW := 0
+Global mapH := 0
+Global box := ""
+Global pieces := []
+
+imgW := 24000
+imgH := 23000
+quiet := 0
+fixedSize := 0
+repoDir := A_ScriptDir "\..\.."
+nums := []
+For i, a in A_Args
+{
+   If (a="quiet")
+      quiet := 1
+   Else If RegExMatch(a, "^\d+$")
+      nums.Push(a)
+   Else
+      repoDir := a
+}
+
+If (nums.Count()=2)
+{
+   imgW := nums[1]
+   imgH := nums[2]
+   fixedSize := 1
+}
+
+If (A_PtrSize!=8)
+{
+   MsgBox, 48, Undo bench, Please run this script with the 64-bit AutoHotkey.
+   ExitApp, 1
+}
+
+DllCall("SetDllDirectory", "Str", repoDir)
+hFim := DllCall("LoadLibrary", "Str", repoDir "\FreeImage.dll", "UPtr")
+hQpv := DllCall("LoadLibrary", "Str", repoDir "\qpvmain.dll", "UPtr")
+If (!hFim || !hQpv)
+{
+   MsgBox, 48, Undo bench, % "FreeImage.dll or qpvmain.dll could not be loaded from`n" repoDir
+   ExitApp, 1
+}
+
+DllCall("qpvmain.dll\initWICnow", "UInt", 0, "Int", 0)   ; it also fills the colour tables of the brushes
+; today's way needs the image twice, B up to three times when the whole image is painted over
+freeRam := availableMemory()
+If (fixedSize=0)
+{
+   While (imgW*imgH*4*2.6>freeRam && imgW>4000)
+   {
+      imgW := Round(imgW*0.8)
+      imgH := Round(imgH*0.8)
+   }
+}
+
+note("Undo for brush strokes on huge images, " A_YYYY "-" A_MM "-" A_DD " " A_Hour ":" A_Min)
+note("AutoHotkey " A_AhkVersion ", Windows " A_OSVersion ", " Round(freeRam/1073741824, 1) " GB of memory free at the start")
+note("")
+note("TODAY  the whole image is copied before each stroke")
+note("A      one block of memory as large as the image, kept between strokes; only the painted tiles, then the rest of the stroke's box, are copied")
+note("B      the painted tiles are kept apart; after the stroke, the box is copied into new memory and the tiles are put in it")
+note("")
+checkUndo()
+timeStrokes(imgW, imgH)
+FileDelete, % A_ScriptDir "\undo-bench-results.txt"
+FileAppend, % outText, % A_ScriptDir "\undo-bench-results.txt", UTF-8
+ToolTip
+If !quiet
+   MsgBox, 64, Undo bench, % "Done. Results:`n" A_ScriptDir "\undo-bench-results.txt"
+ExitApp
+
+note(t) {
+   outText .= t "`r`n"
+}
+
+qpc() {
+   Static f := 0
+   If !f
+      DllCall("QueryPerformanceFrequency", "Int64*", f)
+   DllCall("QueryPerformanceCounter", "Int64*", c)
+   Return c*1000/f
+}
+
+median(times) {
+   times := RTrim(times, "|")
+   Sort, times, N D|
+   t := StrSplit(times, "|")
+   Return t[t.Count()//2 + 1]
+}
+
+availableMemory() {
+   VarSetCapacity(m, 64, 0)
+   NumPut(64, m, 0, "UInt")
+   DllCall("GlobalMemoryStatusEx", "UPtr", &m)
+   Return NumGet(m, 16, "UInt64")
+}
+
+usedMemory() {
+   VarSetCapacity(m, 80, 0)
+   NumPut(80, m, 0, "UInt")
+   DllCall("K32GetProcessMemoryInfo", "UPtr", DllCall("GetCurrentProcess", "UPtr"), "UPtr", &m, "UInt", 80)
+   Return NumGet(m, 16, "UInt64")
+}
+
+; === FreeImage ===
+
+fimAllocate(w, h, bpp) {
+   Return DllCall(FIM "Allocate", "Int", w, "Int", h, "Int", bpp, "UInt", 0, "UInt", 0, "UInt", 0, "UPtr")
+}
+
+fimCopy(dib, x1, y1, x2, y2) {
+   Return DllCall(FIM "Copy", "UPtr", dib, "Int", x1, "Int", y1, "Int", x2, "Int", y2, "UPtr")
+}
+
+fimPasteArea(dst, src, x1, y1, x2, y2, dX, dY) {
+   v := DllCall(FIM "CreateView", "UPtr", src, "Int", x1, "Int", y1, "Int", x2, "Int", y2, "UPtr")
+   r := DllCall(FIM "Paste", "UPtr", dst, "UPtr", v, "Int", dX, "Int", dY, "Int", 256)
+   DllCall(FIM "Unload", "UPtr", v)
+   Return r
+}
+
+fimUnload(dib) {
+   If dib
+      DllCall(FIM "Unload", "UPtr", dib)
+}
+
+fimBits(dib) {
+   Return DllCall(FIM "GetBits", "UPtr", dib, "UPtr")
+}
+
+fimPitch(dib) {
+   Return DllCall(FIM "GetPitch", "UPtr", dib, "UInt")
+}
+
+useImage(w, h, bpp) {
+   dib := fimAllocate(w, h, bpp)
+   If !dib
+      Return 0
+
+   img := {dib: dib, w: w, h: h, bpp: bpp, bits: fimBits(dib), pitch: fimPitch(dib)}
+   mapW := (w + TILE - 1)//TILE
+   mapH := (h + TILE - 1)//TILE
+   Return 1
+}
+
+; === the three ways to keep the pixels ===
+
+dropLevel() {
+   fimUnload(undoB.level)
+   fimUnload(undoB.whole)
+   If undoB.block
+      DllCall("GlobalFree", "UPtr", undoB.block, "UPtr")
+   undoB := {}
+}
+
+strokeStart(way) {
+   VarSetCapacity(tileMap, mapW*mapH, 0)
+   box := ""
+   pieces := []
+   If (way="TODAY")
+   {
+      If undoB.level
+         fimPasteArea(undoB.level, img.dib, 0, 0, img.w, img.h, 0, 0)
+      Else
+         undoB.level := fimCopy(img.dib, 0, 0, img.w, img.h)
+      undoB.x := 0
+      undoB.y := 0
+      undoB.x2 := img.w
+      undoB.y2 := img.h
+   } Else If (way="A" && !undoB.block)
+   {
+      undoB.block := DllCall("GlobalAlloc", "UInt", 0, "UPtr", img.pitch*img.h, "UPtr")   ; GMEM_FIXED
+      undoB.whole := headerFor(undoB.block, img.w, img.h)
+   }
+}
+
+headerFor(bits, w, h) {
+   Return DllCall(FIM "AllocateHeaderForBits", "UPtr", bits, "UInt", img.pitch, "Int", 1, "Int", w, "Int", h, "Int", img.bpp, "UInt", 0, "UInt", 0, "UInt", 0, "UPtr")
+}
+
+; the tiles under x1, y1 - x2, y2 that this stroke has not reached yet; neighbours of a row go in one copy
+saveTiles(way, x1, y1, x2, y2) {
+   cX1 := Floor(min(max(x1, 0), img.w - 1))//TILE
+   cX2 := Floor(min(max(x2, 0), img.w - 1))//TILE
+   cY1 := Floor(min(max(y1, 0), img.h - 1))//TILE
+   cY2 := Floor(min(max(y2, 0), img.h - 1))//TILE
+   If !IsObject(box)
+      box := [cX1, cY1, cX2, cY2]
+   box := [min(box[1], cX1), min(box[2], cY1), max(box[3], cX2), max(box[4], cY2)]
+   copyMissing(way, cX1, cY1, cX2, cY2, 1)
+}
+
+copyMissing(way, cX1, cY1, cX2, cY2, marks) {
+   cY := cY1
+   While (cY<=cY2)
+   {
+      cX := cX1
+      While (cX<=cX2)
+      {
+         If NumGet(tileMap, cY*mapW + cX, "UChar")
+         {
+            cX++
+            Continue
+         }
+
+         from := cX
+         While (cX<=cX2 && !NumGet(tileMap, cY*mapW + cX, "UChar"))
+         {
+            If marks
+               NumPut(1, tileMap, cY*mapW + cX, "UChar")
+            cX++
+         }
+
+         x1 := from*TILE
+         y1 := cY*TILE
+         x2 := min(cX*TILE, img.w)
+         y2 := min(y1 + TILE, img.h)
+         If (way="A")
+            fimPasteArea(undoB.whole, img.dib, x1, y1, x2, y2, x1, y1)
+         Else
+            pieces.Push([fimCopy(img.dib, x1, y1, x2, y2), x1, y1, x2, y2])
+      }
+      cY++
+   }
+}
+
+strokeEnd(way) {
+   If (way="TODAY" || !IsObject(box))
+      Return
+
+   undoB.x := box[1]*TILE
+   undoB.y := box[2]*TILE
+   undoB.x2 := min((box[3] + 1)*TILE, img.w)
+   undoB.y2 := min((box[4] + 1)*TILE, img.h)
+   fimUnload(undoB.level)
+   If (way="A")
+   {
+      copyMissing(way, box[1], box[2], box[3], box[4], 0)
+      undoB.level := headerFor(undoB.block + (img.h - undoB.y2)*img.pitch + undoB.x*(img.bpp//8), undoB.x2 - undoB.x, undoB.y2 - undoB.y)
+      Return
+   }
+
+   undoB.level := fimCopy(img.dib, undoB.x, undoB.y, undoB.x2, undoB.y2)
+   For i, p in pieces
+      fimPasteArea(undoB.level, p[1], 0, 0, p[4] - p[2], p[5] - p[3], p[2] - undoB.x, p[3] - undoB.y)
+}
+
+freePieces() {
+   For i, p in pieces
+      fimUnload(p[1])
+   pieces := []
+}
+
+swapLevel() {
+   Return DllCall("qpvmain.dll\UndoAiderSwapPixelRegions", "UPtr", img.bits, "Int", img.w, "Int", img.h, "Int64", img.pitch, "UPtr", fimBits(undoB.level), "Int64", fimPitch(undoB.level), "int", img.bpp, "int", undoB.x, "int", img.h - undoB.y2, "int", undoB.x2, "int", img.h - undoB.y)
+}
+
+; === the strokes ===
+
+dab(b, x, y, offX, offY) {
+   Return DllCall("qpvmain.dll\PaintBrushLarge", "UPtr", img.bits, "int", img.w, "int", img.h, "int", img.pitch, "int", img.bpp, "int", b.typu, "double", x, "double", y, "int", b.size, "int", 60, "double", 30, "double", 20
+      , "int", 0xFF2266AA, "int", 128, "int", b.blend, "double", offX, "double", offY, "UPtr", 0, "int", 0, "int", 0, "int", 0, "int", 0, "int", 0, "int", b.warp, "int", 0, "int", 0, "int", 0, "int", 0, "int", b.blur
+      , "UPtr", 0, "int", 0, "int", 0, "int", 0, "int", 0, "int", b.over, "int", 0, "int", 0, "int", 0, "int", 0)
+}
+
+stroke(way, b, x1, y1, x2, y2, symmetry) {
+   res := {}
+   DllCall("qpvmain.dll\ResetBrushOpacityMap")
+   t := qpc()
+   strokeStart(way)
+   res.start := qpc() - t
+   res.slowest := 0
+   stepu := max(2, b.size*0.25)
+   dist := max(Abs(x2 - x1), Abs(y2 - y1))
+   steps := Ceil(dist/stepu) + 1
+   prevX := x1
+   prevY := y1
+   Loop, % steps
+   {
+      f := (steps>1) ? (A_Index - 1)/(steps - 1) : 0
+      x := x1 + (x2 - x1)*f
+      y := y1 + (y2 - y1)*f
+      spots := (symmetry=1) ? [[x, y], [img.w - x, img.h - y], [x, img.h - y], [img.w - x, y]] : [[x, y]]
+      For i, p in spots
+      {
+         offX := (b.typu=6) ? x - prevX : 0
+         offY := (b.typu=6) ? y - prevY : 0
+         If (way!="TODAY")
+         {
+            pad := b.size//2 + Abs(b.warp) + 2
+            t := qpc()
+            saveTiles(way, p[1] - pad - Abs(offX), p[2] - pad - Abs(offY), p[1] + pad + Abs(offX), p[2] + pad + Abs(offY))
+            res.slowest := max(res.slowest, qpc() - t)
+         }
+         dab(b, p[1], p[2], offX, offY)
+      }
+      prevX := x
+      prevY := y
+   }
+
+   t := qpc()
+   strokeEnd(way)
+   res.end := qpc() - t
+   res.ram := usedMemory()
+   freePieces()
+   res.share := (undoB.x2 - undoB.x)*(undoB.y2 - undoB.y)/(img.w*img.h)*100
+   Return res
+}
+
+compareBits(a, b) {
+   size := img.pitch*img.h
+   Return (DllCall("ntdll\RtlCompareMemory", "UPtr", a, "UPtr", b, "UPtr", size, "UPtr")=size) ? 1 : 0
+}
+
+; small images of random pixels: after undo every byte must be as before the stroke, after redo as painted
+checkUndo() {
+   ToolTip, Checking undo and redo...
+   brushes := [{typu: 1, size: 300, blend: 0, warp: 0, blur: 0, over: 1}, {typu: 2, size: 301, blend: 0, warp: 0, blur: 0, over: 0}, {typu: 2, size: 77, blend: 8, warp: 0, blur: 0, over: 0}
+      , {typu: 5, size: 200, blend: 0, warp: 0, blur: 25, over: 1}, {typu: 6, size: 150, blend: 0, warp: 15, blur: 0, over: 1}, {typu: 7, size: 200, blend: 0, warp: -20, blur: 0, over: 1}, {typu: 8, size: 200, blend: 0, warp: 20, blur: 0, over: 1}]
+   lines := [[1500, 1000, 1500, 1000, 0], [200, 1700, 2600, 300, 0], [-40, -30, 900, 60, 0], [2900, 1200, 3040, 2030, 0], [500, 300, 700, 450, 1]]
+   For w, way in ["TODAY", "A", "B"]
+   {
+      good := 0
+      total := 0
+      idle := 0
+      For i, bpp in [32, 24]
+      {
+         useImage(3001, 2003, bpp)
+         size := img.pitch*img.h
+         before := DllCall("GlobalAlloc", "UInt", 0, "UPtr", size, "UPtr")
+         after := DllCall("GlobalAlloc", "UInt", 0, "UPtr", size, "UPtr")
+         DllCall("advapi32\SystemFunction036", "UPtr", img.bits, "UInt", size)   ; RtlGenRandom
+         For j, b in brushes
+         {
+            For k, l in lines
+            {
+               DllCall("RtlMoveMemory", "UPtr", before, "UPtr", img.bits, "UPtr", size)
+               stroke(way, b, l[1], l[2], l[3], l[4], l[5])
+               DllCall("RtlMoveMemory", "UPtr", after, "UPtr", img.bits, "UPtr", size)
+               painted := !compareBits(before, after)
+               swapLevel()
+               undone := compareBits(img.bits, before)
+               swapLevel()
+               redone := compareBits(img.bits, after)
+               total++
+               If !painted
+                  idle++
+               If (undone && redone)
+                  good++
+            }
+         }
+         dropLevel()
+         DllCall("GlobalFree", "UPtr", before, "UPtr")
+         DllCall("GlobalFree", "UPtr", after, "UPtr")
+         fimUnload(img.dib)
+      }
+      note(Format("Undo and redo, {:-5}", way) ": " good " of " total " strokes restored to the last byte" (idle ? " [" idle " painted nothing]" : ""))
+   }
+   note("")
+}
+
+timeStrokes(w, h) {
+   If !useImage(w, h, 32)
+   {
+      note("Not enough memory for an image of " w "x" h ".")
+      Return
+   }
+
+   ; every page of the image must be in memory
+   y := 0
+   While (y<h)
+   {
+      rows := min(256, h - y)
+      DllCall("RtlFillMemory", "UPtr", img.bits + y*img.pitch, "UPtr", rows*img.pitch, "UChar", Mod(y//256*37, 251) + 1)
+      y += 256
+   }
+
+   b := {typu: 1, size: 300, blend: 0, warp: 0, blur: 0, over: 1}
+   strokes := [["a click", 0.4, 0.4, 0.4, 0.4, 0], ["a short stroke, zoomed in", 0.4, 0.4, 0.48, 0.42, 0], ["across a third of the image", 0.3, 0.3, 0.62, 0.62, 0], ["across two thirds of it", 0.15, 0.2, 0.8, 0.85, 0]
+      , ["from corner to corner", 0.01, 0.01, 0.99, 0.99, 0], ["from corner to corner, again", 0.01, 0.99, 0.99, 0.01, 0], ["a click with both symmetries", 0.05, 0.05, 0.05, 0.05, 1], ["a click", 0.6, 0.6, 0.6, 0.6, 0]]
+   rounds := 3
+   sums := {}
+   base := usedMemory()
+   For r, way in ["TODAY", "A", "B"]
+   {
+      Loop, % rounds
+      {
+         ToolTip, % "Painting: " way ", round " A_Index " of " rounds
+         For i, s in strokes
+         {
+            q := stroke(way, b, s[2]*w, s[3]*h, s[4]*w, s[5]*h, s[6])
+            sums[way, i, "start"] .= q.start "|"
+            sums[way, i, "slowest"] .= q.slowest "|"
+            sums[way, i, "end"] .= q.end "|"
+            sums[way, i, "ram"] := q.ram - base
+            sums[way, i, "share"] := q.share
+         }
+         dropLevel()
+      }
+   }
+
+   note("Image of " w "x" h " = " Round(w*h/1000000) " MP, 32-bit, " Round(img.pitch*h/1048576) " MB. Brush of 300 px. Strokes made one after the other, median of " rounds " rounds.")
+   note("The pauses in milliseconds; 'dab' is the longest wait added to a single dab. MB = memory in use for the undo at the end of the stroke.")
+   note("In the DLL, A could use several processor cores at the end; here it uses one.")
+   note("")
+   note(Format("{:-30}{:5}   |{:9}{:7} |{:7}{:7}{:7}{:7} |{:7}{:7}{:7}{:7}", "", "box", "TODAY", "", "A", "", "", "", "B", "", "", ""))
+   note(Format("{:-30}{:5}   |{:9}{:7} |{:7}{:7}{:7}{:7} |{:7}{:7}{:7}{:7}", "stroke", "%", "start", "MB", "start", "dab", "end", "MB", "start", "dab", "end", "MB"))
+   For i, s in strokes
+   {
+      t := sums["TODAY", i]
+      a := sums["A", i]
+      c := sums["B", i]
+      line := Format("{:-30}{:5}   |{:9.1f}{:7}", s[1], Round(a.share, 1), median(t.start), Round(t.ram/1048576))
+      line .= Format(" |{:7.1f}{:7.1f}{:7.1f}{:7}", median(a.start), median(a.slowest), median(a.end), Round(a.ram/1048576))
+      line .= Format(" |{:7.1f}{:7.1f}{:7.1f}{:7}", median(c.start), median(c.slowest), median(c.end), Round(c.ram/1048576))
+      note(line)
+   }
+   fimUnload(img.dib)
+}

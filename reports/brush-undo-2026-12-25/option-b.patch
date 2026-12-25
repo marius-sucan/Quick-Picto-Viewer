@@ -1,0 +1,181 @@
+diff --git "a/quick-picto-viewer.ahk" "b/quick-picto-viewer.ahk"
+--- a/quick-picto-viewer.ahk
++++ b/quick-picto-viewer.ahk
+@@ -21492,6 +21492,25 @@
+    Return hFIFimgA ? 1 : 0
+ }
+ 
++recordBrushStrokeHugeImage() {
++   VarSetCapacity(rect, 16, 0)
++   r := DllCall("qpvmain.dll\GetBrushUndoBox", "UPtr", &rect)
++   If (r=0 && preventImgEditUndoLevels!=1)
++      Return
++
++   ; the usual recorder copies the box as painted, then the DLL puts back the tiles saved before each was painted
++   pBits := Stride := 0
++   If (r=1 && recordUndoLevelHugeImagesNow(NumGet(rect, 0, "int"), NumGet(rect, 4, "int"), NumGet(rect, 8, "int"), NumGet(rect, 12, "int"), 0, 0))
++   {
++      obju := recordUndoLevelHugeImagesNow("get-bmp", 0, 0, 0)
++      pBits := FreeImage_GetBits(obju[1])
++      Stride := FreeImage_GetStride(obju[1])
++   } Else
++      recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
++
++   DllCall("qpvmain.dll\EndBrushUndo", "UPtr", pBits, "int", Stride)
++}
++
+ refillUndoLevelHugeImages(hFIFimgA, x1, y1, x2, y2) {
+    ; copies the given area into the kept undo level, when the two have the same size and depth
+    hFIFimgV := hFIFimgA ? FreeImage_CreateView(viewportQPVimage.imgHandle, x1, y1, x2, y2) : 0
+@@ -84958,11 +84977,8 @@
+    {
+       defineRelativeSelCoords(imgW, imgH)
+       objuSel := InitHugeImgSelPath(0, imgW, imgH)
+-      ; only «Paint inside selection» keeps the strokes within the selection's box
+-      If (isLarge=1 && useSelArea=1 && BrushToolOutsideSelection=2)
+-         recordUndoLevelHugeImagesNow(objuSel.bX1, objuSel.bY1, objuSel.bImgSelW, objuSel.bImgSelH)
+-      Else If (isLarge=1)
+-         recordUndoLevelHugeImagesNow(0, 0, imgW, imgH)
++      If (isLarge=1 && preventImgEditUndoLevels!=1)
++         DllCall("qpvmain.dll\StartBrushUndo", "UPtr", FreeImage_GetBits(viewportQPVimage.imgHandle), "int", imgW, "int", imgH, "int", FreeImage_GetStride(viewportQPVimage.imgHandle), "int", FreeImage_GetBPP(viewportQPVimage.imgHandle))
+    }
+ 
+    If (useSelArea=1)
+@@ -85313,8 +85329,10 @@
+          setHugeImageActionsCount(viewportQPVimage.actions + 1)
+       }
+       dummyTimerDelayiedImageDisplay(500)
+-   } Else If (isLarge=1)
+-      recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
++   }
++
++   If (isLarge=1)
++      recordBrushStrokeHugeImage()
+ 
+    whileLoopExec := 0
+    DllCall("qpvmain.dll\discardFilledPolygonCache", "int", 0)
+diff --git "a/QPV DLL source code/lib/paint-brush.h" "b/QPV DLL source code/lib/paint-brush.h"
+--- "a/QPV DLL source code/lib/paint-brush.h"
++++ "b/QPV DLL source code/lib/paint-brush.h"
+@@ -14,6 +14,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <memory>
+ #include <new>
+ #include <vector>
+ 
+@@ -1396,6 +1397,104 @@
+             targetPixel[2] = clamp(outR, 0, 255);
+             if (s.bytesPerPixel==4)
+                targetPixel[3] = clamp(outA, 0, 255);
++        }
++    }
++}
++
++// undo of a brush stroke on a huge image: before the stroke first paints on a 128 x 128 tile, a copy of it is kept
++struct BrushUndo {
++    unsigned char *img = nullptr;
++    int w = 0, h = 0, pitch = 0, bytesPerPixel = 0, gridW = 0;
++    int cx1 = 0, cy1 = 0, cx2 = -1, cy2 = -1;
++    bool failed = false;
++    std::vector<std::unique_ptr<unsigned char[]>> tiles;
++};
++static BrushUndo brushUndo;
++
++DLL_API int DLL_CALLCONV StartBrushUndo(unsigned char* img, int w, int h, int pitch, int bpp) {
++    brushUndo = BrushUndo();
++    if (!img || w<=0 || h<=0 || (bpp!=24 && bpp!=32))
++       return 0;
++
++    BrushUndo u;
++    u.img = img;
++    u.w = w;         u.h = h;
++    u.pitch = pitch; u.bytesPerPixel = bpp / 8;
++    u.gridW = (w + 127) >> 7;
++    u.cx1 = u.gridW; u.cy1 = (h + 127) >> 7;
++    try { u.tiles.resize((size_t)u.gridW * u.cy1); } catch (const std::bad_alloc&) { return 0; }
++    brushUndo = std::move(u);
++    return 1;
++}
++
++static void brushUndoSaveTiles(const BrushStamp &s) {
++    BrushUndo &u = brushUndo;
++    if (!u.img || s.imgData!=u.img || s.lockW>0 || u.failed)
++       return;
++
++    const int cx1 = s.startX >> 7, cx2 = s.endX >> 7, cy1 = s.startY >> 7, cy2 = s.endY >> 7;
++    for (int cy = cy1; cy <= cy2; ++cy)
++    {
++        for (int cx = cx1; cx <= cx2; ++cx)
++        {
++            auto &tile = u.tiles[(size_t)cy * u.gridW + cx];
++            if (tile)
++               continue;
++
++            tile.reset(new (std::nothrow) unsigned char[128 * 128 * u.bytesPerPixel]);
++            if (!tile)
++            {
++               u.failed = true;
++               return;
++            }
++
++            const int x = cx << 7, y = cy << 7, rows = min(128, u.h - y);
++            const size_t line = (size_t)min(128, u.w - x) * u.bytesPerPixel;
++            for (int r = 0; r < rows; ++r)
++                memcpy(&tile[(size_t)r * 128 * u.bytesPerPixel], u.img + (INT64)(u.h - 1 - y - r) * u.pitch + (INT64)x * u.bytesPerPixel, line);
++        }
++    }
++    u.cx1 = min(u.cx1, cx1);   u.cy1 = min(u.cy1, cy1);
++    u.cx2 = max(u.cx2, cx2);   u.cy2 = max(u.cy2, cy2);
++}
++
++// rect receives x, y, width and height, in FreeImage rows; 0 when the stroke painted nothing, -1 when a tile was not saved
++DLL_API int DLL_CALLCONV GetBrushUndoBox(int* rect) {
++    const BrushUndo &u = brushUndo;
++    if (u.failed)
++       return -1;
++    if (!u.img || u.cx2<u.cx1)
++       return 0;
++
++    const int x2 = min((u.cx2 + 1) << 7, u.w), y2 = min((u.cy2 + 1) << 7, u.h);
++    rect[0] = u.cx1 << 7;
++    rect[1] = u.h - y2;
++    rect[2] = x2 - rect[0];
++    rect[3] = y2 - (u.cy1 << 7);
++    return 1;
++}
++
++// puts the tiles in the undo level, which holds the box after the stroke; without a level, only drops them
++DLL_API void DLL_CALLCONV EndBrushUndo(unsigned char* level, int levelPitch) {
++    BrushUndo u = std::move(brushUndo);
++    brushUndo = BrushUndo();
++    if (!level || !u.img || u.failed || u.cx2<u.cx1)
++       return;
++
++    const int y2 = min((u.cy2 + 1) << 7, u.h);
++    #pragma omp parallel for schedule(dynamic)
++    for (int cy = u.cy1; cy <= u.cy2; ++cy)
++    {
++        for (int cx = u.cx1; cx <= u.cx2; ++cx)
++        {
++            const auto &tile = u.tiles[(size_t)cy * u.gridW + cx];
++            if (!tile)
++               continue;
++
++            const int x = cx << 7, y = cy << 7, rows = min(128, u.h - y);
++            const size_t line = (size_t)min(128, u.w - x) * u.bytesPerPixel;
++            for (int r = 0; r < rows; ++r)
++                memcpy(level + (INT64)(y2 - 1 - y - r) * levelPitch + (INT64)(x - (u.cx1 << 7)) * u.bytesPerPixel, &tile[(size_t)r * 128 * u.bytesPerPixel], line);
+         }
+     }
+ }
+@@ -1471,6 +1570,8 @@
+     if (!brushSetupClone(s))
+        return 0;
+ 
++    brushUndoSaveTiles(s);
++
+     // Replace [24] is what the smudge does anyway; a pixel blended with itself stays as it is in Darken [1], Lighten [5],
+     // Average [15], Luminosity [20], Clip to alpha [23] and Behind [25, with its alpha kept]
+     s.smudgeBlend = brushType==6 && blendMode>0 && blendMode!=24;
