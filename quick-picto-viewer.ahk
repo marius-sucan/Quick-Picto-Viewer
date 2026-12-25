@@ -27780,7 +27780,7 @@ CreateCollapsedPanelBrushToolbar() {
        ll .= addBrushWidgetOption("BrushToolEraserRestore", w, "eraser", "Eraser mode: redefine opacity")
        ll .= addBrushToolbarButton("toolbar", "x+2 yp gtoggleAppToolbar", w, w, "Toggle toolbar. Shift+F10", "Toggle toolbar [Shift+F10]") "|"
        ll .= addBrushToolbarButton("menu", "x+2 yp gToggleMenuBaru", w, w, "Toggle menu bar. F10", "Toggle menu bar [F10]") "|"
-       ll .= addBrushToolbarButton("cancel-tool", "x+2 yp gBtnCloseWindow", w, w, "Cancel tool and close panel. Escape", "Close / cancel current tool [Esc]")
+       ll .= addBrushToolbarButton("cancel-tool", "x+2 yp gBtnCloseWindow", w, w, "Exit painting mode. Escape", "Exit brush tool [Esc]")
        disableWindowPenServices(hCollapseWidget)
        Loop, Parse, % ll, |
        {
