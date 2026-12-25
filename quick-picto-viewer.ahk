@@ -85857,12 +85857,14 @@ ActDrawAlphaMaskBrushNow() {
          distY := Abs(kY - prevMY) ; max(kY, prevMY) - min(kX, prevMY)
          maxDistuK := (distX>=distY) ? 1 : 2
          maxDistuV := (distX>=distY) ? distX : distY
-         steps2cover := maxDistuV/stepu
+         ; with no stepping, the only dab of a move is laid under the pointer
+         thisStepu := (BrushToolStepping=0) ? Max(1, maxDistuV) : stepu
+         steps2cover := maxDistuV/thisStepu
          otherStepu := min(distX, distY)/steps2cover
          dirX := (kX>=prevMX) ? 1 : -1
          dirY := (kY>=prevMY) ? 1 : -1
-         distStepX := (maxDistuK=1) ? stepu : otherStepu
-         distStepY := (maxDistuK=2) ? stepu : otherStepu
+         distStepX := (maxDistuK=1) ? thisStepu : otherStepu
+         distStepY := (maxDistuK=2) ? thisStepu : otherStepu
          tkX := prevMX
          tkY := prevMY
          thisIndex++
