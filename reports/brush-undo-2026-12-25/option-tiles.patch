@@ -1,0 +1,176 @@
+diff --git a/quick-picto-viewer.ahk b/quick-picto-viewer.ahk
+--- a/quick-picto-viewer.ahk
++++ b/quick-picto-viewer.ahk
+@@ -21376,6 +21376,7 @@
+    {
+       FreeImage_UnLoad(hFIFimgA)
+       DestroyMemoryBuffer(hFIFbufferA)
++      freeBrushUndoTiles(lastu)
+       hFIFimgA := ""
+       hFIFbufferA := ""
+       ; flip and invert levels hold no bitmap
+@@ -21387,7 +21388,12 @@
+    bpp := FreeImage_GetBPP(viewportQPVimage.imgHandle)
+    isFIM := (viewportQPVimage.LoadedWith="FIM" && isVarEqualTo(bpp, 24, 32)) ? 1 : 0
+    copiesPixels := (imgSelPx!="entire-vp" && (invertArea=1 || isNumber(imgSelPx))) ? 1 : 0
+-   If (hFIFimgA && !(isFIM && copiesPixels))
++   If (isFIM && (copiesPixels || imgSelPx="brush-tiles"))
++   {
++      ; the memory of the previous level is kept: the next tool that needs that size refills it
++      freeBrushUndoTiles(lastu)
++      lastu := []
++   } Else If (hFIFimgA || lastu[2]="brush-tiles")
+       recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
+ 
+    If !isFIM
+@@ -21403,6 +21409,13 @@
+    }
+ 
+    FreeImage_GetImageDimensions(viewportQPVimage.imgHandle, imgW, imgH)
++   If (imgSelPx="brush-tiles")
++   {
++      ; saveBrushUndoTiles() fills the two lists: the copies and the tiles they hold
++      lastu := [0, "brush-tiles", 0, 0, imgW, imgH, EllipseSelectMode, VPselRotation, innerSelectionCavityX, innerSelectionCavityY, [], []]
++      Return 1
++   }
++
+    If (imgSelPx="entire-vp")
+    {
+       ; the image itself becomes the level; with no copy made, the test is on the current memory load
+@@ -21490,6 +21503,91 @@
+    }
+ 
+    Return hFIFimgA ? 1 : 0
++}
++
++freeBrushUndoTiles(obju) {
++   If (obju[2]!="brush-tiles")
++      Return
++
++   For i, tile in obju[11]
++      FreeImage_UnLoad(tile[1])
++}
++
++saveBrushUndoTiles(x1, y1, x2, y2) {
++; keeps the 128 x 128 tiles under the given rectangle, as they are before the stroke first paints on them
++   obju := recordUndoLevelHugeImagesNow("get-bmp", 0, 0, 0)
++   If (obju[2]!="brush-tiles")
++      Return
++
++   imgW := obju[5]
++   imgH := obju[6]
++   gridW := (imgW + 127)//128
++   cX1 := Floor(clampInRange(x1, 0, imgW - 1))//128
++   cX2 := Floor(clampInRange(x2, 0, imgW - 1))//128
++   cY := Floor(clampInRange(y1, 0, imgH - 1))//128
++   cY2 := Floor(clampInRange(y2, 0, imgH - 1))//128
++   saved := obju[12]
++   areas := []
++   While (cY<=cY2)
++   {
++      cX := cX1
++      While (cX<=cX2)
++      {
++         first := cX
++         While (cX<=cX2 && !saved[cY*gridW + cX])
++         {
++            saved[cY*gridW + cX] := 1
++            cX++
++         }
++
++         If (cX=first)
++         {
++            cX++
++            Continue
++         }
++
++         ; neighbouring tiles go in one copy
++         last := areas[areas.Count()]
++         If (last[1]=first && last[3]=cX && last[4]=cY)
++            last[4] := cY + 1
++         Else
++            areas.Push([first, cY, cX, cY + 1])
++      }
++      cY++
++   }
++
++   For i, area in areas
++   {
++      tX := area[1]*128
++      tY := area[2]*128
++      tW := Min(area[3]*128, imgW) - tX
++      tH := Min(area[4]*128, imgH) - tY
++      hFIFtile := FreeImage_Crop(viewportQPVimage.imgHandle, tX, tY, tW, tH)
++      If !hFIFtile
++      {
++         addJournalEntry("WARNING: Undo level not recorded. Unable to copy a part of the image.")
++         recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
++         Return
++      }
++      obju[11].Push([hFIFtile, tX, imgH - tY - tH, tW, tH])
++   }
++}
++
++swapBrushUndoTiles(obju) {
++   hFIFimgX := viewportQPVimage.imgHandle
++   copies := obju[11]
++   FreeImage_GetImageDimensions(hFIFimgX, imgW, imgH)
++   bpp := FreeImage_GetBPP(hFIFimgX)
++   If (imgW!=obju[5] || imgH!=obju[6] || !copies.Count() || bpp!=FreeImage_GetBPP(copies[1, 1]))
++      Return 0
++
++   pBitsAll := FreeImage_GetBits(hFIFimgX)
++   Stride := FreeImage_GetStride(hFIFimgX)
++   r := 1
++   For i, tile in copies
++      r := (r && DllCall("qpvmain.dll\UndoAiderSwapPixelRegions", "UPtr", pBitsAll, "Int", imgW, "Int", imgH, "Int64", Stride, "UPtr", FreeImage_GetBits(tile[1]), "Int64", FreeImage_GetStride(tile[1]), "int", bpp, "int", tile[2], "int", tile[3], "int", tile[2] + tile[4], "int", tile[3] + tile[5])) ? 1 : 0
++
++   Return r
+ }
+ 
+ refillUndoLevelHugeImages(hFIFimgA, x1, y1, x2, y2) {
+@@ -21534,6 +21632,19 @@
+       FreeImage_GetImageDimensions(viewportQPVimage.imgHandle, imgW, imgH)
+       defineRelativeSelCoords(imgW, imgH)
+       HugeImagesFlipHVinvert(obju[2])
++   } Else If (obju[2]="brush-tiles")
++   {
++      If !swapBrushUndoTiles(obju)
++      {
++         msgBeepTimer("Failed to perform the undo action")
++      } Else
++      {
++         msgBeepTimer("", 900, 500)
++         currentImgModified := 1
++         imgIndexEditing := currentFileIndex
++         killQPVscreenImgSection()
++         dummyTimerDelayiedImageDisplay(250)
++      }
+    } Else If ((obju[2]="img-crop" || obju[2]="invertArea") && obju[1])
+    {
+       inv := (obju[2]="invertArea") ? 1 : 0
+@@ -84958,11 +85069,8 @@
+    {
+       defineRelativeSelCoords(imgW, imgH)
+       objuSel := InitHugeImgSelPath(0, imgW, imgH)
+-      ; only «Paint inside selection» keeps the strokes within the selection's box
+-      If (isLarge=1 && useSelArea=1 && BrushToolOutsideSelection=2)
+-         recordUndoLevelHugeImagesNow(objuSel.bX1, objuSel.bY1, objuSel.bImgSelW, objuSel.bImgSelH)
+-      Else If (isLarge=1)
+-         recordUndoLevelHugeImagesNow(0, 0, imgW, imgH)
++      If (isLarge=1)
++         recordUndoLevelHugeImagesNow("brush-tiles", 0, 0, 0)
+    }
+ 
+    If (useSelArea=1)
+@@ -85422,6 +85530,10 @@
+       dll_angle := thisToolAngle
+       lockX := lockY := lockW := lockH := 0
+       okBits := 1
++      dabReach := Max(cur_brushSize, texW, texH)//2 + Abs(thisBulgePinchFactor) + 3
++      If (BrushToolType=6)
++         dabReach += Max(Abs(cur_offX), Abs(cur_offY))
++      saveBrushUndoTiles(cur_tkX - dabReach, cur_tkY - dabReach, cur_tkX + dabReach, cur_tkY + dabReach)
+    } Else
+    {
+       ; GDI+ bitmaps are top-down and the DLL expects bottom-up rows - flip Y;

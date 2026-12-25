@@ -1,5 +1,5 @@
-﻿; Undo for brush strokes on huge images: today's way against options A and B of reports/brush-speed-2026-12-24.md [C2].
-; Run it with AutoHotkey 1.1 [64-bit, Unicode] from this folder; it writes undo-bench-results.txt beside itself.
+﻿; Undo for brush strokes on huge images: today's way against the others of reports/brush-undo-2026-12-25.md.
+; Run it with AutoHotkey 1.1 [64-bit, Unicode] from this folder; it writes undo-bench-results-400mp.txt beside itself.
 ; It paints on an image made in memory. No file of yours is opened or changed.
 ; Arguments: 'quiet' = no message at the end; two numbers = image width and height; a path = the folder with the DLLs.
 
@@ -18,8 +18,8 @@ Global mapH := 0
 Global box := ""
 Global pieces := []
 
-imgW := 24000
-imgH := 23000
+imgW := 20000
+imgH := 20000
 quiet := 0
 fixedSize := 0
 repoDir := A_ScriptDir "\..\.."
@@ -74,16 +74,18 @@ note("")
 note("TODAY  the whole image is copied before each stroke")
 note("A      one block of memory as large as the image, kept between strokes; only the painted tiles, then the rest of the stroke's box, are copied")
 note("B      the painted tiles are kept apart; after the stroke, the box is copied into new memory and the tiles are put in it")
+note("TILES  the painted tiles are kept apart and stay as they are; undo swaps them with the image")
 note("VIEW   the part of the image visible in the window, and the brush around it, is copied before each stroke")
 note("")
 checkUndo()
 timeStrokes(imgW, imgH)
 timeViews(imgW, imgH)
-FileDelete, % A_ScriptDir "\undo-bench-results.txt"
-FileAppend, % outText, % A_ScriptDir "\undo-bench-results.txt", UTF-8
+timeRegularPath(imgW, imgH)
+FileDelete, % A_ScriptDir "\undo-bench-results-400mp.txt"
+FileAppend, % outText, % A_ScriptDir "\undo-bench-results-400mp.txt", UTF-8
 ToolTip
 If !quiet
-   MsgBox, 64, Undo bench, % "Done. Results:`n" A_ScriptDir "\undo-bench-results.txt"
+   MsgBox, 64, Undo bench, % "Done. Results:`n" A_ScriptDir "\undo-bench-results-400mp.txt"
 ExitApp
 
 note(t) {
@@ -160,9 +162,10 @@ useImage(w, h, bpp) {
    Return 1
 }
 
-; === the three ways to keep the pixels ===
+; === the four ways to keep the pixels ===
 
 dropLevel() {
+   freePieces()
    fimUnload(undoB.level)
    fimUnload(undoB.whole)
    If undoB.block
@@ -173,7 +176,7 @@ dropLevel() {
 strokeStart(way) {
    VarSetCapacity(tileMap, mapW*mapH, 0)
    box := ""
-   pieces := []
+   freePieces()
    If (way="TODAY")
    {
       If undoB.level
@@ -208,6 +211,7 @@ saveTiles(way, x1, y1, x2, y2) {
 }
 
 copyMissing(way, cX1, cY1, cX2, cY2, marks) {
+   areas := []
    cY := cY1
    While (cY<=cY2)
    {
@@ -228,6 +232,16 @@ copyMissing(way, cX1, cY1, cX2, cY2, marks) {
             cX++
          }
 
+         If (way="TILES")
+         {
+            last := areas[areas.Count()]
+            If (last[1]=from && last[3]=cX && last[4]=cY)
+               last[4] := cY + 1
+            Else
+               areas.Push([from, cY, cX, cY + 1])
+            Continue
+         }
+
          x1 := from*TILE
          y1 := cY*TILE
          x2 := min(cX*TILE, img.w)
@@ -239,6 +253,13 @@ copyMissing(way, cX1, cY1, cX2, cY2, marks) {
       }
       cY++
    }
+
+   For i, a in areas
+   {
+      x2 := min(a[3]*TILE, img.w)
+      y2 := min(a[4]*TILE, img.h)
+      pieces.Push([fimCopy(img.dib, a[1]*TILE, a[2]*TILE, x2, y2), a[1]*TILE, a[2]*TILE, x2, y2])
+   }
 }
 
 strokeEnd(way) {
@@ -249,6 +270,9 @@ strokeEnd(way) {
    undoB.y := box[2]*TILE
    undoB.x2 := min((box[3] + 1)*TILE, img.w)
    undoB.y2 := min((box[4] + 1)*TILE, img.h)
+   If (way="TILES")
+      Return
+
    fimUnload(undoB.level)
    If (way="A")
    {
@@ -268,7 +292,14 @@ freePieces() {
    pieces := []
 }
 
-swapLevel() {
+swapLevel(way) {
+   If (way="TILES")
+   {
+      For i, p in pieces
+         DllCall("qpvmain.dll\UndoAiderSwapPixelRegions", "UPtr", img.bits, "Int", img.w, "Int", img.h, "Int64", img.pitch, "UPtr", fimBits(p[1]), "Int64", fimPitch(p[1]), "int", img.bpp, "int", p[2], "int", img.h - p[5], "int", p[4], "int", img.h - p[3])
+      Return
+   }
+
    Return DllCall("qpvmain.dll\UndoAiderSwapPixelRegions", "UPtr", img.bits, "Int", img.w, "Int", img.h, "Int64", img.pitch, "UPtr", fimBits(undoB.level), "Int64", fimPitch(undoB.level), "int", img.bpp, "int", undoB.x, "int", img.h - undoB.y2, "int", undoB.x2, "int", img.h - undoB.y)
 }
 
@@ -287,6 +318,8 @@ stroke(way, b, x1, y1, x2, y2, symmetry) {
    strokeStart(way)
    res.start := qpc() - t
    res.slowest := 0
+   res.sum := 0
+   res.paint := 0
    stepu := max(2, b.size*0.25)
    dist := max(Abs(x2 - x1), Abs(y2 - y1))
    steps := Ceil(dist/stepu) + 1
@@ -306,8 +339,11 @@ stroke(way, b, x1, y1, x2, y2, symmetry) {
          t := qpc()
          If (way!="TODAY")
             saveTiles(way, p[1] - pad - Abs(offX), p[2] - pad - Abs(offY), p[1] + pad + Abs(offX), p[2] + pad + Abs(offY))
-         res.slowest := max(res.slowest, qpc() - t)
+         t2 := qpc()
+         res.slowest := max(res.slowest, t2 - t)
+         res.sum += t2 - t
          dab(b, p[1], p[2], offX, offY)
+         res.paint := max(res.paint, qpc() - t2)
       }
       prevX := x
       prevY := y
@@ -317,7 +353,8 @@ stroke(way, b, x1, y1, x2, y2, symmetry) {
    strokeEnd(way)
    res.end := qpc() - t
    res.ram := usedMemory()
-   freePieces()
+   If (way!="TILES")
+      freePieces()
    res.share := (undoB.x2 - undoB.x)*(undoB.y2 - undoB.y)/(img.w*img.h)*100
    Return res
 }
@@ -333,7 +370,7 @@ checkUndo() {
    brushes := [{typu: 1, size: 300, blend: 0, warp: 0, blur: 0, over: 1}, {typu: 2, size: 301, blend: 0, warp: 0, blur: 0, over: 0}, {typu: 2, size: 77, blend: 8, warp: 0, blur: 0, over: 0}
       , {typu: 5, size: 200, blend: 0, warp: 0, blur: 25, over: 1}, {typu: 6, size: 150, blend: 0, warp: 15, blur: 0, over: 1}, {typu: 7, size: 200, blend: 0, warp: -20, blur: 0, over: 1}, {typu: 8, size: 200, blend: 0, warp: 20, blur: 0, over: 1}]
    lines := [[1500, 1000, 1500, 1000, 0], [200, 1700, 2600, 300, 0], [-40, -30, 900, 60, 0], [2900, 1200, 3040, 2030, 0], [500, 300, 700, 450, 1]]
-   For w, way in ["TODAY", "A", "B"]
+   For w, way in ["TODAY", "A", "B", "TILES"]
    {
       good := 0
       total := 0
@@ -353,9 +390,9 @@ checkUndo() {
                stroke(way, b, l[1], l[2], l[3], l[4], l[5])
                DllCall("RtlMoveMemory", "UPtr", after, "UPtr", img.bits, "UPtr", size)
                painted := !compareBits(before, after)
-               swapLevel()
+               swapLevel(way)
                undone := compareBits(img.bits, before)
-               swapLevel()
+               swapLevel(way)
                redone := compareBits(img.bits, after)
                total++
                If !painted
@@ -390,47 +427,103 @@ timeStrokes(w, h) {
       y += 256
    }
 
-   b := {typu: 1, size: 300, blend: 0, warp: 0, blur: 0, over: 1}
-   strokes := [["a click", 0.4, 0.4, 0.4, 0.4, 0], ["a short stroke, zoomed in", 0.4, 0.4, 0.48, 0.42, 0], ["across a third of the image", 0.3, 0.3, 0.62, 0.62, 0], ["across two thirds of it", 0.15, 0.2, 0.8, 0.85, 0]
-      , ["from corner to corner", 0.01, 0.01, 0.99, 0.99, 0], ["from corner to corner, again", 0.01, 0.99, 0.99, 0.01, 0], ["a click with both symmetries", 0.05, 0.05, 0.05, 0.05, 1], ["a click", 0.6, 0.6, 0.6, 0.6, 0]]
+   strokes := [["a click", 0.4, 0.4, 0.4, 0.4, 0, 300], ["a short stroke, zoomed in", 0.4, 0.4, 0.48, 0.42, 0, 300], ["across a third of the image", 0.3, 0.3, 0.62, 0.62, 0, 300]
+      , ["from corner to corner", 0.01, 0.01, 0.99, 0.99, 0, 300], ["again, the other way", 0.01, 0.99, 0.99, 0.01, 0, 300], ["a click with both symmetries", 0.05, 0.05, 0.05, 0.05, 1, 300]
+      , ["brush of 4000 px, a click", 0.6, 0.6, 0.6, 0.6, 0, 4000], ["brush of 4000 px, two thirds", 0.15, 0.2, 0.8, 0.85, 0, 4000], ["a click", 0.6, 0.6, 0.6, 0.6, 0, 300]]
    rounds := 3
    sums := {}
    base := usedMemory()
-   For r, way in ["TODAY", "A", "B"]
+   For r, way in ["TODAY", "A", "B", "TILES"]
    {
       Loop, % rounds
       {
          ToolTip, % "Painting: " way ", round " A_Index " of " rounds
          For i, s in strokes
          {
+            b := {typu: 1, size: s[7], blend: 0, warp: 0, blur: 0, over: 1}
             q := stroke(way, b, s[2]*w, s[3]*h, s[4]*w, s[5]*h, s[6])
-            sums[way, i, "start"] .= q.start "|"
-            sums[way, i, "slowest"] .= q.slowest "|"
-            sums[way, i, "end"] .= q.end "|"
-            sums[way, i, "ram"] := q.ram - base
+            q.ram -= base
+            For j, k in ["start", "slowest", "sum", "end", "paint"]
+               sums[way, i, k] .= q[k] "|"
+            t := qpc()
+            swapLevel(way)
+            sums[way, i, "undo"] .= (qpc() - t) "|"
+            swapLevel(way)
+            sums[way, i, "ram"] := q.ram
             sums[way, i, "share"] := q.share
          }
          dropLevel()
       }
    }
 
-   note("Image of " w "x" h " = " Round(w*h/1000000) " MP, 32-bit, " Round(img.pitch*h/1048576) " MB. Brush of 300 px. Strokes made one after the other, median of " rounds " rounds.")
-   note("The pauses in milliseconds; 'dab' is the longest wait added to a single dab. MB = memory in use for the undo at the end of the stroke.")
-   note("In the DLL, A could use several processor cores at the end; here it uses one.")
+   note("Image of " w "x" h " = " Round(w*h/1000000) " MP, 32-bit, " Round(img.pitch*h/1048576) " MB. Brush of 300 px where no other size is given. Strokes made one after the other, median of " rounds " rounds, milliseconds.")
+   note("start = the wait before the stroke; dab = the longest wait added to a single dab; dabs = all these waits together; end = the wait after the stroke; undo = one undo, without redrawing")
+   note("MB = memory in use for the undo at the end of the stroke; brush = the longest time the brush itself needs for a dab, for comparison; box = the rectangle around the stroke, % of the image")
    note("")
-   note(Format("{:-30}{:5}   |{:9}{:7}{:7}{:7} |{:9}{:7}{:7}{:7} |{:9}{:7}{:7}{:7}", "", "box", "TODAY", "", "", "", "A", "", "", "", "B", "", "", ""))
-   note(Format("{:-30}{:5}   |{:9}{:7}{:7}{:7} |{:9}{:7}{:7}{:7} |{:9}{:7}{:7}{:7}", "stroke", "%", "start", "dab", "end", "MB", "start", "dab", "end", "MB", "start", "dab", "end", "MB"))
+   note(Format("{:-31}{:6} |{:-6}{:8}{:8}{:8}{:8}{:8}{:8}{:8}", "stroke", "box", " way", "start", "dab", "dabs", "end", "undo", "MB", "brush"))
    For i, s in strokes
    {
-      line := Format("{:-30}{:5}   ", s[1], Round(sums["A", i].share, 1))
-      For j, way in ["TODAY", "A", "B"]
+      For j, way in ["TODAY", "A", "B", "TILES"]
       {
          q := sums[way, i]
-         line .= Format("|{:9.1f}{:7.1f}{:7.1f}{:7} ", median(q.start), median(q.slowest), median(q.end), Round(q.ram/1048576))
+         note(Format("{:-31}{:6} | {:-6}{:7.1f}{:8.1f}{:8.1f}{:8.1f}{:8.1f}{:8}{:8.1f}", (j=1) ? s[1] : "", (j=1) ? Round(sums["A", i].share, 1) : "", way, median(q.start), median(q.slowest), median(q.sum), median(q.end), median(q.undo), Round(q.ram/1048576), median(q.paint)))
       }
-      note(line)
    }
    fimUnload(img.dib)
+}
+
+; images up to 536 MP that were not moved to FreeImage: QPV copies the GDI+ bitmap twice after each stroke
+timeRegularPath(w, h) {
+   If (w*h*4*3.5>availableMemory() || w*h>536000000)
+   {
+      note("")
+      note("REGULAR PATH: not timed, the image is too large for it or the free memory too small.")
+      Return
+   }
+
+   ToolTip, Copying GDI+ bitmaps...
+   hG := DllCall("LoadLibrary", "Str", "gdiplus", "UPtr")
+   VarSetCapacity(si, 24, 0)
+   NumPut(1, si, 0, "UInt")
+   token := bmp := 0
+   DllCall("gdiplus\GdiplusStartup", "UPtr*", token, "UPtr", &si, "UPtr", 0)
+   DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", w, "Int", h, "Int", 0, "Int", 0xE200B, "UPtr", 0, "UPtr*", bmp)   ; PixelFormat32bppPARGB
+   touchBitmap(bmp, w, h, 1)
+   copies := ""
+   nextDab := ""
+   Loop, 3
+   {
+      copyA := copyB := 0
+      t := qpc()
+      DllCall("gdiplus\GdipCloneImage", "UPtr", bmp, "UPtr*", copyA)
+      DllCall("gdiplus\GdipCloneImage", "UPtr", bmp, "UPtr*", copyB)
+      copies .= (qpc() - t) "|"
+      mb := Round(usedMemory()/1048576)
+      t := qpc()
+      touchBitmap(bmp, w, h, 0)
+      nextDab .= (qpc() - t) "|"
+      DllCall("gdiplus\GdipDisposeImage", "UPtr", copyA)
+      DllCall("gdiplus\GdipDisposeImage", "UPtr", copyB)
+   }
+   note("")
+   note("REGULAR PATH: the same image as a GDI+ bitmap, as QPV keeps images up to 536 MP that were not moved to FreeImage. Milliseconds.")
+   note(Format("the two copies made after each stroke: {:.1f}; writing to the bitmap after that, in case the copies are made only then: {:.1f}; memory in use {} MB", median(copies), median(nextDab), mb))
+   DllCall("gdiplus\GdipDisposeImage", "UPtr", bmp)
+   DllCall("gdiplus\GdiplusShutdown", "UPtr", token)
+}
+
+; writes to the whole bitmap, or to 300 x 300 pixels of it
+touchBitmap(bmp, w, h, all) {
+   VarSetCapacity(r, 16, 0)
+   VarSetCapacity(d, 32, 0)
+   NumPut(all ? w : 300, r, 8, "Int")
+   NumPut(all ? h : 300, r, 12, "Int")
+   DllCall("gdiplus\GdipBitmapLockBits", "UPtr", bmp, "UPtr", &r, "UInt", 3, "Int", 0xE200B, "UPtr", &d)   ; ImageLockModeRead | ImageLockModeWrite
+   bits := NumGet(d, 16, "UPtr")
+   stride := NumGet(d, 8, "Int")
+   Loop, % all ? h : 300
+      DllCall("RtlFillMemory", "UPtr", bits + (A_Index - 1)*stride, "UPtr", (all ? w : 300)*4, "UChar", Mod(A_Index, 250) + 1)
+   DllCall("gdiplus\GdipBitmapUnlockBits", "UPtr", bmp, "UPtr", &d)
 }
 
 ; the whole image against what a window as large as the screen shows of it, at several zoom levels

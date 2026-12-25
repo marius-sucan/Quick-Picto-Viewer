@@ -4,8 +4,9 @@ About option C2 of `reports/brush-speed-2026-12-24.md`. Nothing in the applicati
 
 **Files, in `reports/brush-undo-2026-12-25/`**
 
-- `undo-bench.ahk`: times today's way, A, B and VIEW on your machine. Run it with AutoHotkey 1.1, 64-bit. It takes about a minute and writes `undo-bench-results.txt` beside itself. It uses the DLLs you already have, and paints only on an image made in memory.
-- `option-view.patch`: the whole code change of section 0. It needs no build of `qpvmain.dll`.
+- `undo-bench.ahk`: times today's way, A, B, TILES and VIEW on your machine, on an image of 400 MP. It writes `undo-bench-results-400mp.txt`; `undo-bench-results.txt` holds the earlier run at 552 MP.
+- `option-tiles.patch`: the whole code change of TILES. It needs no build of `qpvmain.dll`. Run it with AutoHotkey 1.1, 64-bit. It takes about a minute and writes `undo-bench-results.txt` beside itself. It uses the DLLs you already have, and paints only on an image made in memory.
+- `option-view.patch`: the whole code change of VIEW. It needs no build of `qpvmain.dll`.
 - `option-a.patch`, `option-b.patch`: the same for options A and B. Each needs a new build of `qpvmain.dll`.
 
 **Words used here**
@@ -15,7 +16,71 @@ About option C2 of `reports/brush-speed-2026-12-24.md`. Nothing in the applicati
 - **Box**: the smallest rectangle of tiles that holds everything the stroke painted.
 - **Recorder**: `recordUndoLevelHugeImagesNow()` (:21362), which every tool for huge images uses to make its level.
 
-## 0. VIEW: copy only what the window shows
+## TILES: keep the painted tiles, and let undo swap them back
+
+A and B lose their time after the stroke, when they turn the tiles into one rectangle. Undo does not need a rectangle: `UndoAiderSwapPixelRegions()` swaps any part of the image, so it can be called once for each saved part.
+
+**What it does.** Before each dab, the tiles of 128 x 128 px under it that the stroke has not reached yet are copied. That is the whole undo level. Undo swaps them with the image; a second undo swaps them again, which is the redo. Nothing is copied before or after the stroke, at any zoom level.
+
+### All the ways on the same strokes
+
+Image of 400 MP, 32-bit (1,526 MB), brush of 300 px, `undo-bench.ahk` under Wine, milliseconds. Today and VIEW wait before the stroke, A and B after it.
+
+| Stroke | Today | VIEW | A | B | TILES |
+|---|---|---|---|---|---|
+| short, zoomed in at 100% | 239 | 0.7 | 2.5 | 7.4 | 0 |
+| across a third of the image | 237 | as today | 132 | 161 | 0.1 |
+| corner to corner | 239 | as today | 721 | 974 | 0.7 |
+| the same again, the other way | 233 | as today | 225 | 1,049 | 3.4 |
+| a click with both symmetries | 235 | as today | 202 | 909 | 3.3 |
+| 4000 px brush, across two thirds | 239 | as today | 134 | 791 | 15, and 528 spread over the dabs |
+| a click after that | 235 | 0.7 to 101 | 0 | 123 | 59 |
+
+- The first stroke on an image takes 894 ms today and 0 with TILES.
+- With the 300 px brush, TILES adds at most about 5 ms to a dab.
+- The few milliseconds before a stroke are the memory of the previous stroke being freed.
+
+### In the application itself, 400 MP, 24-bit, under Wine
+
+| | Today | TILES |
+|---|---|---|
+| undo copy before a stroke | about 163 ms, 700 ms the first time | 0 to 2 ms |
+| memory of the undo level, 300 px brush across the window | 1,144 MB | 20 MB |
+| memory of the undo level, 50 px brush at 100% zoom | 1,144 MB | 0.8 MB |
+| one undo | about 265 ms | 45 to 145 ms |
+| one step of a 3960 px brush | 109 ms | 124 ms |
+
+### The code: script +118 / -6 lines, no change in the DLL
+
+1. `ActPaintBrushNow()`: the two calls of the recorder at the start of the stroke become `recordUndoLevelHugeImagesNow("brush-tiles", 0, 0, 0)`, which only opens an empty level.
+2. `DrawPaintBrushNowStep`, huge images only: before `PaintBrushLarge()`, one call of the new `saveBrushUndoTiles()` with the dab's box. The box is half the brush, or half the texture, plus the pinch and bulge factor, plus the smudge's move: the same box as in `brushSetupClone()`, and a margin of 3 px.
+3. `saveBrushUndoTiles()`: finds the tiles not saved yet, joins neighbours and copies each group with `FreeImage_Crop()`.
+4. `undoRedoHugeImagesAct()`: one more branch, which calls the new `swapBrushUndoTiles()`.
+5. `recordUndoLevelHugeImagesNow()`: frees the tiles when the level is replaced. The large block of another tool is kept, so that tool does not have to allocate it again.
+
+### Where it loses
+
+- **Very large brushes.** The copying is spread over the dabs, but in total it takes longer than one copy of the whole image: 528 ms against 239 with the 4000 px brush across two thirds of the image.
+- **The first other tool after opening an image.** Today a brush stroke already leaves a block as large as the image, which a fill or a filter of the whole image then refills in 160 ms. After a TILES stroke, the first such tool allocates it: about 700 ms, once per image.
+- **No memory check.** If the memory runs out during a stroke, the undo level is dropped and a line is written to the journal. Today the check is made before the stroke.
+
+### What was checked
+
+- 45 checks in the application on 3000 x 2000 images treated as huge, 24 and 32-bit: the eight brush types, the window's edges and beyond, flips, symmetry, random position and size, a turned texture, the selection modes, and strokes between flips, inversions and rotations. Every undo and redo was exact. With the dab's box made too small on purpose, 11 of 14 strokes failed.
+- On the 400 MP image, a stroke of 300 px and one of 3960 px were undone exactly.
+- Not run: Windows, a pen.
+
+## What no undo can remove
+
+At 400 MP in the application, a stroke needs about 105 ms more until its first frame is on screen, against about 45 ms for the next ones. Some 20 ms of it clear the info line and 38 ms redraw the overlays, at each start. These are figures from Wine; on Windows they may be quite different.
+
+## The regular path: images up to 536 MP
+
+An image of 400 MP is opened as a GDI+ bitmap, not as a huge image, unless it is moved to FreeImage. There, none of the ways above applies. After each stroke, `ActPaintBrushNow()` copies the whole bitmap twice (:85331-85332), once for `UserMemBMP` and once for the undo level.
+
+Under Wine, in the application, this took **1,600 to 1,700 ms after each stroke**, and 890 ms before the first one; 7.8 GB of memory were in use. The benchmark times the two copies alone: 1,442 ms. On Windows, GDI+ may behave differently; the last lines of the benchmark tell.
+
+## VIEW: copy only what the window shows
 
 Marius' idea: when zoomed in, the brush cannot go further than the visible part of the image and its own size.
 
