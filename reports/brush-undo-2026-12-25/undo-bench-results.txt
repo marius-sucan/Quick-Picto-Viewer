@@ -1,0 +1,25 @@
+﻿Undo for brush strokes on huge images, 2026-12-25 15:59
+AutoHotkey 1.1.33.02, Windows 10.0.19045, 38.5 GB of memory free at the start
+
+TODAY  the whole image is copied before each stroke
+A      one block of memory as large as the image, kept between strokes; only the painted tiles, then the rest of the stroke's box, are copied
+B      the painted tiles are kept apart; after the stroke, the box is copied into new memory and the tiles are put in it
+
+Undo and redo, TODAY: 70 of 70 strokes restored to the last byte [2 painted nothing]
+Undo and redo, A    : 70 of 70 strokes restored to the last byte [2 painted nothing]
+Undo and redo, B    : 70 of 70 strokes restored to the last byte [2 painted nothing]
+
+Image of 24000x23000 = 552 MP, 32-bit, 2106 MB. Brush of 300 px. Strokes made one after the other, median of 3 rounds.
+The pauses in milliseconds; 'dab' is the longest wait added to a single dab. MB = memory in use for the undo at the end of the stroke.
+In the DLL, A could use several processor cores at the end; here it uses one.
+
+                                box   |    TODAY                      |        A                      |        B                     
+stroke                            %   |    start    dab    end     MB |    start    dab    end     MB |    start    dab    end     MB
+a click                         0.0   |    412.2    0.0    0.0   2106 |      0.0    0.7    0.0      3 |      0.0    0.5    0.4      2 
+a short stroke, zoomed in       0.4   |    155.9    0.0    0.0   2106 |      0.0    0.3    1.3     12 |      0.0    0.4    2.9     13 
+across a third of the image    11.4   |    154.4    0.0    0.0   2106 |      0.0    0.8   83.2    271 |      0.0    0.4   57.7    264 
+across two thirds of it        44.9   |    154.6    0.0    0.0   2106 |      0.0    1.0  269.6   1005 |      0.0    0.5  243.7    992 
+from corner to corner          99.7   |    154.8    0.0    0.0   2106 |      0.0    0.6  368.0   2106 |      0.0    0.4  477.4   2171 
+from corner to corner, again   99.7   |    154.5    0.0    0.0   2106 |      0.0    0.2  168.0   2106 |      0.0    0.4  562.1   2171 
+a click with both symmetries   84.2   |    152.8    0.0    0.0   2106 |      0.0    0.2  141.5   2106 |      0.0    0.5  487.0   1777 
+a click                         0.0   |    155.7    0.0    0.0   2106 |      0.0    0.2    0.0   2106 |      0.0    0.3   98.8      2 
