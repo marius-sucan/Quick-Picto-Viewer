@@ -5965,8 +5965,9 @@ drawInactiveSelArea() {
 }
 
 MouseMoveResponder(actu:=0, hNear:=0, showMark:=0) {
-; actu="near": the brush outline is drawn next to the control hNear instead of at the cursor
-; actu="angle": the outline shows the direction of a round brush for 2 seconds; showMark=1 does it in this call only
+; hNear: the brush outline is drawn next to this control instead of at the cursor
+; actu="near": the outline replaces the message; actu="msg": it is only drawn on the canvas, over the message
+; showMark=1: the outline shows the direction of a round brush; for 2 seconds, with "msg"
   Static prevState := "C", prevMouseCoords := [], lastInvoked := 1, prevDotu := -1, angleZeit := -2000
   If (actu="rem")
   {
@@ -5982,16 +5983,16 @@ MouseMoveResponder(actu:=0, hNear:=0, showMark:=0) {
      SetTimer, RemoveTooltip, Off
      If toolTipGuiCreated
         ForceRemoveTooltip()
-  } Else If (actu="angle")
+  } Else If (actu="msg" && showMark=1)
      angleZeit := A_TickCount
 
-  If (toolTipGuiCreated=2)
+  If (toolTipGuiCreated=2 && actu!="msg")
   {
      SetTimer, RemoveTooltip, % -msgDisplayTime*4
      Return
   }
 
-  If (actu!="near" && ((A_TickCount - lastOSDtooltipInvoked<625) || whileLoopExec=1 || determineLClickState()=1 || runningLongOperation=1))
+  If (actu!="near" && actu!="msg" && ((A_TickCount - lastOSDtooltipInvoked<625) || whileLoopExec=1 || determineLClickState()=1 || runningLongOperation=1))
   {
      SetTimer, MouseMoveResponder, -350
      Return
@@ -6018,10 +6019,12 @@ MouseMoveResponder(actu:=0, hNear:=0, showMark:=0) {
      thisSize := (AnyWindowOpen=64) ? brushSize * zoomLevel : brushSize * viewportDynamicOBJcoords.zl
      Gdip_ResetClip(2NDglPG)
      vpWinClientSize(mainWidth, mainHeight)
-     Gdip_GraphicsClear(2NDglPG, "0x00" WindowBgrColor)
+     If (actu!="msg")
+        Gdip_GraphicsClear(2NDglPG, "0x00" WindowBgrColor)
      If (GetKeyState("CapsLock", "T") || mustCaptureCloneBrush=1 || whileLoopExec=1 && actu!="near")
      {
-        doLayeredWinUpdate(A_ThisFunc, hGDIinfosWin, 2NDglHDC)
+        If (actu!="msg")
+           doLayeredWinUpdate(A_ThisFunc, hGDIinfosWin, 2NDglHDC)
         Return
      }
 
@@ -6030,7 +6033,7 @@ MouseMoveResponder(actu:=0, hNear:=0, showMark:=0) {
      {
         ; Gdip_SetClipRect(2NDglPG, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, 0)
         Gdip_SetClipRect(2NDglPG, 0, 0, mainWidth, mainHeight, 0)
-        If (BrushToolOutsideSelection>1 && AnyWindowOpen=64 && editingSelectionNow=1 && actu!="near")
+        If (BrushToolOutsideSelection>1 && AnyWindowOpen=64 && editingSelectionNow=1 && !hNear)
         {
            trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
            ViewPortSelectionManageCoords(mainWidth, mainHeight, prevDestPosX, prevDestPosY, imgW, imgH, nImgSelX1, nImgSelY1, nImgSelX2, nImgSelY2, zImgSelX1, zImgSelY1, zImgSelX2, zImgSelY2, imgSelW, imgSelH, imgSelPx, imgSelPy)
@@ -6039,12 +6042,12 @@ MouseMoveResponder(actu:=0, hNear:=0, showMark:=0) {
            Gdip_SetClipPath(2NDglPG, ImgSelPath, modus)
         }
 
-        If (actu="near")
+        If hNear
            placeBrushOutlineNear(hNear, thisSize, mainWidth, mainHeight, mX, mY)
         Else
            GetMouseCoord2wind(PVhwnd, mX, mY)
 
-        If (actu!="near" && (A_TickCount - lastInvoked > 90) && BrushToolAutoAngle=1 && BrushToolType<=6)
+        If (!hNear && (A_TickCount - lastInvoked > 90) && BrushToolAutoAngle=1 && BrushToolType<=6)
         {
            If (prevMouseCoords[1] && prevMouseCoords[2]
            && !isDotInRect(mX, mY, prevMouseCoords[1] - 10, prevMouseCoords[1] + 10, prevMouseCoords[2] - 10, prevMouseCoords[2] + 10))
@@ -6072,7 +6075,7 @@ MouseMoveResponder(actu:=0, hNear:=0, showMark:=0) {
         mY := (FlipImgV=1) ? mainHeight - mY : mY
         thisAR := (BrushToolType>6) ? 0 : BrushToolAspectRatio
         tmpPath := createBrushShapePath(thisSize, mX, mY, thisAR, BrushToolAngle + 180)
-        markTime := (actu="near") ? 0 : angleZeit + 2000 - A_TickCount
+        markTime := (actu="near" || actu="msg") ? 0 : angleZeit + 2000 - A_TickCount
         If ((showMark=1 || markTime>0) && Abs(thisAR)<10 && BrushToolType<=6)
         {
            radAngle := BrushToolAngle * 0.01745329252
@@ -6119,7 +6122,8 @@ MouseMoveResponder(actu:=0, hNear:=0, showMark:=0) {
            Gdip_DeletePath(ImgSelPath)
      }
      Gdip_ResetWorldTransform(2NDglPG)
-     doLayeredWinUpdate(A_ThisFunc, hGDIinfosWin, 2NDglHDC)
+     If (actu!="msg")
+        doLayeredWinUpdate(A_ThisFunc, hGDIinfosWin, 2NDglHDC)
   } Else If (editingSelectionNow=1 && adjustNowSel=0 && imgSelLargerViewPort!=1 && drawingShapeNow!=1 && brushingMode!=1)
   {
      ; ToolTip, % SelDotsSize , , , 2
@@ -27824,7 +27828,7 @@ addBrushWidgetOption(whichVar, w, icon, labelu, tipu:=0, widestValue:="", clickT
 ; the value next to the icon can be dragged, except the brush type
     Global brushWidgetCtrls
     isType := (whichVar="BrushToolType") ? 1 : 0
-    isToggle := (clickToggles || isVarEqualTo(whichVar, "BrushToolOverDraw", "BrushToolDynamicCloner", "BrushToolEraserRestore")) ? 1 : 0
+    isToggle := (clickToggles || isVarEqualTo(whichVar, "BrushToolOverDraw", "BrushToolBlendMode", "BrushToolDynamicCloner", "BrushToolEraserRestore")) ? 1 : 0
     hBtn := addBrushToolbarButton(icon, "x+2 yp gBtnBrushWidget", (whichVar="brushBackColor") ? w//2 : w, w, clickToggles ? labelu ": " clickToggles : labelu, tipu, isToggle)
 
     If widestValue
@@ -27937,6 +27941,8 @@ updateCollapsedBrushWidget(forced:=0) {
           valu := Round(valu/255*100) "%"
        Else If (whichVar="BrushToolSize")
           GuiControl, collapseWidgetGUIA:, % c.btn, % BrushToolDoubleSize
+       Else If (whichVar="BrushToolBlendMode")
+          GuiControl, collapseWidgetGUIA:, % c.btn, % (BrushToolBlendMode>1) ? 1 : 0
        Else If (whichVar="BrushToolAngle")
        {
           valu := (BrushToolAutoAngle=1) ? "AUTO" : valu "°"
@@ -28022,6 +28028,26 @@ placeBrushOutlineNear(hCtrl, thisSize, mainWidth, mainHeight, ByRef mX, ByRef mY
 showBrushOutlineNear(whichVar, hCtrl) {
     If ((AnyWindowOpen=64 || isNowAlphaPainting()) && isVarEqualTo(whichVar, "BrushToolSize", "BrushToolSoftness", "BrushToolAspectRatio", "BrushToolAngle"))
        MouseMoveResponder("near", hCtrl, (whichVar="BrushToolAngle") ? 1 : 0)
+}
+
+addBrushOutline2msg(showMark) {
+    Global brushWidgetCtrls
+    If (AnyWindowOpen!=64 && !isNowAlphaPainting() || liveDrawingBrushTool!=1 || whileLoopExec=1 || runningLongOperation=1 || determineLClickState()=1)
+       Return
+
+    hNear := 0
+    MouseGetPos,,, hwnd
+    GetMouseCoord2wind(PVhwnd, mX, mY)
+    vpWinClientSize(mainWidth, mainHeight)
+    If (hwnd!=PVhwnd || !isDotInRect(mX, mY, 0, mainWidth, 0, mainHeight))
+    {
+       hNear := (panelWinCollapsed=1) ? brushWidgetCtrls.BrushToolSize.btn : uiSlidersArray["BrushToolSize", 1]
+       If !hNear
+          hNear := hCollapseWidget
+    }
+
+    SetTimer, MouseMoveResponder, Off
+    MouseMoveResponder("msg", hNear, showMark)
 }
 
 isBrushWidgetBusy() {
@@ -28215,6 +28241,7 @@ showBrushWidgetMenu(whichVar, ctrlHwnd) {
     deleteMenus()
     If (whichVar="BrushToolBlendMode")
     {
+       updateCollapsedBrushWidget()   ; the click has flipped the state of the button
        kMenu("PV" whichVar, "Add/Uncheck", "Protect alpha channel", "MenuToggleBrushBlendOption")
        If (BlendModesPreserveAlpha=1)
           kMenu("PV" whichVar, "Check", "Protect alpha channel")
@@ -48585,7 +48612,7 @@ PanelBrushTool(dummy:=0, modus:=0) {
     GuiAddColor("x+5 hp w60", "BrushToolBcolor")
     GuiAddSlider("BrushToolBopacity", 2,255, 255, "Opacity", "updateUIbrushTool", 1, "x+5 w" opaciSlideW " hp")
     kk := (viewportQPVimage.imgHandle) ? 4 : 2
-    Gui, Add, Checkbox, x+5 hp wp gupdateUIbrushTool Checked%BrushToolDoubleSize% vBrushToolDoubleSize +hwndhTemp, Size × %kk%
+    Gui, Add, Checkbox, x+5 hp wp gUItoggleBrushDoubleSize Checked%BrushToolDoubleSize% vBrushToolDoubleSize +hwndhTemp, Size × %kk%
     ToolTip2ctrl(hTemp, "Shortcut in viewport: Shift + S")
 
     GuiAddSlider("BrushToolSize", 1,990, 25, ".updateLabelBrushSize", "updateUIbrushTool", 1, "xs y+15 w" slideWid " hp")
@@ -49728,6 +49755,16 @@ updateUIbrushTool() {
    GuiRefreshSliders()
    updateCollapsedBrushWidget()
    SetTimer, dummyRefreshImgSelectionWindow, -400
+}
+
+UItoggleBrushDoubleSize(hCtrl) {
+   Gui, SettingsGUIA: Default
+   GuiControlGet, BrushToolDoubleSize
+   If (AnyWindowOpen=64)
+      updateUIbrushTool()
+   Else
+      UItriggerBrushUpdate("noPreview", 5)
+   showBrushOutlineNear("BrushToolSize", hCtrl)
 }
 
 UItriggerBrushUpdate(actu:="noPreview", delayu:=100) {
@@ -61570,7 +61607,7 @@ uiADDalphaMaskTabs(t1, t2, labelu) {
     GuiAddPickerColor("x+5 hp w" sml, "BrushToolBcolor")
     GuiAddColor("x+5 hp w60", "BrushToolBcolor")
     GuiAddSlider("BrushToolBopacity", 2,255, 255, "Opacity", labelu, 1, "x+5 w" opaciSlideW " hp")
-    Gui, Add, Checkbox, x+5 hp wp g%labelu% Checked%BrushToolDoubleSize% vBrushToolDoubleSize, Size × 2
+    Gui, Add, Checkbox, x+5 hp wp gUItoggleBrushDoubleSize Checked%BrushToolDoubleSize% vBrushToolDoubleSize, Size × 2
 
     ToolTip2ctrl(hBtnTglClrA, "Toggle active colour")
     ToolTip2ctrl(hBtnTglClrB, "Toggle active colour")
@@ -70431,7 +70468,7 @@ showDelayedTooltip(msg, perc:=0, delayu:=450, expire:=0) {
     SetTimer, RemoveTooltip, % -expire
 }
 
-showTOOLtip(msg, funcu:=0, typeFuncu:=0, perc:=0) {
+showTOOLtip(msg, funcu:=0, typeFuncu:=0, perc:=0, brushOutline:=0) {
    Critical, on
    Static prevMsg
    If (hasInitSpecialMode=1)   ; worker processes show nothing
@@ -70447,7 +70484,7 @@ showTOOLtip(msg, funcu:=0, typeFuncu:=0, perc:=0) {
    If (funcu!="nully")
       prevMsg := msg
 
-   CreateOSDinfoLine(msg, 0, 0, perc, funcu, typeFuncu)
+   CreateOSDinfoLine(msg, 0, 0, perc, funcu, typeFuncu, brushOutline)
    If (AnyWindowOpen>0 && WinActive("A")=hSetWinGui && panelWinCollapsed=0)
    {
       GetPhysicalCursorPos(mX, mY)
@@ -83420,7 +83457,7 @@ wrapResizeImageGDIwin() {
 toggleBrushDoubleSize() {
    BrushToolDoubleSize := !BrushToolDoubleSize
    friendly := (BrushToolDoubleSize=1) ? "RADIUS" : "DIAMETER"
-   showTOOLtip("Brush " friendly " size: " BrushToolSize " px", A_ThisFunc, 1, BrushToolSize/990)
+   showTOOLtip("Brush " friendly " size: " BrushToolSize " px", A_ThisFunc, 1, BrushToolSize/990, 1)
    If isVarEqualTo(AnyWindowOpen, 64, 24, 31, 23, 32, 70, 74, 89)
    {
       GuiControl, SettingsGUIA:, BrushToolDoubleSize, % BrushToolDoubleSize
@@ -84224,7 +84261,7 @@ changeBrushSize(dir) {
    BrushToolSize := clampInRange(BrushToolSize, 1, 990)
    friendly := (BrushToolDoubleSize=1) ? "RADIUS" : "DIAMETER"
    RegAction(1, "BrushToolSize",, 2, 1, 990)
-   showTOOLtip("Brush " friendly " size: " groupDigits(BrushToolSize) " px", A_ThisFunc, 2, BrushToolSize/990)
+   showTOOLtip("Brush " friendly " size: " groupDigits(BrushToolSize) " px", A_ThisFunc, 2, BrushToolSize/990, 1)
    If (AnyWindowOpen=64 || isAlphaMaskWindow()=1)
    {
       theSize := (BrushToolDoubleSize!=1) ? "Diameter: $€ px." : "Radius: $€ px."
@@ -84233,7 +84270,6 @@ changeBrushSize(dir) {
    }
 
    SetTimer, RemoveTooltip, % -msgDisplayTime
-   SetTimer, MouseMoveResponder, -25
 }
 
 changeBrushRatioAngle(dir, what) {
@@ -84245,7 +84281,7 @@ changeBrushRatioAngle(dir, what) {
       If (AnyWindowOpen=64 || isAlphaMaskWindow()=1)
          GuiUpdateSliders("BrushToolAspectRatio")
 
-      showTOOLtip("Brush aspect ratio: " BrushToolAspectRatio, 0, 0, (BrushToolAspectRatio + 100)/201)
+      showTOOLtip("Brush aspect ratio: " BrushToolAspectRatio, 0, 0, (BrushToolAspectRatio + 100)/201, 1)
       RegAction(1, "BrushToolAspectRatio",, 2, -100, 100)
    } Else
    {
@@ -84254,13 +84290,11 @@ changeBrushRatioAngle(dir, what) {
       If (AnyWindowOpen=64 || isAlphaMaskWindow()=1)
          GuiUpdateSliders("BrushToolAngle")
 
-      showTOOLtip("Brush angle: " BrushToolAngle "° ", 0, 0, (BrushToolAngle + 180)/361)
+      showTOOLtip("Brush angle: " BrushToolAngle "° ", 0, 0, (BrushToolAngle + 180)/361, 2)
       RegAction(1, "BrushToolAngle",, 2, -180, 180)
-      MouseMoveResponder("angle")
    }
 
    SetTimer, RemoveTooltip, % -msgDisplayTime
-   SetTimer, MouseMoveResponder, -25
 }
 
 MenuResetBrushAsRatio() {
@@ -84310,11 +84344,10 @@ changeBrushSoftness(dir) {
    liveDrawingBrushTool := 1
    BrushToolSoftness := clampInRange(BrushToolSoftness, 1, 100)
    RegAction(1, "BrushToolSoftness",, 2, 1, 100)
-   showTOOLtip("Brush softness: " BrushToolSoftness "%", A_ThisFunc, 2, BrushToolSoftness/100)
+   showTOOLtip("Brush softness: " BrushToolSoftness "%", A_ThisFunc, 2, BrushToolSoftness/100, 1)
    If (AnyWindowOpen=64 || AnyWindowOpen=24 || AnyWindowOpen=31)
       GuiUpdateSliders("BrushToolSoftness")
    SetTimer, RemoveTooltip, % -msgDisplayTime
-   SetTimer, MouseMoveResponder, -25
 }
 
 changeBrushWetness(dir) {
@@ -105203,7 +105236,8 @@ drawLiveViewportSection(Gu, mainWidth, mainHeight) {
     }
 }
 
-CreateOSDinfoLine(msg:=0, killWin:=0, forceDarker:=0, perc:=0, funcu:=0, typeFuncu:=0) {
+CreateOSDinfoLine(msg:=0, killWin:=0, forceDarker:=0, perc:=0, funcu:=0, typeFuncu:=0, brushOutline:=0) {
+; brushOutline: 1 = the outline of the brush is shown with the message; 2 = with its direction too
     Critical, On
     Static holdTime := 0, lastInvoked := 1
 
@@ -105304,6 +105338,9 @@ CreateOSDinfoLine(msg:=0, killWin:=0, forceDarker:=0, perc:=0, funcu:=0, typeFun
     QPV_post("uiAccessUpdateOSDmsg", omsg, mainWidth, hudBTNheightFuncu)   ; the box plus the progress bar above it
     If (hudBTNfuncu && hudBTNtypeFuncu=1)
        Gdip_FillRectangle(2NDglPG, pBrushD, posXu, posYu, knobSize//2, imgH)
+
+    If brushOutline
+       addBrushOutline2msg(brushOutline - 1)
 
     r2 := doLayeredWinUpdate(A_ThisFunc, hGDIinfosWin, 2NDglHDC)
     trGdip_DisposeImage(BoxBMP, 1)

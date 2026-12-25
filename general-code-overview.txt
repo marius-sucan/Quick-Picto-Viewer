@@ -672,7 +672,9 @@ g) Windows, AHK GUIs, Menus, Toolbar
 
 
    QPV shows messages in the viewport using CreateOSDinfoLine(),
-   wrapped by showTOOLtip().
+   wrapped by showTOOLtip(). The messages of the brush shortcuts
+   for size, softness, angle and aspect ratio come together with
+   the outline of the brush, drawn by addBrushOutline2msg().
 
    The main GUI of the QPV window, created in BuildGUI(),
    contains multiple static text controls. These are used
