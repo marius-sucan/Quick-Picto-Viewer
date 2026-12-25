@@ -10,7 +10,7 @@ About option C2 of `reports/brush-speed-2026-12-24.md`. **✅ TILES, the first s
 **Words used here**
 
 - **Level**: the saved pixels that undo puts back. Huge images have one level.
-- **Tile**: a square of 128 x 128 pixels of the image.
+- **Tile**: a square of the image; 256 x 256 pixels in the application, 128 x 128 in the comparisons below.
 - **Box**: the smallest rectangle of tiles that holds everything the stroke painted.
 - **Recorder**: `recordUndoLevelHugeImagesNow()` (:21362), which every tool for huge images uses to make its level.
 
@@ -18,7 +18,7 @@ About option C2 of `reports/brush-speed-2026-12-24.md`. **✅ TILES, the first s
 
 A and B lose their time after the stroke, when they turn the tiles into one rectangle. Undo does not need a rectangle: `UndoAiderSwapPixelRegions()` swaps any part of the image, so it can be called once for each saved part.
 
-**What it does.** Before each dab, the tiles of 128 x 128 px under it that the stroke has not reached yet are copied. That is the whole undo level. Undo swaps them with the image; a second undo swaps them again, which is the redo. Nothing is copied before or after the stroke, at any zoom level.
+**What it does.** Before each dab, the tiles under it that the stroke has not reached yet are copied. That is the whole undo level. Undo swaps them with the image; a second undo swaps them again, which is the redo. Nothing is copied before or after the stroke, at any zoom level.
 
 ### All the ways on the same strokes
 
@@ -56,6 +56,18 @@ Image of 400 MP, 32-bit (1,526 MB), brush of 300 px, `undo-bench.ahk` under Wine
 4. `undoRedoHugeImagesAct()`: works on a list of saved areas, one for the other tools and many for the brush. All of them are checked before the first one is swapped.
 
 **What else changes.** A click that lays no dab, such as one outside the image, keeps the previous undo level; before, it was lost. A dab that the selection hides entirely still replaces the level, as before.
+
+### ✅ Tiles of 256 x 256 px
+
+The size is `tileSize` in `saveBrushUndoTiles()`. Same strokes with both sizes in the application, on a 96 MP image, 24-bit, under Wine. Every undo and redo was exact.
+
+| Stroke | Copies, 128 px | Copies, 256 px | Copying in all, 128 px | 256 px | Memory, 128 px | 256 px |
+|---|---|---|---|---|---|---|
+| whole image in the window, brush of 50 px | 175 | 87 | 61 ms | 47 ms | 11 MB | 20 MB |
+| the same, 300 px | 168 | 87 | 52 ms | 51 ms | 24 MB | 32 MB |
+| the same, 1000 px | 60 | 59 | 99 ms | 85 ms | 62 MB | 71 MB |
+| the same, 3000 px | 16 | 16 | 145 ms | 143 ms | 136 MB | 141 MB |
+| zoomed in at 100%, 50 px | 15 | 8 | 3.8 ms | 5.3 ms | 1.0 MB | 2.1 MB |
 
 ### Where it loses
 

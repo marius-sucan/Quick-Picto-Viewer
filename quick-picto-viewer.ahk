@@ -21524,19 +21524,19 @@ refillUndoLevelHugeImages(hFIFimgA, x1, y1, x2, y2) {
 }
 
 saveBrushUndoTiles(x1, y1, x2, y2) {
-; fills the "brush-tiles" undo level: copies the tiles of 128 x 128 pixels under the given box the stroke has not reached yet
+; fills the "brush-tiles" undo level: copies the tiles under the given box the stroke has not reached yet
 ; the coordinates are top-down; to be called before anything is painted in the box
-   Static uncheckedPx := 0
+   Static uncheckedPx := 0, tileSize := 256
    obju := recordUndoLevelHugeImagesNow("get-bmp", 0, 0, 0)
    If (obju[2]!="brush-tiles")
       Return
 
    imgW := obju[5]
    imgH := obju[6]
-   colA := Floor(clampInRange(x1, 0, imgW - 1))//128
-   colB := Floor(clampInRange(x2, 0, imgW - 1))//128
-   row := Floor(clampInRange(y1, 0, imgH - 1))//128
-   rowB := Floor(clampInRange(y2, 0, imgH - 1))//128
+   colA := Floor(clampInRange(x1, 0, imgW - 1))//tileSize
+   colB := Floor(clampInRange(x2, 0, imgW - 1))//tileSize
+   row := Floor(clampInRange(y1, 0, imgH - 1))//tileSize
+   rowB := Floor(clampInRange(y2, 0, imgH - 1))//tileSize
    savedAreas := obju[11]
    savedTiles := obju[12]
    newAreas := []
@@ -21578,10 +21578,10 @@ saveBrushUndoTiles(x1, y1, x2, y2) {
    hFIFbare := FreeImage_AllocateHeaderForBits(FreeImage_GetBits(hFIFimgX), FreeImage_GetStride(hFIFimgX), 1, imgW, imgH, bpp)   ; FIT_BITMAP
    For i, area in newAreas
    {
-      x := area[1]*128
-      y := area[2]*128
-      w := Min(area[3]*128, imgW) - x
-      h := Min(area[4]*128, imgH) - y
+      x := area[1]*tileSize
+      y := area[2]*tileSize
+      w := Min(area[3]*tileSize, imgW) - x
+      h := Min(area[4]*tileSize, imgH) - y
       uncheckedPx += w*h
       hFIFtile := FreeImage_Crop(hFIFbare, x, y, w, h)
       If !hFIFtile
