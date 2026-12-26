@@ -314,7 +314,7 @@ After the five fixes, 13,949 edits were run again and compared with the version 
 | 147 | the selection was one pixel short of the whole image: the stray pixel |
 | 86 | auto colours: small selections, or levels of the entire image |
 | 5 | Transform with the old place erased |
-| 1 | a panel had not finished when the first log was written; the direct call gave the same picture in both versions |
+| 1 | a panel had not finished when the first log was written; run again twice, the version before gave the same picture |
 
 ### Tools that go outside
 
@@ -421,7 +421,15 @@ The other ways to set a selection give whole numbers: mouse, typed pixels, paste
   - The object's own shape had the same fault. A rectangle with a cavity lost a thin line around the cavity (101 to 212 px), and the whole image turned by 90° lost 480 px.
   - With nothing changed and the old place erased, 38 of 40 shapes now keep every pixel. The other two have a corner of the cavity exactly on half a pixel, and Wine rounds it one way for the object and the other way for the erased area (24 and 8 px).
 - ✅ **Auto colours (80) showed an error and changed nothing** when the selection was under 84 px wide or high. `QPV_autoContrastBitmap()` (:20871-20873) then cropped 1 px more than its thumbnail has. With «Adjust the colours based on the entire image» it also failed on 120x90, and small files failed in a batch. **Fixed in `f578913`:** all sizes work, from 2x2 px.
-  - The thumbnail is a sixth of the selection's size, and now has about 14 px a side at least. A smaller one leaves too few averaged pixels: on 8 photos, half of the pixels of a 16 px selection would have been beyond the measured levels, against 1% now (medians, calculated in Python).
+  - The thumbnail is a sixth of the selection's size, and now has about 14 px a side at least. This was my choice among three, and it is yours to change. How many of the selection's pixels lie beyond the measured levels, and so turn black or white (medians on 8 photos, calculated in Python):
+
+    | Thumbnail for selections under 84 px | 16 px | 24 px | 40 px | 60 px | from 84 px |
+    |---|---|---|---|---|---|
+    | a sixth of the size, as for larger ones | 49% | 20% | 12% | 5% | 3% |
+    | about 14 px a side (applied) | 1% | 2% | 3% | 3% | 3% |
+    | none, the selection's own pixels | 0% | 0% | 0% | 0% | 3% |
+
+    The own pixels are the gentlest, but the effect then jumps at 84 px. With 14 px a side it grows evenly.
   - Where the tool worked before, the result is the same, byte for byte.
 - **The spiral «Cone», with its centre moved,** shifts by the window's size and not by the selection's (:24230-24234). The preview should then differ from the result unless the zoom is 100% (read, not run).
 - **Draw shapes: the preview hides the longest tips.** It cuts them at 1.25 pen widths past the box (:24703-24708), and Apply does not. The tip of a right triangle reached 55 px with a pen of 20 px, of which the preview would show 25 (the preview was read, not run).
@@ -442,10 +450,13 @@ The other ways to set a selection give whole numbers: mouse, typed pixels, paste
 2. **Auto colours, «based on the entire image, regardless of the selected area»:** the levels do depend on the selected area. The thumbnail of the whole image is made to fit a sixth of the selection's size, not of the image's. In one photo of 3840x2160, 10% of the pixels were beyond the levels measured with a 600x400 selection, 17% with 300x200, and none with the whole image selected (calculated in Python, on 7 photos). The thumbnail should take its size from the image.
 3. **Blur (GDI+) with «Blur twice in one go» fails on almost a third of the sizes,** with «Failed to blur the selected image area»: 113 of 384 plain rectangles, from 90x60 to 113x75 px. The half-size picture is enlarged with its ratio kept, and comes back 1 px smaller than the selection. The calculation alone gives the same 113 sizes, so Windows should fail on them too. Enlarging to the exact size would cure it.
 4. **Percentages on wide images.** The boxes show two decimals, so changing the units there and back can move a coordinate: by 1 px at 24,000 px wide and by 2 px at 60,000. Up to 10,000 px it was exact. Four decimals would cure it.
-5. **Huge images, Transform with a turned ellipse:** the object is resampled even when nothing was changed, which softens it slightly (at most 6 levels of 255 on a photo). Rectangles, turned or not, and ellipses that are not turned stay exact.
+5. **Huge images, Transform with a turned ellipse:** the object is resampled even when nothing was changed, which softens it slightly: at most 6 levels of 255 on a photo, and up to 200 on random pixels, where any resampling shows. Rectangles, turned or not, and ellipses that are not turned stay exact.
 
 ### What was not run
 
-- **Windows.** The fixes were checked under Wine too, not on Windows. How far sharp corners and turned curves reach depends on who draws them. Some of the longest tips, on turned ellipses and polar lines, look like Wine's own. I also expect the softening at fractions on Windows, but have not seen it there.
+- **The fixes, on Windows.** They too were checked under Wine only. Two things may differ there, because GDI+ draws them and not Wine:
+  - The first row and column of an object in Transform. Its outline has no margin of 2 px any more, so a rectangle must keep them: select the whole image or a corner of it, open Transform, tick «Erase the initially selected area», change nothing and apply. No line may appear along the top or the left edge.
+  - The edges of turned and curved objects, in the same test. The old place is cleared through a clip, while the object gets its shape from a filled path. Wine covers the same pixels with both.
+- **Windows, before the fixes.** How far sharp corners and turned curves reach depends on who draws them. Some of the longest tips, on turned ellipses and polar lines, look like Wine's own. I also expect the softening at fractions on Windows, but have not seen it there.
 - **GDI+ effects,** which do not work under Wine: the GDI+ blur, two of the sharpen modes, panel 74, negative viewport colours and a few options of other tools. A stand-in that inverts the colours showed which area they change, not the real picture.
 - **Huge images,** over 536 MP. They use other code, and already keep a rectangle or tiles. Only Transform was run in that mode, on a small image.
