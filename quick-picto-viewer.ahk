@@ -20166,7 +20166,7 @@ coreImageFillSelectedArea(whichBitmap:=0, ByRef hasAlpha:=0, blendMode:=0) {
 
    Gdip_ResetClip(G2)
    If (FillAreaInverted!=1)
-      Gdip_SetClipRect(G2, imgSelX1, imgSelY1, imgSelW, imgSelH, 1)
+      Gdip_SetClipRect(G2, imgSelPx, imgSelPy, imgSelW, imgSelH, 1)
    Gdip_GraphicsClear(G2)
    Gdip_ResetClip(G2)
    thisQuality := 3
