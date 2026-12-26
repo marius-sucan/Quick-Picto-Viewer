@@ -164,9 +164,9 @@ Global PVhwnd := 1, hGDIwin := 1, hGDIthumbsWin := 1, pPen4 := "", pPen5 := "", 
    , seenImagesDB := "", mustRecordSeenImgs := 0, hEditField := "", gdiBMPvPsize := "", hamLowLim := 0, hamUppLim := 0, cachedHamDistLvl := ""
    , GDIcacheSRCfileA := "", idGDIcacheSRCfileA := "", GDIcacheSRCfileB := "", idGDIcacheSRCfileB := "", prevOpenedWindow := []
    , simpleOpRotationAngle := 1, UserTextArea := "", hKbdGuia, GDIPbrushHatch := "", internalColorDepth := 0
-   , runningLongOperation := 0, hasReachedMaxUndoLevels := 0, GIFframesPlayied := 0, allImagesWereSeen := 0
+   , runningLongOperation := 0, GIFframesPlayied := 0, allImagesWereSeen := 0
    , 2NDglHbitmap := "", 2NDglHDC := "", 2NDglOBM := "", 2NDglPG := "", mainThreadHwnd := "", imgDecLX := "", imgDecLY := ""
-   , undoLevelsArray := [], currentUndoLevel := 0, maxUndoLevels := 50, undoLevelsRecorded := 0, hGDIinfosWin := ""
+   , undoLevelsArray := [], currentUndoLevel := 0, maxUndoLevels := 100, undoLevelsRecorded := 0, hGDIinfosWin := ""
    , zeitSillyPrevent := 1, PrintPosX, PrintPosY, PrintPosW, PrintPosH, tinyPrevAreaCoordX := 1, UsrEditFileDestination := ""
    , hLVmainu := 0, hLViconsu := 0, tempBtnVisible := "null", userMultiCoresLimit := 100
    , drawingShapeNow := 0, customShapePoints := [], prevResizedVPimgW := "", prevResizedVPimgH := "", PenuDrawLive := ""
@@ -2659,6 +2659,7 @@ resetMainWin2Welcome() {
      hasDrawnImageMap := hasDrawnHistoMap := editingSelectionNow := thumbsDisplaying := 0
      userAllowClrGradientRecenter := userAllowsGradientRecentering := 0
      recordUndoLevelHugeImagesNow("kill", 0, 0, 0)
+     discardUndoLevels()
      endCaptureCloneBrush()
      renewCurrentFilesList()
      activeSQLdb.CloseDB()
@@ -15010,8 +15011,8 @@ QPV_SetColorAlphaChannel(pBitmap, newColor, invertAlphaMask) {
   return r
 }
 
-QPV_FloodFill(pBitmap, x, y, newColor, fillOpacity, blendMode, cartoonMode) {
-  ; thisStartZeit := A_TickCount
+QPV_FloodFill(pBitmap, x, y, newColor, fillOpacity, blendMode, cartoonMode, useSelArea, ByRef filledBox) {
+  ; filledBox returns the [x, y, w, h] that was painted
   initQPVmainDLL()
   If !qpvMainDll
   {
@@ -15019,24 +15020,44 @@ QPV_FloodFill(pBitmap, x, y, newColor, fillOpacity, blendMode, cartoonMode) {
      Return 0
   }
 
-  thisStartZeit := A_TickCount
   trGdip_GetImageDimensions(pBitmap, w, h)
   If (!w || !h || !validBMP(pBitmap) || !isInRange(x, 0, w) || !isInRange(y, 0, h))
      Return 0
 
+  If (useSelArea=1)
+  {
+     defineRelativeSelCoords(w, h)
+     obju := InitHugeImgSelPath(0, w, h)
+     QPV_PrepareHugeImgSelectionArea(obju.x1, obju.y1, obju.x2 - 1, obju.y2 - 1, obju.imgSelW, obju.imgSelH, EllipseSelectMode, VPselRotation, 0, 0, "a", "a", 1)
+  }
+
   Gdip_FromARGB(newColor, A, R, G, B)
   newColor := Gdip_ToARGB(A, R, G, B)
-  ; oldColor := Gdip_GetPixel(pBitmap, x, y)
-  E1 := trGdip_LockBits(pBitmap, 0, 0, w, h, Stride, iScan, iData, 3)
+  invertSel := (FloodFillSelectionMode=3) ? 1 : 0
   tolerance := (FloodFillAltToler=1) ? Ceil(FloodFillTolerance*0.7) + 1 : FloodFillTolerance
+  E1 := trGdip_LockBits(pBitmap, 0, 0, w, h, Stride, iScan, iData, 3)
   If !E1
-     r := DllCall("qpvmain.dll\FloodFillWrapper", "UPtr", iScan, "Int", FloodFillModus, "Int", w, "Int", h, "Int", x, "Int", y, "Int", newColor, "int", tolerance, "int", fillOpacity, "int", FloodFillDynamicOpacity, "int", blendMode, "int", cartoonMode, "int", FloodFillAltToler, "int", FloodFillEightWays, "int", userimgGammaCorrect, "int", BlendModesFlipped, "int", Stride, "int", 32, "int", 0, "int", 0, "int", BlendModesPreserveAlpha)
-  ; ToolTip, % A_PtrSize "=" A_LastError "==" r "=" func2exec "=" SecToHHMMSS(Round(zeitOperation/1000, 3)) , , , 2
-  If !E1
+  {
+     ; the DLL gets the rows bottom-up, as the selection area is prepared
+     iScan += (h - 1)*Stride
+     Stride := -Stride
+     VarSetCapacity(floodBounds, 16, 0)
+     r := DllCall("qpvmain.dll\FloodFillFindRegion", "UPtr", iScan, "Int", FloodFillModus, "Int", w, "Int", h, "Int", x, "Int", h - 1 - y, "Int", newColor, "int", tolerance, "int", fillOpacity, "int", FloodFillDynamicOpacity, "int", blendMode, "int", cartoonMode, "int", FloodFillAltToler, "int", FloodFillEightWays, "int", userimgGammaCorrect, "int", BlendModesFlipped, "int", Stride, "int", 32, "int", useSelArea, "int", invertSel, "int", BlendModesPreserveAlpha, "UPtr", &floodBounds)
+     If (r>0)
+     {
+        x1 := NumGet(floodBounds, 0, "int")
+        y1 := NumGet(floodBounds, 4, "int")
+        x2 := NumGet(floodBounds, 8, "int")
+        y2 := NumGet(floodBounds, 12, "int")
+        filledBox := [x1, h - 1 - y2, x2 - x1 + 1, y2 - y1 + 1]
+        r := DllCall("qpvmain.dll\FloodFillPaintRegion", "UPtr", iScan, "Int", w, "Int", h, "int", Stride, "int", 32)
+     }
      Gdip_UnlockBits(pBitmap, iData)
+  }
 
-  zeitOperation := A_TickCount - thisStartZeit
-  return r
+  If (useSelArea=1)
+     DllCall("qpvmain.dll\discardFilledPolygonCache", "int", 0)
+  Return r
 }
 
 QPV_ConvertToGrayscale(pBitmap, modus, intensity, previewMode) {
@@ -17346,175 +17367,213 @@ recordSelUndoLevelNow() {
    ; ToolTip, % currentSelUndoLevel  " = l" , , , 2
 }
 
-wrapRecordUndoLevelNow(newBitmap, allowRecord:=1) {
+wrapRecordUndoLevelNow(newBitmap, boxes:=0, allowRecord:=1) {
+; boxes: a list of [x, y, w, h], the areas that were changed; 0 for the entire image
    If (viewportQPVimage.imgHandle || !validBMP(newBitmap))
       Return
 
-   gdiBitmapSmall := trGdip_DisposeImage(gdiBitmapSmall, 1)
-   gdiBMPvPsize := trGdip_DisposeImage(gdiBMPvPsize, 1)
-   ViewPortBMPcache := trGdip_DisposeImage(ViewPortBMPcache, 1)
-   HistogramBMP := trGdip_DisposeImage(HistogramBMP, 1)
-   GDIfadeVPcache := trGdip_DisposeImage(GDIfadeVPcache, 1)
-   ; fnOutputDebug( A_ThisFunc ": allow=" allowRecord " | " A_TickCount)
-   currentImgModified := 1
-   imgIndexEditing := currentFileIndex
    If (newBitmap=UserMemBMP || newBitmap=gdiBitmap)
       newBitmap := trGdip_CloneBitmap(A_ThisFunc, newBitmap)
 
-   If (preventImgEditUndoLevels=1 || allowRecord=0 && undoLevelsRecorded>1)
-   {
-      UserMemBMP := trGdip_DisposeImage(UserMemBMP, 1)
-      gdiBitmap := trGdip_DisposeImage(gdiBitmap, 1)
-      gdiBitmap := newBitmap
-      UserMemBMP := trGdip_CloneBitmap(A_ThisFunc, newBitmap)
-      Return
-   }
-
    ; a paste or a new image arrives without the tools' preparation step
    editedImageToCoreFormat()
-   recordUndoLevelNow("init", 0)
-   UserMemBMP := trGdip_DisposeImage(UserMemBMP, 1)
-   gdiBitmap := trGdip_DisposeImage(gdiBitmap, 1)
+   convertBmpToCoreFormat(A_ThisFunc, newBitmap)
+   prevBitmap := validBMP(UserMemBMP) ? UserMemBMP : gdiBitmap
+   If (prevBitmap!=gdiBitmap)
+      gdiBitmap := trGdip_DisposeImage(gdiBitmap, 1)
+
    UserMemBMP := newBitmap
    gdiBitmap := trGdip_CloneBitmap(A_ThisFunc, newBitmap)
    setViewPortGDIPimageEditingProperties()
-   If (UserMemBMP=gdiBitmap)
-      addJournalEntry(A_ThisFunc "(): ERROR. Illegal equality. UserMemBMP=gdiBitmap")
-   If (allowRecord=0 && undoLevelsRecorded<2)
-      Return
+   isOpen := (allowRecord=0 || preventImgEditUndoLevels=1) ? 1 : 0
+   areas := (isOpen=1) ? [] : copyUndoAreas(prevBitmap, boxes, 2)
+   If areas.Count()
+      trGdip_DisposeImage(prevBitmap, 1)
+   Else If validBMP(prevBitmap)
+      areas := [[prevBitmap]]
 
-   recordUndoLevelNow(0, newBitmap)
+   recordUndoLevelNow(areas, isOpen)
 }
 
-recordUndoLevelNow(actionu, recordedBitmap, dX:=0, dY:=0, forceAlpha:="x") {
-   Static prevAct, lastInvoked := 1
-   If (preventImgEditUndoLevels=1 || viewportQPVimage.imgHandle)
-      Return
-
-   whichBitmap := useGdiBitmap()
-   trGdip_GetImageDimensions(whichBitmap, rw, rh)
-   trGdip_GetImageDimensions(recordedBitmap, drw, drh)
-   thisAct := actionu recordedBitmap whichBitmap rw rh drw drh minimizeMemUsage currentFileIndex getIDimage(currentFileIndex)
-   if (prevAct=thisAct)
+recordUndoLevelNow(areas, isOpen:=0) {
+; undoLevelsArray[k].areas is what differs between the levels k - 1 and k, with the pixels of the level that is not
+; displayed: [bitmap, x, y, w, h] for each area, or the entire image as a single [bitmap]
+; isOpen=1: not a level of its own; the next edit joins it
+   gdiBitmapSmall := trGdip_DisposeImage(gdiBitmapSmall, 1)
+   gdiBMPvPsize := trGdip_DisposeImage(gdiBMPvPsize, 1)
+   ViewPortBMPcache := trGdip_DisposeImage(ViewPortBMPcache, 1)
+   GDIfadeVPcache := trGdip_DisposeImage(GDIfadeVPcache, 1)
+   HistogramBMP := trGdip_DisposeImage(HistogramBMP, 1)
+   coreCreateVPnavBox("expire")
+   currentImgModified := 1
+   imgIndexEditing := currentFileIndex
+   If (undoLevelsRecorded<1)
    {
-      ; SoundBeep, 900, 900
-      addJournalEntry(A_ThisFunc "(" actionu "): ERROR: already recorded undo state")
-      Return
-   }
-
-   HasAlpha := (forceAlpha!="x") ? forceAlpha : currIMGdetails.HasAlpha
-   If (actionu="init" && minimizeMemUsage=1)
-   {
-      setImageLoading()
-      trGdip_DisposeImage(undoLevelsArray[1, 1], 1)
-      thisBMP := trGdip_CloneBitmap(A_ThisFunc "(init)", whichBitmap)
-      If validBMP(thisBMP)
+      If (preventImgEditUndoLevels=1 || !areas.Count())
       {
-         prevAct := thisAct
-         currentUndoLevel := 1
-         If (undoLevelsRecorded=0)
-            undoLevelsRecorded := 1
-         undoLevelsArray[1] := [thisBMP, 0, 0, currentSelUndoLevel, HasAlpha]
-      } Else
-      {
-         addJournalEntry(A_ThisFunc "(" actionu "): failed to record undo level; minimizeMemUsage=1")
+         discardUndoAreas(areas)
          Return
       }
-      lastInvoked := A_TickCount
-      Return
+
+      undoLevelsArray := [{areas: [], hasAlpha: currIMGdetails.hadAlpha}]
+      currentUndoLevel := undoLevelsRecorded := 1
    }
 
-   If (!validBMP(undoLevelsArray[1, 1]) && minimizeMemUsage!=1)
+   level := undoLevelsArray[currentUndoLevel]
+   If (level.isOpen=1)
    {
-      thisBMP := trGdip_CloneBitmap(A_ThisFunc "(auto-init)", whichBitmap)
-      If validBMP(thisBMP)
-      {
-         prevAct := thisAct
-         recordSelUndoLevelNow()
-         undoLevelsArray[1] := [thisBMP, 0, 0, currentSelUndoLevel, HasAlpha]
-         currentUndoLevel := 1
-         If (undoLevelsRecorded=0)
-            undoLevelsRecorded := 1
-      } Else
-         addJournalEntry(A_ThisFunc "(" actionu "): failed to record undo level (auto-init)")
-
-      If (actionu="init")
-         Return
-   }
-
-   prevAct := 0
-   HistogramBMP := trGdip_DisposeImage(HistogramBMP, 1)
-   If !validBMP(recordedBitmap)
-   {
-      If recordedBitmap
-         addJournalEntry(A_ThisFunc "(): failed to record undo level: invalid bitmap to be recorded ID=" recordedBitmap)
-      Return
-   }
-
-   If (A_PtrSize=8 && undoLevelsRecorded>2)
-   {
-      memInfos := getMemUsage()
-      thisMemoryLoad := isWinXP ? 99 : memInfos.appPrcMem
-      If (thisMemoryLoad<85 && memInfos.prcSys<85 && hasReachedMaxUndoLevels=0)
-         maxUndoLevels := 100
-      Else
-         maxUndoLevels := hasReachedMaxUndoLevels := undoLevelsRecorded
-   }
-
-   recordSelUndoLevelNow()
-   imgIndexEditing := currentFileIndex
-   ; ToolTip, % currentSelUndoLevel " = p" , , , 2
-   If (minimizeMemUsage=1)
-   {
-      currentUndoLevel := 2
-      undoLevelsRecorded := 2
-      trGdip_DisposeImage(undoLevelsArray[2, 1], 1)
-      bmpu := trGdip_CloneBitmap(A_ThisFunc "(L2)", recordedBitmap)
-      undoLevelsArray[currentUndoLevel] := [bmpu, dX, dY, currentSelUndoLevel, HasAlpha]
+      discardUndoAreas(areas)
+      level.hasAlpha := currIMGdetails.HasAlpha
+      level.isOpen := isOpen
    } Else
    {
-      If (currentUndoLevel>=maxUndoLevels)
+      While (undoLevelsRecorded>currentUndoLevel)
       {
-         trGdip_DisposeImage(undoLevelsArray[1, 1], 1)
-         undoLevelsArray.RemoveAt(1)
-         bmpu := trGdip_CloneBitmap(A_ThisFunc "(Lmax)", recordedBitmap)
-         undoLevelsArray[currentUndoLevel] := [bmpu, dX, dY, currentSelUndoLevel, HasAlpha]
-      } Else
-      {
-         currentUndoLevel++
-         undoLevelsRecorded++
-         If (undoLevelsRecorded>currentUndoLevel)
-            undoLevelsRecorded := currentUndoLevel
-
-         bmpu := trGdip_CloneBitmap(A_ThisFunc "(Lx" currentUndoLevel ")", recordedBitmap)
-         undoLevelsArray[currentUndoLevel] := [bmpu, dX, dY, currentSelUndoLevel, HasAlpha]
-         Loop, % maxUndoLevels + 1 - currentUndoLevel
-         {
-             trGdip_DisposeImage(undoLevelsArray[currentUndoLevel + A_Index, 1], 1)
-             undoLevelsArray[currentUndoLevel + A_Index, 1] := ""
-         }
+         level := undoLevelsArray.Pop()
+         discardUndoAreas(level.areas)
+         undoLevelsRecorded--
       }
+
+      level := {areas: areas, hasAlpha: currIMGdetails.HasAlpha, isOpen: isOpen}
+      undoLevelsArray.Push(level)
+      currentUndoLevel++
+      undoLevelsRecorded++
+      limitUndoLevels(areas)
    }
 
-   currentImgModified := 1
+   If (isOpen=1)
+      Return
+
+   recordSelUndoLevelNow()
    SetTimer, ResetImgLoadStatus, -50
    SetTimer, TriggerMenuBarUpdate, -90
-   If (A_TickCount - lastInvoked>950) && (liveDrawingBrushTool=0 && AnyWindowOpen!=66)
+   If (liveDrawingBrushTool=0 && AnyWindowOpen!=66 && minimizeMemUsage!=1)
       SoundBeep , 900, 100
 }
 
-decideMaximumUndoLevels() {
-  If (undoLevelsRecorded>=(maxUndoLevels - 1) || !validBMP(useGdiBitmap()))
-     Return
+copyUndoAreas(pBitmap, boxes, margin:=0) {
+; returns no areas when the entire image has to be kept
+   areas := []
+   initQPVmainDLL()
+   If (!qpvMainDll || !IsObject(boxes))
+      Return areas
 
-  trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
-  mgpx := Round((imgW * imgH)/1000000, 1)
-  maxUndoLevels := (mgpx>100) ? 50 : 100
-  If (mgpx>350)
-     maxUndoLevels := 25
- 
-  If (A_PtrSize!=8)
-     maxUndoLevels := 2
+   trGdip_GetImageDimensions(pBitmap, imgW, imgH)
+   For i, box in boxes
+   {
+      area := getWholePixelsBox(box, margin, imgW, imgH)
+      If (area[3]<1 || area[4]<1)
+         Continue
+
+      isWhole := (area[3]=imgW && area[4]=imgH) ? 1 : 0
+      thisBMP := (isWhole=1) ? 0 : trGdip_CloneBitmapArea(A_ThisFunc, pBitmap, area[1], area[2], area[3], area[4], coreDesiredPixFmt)
+      If !validBMP(thisBMP)
+      {
+         discardUndoAreas(areas)
+         Return []
+      }
+
+      area.InsertAt(1, thisBMP)
+      areas.Push(area)
+   }
+
+   Return areas
+}
+
+getWholePixelsBox(box, margin, imgW, imgH) {
+; the pixels of the image under the given [x, y, w, h] and its margin
+   x1 := clampInRange(Floor(box[1]) - margin, 0, imgW)
+   y1 := clampInRange(Floor(box[2]) - margin, 0, imgH)
+   x2 := clampInRange(Ceil(box[1] + box[3]) + margin, 0, imgW)
+   y2 := clampInRange(Ceil(box[2] + box[4]) + margin, 0, imgH)
+   Return [x1, y1, x2 - x1, y2 - y1]
+}
+
+swapUndoAreas(areas, isRedo:=0) {
+; areas may overlap: what the redo exchanges first, the undo has to exchange last
+   thisBMP := areas[1, 1]
+   If (areas[1, 2]="")
+   {
+      If !validBMP(thisBMP)
+         Return 0
+
+      areas[1, 1] := UserMemBMP
+      UserMemBMP := thisBMP
+      Return 1
+   }
+
+   trGdip_GetImageDimensions(UserMemBMP, imgW, imgH)
+   If trGdip_LockBits(UserMemBMP, 0, 0, imgW, imgH, stride, iScan, iData)
+      Return 0
+
+   total := areas.Count()
+   Loop, % total
+   {
+      area := areas[(isRedo=1) ? A_Index : total + 1 - A_Index]
+      thisBMP := area[1]
+      x := area[2]
+      y := area[3]
+      w := area[4]
+      h := area[5]
+      r := 0
+      If (validBMP(thisBMP) && !trGdip_LockBits(thisBMP, 0, 0, w, h, mStride, mScan, mData))
+      {
+         r := DllCall("qpvmain.dll\UndoAiderSwapPixelRegions", "UPtr", iScan, "Int", imgW, "Int", imgH, "Int64", stride, "UPtr", mScan, "Int64", mStride, "int", 32, "int", x, "int", y, "int", x + w, "int", y + h)
+         Gdip_UnlockBits(thisBMP, mData)
+      }
+
+      If !r
+         addJournalEntry(A_ThisFunc "(): ERROR. Failed to restore the area " x "," y " [" w "x" h "] of the image: " imgW "x" imgH)
+   }
+
+   Gdip_UnlockBits(UserMemBMP, iData)
+   Return 1
+}
+
+limitUndoLevels(newAreas) {
+; drops the oldest levels past the limit; when the memory is low, as many as it takes to make room for the new areas
+   maxLevels := (minimizeMemUsage=1) ? 2 : maxUndoLevels
+   roomNeeded := 0
+   If (undoLevelsRecorded>3)
+   {
+      memInfos := getMemUsage()
+      If (isWinXP || memInfos.appPrcMem>=85 || memInfos.prcSys>=85)
+         roomNeeded := getUndoAreasSize(newAreas)
+   }
+
+   While (undoLevelsRecorded>maxLevels || undoLevelsRecorded>3 && roomNeeded>0)
+   {
+      oldAreas := undoLevelsArray[2].areas
+      roomNeeded -= getUndoAreasSize(oldAreas)
+      discardUndoAreas(oldAreas)
+      undoLevelsArray.RemoveAt(1)
+      undoLevelsArray[1].areas := []
+      currentUndoLevel--
+      undoLevelsRecorded--
+   }
+}
+
+getUndoAreasSize(areas) {
+   total := 0
+   For i, area in areas
+   {
+      trGdip_GetImageDimensions(area[1], w, h)
+      total += w*h
+   }
+   Return total
+}
+
+discardUndoAreas(areas) {
+   For i, area in areas
+      trGdip_DisposeImage(area[1], 1)
+}
+
+discardUndoLevels() {
+   For i, level in undoLevelsArray
+      discardUndoAreas(level.areas)
+
+   undoLevelsArray := []
+   currentUndoLevel := undoLevelsRecorded := 0
 }
 
 MenuPurgeUndos() {
@@ -17538,7 +17597,6 @@ MenuPurgeUndos() {
 
     discardViewPortCaches()
     discardSRCfileCaches()
-    decideMaximumUndoLevels()
     dummyTimerDelayiedImageDisplay(50)
 }
 
@@ -17561,12 +17619,7 @@ terminateIMGediting(modus:=0) {
          userClipBMPpaste := trGdip_DisposeImage(userClipBMPpaste, 1)
          viewportStampBMP := trGdip_DisposeImage(viewportStampBMP, 1)
          viewportIDstampBMP := ""
-         Loop, 3
-         {
-             trGdip_DisposeImage(undoLevelsArray[A_Index, 1], 1)
-             undoLevelsArray[A_Index, 1] := ""
-         }
-
+         discardUndoLevels()
          gdipObjectsTerminator("recordUndoLevelNow")
          imgIndexEditing := currentImgModified := 0
          undoSelLevelsArray := []
@@ -17574,7 +17627,6 @@ terminateIMGediting(modus:=0) {
          undoVectorShapesLevelsArray := []
          currentVectorUndoLevel := 1
          customShapeHasSelectedPoints := 0
-         currentUndoLevel := hasReachedMaxUndoLevels := undoLevelsRecorded := 0
          SetTimer, TriggerMenuBarUpdate, -50
          Return
       }
@@ -17595,17 +17647,11 @@ terminateIMGediting(modus:=0) {
    userClipBMPpaste := trGdip_DisposeImage(userClipBMPpaste, 1)
    viewportStampBMP := trGdip_DisposeImage(viewportStampBMP, 1)
    viewportIDstampBMP := ""
-   Loop, 200
-   {
-       trGdip_DisposeImage(undoLevelsArray[A_Index, 1], 1)
-       undoLevelsArray[A_Index, 1] := ""
-   }
-
+   discardUndoLevels()
    gdipObjectsTerminator("recordUndoLevelNow")
    fnOutputDebug(A_ThisFunc "(): undo/redo levels purged")
    currentSelUndoLevel := 1
    undoSelLevelsArray := []
-   currentUndoLevel := hasReachedMaxUndoLevels := undoLevelsRecorded := 0
    SetTimer, TriggerMenuBarUpdate, -50
 }
 
@@ -17657,7 +17703,7 @@ ImgUndoAction(dummy:=0) {
       Return
    }
 
-   If !validBMP(undoLevelsArray[currentUndoLevel - 1, 1])
+   If (currentUndoLevel<2)
    {
       friendly := (preventImgEditUndoLevels=1) ? "WARNING: Undo levels are not being recorded (user option)`n" : ""
       showTOOLtip(friendly "Undo [ " currentUndoLevel " / " undoLevelsRecorded " ]", 0, 0, currentUndoLevel/undoLevelsRecorded)
@@ -17670,30 +17716,33 @@ ImgUndoAction(dummy:=0) {
    currentImgModified := 1
    imgIndexEditing := currentFileIndex
    howFar := (dummy="j") ? 4 : 1
-   currentUndoLevel := clampInRange(currentUndoLevel - howFar, 1, undoLevelsRecorded)
-   coreChangeImgUndoLevel(currentUndoLevel)
+   coreChangeImgUndoLevel(clampInRange(currentUndoLevel - howFar, 1, undoLevelsRecorded))
    dummyTimerDelayiedImageDisplay(325)
    showTOOLtip("Undo [ " currentUndoLevel " / " undoLevelsRecorded " ]", 0, 0, currentUndoLevel/undoLevelsRecorded)
    SetTimer, RemoveTooltip, % -msgDisplayTime//2
 }
 
 coreChangeImgUndoLevel(levelu) {
-   pBitmap := undoLevelsArray[levelu, 1]
-   If !validBMP(pBitmap)
+   ; the image goes through every level in between, because each one keeps only what it has changed
+   gdiBitmap := trGdip_DisposeImage(gdiBitmap, 1)
+   isRedo := (levelu>currentUndoLevel) ? 1 : 0
+   While (currentUndoLevel!=levelu)
    {
-      addJournalEntry("ERROR: Invalid bitmap. Undo history level = " levelu)
-      Return
+      level := undoLevelsArray[currentUndoLevel + isRedo]
+      If !swapUndoAreas(level.areas, isRedo)
+      {
+         addJournalEntry(A_ThisFunc "(): ERROR. Failed to go from the undo level " currentUndoLevel " towards " levelu)
+         Break
+      }
+
+      currentUndoLevel += (isRedo=1) ? 1 : -1
    }
 
-   If (pBitmap!=UserMemBMP)
-      UserMemBMP := trGdip_DisposeImage(UserMemBMP, 1)
-   If (pBitmap!=gdiBitmap)
-      gdiBitmap := trGdip_DisposeImage(gdiBitmap, 1)
-
-   UserMemBMP := trGdip_CloneBitmap(A_ThisFunc, pBitmap)
-   gdiBitmap := trGdip_CloneBitmap(A_ThisFunc, pBitmap)
-   calcRelativeSelCoords(pBitmap)
-   currIMGdetails.HasAlpha := undoLevelsArray[levelu, 5]
+   ; terminateIMGediting() discards the bitmaps by this name
+   gdiBitmap := trGdip_CloneBitmap(A_ThisFunc "|recordUndoLevelNow", UserMemBMP)
+   calcRelativeSelCoords(UserMemBMP)
+   currIMGdetails.HasAlpha := undoLevelsArray[currentUndoLevel].hasAlpha
+   setViewPortGDIPimageEditingProperties()
    vpIMGrotation := 0
    usrColorDepth := 1
    defineColorDepth()
@@ -17705,7 +17754,6 @@ coreChangeImgUndoLevel(levelu) {
    INIaction(1, "usrColorDepth", "General")
    INIaction(1, "vpIMGrotation", "General")
    INIaction(1, "imgFxMode", "General")
-   ; restorePreviousSelections(undoLevelsArray[currentUndoLevel, 4])
 }
 
 ImgSelUndoAct(dummy:=0) {
@@ -17883,7 +17931,7 @@ ImgRedoAction(dummy:=0) {
    {
       performUndoAlphaPainting()
       Return
-   } Else If !validBMP(undoLevelsArray[currentUndoLevel + 1, 1])
+   } Else If (currentUndoLevel>=undoLevelsRecorded)
    {
       friendly := (preventImgEditUndoLevels=1) ? "WARNING: Undo levels are not being recorded (user option)`n" : ""
       showTOOLtip(friendly "Redo [ " currentUndoLevel " / " undoLevelsRecorded " ]", 0, 0, currentUndoLevel/undoLevelsRecorded)
@@ -17894,8 +17942,7 @@ ImgRedoAction(dummy:=0) {
    currentImgModified := 1
    imgIndexEditing := currentFileIndex
    howFar := (dummy="j") ? 4 : 1
-   currentUndoLevel := clampInRange(currentUndoLevel + howFar, 1, undoLevelsRecorded)
-   coreChangeImgUndoLevel(currentUndoLevel)
+   coreChangeImgUndoLevel(clampInRange(currentUndoLevel + howFar, 1, undoLevelsRecorded))
    dummyTimerDelayiedImageDisplay(325)
    showTOOLtip("Redo [ "  currentUndoLevel " / " undoLevelsRecorded " ]", 0, 0, currentUndoLevel/undoLevelsRecorded)
    SetTimer, RemoveTooltip, % -msgDisplayTime//2
@@ -18085,7 +18132,7 @@ mergeViewPortEffectsImgEditing(funcu:=0, recordUndoAfter:=0, allowOutside:=0, al
    
        If validBMP(newBitmap)
        {
-          wrapRecordUndoLevelNow(newBitmap, recordUndoAfter)
+          wrapRecordUndoLevelNow(newBitmap, 0, recordUndoAfter)
           disposeCacheIMGs("soft")
        } Else 
        {
@@ -18899,7 +18946,7 @@ FillSelectedArea() {
           oBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, whichBitmap, Round(zX), Round(zY), oImgW, oImgH, 0, 0, 1)
           If validBMP(oBitmap)
           {
-             wrapRecordUndoLevelNow(oBitmap, 0)
+             wrapRecordUndoLevelNow(oBitmap, 0, 0)
              currIMGdetails.HasAlpha := oHasAlpha
              prevImgSelX1 -= Round(zX)
              prevImgSelX2 -= Round(zX)
@@ -21520,22 +21567,29 @@ refillUndoLevelHugeImages(hFIFimgA, x1, y1, x2, y2) {
    Return r
 }
 
-saveBrushUndoTiles(x1, y1, x2, y2) {
-; fills the "brush-tiles" undo level: copies the tiles under the given box the stroke has not reached yet
-; the coordinates are top-down; to be called before anything is painted in the box
-   Static uncheckedPx := 0, tileSize := 256
-   obju := recordUndoLevelHugeImagesNow("get-bmp", 0, 0, 0)
-   If (obju[2]!="brush-tiles")
+recordBrushUndoLevel(boxes) {
+; the brush paints the viewport's copy of the image; here the edited image exchanges the painted tiles with it
+; a copy altered by the private mode or by dithering replaces the edited image
+   isWhole := (currIMGdetails.isViewAltered=1 || preventImgEditUndoLevels=1 && undoLevelsRecorded>0) ? 1 : 0
+   areas := (isWhole=1) ? [] : copyUndoAreas(gdiBitmap, boxes)
+   If (areas.Count() && swapUndoAreas(areas, 1))
+   {
+      recordUndoLevelNow(areas)
       Return
+   }
 
-   imgW := obju[5]
-   imgH := obju[6]
+   discardUndoAreas(areas)
+   wrapRecordUndoLevelNow(gdiBitmap)
+}
+
+getNewBrushTiles(savedTiles, x1, y1, x2, y2, imgW, imgH) {
+; returns the tiles under the given box the stroke has not reached yet, as a list of [x, y, w, h]
+; the coordinates are top-down
+   Static tileSize := 256
    colA := Floor(clampInRange(x1, 0, imgW - 1))//tileSize
    colB := Floor(clampInRange(x2, 0, imgW - 1))//tileSize
    row := Floor(clampInRange(y1, 0, imgH - 1))//tileSize
    rowB := Floor(clampInRange(y2, 0, imgH - 1))//tileSize
-   savedAreas := obju[11]
-   savedTiles := obju[12]
    newAreas := []
    While (row<=rowB)
    {
@@ -21566,6 +21620,28 @@ saveBrushUndoTiles(x1, y1, x2, y2) {
       row++
    }
 
+   For i, area in newAreas
+   {
+      area[1] *= tileSize
+      area[2] *= tileSize
+      area[3] := Min(area[3]*tileSize, imgW) - area[1]
+      area[4] := Min(area[4]*tileSize, imgH) - area[2]
+   }
+   Return newAreas
+}
+
+saveBrushUndoTiles(x1, y1, x2, y2) {
+; fills the "brush-tiles" undo level: copies the tiles under the given box the stroke has not reached yet
+; the coordinates are top-down; to be called before anything is painted in the box
+   Static uncheckedPx := 0
+   obju := recordUndoLevelHugeImagesNow("get-bmp", 0, 0, 0)
+   If (obju[2]!="brush-tiles")
+      Return
+
+   imgW := obju[5]
+   imgH := obju[6]
+   savedAreas := obju[11]
+   newAreas := getNewBrushTiles(obju[12], x1, y1, x2, y2, imgW, imgH)
    If !newAreas.Count()
       Return
 
@@ -21575,10 +21651,10 @@ saveBrushUndoTiles(x1, y1, x2, y2) {
    hFIFbare := FreeImage_AllocateHeaderForBits(FreeImage_GetBits(hFIFimgX), FreeImage_GetStride(hFIFimgX), 1, imgW, imgH, bpp)   ; FIT_BITMAP
    For i, area in newAreas
    {
-      x := area[1]*tileSize
-      y := area[2]*tileSize
-      w := Min(area[3]*tileSize, imgW) - x
-      h := Min(area[4]*tileSize, imgH) - y
+      x := area[1]
+      y := area[2]
+      w := area[3]
+      h := area[4]
       uncheckedPx += w*h
       hFIFtile := FreeImage_Crop(hFIFbare, x, y, w, h)
       If !hFIFtile
@@ -26135,7 +26211,7 @@ RotateEditedImage(modus:=0) {
 
     setImageLoading()
     dir := (modus=90) ? 1 : 3
-    newBitmap := (preventImgEditUndoLevels=1) ? whichBitmap : trGdip_CloneBitmap(A_ThisFunc, whichBitmap)
+    newBitmap := (preventImgEditUndoLevels=1 && undoLevelsRecorded<1) ? whichBitmap : trGdip_CloneBitmap(A_ThisFunc, whichBitmap)
     r := Gdip_ImageRotateFlip(newBitmap, dir)
     If (validBMP(newBitmap) && !r)
     {
@@ -26146,7 +26222,7 @@ RotateEditedImage(modus:=0) {
        CreateTempGuiButton(rotateBar, 0)
     } Else
     {
-       If (preventImgEditUndoLevels!=1)
+       If (newBitmap!=whichBitmap)
           trGdip_DisposeImage(newBitmap, 1)
        msgBeepTimer("Failed to rotate image")
     }
@@ -26211,7 +26287,7 @@ CropImageInViewPortToSelection(modus:=0) {
           currIMGdetails.HasAlpha := 1
 
        recordUndoAfter := (modus="simplex") ? 0 : 1
-       wrapRecordUndoLevelNow(newBitmap, recordUndoAfter)
+       wrapRecordUndoLevelNow(newBitmap, 0, recordUndoAfter)
        If (modus!="simplex")
        {
           editingSelectionNow := vpIMGrotation := 0
@@ -26478,6 +26554,7 @@ PasteClipboardIMG(modus:=0, clipBMP:=0) {
     }
 
     zoomLevel := IMGresizingMode := 1
+    currIMGdetails.hadAlpha := currIMGdetails.HasAlpha
     If (modus!="scanner")
     {
        currIMGdetails.HasAlpha := 1
@@ -26496,7 +26573,7 @@ PasteClipboardIMG(modus:=0, clipBMP:=0) {
     INIaction(1, "usrColorDepth", "General")
     INIaction(1, "imgFxMode", "General")
     INIaction(1, "vpIMGrotation", "General")
-    If (isImgOpen=2)
+    If (isImgOpen=2 || undoLevelsRecorded>0)
     {
        wrapRecordUndoLevelNow(clipBMP)
     } Else
@@ -54019,7 +54096,6 @@ BTNimgResizeEditor() {
     usrColorDepth := 1
     vpIMGrotation := 0
     RemoveTooltip()
-    decideMaximumUndoLevels()
     dummyTimerDelayiedImageDisplay(50)
     SetTimer, createGUItoolbar, -100
     SetTimer, TriggerMenuBarUpdate, -90
@@ -81697,6 +81773,7 @@ setViewPortGDIPimageEditingProperties() {
    currIMGdetails.Frames := 0
    currIMGdetails.ActiveFrame := 0
    currIMGdetails.TooLargeGDI := 0
+   currIMGdetails.isViewAltered := 0
    totalFramesIndex := 0
 }
 
@@ -82327,7 +82404,6 @@ CloneScreenMainBMP(imgPath, mustReloadIMG, ByRef hasFullReloaded) {
   } Else
      trGdip_GetImageDimensions(oBitmap, imgW, imgH)
 
-  decideMaximumUndoLevels()
   defineRelativeSelCoords(imgW, imgH)
   changeMcursor()
   newW := imgW,  newH := imgH
@@ -82433,6 +82509,7 @@ CloneScreenMainBMP(imgPath, mustReloadIMG, ByRef hasFullReloaded) {
 
   trGdip_GetImageDimensions(rBitmap, fimgW, fimgH)
   BprevImgCall := AprevImgCall
+  currIMGdetails.isViewAltered := (userPrivateMode=1 || o_bwDithering=1) ? 1 : 0
   BbackupIMGdetails := AbackupIMGdetails.Clone()
   AbackupIMGdetails := currIMGdetails.Clone()
   p := viewportQPVimage.imgHandle ? 1 : ""     ; this is meant to block caching the dummy GDI+ bitmap when images are loaded through «very-large» mode; see LoadBitmapForScreen()
@@ -84826,6 +84903,7 @@ editedImageToCoreFormat() {
 
 mergeViewPortRotationImgEditing() {
    editedImageToCoreFormat()
+   currIMGdetails.hadAlpha := currIMGdetails.HasAlpha   ; for the first undo level: the tool may change it before recording
    If ((usrColorDepth>1 || vpIMGrotation>0) && !viewportQPVimage.imgHandle && validBMP(useGdiBitmap()))
    {
       wrapRecordUndoLevelNow(trGdip_CloneBitmap(A_ThisFunc, useGdiBitmap()))
@@ -84881,105 +84959,71 @@ ActFloodFillNow() {
       Return
    }
 
-   hasCloned := 0
    useAlpha := (FloodFillSelectionMode=4 && editingSelectionNow=1) ? 1 : 0
    allowAlphaMasking := (decideAlphaMaskingFeaseable(useAlpha) && alphaMaskingMode>1 && editingSelectionNow=1 && FloodFillSelectionMode=4) ? 1 : 0 
-   allowSelectionCrop := (FloodFillSelectionMode>1 && FloodFillSelectionMode!=4 && editingSelectionNow=1 && allowAlphaMasking=0) ? 1 : 0
-   If (allowSelectionCrop=1 || allowAlphaMasking=1)
+   useSelArea := (isInRange(FloodFillSelectionMode, 2, 3) && editingSelectionNow=1) ? 1 : 0
+   newBitmap := trGdip_CloneBitmap(A_ThisFunc, whichBitmap)
+   If !validBMP(newBitmap)
    {
-      hasCloned := 1
-      thisBMP := trGdip_CloneBitmap(A_ThisFunc, whichBitmap)
-      If validBMP(thisBMP)
-         G2 := trGdip_GraphicsFromImage(A_ThisFunc, whichBitmap, 7, 4)
-
-      calcImgSelection2bmp(1, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
-      If (allowSelectionCrop=1 || EllipseSelectMode>0)
-         pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY)
-
-      If (!validBMP(thisBMP) || G2="" || (pPath="" && allowSelectionCrop=1))
-      {
-         msgBeepTimer("Failed to apply flood fill in the selected image area")
-         If (G2!="")
-            Gdip_DeleteGraphics(G2)
-         If (pPath!="")
-            Gdip_DeletePath(pPath)
-
-         trGdip_DisposeImage(thisBMP, 1)
-         SetTimer, ResetImgLoadStatus, -250
-         Return
-      }
-   } Else thisBMP := whichBitmap
+      msgBeepTimer("Failed to apply flood fill.`nUnable to allocate new bitmap.")
+      SetTimer, ResetImgLoadStatus, -250
+      Return
+   }
 
    If (FloodFillAltToler=3)
       showTOOLtip("Applying flood fill at the coordinates:`n" groupDigits(kX) ", " groupDigits(kY))
 
-   If (undoLevelsRecorded<2 && preventImgEditUndoLevels!=1)
-      recordUndoLevelNow("init", 0)
-
    cartoonMode := (FloodFillTolerance<3) ? 0 : FloodFillCartoonMode
    blendMode := (FloodFillBlendMode>24) ? 1 : FloodFillBlendMode
    ; newColor := (BrushToolUseSecondaryColor=1) ? BrushToolBcolor : BrushToolAcolor 
-   r := QPV_FloodFill(thisBMP, kX, kY, "0xff" FloodFillColor, FloodFillOpacity, blendMode - 1, cartoonMode)
-   If (r>0 && hasCloned=1)
+   r := QPV_FloodFill(newBitmap, kX, kY, "0xff" FloodFillColor, FloodFillOpacity, blendMode - 1, cartoonMode, useSelArea, filledBox)
+   If (r>0 && allowAlphaMasking=1)
    {
+      ; only the selection box gets the fill, as much of it as the mask lets through
+      calcImgSelection2bmp(1, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
       gBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, whichBitmap, imgSelPx, imgSelPy, imgSelW, imgSelH, 0, 0, 1, 0)
-      kBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, thisBMP, imgSelPx, imgSelPy, imgSelW, imgSelH, 0, 0, 1, 0)
+      kBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, newBitmap, imgSelPx, imgSelPy, imgSelW, imgSelH, 0, 0, 1, 0)
       trGdip_GetImageDimensions(gBitmap, zImgW, zImgH)
-      If (pPath!="" && allowSelectionCrop=1)
+      alphaMaskGray := generateAlphaMaskBitmap(0, 0, zImgW, zImgH, 0, 0, 0, 1, 0)
+      If (EllipseSelectMode>0)
       {
-         alphaMaskGray := carvePathFromBitmap(gBitmap, pPath, imgSelPx, imgSelPy, 0, 2, 0, 0, 0, 0, 2)
-      } Else If (allowAlphaMasking=1)
-      {
-         alphaMaskGray := generateAlphaMaskBitmap(0, 0, zImgW, zImgH, 0, 0, 0, 1, 0)
-         If (pPath!="")
-         {
-            maskBitmap := carvePathFromBitmap(gBitmap, pPath, imgSelPx, imgSelPy, 0, 2, 0, 0, 0, 0, 2)
-            QPV_BlendBitmaps(alphaMaskGray, maskBitmap, 5, 0, 0, 0)
-            trGdip_DisposeImage(maskBitmap, 1)
-         }
+         pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY)
+         maskBitmap := carvePathFromBitmap(gBitmap, pPath, imgSelPx, imgSelPy, 0, 2, 0, 0, 0, 0, 2)
+         QPV_BlendBitmaps(alphaMaskGray, maskBitmap, 5, 0, 0, 0)
+         trGdip_DisposeImage(maskBitmap, 1)
+         Gdip_DeletePath(pPath)
       }
-
-      thisInvert := (FloodFillSelectionMode=3) ? 0 : 1
-      If (FloodFillSelectionMode=4)
-         thisInvert := alphaMaskColorReversed
 
       If validBMP(alphaMaskGray)
-      {
-         Gdip_ResetClip(G2)
-         If (allowSelectionCrop=1 && FloodFillSelectionMode=3)
-         {
-            Gdip_GraphicsClear(G2)
-            r1 := trGdip_DrawImage(A_ThisFunc, G2, thisBMP, 0, 0)
-         }
-         rza := QPV_MergeBitmapsWithMask(gBitmap, kBitmap, alphaMaskGray, thisInvert)
-         Gdip_SetClipRect(G2, imgSelPx, imgSelPy, zImgW, zImgh)
-         Gdip_GraphicsClear(G2)
-         r1 := trGdip_DrawImage(A_ThisFunc, G2, gBitmap, imgSelPx, imgSelPy)
-      }
+         QPV_MergeBitmapsWithMask(gBitmap, kBitmap, alphaMaskGray, alphaMaskColorReversed)
+
+      trGdip_DisposeImage(newBitmap, 1)
+      newBitmap := trGdip_CloneBitmap(A_ThisFunc, whichBitmap)
+      G2 := trGdip_GraphicsFromImage(A_ThisFunc, newBitmap, 7, 4)
+      Gdip_SetClipRect(G2, imgSelPx, imgSelPy, zImgW, zImgH)
+      Gdip_GraphicsClear(G2)
+      trGdip_DrawImage(A_ThisFunc, G2, gBitmap, imgSelPx, imgSelPy)
+      Gdip_DeleteGraphics(G2)
+      filledBox := [imgSelPx, imgSelPy, zImgW, zImgH]
       trGdip_DisposeImage(gBitmap)
       trGdip_DisposeImage(kBitmap)
       trGdip_DisposeImage(alphaMaskGray)
    }
 
-   If (hasCloned=1)
-   {
-      trGdip_DisposeImage(thisBMP, 1)
-      Gdip_DeleteGraphics(G2)
-   }
-
-   If (pPath!="")
-      Gdip_DeletePath(pPath)
-
    lastInvoked := A_TickCount
-   whichBitmap := validBMP(UserMemBMP) ? UserMemBMP : gdiBitmap
-   If (r>0 && validBMP(whichBitmap))
-      wrapRecordUndoLevelNow(whichBitmap)
+   If (r>0 && validBMP(newBitmap))
+      wrapRecordUndoLevelNow(newBitmap, [filledBox])
+   Else
+      trGdip_DisposeImage(newBitmap, 1)
 
    dummyTimerDelayiedImageDisplay(10)
    SetTimer, MouseMoveResponder, -25
    SetTimer, wrapResizeImageGDIwin, -30
    SetTimer, RemoveTooltip, -10
    SetTimer, ResetImgLoadStatus, -20
+
+   If (r<1 && useSelArea=1)
+      msgBeepTimer("Nothing was filled at this point of the image.`nThe fill is set to stay " ((FloodFillSelectionMode=3) ? "outside" : "inside") " the selection area.", 0)
 }
 
 calcBrushSymmetryCoords(tkX, tkY, imgW, imgH, ByRef skX, ByRef skY) {
@@ -85056,7 +85100,10 @@ ActPaintBrushNow() {
    } Else
    {
       createGDIPcanvas(mainWidth, mainHeight)
-      whichBitmap := useGdiBitmap()
+      If !validBMP(gdiBitmap)   ; mergeViewPortEffectsImgEditing() may have discarded it
+         gdiBitmap := trGdip_CloneBitmap(A_ThisFunc "|recordUndoLevelNow", UserMemBMP)
+
+      whichBitmap := gdiBitmap
       trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
       If validBMP(whichBitmap)
       {
@@ -85185,10 +85232,9 @@ ActPaintBrushNow() {
       }
    }
 
-   If (isLarge=0 && undoLevelsRecorded<2 && preventImgEditUndoLevels!=1)
-      recordUndoLevelNow("init", 0)
-
    isUndoOpened := 0
+   strokeTiles := []
+   strokeBoxes := []
    dryZeit := A_TickCount
    dryRateZeit := (BrushToolOverDraw=1) ? 50 + BrushToolDryingRate//4 : 10 + BrushToolDryingRate
    thisDryRate := clampInRange(BrushToolDryingRate/4, 0.5, 20)
@@ -85500,13 +85546,8 @@ ActPaintBrushNow() {
    If (isLarge=0)
    {
       MouseMoveResponder()
-      If validBMP(whichBitmap)
-      {
-         UserMemBMP := trGdip_DisposeImage(UserMemBMP, 1)
-         UserMemBMP := trGdip_CloneBitmap(A_ThisFunc, whichBitmap)
-         recordUndoLevelNow(0, whichBitmap)
-      } Else
-         fnOutputDebug(A_ThisFunc ": no bitmap to record")
+      If strokeBoxes.Count()
+         recordBrushUndoLevel(strokeBoxes)
    }
 
    If (thisIndex>10 || lastWasLowQuality=1)
@@ -85630,6 +85671,13 @@ DrawPaintBrushNowStep:
       okBits := 0
       If (lockW>0 && lockH>0)
       {
+         ; before the first edit of an image there is only the viewport's copy
+         If !validBMP(UserMemBMP)
+            UserMemBMP := trGdip_CloneBitmap(A_ThisFunc, whichBitmap)
+
+         For i, box in getNewBrushTiles(strokeTiles, lockX, lockY, lockX + lockW - 1, lockY + lockH - 1, imgW, imgH)
+            strokeBoxes.Push(box)
+
          E1 := trGdip_LockBits(whichBitmap, lockX, lockY, lockW, lockH, imgPitch, imgBits, imgData, 3, "0x26200A")
          If !E1
          {
@@ -86179,7 +86227,7 @@ drawHUDelements(mode, mainWidth, mainHeight, newW, newH, DestPosX, DestPosY, img
              trGdip_DisposeImage(thisVPimg, 1)
              trGdip_DisposeImage(tempBMP, 1)
           }
-       } Else If (prevImgPath!=thisImgCall) && (A_TickCount - lastInvoked>50)
+       } Else If (prevImgPath!=thisImgCall || !validBMP(HistogramBMP)) && (A_TickCount - lastInvoked>50)
        {
           lastInvoked := A_TickCount
           prevImgPath := thisImgCall
