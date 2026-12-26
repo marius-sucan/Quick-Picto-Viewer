@@ -20859,18 +20859,20 @@ QPV_autoContrastBitmap(pBitmap, typeu, whichBitmap:=0, entireImg:=0) {
      Return
 
   startZeit := A_TickCount
+  ; about 14 pixels a side at least: the levels of fewer averaged pixels lie too close to each other
+  f := clampInRange(min(w, h)/14, 1, 6)
   If (validBMP(whichBitmap) && entireImg=1)
-     mini := trGdip_ResizeBitmap(A_ThisFunc, whichBitmap, w//6, h//6, 1, 7)
+     mini := trGdip_ResizeBitmap(A_ThisFunc, whichBitmap, Floor(w/f), Floor(h/f), 1, 7)
   Else
-     mini := trGdip_ResizeBitmap(A_ThisFunc, pBitmap, w//6, h//6, 1, 7)
+     mini := trGdip_ResizeBitmap(A_ThisFunc, pBitmap, Floor(w/f), Floor(h/f), 1, 7)
 
   If !validBMP(mini)
      Return
 
   trGdip_GetImageDimensions(mini, mw, mh)
   xCrop := mw//14,   yCrop := mh//14
-  wCrop := mw - xCrop*2 + 1
-  hCrop := mh - yCrop*2 + 1
+  wCrop := min(mw, mw - xCrop*2 + 1)
+  hCrop := min(mh, mh - yCrop*2 + 1)
   cropBMP := Gdip_CloneBmpCoreArea(A_ThisFunc, mini, xCrop, yCrop, wCrop, hCrop)
   trGdip_DisposeImage(mini, 1)
   if (typeu!=2 && validBMP(cropBMP))
