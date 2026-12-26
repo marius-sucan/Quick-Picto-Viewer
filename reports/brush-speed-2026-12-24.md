@@ -36,7 +36,7 @@ Where a time comes from is always said: **Wine** = the application or the DLL un
 2. **Repainting only what the dabs touched made a step four times faster:** 81 → 19 ms with the default brush, 16 → 78 steps in the same stroke (Wine, option A1). It needs only the script, no DLL build.
 3. **Two overlays are rebuilt at every step.** The navigation box is redrawn from the whole image: on a 100 MP normal image that takes a step from 80 to 327 ms (Wine). The histogram adds 25 to 60 ms per step when zoomed in, and about 40 ms on a fitted huge image (Wine).
 4. **The loop's clock is the next limit.** `A_TickCount` moves in steps of 15.6 ms, so the loop cannot pass 40 steps a second with stepping on, or 64 with NONE, even if a step cost nothing (calculated, section 4). Today the repaint hides this; after A1 it will not.
-5. **Every stroke pays for the whole image, even a single click.** A normal image is copied twice at the end of the stroke, a huge one once at its start: 100 MP takes about 400 ms and 56 ms (Wine).
+5. ✅ **Every stroke pays for the whole image, even a single click.** A normal image is copied twice at the end of the stroke, a huge one once at its start: 100 MP takes about 400 ms and 56 ms (Wine). Now both kinds copy only the tiles that the stroke touches (C1, C1b, C2).
 6. **The DLL matters from about 300 px up.** Its paint rows can be 4.5 to 26 times faster at 300 px and above with byte-identical results (g++, option D1). For small brushes it is already fast enough.
 7. **The effects brush wastes over 1 ms on every dab** (Wine) when light or contrast is set, rebuilding two colour tables that do not change during a stroke (option D2).
 
@@ -46,7 +46,7 @@ Where a time comes from is always said: **Wine** = the application or the DLL un
 |---|---|---|---|---|
 | 1 | A1: repaint only what the dabs touched | the largest gain, for every brush and image | script | same image; tiny preview differences during the stroke |
 | 2 | ✅ B1: an exact clock for the loop | up to 65 steps a second instead of 40 | script | denser strokes with stepping NONE |
-| 3 | C1: copy less when a stroke ends (normal images) | half the pause between strokes on large images | script | identical |
+| 3 | ✅ C1 and C1b: copy and keep only what changed (normal images) | far less memory for the undo levels; no copy of the whole image after a stroke | script | identical |
 | 4 | D1: faster paint rows | large solid and soft brushes | DLL | identical |
 | 5 | D2 + D3: tables and original pixels once | effects brush; small brushes with Hard light and most of the blend modes after it | DLL | identical |
 | 6 | ✅ C2: undo by touched tiles (huge images) | no whole-image copy at the start of a stroke | script | identical |
@@ -202,9 +202,15 @@ To watch for:
 
 The loop does not read the pointer during these, so a quick second stroke can lose its beginning.
 
-**C1. Normal images: copy only what changed into `UserMemBMP`.** *Script.* If it holds the same picture as the painted bitmap when the stroke starts, only the stroke's rectangle needs copying, which halves the pause. The code I read keeps the two equal (the merges at the start of a stroke, the end of a stroke, undo), but I did not compare them in a run: that comes first. Two cautions: several caches recognize a change by the bitmap's handle, so they need the undo level's number to tell the pictures apart; and when `UserMemBMP` does not exist yet, the whole copy stays.
+✅ **C1. Normal images: copy only what changed into `UserMemBMP`.** *Script.* **Done in `13167b8`:** when the stroke ends, only the tiles of 256x256 px that it reached are exchanged between the painted bitmap and the edited image.
 
-**C1b. Undo levels that hold only the stroke's rectangle.** *Script, larger.* This removes the other half and most of the memory: a stroke over a tenth of a 100 MP image would keep 40 MB, not 403. `recordUndoLevelNow()` (:17398) already stores an offset with each level, but nothing reads it back: undo restores the whole bitmap (:17690-17703). Undo and redo would have to apply rectangles, for every tool that records levels. I would treat it as a project of its own. The selection's rectangle would not be enough for every tool: section 9, added on 2026-12-26, says which ones go outside it and how to keep rectangles safely.
+- **On Windows this saves time at the first redraw after the stroke,** not at its end. Your timing script measured 0.004 ms for a copy of 24 MP: the GDI+ of Windows puts the copying off until one of the two bitmaps is locked, even if only for reading, and the next redraw does that. With Microsoft's GDI+ under Wine, that redraw took 113 to 132 ms at 24 MP and 249 to 263 ms at 100 MP. Now it takes 34 to 49 ms at both sizes, like any other redraw.
+- **The two bitmaps do hold the same picture when a stroke starts,** in every run. The exception is a view that the private mode or the dithering has altered. The stroke then replaces the whole image, as it did before.
+- **The caches that show the picture** (the reduced copies, the navigation box, the histogram) are renewed with every level, because the two bitmaps now keep their handles.
+
+✅ **C1b. Undo levels that keep only what changed.** *Script.* **Done in `13167b8` and `e5e07e9`,** for every tool that records levels. After nine edits of 600x450 px on a 100 MP image, the app takes 1,000 MB instead of 4,804. Section 9 has the rule for each tool, the checks and the figures.
+
+**C1c. The same for the viewport's copy, after the other tools and after an undo.** *Script, not done.* These still give the viewport a copy of the whole picture, and the first redraw pays for it: 45 to 75 ms at 24 MP and about 205 ms at 100 MP (Microsoft's GDI+ under Wine), as before. The areas are known now, so only they could be copied. The price is safety: today each edit and each undo renews that copy entirely, so nothing wrong in it can last. I would leave it, unless the wait after an edit on large images bothers you.
 
 ✅ **C2. Huge images: save tiles as the stroke reaches them.** *Script; no change in the DLL was needed, see `brush-undo-2026-12-25.md`.* The DLL already divides the image into 128x128 tiles for the opacity map. Saving a tile's pixels the first time a dab enters it would replace the whole copy. «Undo» puts the tiles back. The cost then follows the stroke, not the image. By proportion, a click on a 1,000 MP image costs about half a second today.
 
@@ -255,7 +261,7 @@ Painting on a thread of its own, or drawing the viewport with Direct2D, would se
 2. **A1 or A2 + A3?** A1 gains the most and adds a second way to draw the picture. A2 and A3 are a handful of lines for about half the gain. I suggest A1.
 3. ✅ **Navigation box and histogram during a stroke:** still until the stroke ends, or live? Decided: still.
 4. ✅ **The loop's delay with an exact clock (B1):** keep 15 and 5 ms, or lower the 15? Decided: keep both.
-5. **Whole undo levels on normal images:** keep them (C1 only), or plan C1b as separate work? I suggest C1 now. Section 9 has what C1b needs to know about the other tools.
+5. ✅ **Whole undo levels on normal images:** keep them (C1 only), or plan C1b as separate work? Decided: C1b, with areas that are swapped and a rule for each tool.
 6. **The DLL options:** D1, D2 and D3 together need one build from you. D2 and D3 are small; D1 is the larger one, with a 32-bit version to write. Take all three?
 
 ## 7. The timing script for your machine
@@ -283,7 +289,7 @@ If pushes and clears turn out to cost about 1 ms, use the other order given unde
 
 ## 9. Which tools change pixels outside the selection
 
-*Added on 2026-12-26. Sources and line numbers: `f4d2967`. Normal images only. Twelve faults it found were fixed the same day, one commit for each. ✅ marks a fixed entry.*
+*Added on 2026-12-26. Sources and line numbers: `f4d2967`. Normal images only. The faults marked ✅ were fixed the same day, one commit for each. After them, the undo levels were changed to keep only what a tool changes (C1b, below).*
 
 **Asked:** does any image editing tool go outside the selection when it is applied? If none did, an undo level could keep only the selection's rectangle (option C1b).
 
@@ -358,9 +364,11 @@ The farthest pixels are sharp corners. GDI+ extends a corner to a tip that can r
 - **«Auto-expand canvas».** Paste, Transform, Fill, Insert text, lines and shapes can enlarge the image, so their undo level has another size than the one before. Crop, resize, canvas size and rotation by 90° do the same.
 - **A reduced colour depth or a turned view.** `mergeViewPortRotationImgEditing()` (:84801) first records a whole-image level of its own. The tool's level is not affected.
 
-### Changes nobody can see
+### ✅ Changes nobody can see
 
-Draw lines and Draw shapes blend over the whole image (:23738). With «Swap blended layers» or the blend mode Behind, on an image with transparency, every fully transparent pixel loses the colour hidden under its transparency. Outside the box, 25,236 pixels changed that way, and none of them looks different. To bring back every byte, an undo level needs the whole image there.
+Draw lines and Draw shapes blended over the whole image (:23738). With «Swap blended layers» or the blend mode Behind, on an image with transparency, every fully transparent pixel lost the colour hidden under its transparency. Outside the box, 25,236 pixels changed that way, and none of them looked different.
+
+**Fixed in `e5e07e9`:** only the box of the drawn lines is blended. The other pixels keep every byte, so an undo level needs no more than that box.
 
 ### ✅ One stray pixel
 
@@ -376,37 +384,102 @@ Fill, Fill behind, Insert text, erase, invert, grey, the flips, both colour pane
 
 Fill, Fill behind, Insert text and Paste in place draw their own shape in the box. They can therefore go past the selection's shape, for example an ellipse, but not past its box.
 
-### What it means for undo levels (C1b)
+### The same runs with Microsoft's GDI+
 
-There are two ways to know which rectangle an undo level must keep.
+The figures above come from Wine's own GDI+. While the undo levels were checked, the same edits also ran with Microsoft's, in the version of Windows 7 (1.1.7601), still under Wine. Its edges are soft and its effects work, so it answers some questions that were left for Windows:
 
-**1. A rule for each tool:**
+- **The tools that stay inside the box do so there too:** 7,646 edits changed nothing outside it, nor did 620 with the GDI+ effects.
+- **Lines and shapes reach as far as in the tables,** give or take 2 px, except these (pen of 20 px):
 
-| Tools | Rectangle that holds every change |
+  | | Wine's GDI+ | Microsoft's |
+  |---|---|---|
+  | Circular / Polar, pen inside, centred, outside | 27, 30, 24 px | 1, 11, 21 px |
+  | an ellipse in Draw shapes | 65 px | 11 px |
+  | Rays, centre moved, pen inside | 31 px | 54 px |
+  | Maurer rose, pen inside, centred, outside | 73, 78, 83 px | 77, 84, 90 px |
+
+  So the longest tips on ellipses and polar lines are Wine's own. No tip got further than 5 pen widths from its line, which the undo levels rely on.
+- **The gradient mask at 180 degrees** (point 3 of «Found since») comes out right.
+- **«Fill behind» does have the fault that was suspected:** point 8 of «Seen while doing the undo levels».
+- **The earlier fixes hold:**
+  - 43 tools on 20 selections at the image's edges, some turned or with a hole: no pixel changes outside the exact shape. The exceptions are the flood fills, and «Fill behind» with an ellipse, whose hole is an ellipse too. Erase, invert and the colours panel reach every pixel inside, the first row and column too.
+  - Transform with nothing changed and the old place erased keeps every pixel: in all 210 cases on huge images, with all 34 ellipses and turned rectangles tried there, and with 14 of 16 shapes on normal images. The other two lose 4 and 8 px, where a corner of the hole lies exactly on half a pixel.
+  - On huge images, an object that moves is erased exactly where it was, in all 180 cases.
+  - «Blur twice in one go» works on all 384 sizes tried, with the real blur.
+
+### ✅ What it means for undo levels (C1b)
+
+**Done in `13167b8` (the levels and the brush) and `e5e07e9` (the other tools).** Each undo level of a normal image keeps only the areas that changed. Undo and redo exchange them with the image, as on huge images. The DLL stays as it is. The three choices were yours:
+
+1. **Swapping:** a level always holds the pixels that are not on display, so the same exchange serves the undo and the redo.
+2. **Every byte comes back,** also the colours hidden in fully transparent pixels.
+3. **Flood fill:** the DLL applies the selection for «inside» and «outside», as on huge images.
+
+**The rule for each tool.** Each area gets 2 px more on every side.
+
+| Tools | What the level keeps |
 |---|---|
-| Fill, Fill behind, text, erase, invert, grey, flips, colours, auto colours, sharpen, symmetry, all the blurs, pixelate, edges, noise, polar | the box |
-| Paste, Transform | the object's rectangle, which `testAllowOutsidePasteInPlace()` (:14470) already computes, and the box of the erased area, with 2 px around both |
-| Draw lines, Draw shapes | the bounds of the drawn path, already computed on Apply, with 5 pen widths around; the whole image with «Swap blended layers» or Behind on an image with transparency |
-| Flood fill | the DLL has to return it; it does for huge images (`FloodFillFindRegion()`), but not in the call used here (`FloodFillWrapper()`) |
-| Brush | the area covered by the dabs |
-| any tool, with the selection inverted or viewport colours on | the whole image |
-| any change of the image's size | the whole picture, as today |
+| Fill, both colour panels, auto colours, sharpen, symmetry, all the blurs, pixelate, edges, noise, polar | the box |
+| Insert text | the rectangle of the text |
+| Erase, invert, grey, the flips, Fill behind | the bounds of the outline they work in |
+| Paste, Transform | the object's rectangle, and the bounds of the place that was erased |
+| Draw lines, Draw shapes | the bounds of the drawn path, with 5 pen widths around |
+| Flood fill | the rectangle that the DLL returns with the filled region |
+| Brush | the tiles of 256x256 px that the stroke reached |
+| any tool with «Invert selection area», and viewport colours | the whole image |
+| crop, canvas, resize, rotation, pasting an image | the whole image |
 
-**2. Compare the new picture with the last undo level, and keep the rectangle in which they differ.** This needs to know nothing about the tools. It covers every case in this section, and any option added later. Both pictures are read once:
+A tool that names no areas gets the whole image. A new tool is therefore safe without a rule; it only takes more memory. Comparing the pictures after each edit, which I had suggested, was not needed.
 
-| Image | Comparing, one thread | Comparing, four threads | Copying the whole image |
-|---|---|---|---|
-| 24 MP | 8 to 11 ms | 6 ms | 7 ms |
-| 100 MP | 33 to 38 ms | 25 to 26 ms | 29 ms |
+**What it gives.** Edits of 600x450 px, with Microsoft's GDI+ under Wine, one run at a time, the average of two:
 
-*g++, a plain loop over the rows. The figures are for no change at all and for a change in the middle tenth of the image. If every pixel has changed, comparing takes almost no time.*
+| | 24 MP, before | 24 MP, now | 100 MP, before | 100 MP, now |
+|---|---|---|---|---|
+| Memory, with the image open | 403 MB | 404 MB | 982 MB | 982 MB |
+| **Memory, after nine edits** | **1,320 MB** | **415 MB** | **4,804 MB** | **1,000 MB** |
+| Erase | 58 ms | 64 ms | 200 ms | 225 ms |
+| Fill | 130 ms | 136 ms | 336 ms | 330 ms |
+| Grey | 111 ms | 106 ms | 326 ms | 320 ms |
+| Insert text | 122 ms | 98 ms | 318 ms | 327 ms |
+| Draw lines (Margins) | 226 ms | 156 ms | 772 ms | 540 ms |
+| Blur, box | 126 ms | 108 ms | 332 ms | 336 ms |
+| Flip | 270 ms | 258 ms | 944 ms | 961 ms |
+| A stroke, 60 px brush | 565 ms | 576 ms | 596 ms | 611 ms |
+| Undo or redo of one of these | 8 ms | 18 ms | 8 ms | 18 ms |
+| First redraw after a stroke | 122 ms | 44 ms | 256 ms | 40 ms |
 
-**I suggest the second way for all tools except the brush.** The brush would pass on its stroke's rectangle, because the pause after each stroke matters most there. When viewport colours went into the same level, the brush would compare too.
+- **The gain is memory.** An edit takes about as long as before. Lines and shapes are faster, because they blend less. Undo and redo take about 10 ms longer at any size.
+- **Up to 100 levels, as before, but now they fit.** At 100 MP, each level used to take 382 MB. Once 85% of the memory was in use, the number of levels stayed where it was. Now the oldest ones go at that point, as many as the new one needs room for, and three always stay. With «Limit memory usage» on there are two, as before.
 
-- The newest undo level stays a whole picture, and the older ones keep only rectangles. Ten edits over a tenth of a 100 MP image would take about 0.8 GB instead of 4.4 (calculated).
-- I expect the gain to be memory for most tools, and time only for the brush: comparing costs about as much as the copy it replaces.
-- A change of the image's size keeps the whole picture, as today.
-- Only `recordUndoLevelNow()` (:17402) and `coreChangeImgUndoLevel()` (:17693) read or write the pixels of a level. Going back several levels at once would apply their rectangles one after the other.
+**How it was checked.** The application ran under Wine twice: with Wine's own GDI+, and with Microsoft's, in the version of Windows 7. After every edit, undo and redo had to bring back every byte of the whole image:
+
+| What | How many | Wrong |
+|---|---|---|
+| every tool, on up to 31 selections | 13,910 edits | 0 |
+| edits, undos, redos and jumps over several levels, in random order | 10,320 steps, 5,137 of them edits | 0 |
+| the same, with the size of the image changing in between | 1,920 steps, 1,056 of them edits | 0 |
+| strokes of all the brushes, on images of up to 3001x2003 px | 363 strokes with Wine's GDI+, 444 with Microsoft's | 0 |
+| the first edits of 18 opened files, from 1 to 32 bits per pixel | 54 edits | 0 |
+| the real GDI+ effects (blur, sharpen, negative, contrast), with Microsoft's GDI+ only | 2,806 edits | 0 |
+
+To test the check itself, 13 faults were built into copies of the code, such as an area 1 px too small. It found all of them.
+
+**The tools draw what they drew before,** except here:
+
+- **Flood fill, inside or outside the selection:** on turned and curved ones, up to about 195 px along the edge differ. The fill also stops at that edge now. Before, it went on beyond it and could come back in at another place. A click on the wrong side fills nothing, and a message says so.
+- **Lines and shapes:** the hidden colours described above.
+- **Fill,** when the corners of the selection are in reverse order, or when it reaches outside the image although it is limited to it. Only a test can set that (see «Also seen»).
+- **An edit that draws nothing adds no level any more:** a stroke beside the image, or lines that lie entirely outside it.
+- **Noise, dissolve, and the brushes bulge and pinch** draw something else at every run, so only their undo could be compared, not their pictures.
+
+**Older faults that went away with this:**
+
+- With «Limit memory usage» on, one undo took back two strokes.
+- With it on, the histogram was missing after half of the edits (42 of 84), and once the navigation box still showed the picture before the edit.
+- With «Record undo levels» switched off after some edits, undo skipped a picture.
+- The first level, which is the opened image, could get the transparency flag of the first tool. Lines lost that flag on redo.
+- After undoing a crop or a resize, the size shown for the image stayed the old one.
+- A stroke on the dithered view of an edited image, with «Auto-apply viewport colour effects» on, added no level, so undo did not bring back the picture before it.
 
 ### ✅ Selections that are not whole pixels
 
@@ -442,7 +515,7 @@ The other ways to set a selection give whole numbers: mouse, typed pixels, paste
   - Where the tool worked before, the result is the same, byte for byte.
 - **The spiral «Cone», with its centre moved,** shifts by the window's size and not by the selection's (:24230-24234). The preview should then differ from the result unless the zoom is 100% (read, not run).
 - **Draw shapes: the preview hides the longest tips.** It cuts them at 1.25 pen widths past the box (:24703-24708), and Apply does not. The tip of a right triangle reached 55 px with a pen of 20 px, of which the preview would show 25 (the preview was read, not run).
-- **Fill clears the wrong area if X1 > X2 or Y1 > Y2** (:20135). The test set such a selection directly. In the application each redraw sorts the coordinates first, and I found no way around that.
+- ✅ **Fill clears the wrong area if X1 > X2 or Y1 > Y2** (:20135). The test set such a selection directly. In the application each redraw sorts the coordinates first, and I found no way around that. **Fixed in `f0a6b1c`,** because the undo level relies on the box: both orders of the corners gave the same picture in all 392 comparisons.
 
 ### ✅ Found while fixing
 
@@ -486,25 +559,33 @@ The other ways to set a selection give whole numbers: mouse, typed pixels, paste
    - **Fixed in `d8f408f`:** both get the same box, as the preview already showed it. It took two lines in `MainPanelTransformArea()`. I compared the preview with the result in 16 cases: the erased place has the same shape in both, apart from 1 or 2 px along its outline, where the preview is drawn at another scale. Before, up to 4,073 px differed.
    - **Run under Wine,** 15 shapes at 7 places, on an opaque image and one with transparency. With nothing changed, all 210 cases keep every pixel (58 before). When the object moves, exactly the pixels painted at the new place are erased at the old one, in all 180 cases. Undo and redo bring back every pixel.
    - **Your choice:** the object's shape is still squeezed into the visible part of the selection. Normal images move the visible part of the shape as you drew it. Doing that here would take a padded 32-bit copy of the whole selection box, but no DLL build.
-3. **A linear gradient as alpha mask, on a selection turned by 180 degrees:** the first column gets the other end of the gradient, so erase clears it although it should stay, or the reverse. It is an older fault, seen with erase and the colours panel on a selection in the middle of the image. It happens with «No gradient tiling», the default, and with «Tiled gradient», not with the three flipped modes. Radial and box gradients are right. The first column lies exactly where the gradient ends and starts again. I have not seen it on Windows; it could be Wine's own.
+3. **A linear gradient as alpha mask, on a selection turned by 180 degrees:** the first column gets the other end of the gradient, so erase clears it although it should stay, or the reverse. It is an older fault, seen with erase and the colours panel on a selection in the middle of the image. It happens with «No gradient tiling», the default, and with «Tiled gradient», not with the three flipped modes. Radial and box gradients are right. The first column lies exactly where the gradient ends and starts again. **It is Wine's own fault:** with Microsoft's GDI+ all the columns are right, in the four modes tried. Nothing to fix.
 4. ✅ **Leaving the vector editor, or loading a shape, could damage memory.** `VPcreateSelPath()` (:6438) keeps the last outline to use it again. Its «kill» call, made by `stopDrawingShape()` and `BTNloadCustomShape()`, deleted that GDI+ path but kept the handle, so the next outline deleted it a second time. By then the memory could belong to something else, which could damage the image or crash the app. It took an outline that was not a plain rectangle before. It was an older fault.
    - **Fixed in `e0fe290`:** one line clears the handle.
    - **Run under Wine, in the app's own steps:** three shapes loaded, then the vector editor opened and closed twice. 5 double deletions before, none after. 20 outlines compared: the same in both versions.
 5. **Every toolbar icon deletes a brush twice.** `ImageButton.Create()` in `lib/Class_ImageButton.ahk` deletes the brush of the background (:409) and then deletes it again (:478), unless the button shows a caption, which makes a new brush in between. It happens for each of the five states of a button: 105 times for a toolbar with 21 icons, at every start and each time the toolbar is built again, as when the vector editor opens and closes. It has been so since v5.9.0 (`4ab936d`, March 2023). It is the same kind of fault as point 4, but the two deletions follow each other closely, so the memory is less likely to belong to something else by then. I have not seen it do harm. One line would cure it, by clearing `PBRUSH` after the first deletion: I tried that on a copy, and Wine's heap checks found nothing any more, from the start of the app to the end of the steps in point 4.
 
+### Seen while doing the undo levels
+
+All of these are older, and none was changed. Line numbers: `e5e07e9`.
+
+1. **Symmetry with «90° rotation», on a new image:** the pattern comes out in another scale, and a part of the selection can turn black. A new image gets the resolution of its preset (72 DPI for the screen sizes, 150 and 300 for A4), and GDI+ goes by it when `coreSymmetricaImageGenerator()` (:59465) draws the turned tile without saying how large it is. It happens in all five modes when the scale is left at 100% (run, with Microsoft's GDI+). Giving the size would cure it, in one line. Opened JPEG, PNG, TIFF and BMP files are not affected, whatever their own resolution.
+2. **Flood fill on huge images starts one row above the click** (run): a click on the first row of a coloured area filled the area above it. `HugeImagesApplyGenericFilters()` (:23385) counts the rows from the bottom and needs `imgH - 1 - y`. One line as well.
+3. **The private mode and the dithered view («Black/white») can become permanent.** The whole image then gets blurred, or black and white (run; for the dithered view, with «Auto-apply viewport colour effects» off):
+   - on an image that was edited before: with a brush stroke, and with «Purge undo levels»;
+   - on an image just opened: with any tool, and undo only goes back to the altered view. Opening the file again shows it as it was.
+4. **An edited image with transparency counts as opaque once the dithered view was shown,** until the next undo or redo (run). `CloneScreenMainBMP()` clears the flag and does not set it again.
+5. **An outdated preview,** on images with transparency, when a panel stays open after «Apply» and the number of levels no longer grows: with «Limit memory usage» on, or at 100 levels. It came 6 or 7 times in 24 edits before, and 3 to 5 times now (run). `getImgOriginalSelectedAreaEdit()` (:56411) tells the pictures apart by a bitmap's address, which Windows can give out again. The result of «Apply» is right. Adding `UserMemBMP` to its key, as other previews have it, should cure it.
+6. **Eraser strokes that remove nothing** still mark the image as having transparency (run).
+7. **Pasting an image while the thumbnails are shown** keeps the picture opened before it in memory (run): `PasteClipboardIMG()` (:26614) overwrites `gdiBitmap` without freeing it.
+8. **«Fill behind» gives the first row and the first column of the selection only half of the colour** (run, with Microsoft's GDI+). With an opacity of 200, those pixels got 100. It is the fault you cured in April 2023: it came back in v6.0 alpha (`e555678`, December 2023), when the tool got an outline of its own, drawn with soft edges. Two lines cure it: GDI+'s pixel offset set to «half» while the outline is filled. I tried that on a copy: every row and column then gets the full colour, and curves keep their soft edges.
+
 ### What was not run
 
-- **The fixes, on Windows.** They too were checked under Wine only. Two things may differ there, because GDI+ draws them and not Wine:
-  - The first row and column of an object in Transform. Its outline has no margin of 2 px any more, so a rectangle must keep them: select the whole image or a corner of it, open Transform, tick «Erase the initially selected area», change nothing and apply. No line may appear along the top or the left edge.
-  - The edges of turned and curved objects, in the same test. The old place is cleared through a clip, while the object gets its shape from a filled path. Wine covers the same pixels with both.
-- **Worth a look on Windows, for the last seven fixes:**
-  - Erase, with the image's top left corner selected, and with the whole image selected: the first row and column must clear. With a hole in the selection, the hole must sit where its outline shows it.
-  - Transform on a huge image, with an ellipse that reaches over the image's edge and «Erase the initially selected area» on: change nothing and apply. The picture must stay as it is.
-  - Two selections turned by 90 degrees with «Keep aspect ratio on rotation», then erased. One at the image's top edge, wider than it is tall: its first row must clear. One at the left edge, taller than it is wide: its first column must clear. Selections of the other shape no longer touch the edge once they are turned.
-  - A turned ellipse on a huge image. Transform with nothing changed must not shrink or soften the picture. Pixelate and gradients must reach the ellipse's edges.
-  - «Blur twice in one go» with Blur (GDI+), on 93x60 px. Wine only ran a stand-in for the blur itself.
-  - Percentages on an image over 10,000 px wide: they must fit in their boxes.
-- **«Fill behind» on Windows,** which none of these fixes touches. Since v6.0 alpha (`e555678`, December 2023) it draws its own outline, with soft edges and without the 2 px. So the fault you cured in April 2023 may be back: with a transparent image entirely selected, its first row and column may be only half covered. Wine draws no soft edges, so I could not see it.
-- **Windows, before the fixes.** How far sharp corners and turned curves reach depends on who draws them. Some of the longest tips, on turned ellipses and polar lines, look like Wine's own. I also expect the softening at fractions on Windows, but have not seen it there.
-- **GDI+ effects,** which do not work under Wine: the GDI+ blur, two of the sharpen modes, panel 74, negative viewport colours and a few options of other tools. A stand-in that inverts the colours showed which area they change, not the real picture.
+- **Windows itself.** Everything ran under Wine, the undo levels and the fixes also with Microsoft's GDI+. That one is from Windows 7, and the memory and the speed on your machine are other questions. Worth a look there:
+  - A long series of edits with different tools on a large photo, then undo all the way back and redo all the way forward. The Task Manager should show a few MB more for each edit, not hundreds.
+  - Brush strokes in quick succession, with an undo in between.
+  - Thick lines with sharp corners that reach out of the selection, then undo: no tip may stay behind.
+  - Flood fill inside and outside a turned selection: its edges, and the message after a click on the wrong side.
+  - Selection properties, «Percentages», on an image over 10,000 px wide: the longer numbers must fit in their boxes.
 - **Huge images,** over 536 MP. They use other code, and already keep a rectangle or tiles. Transform, auto colours, erase, invert, pixelate, gradients and the flood fill were run in that mode, on small images.

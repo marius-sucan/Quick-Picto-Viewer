@@ -948,11 +948,35 @@ i) Image live editing
    "UserMemBMP" and "gdiBitmap". "gdiBitmap" is used for the viewport.
    "UserMemBMP" is the edited bitmap.
 
-   When editing images under 536 megapixels, 100 levels are recorded,
+   "currIMGdetails.isViewAltered" is 1 while "gdiBitmap" is not a plain copy
+   of the image, but blurred by the private mode, or dithered.
+
+   When editing images under 536 megapixels, up to 100 levels are recorded,
    via wrapRecordUndoLevelNow(). Otherwise, one undo level is recorded 
    by recordUndoLevelHugeImagesNow(). The undo/redo actions are handled 
-   by ImgUndoAction() and ImgRedoAction(). The array "undoLevelsArray"
-   holds the IDs of the different undo states and GDI+ bitmaps.
+   by ImgUndoAction() and ImgRedoAction().
+
+   The array "undoLevelsArray" holds the undo levels. The first one is the
+   image before any edit. Each of the others keeps in "areas" what differs
+   between it and the level before it: a list of [bitmap, x, y, w, h], or
+   a single [bitmap] when the entire image has to be kept. The bitmaps
+   always hold the pixels of the level that is not displayed.
+   coreChangeImgUndoLevel() goes from one level to the next, and
+   swapUndoAreas() exchanges these pixels with those of "UserMemBMP".
+   The same swap is the undo and the redo.
+
+   "hasAlpha" tells if the image of a level has an alpha channel. A level with
+   "isOpen" set to 1 is joined by the next edit. This way, an edit that extends
+   the canvas first and then fills it is a single level, and so is everything
+   that was edited while the recording of undo levels was turned off.
+
+   limitUndoLevels() drops the oldest levels. "maxUndoLevels" is the limit, or
+   two when "minimizeMemUsage" is 1. When over 85% of the memory is in use,
+   it drops as many as it takes to make room for the new one, but leaves
+   at least three.
+
+   recordUndoLevelNow() also discards what was drawn from the previous image:
+   the reduced copies, the viewport's cache, the histogram, the navigation box.
 
    When editing images above 536 megapixels, the image data is handled 
    through FreeImage and most of the tools have counterparts that work
@@ -963,16 +987,18 @@ i) Image live editing
    functions that rely on FreeImage, for very large images, begin with
    the prefix "HugeImages*".
 
-   For images under 536 megapixels, the entire image is recorded for
-   every undo level and is always 32-bit RGBA. But for bigger images,
-   only a subsection of the image is recorded, when possible, and it can
-   be at a colour depth of 24 or 32 bits.
+   For images under 536 megapixels, the undo levels are always 32-bit RGBA.
+   For bigger images, a subsection of the image is recorded, when possible,
+   and it can be at a colour depth of 24 or 32 bits.
 
-   For such images, the brush tool records tiles of 256 x 256 pixels, as
-   the stroke reaches them, through saveBrushUndoTiles(). The previous undo
-   level is dropped only by the first dab. undoRedoHugeImagesAct() swaps
-   the recorded pixels with those of the image, be they one rectangle
-   or many tiles; the same swap is also the redo.
+   The brush tool records tiles of 256 x 256 pixels. getNewBrushTiles() returns
+   those that a dab reaches first. For images under 536 megapixels, the brush
+   paints "gdiBitmap", and recordBrushUndoLevel() exchanges the painted tiles
+   with "UserMemBMP" when the stroke ends. For bigger images,
+   saveBrushUndoTiles() copies the tiles before they get painted, and the
+   previous undo level is dropped only by the first dab.
+   undoRedoHugeImagesAct() swaps the recorded pixels with those of the image,
+   be they one rectangle or many tiles; the same swap is also the redo.
 
    Many of the image editing tools rely on C++ functions invoked via
    DLL calls from "qpvmain.dll" written by me.
@@ -1210,10 +1236,17 @@ n) How to add a new panel/tool
    by the search menu options panel.
 
    The function that actually processes and outputs the pixels, invoked on Apply,
-   should end by calling wrapRecordUndoLevelNow(newBitmap) with the resulting
+   should end by calling wrapRecordUndoLevelNow(newBitmap, boxes) with the resulting
    GDI+ bitmap. This is what commits "newBitmap" as the current "gdiBitmap" /
    "UserMemBMP" and records the undo level. Forgetting this call means
-   the edit is neither applied nor undoable. When editing images above 536
+   the edit is neither applied nor undoable.
+
+   "boxes" is a list of [x, y, w, h], the areas of the image the tool may have changed,
+   eg., [[imgSelPx, imgSelPy, imgSelW, imgSelH]]. The undo level keeps only these areas,
+   widened by 2 pixels on each side: whatever the tool changes outside of them cannot
+   be undone. getPathBox() returns the box of a path, and getStrokeBox() that of its
+   outline. When the areas are not known, omit "boxes": the undo level will keep
+   the entire image. When editing images above 536
    megapixels, call recordUndoLevelHugeImagesNow() instead, from your HugeImages*
    counterpart function, following the pattern used by the other tools.
 
