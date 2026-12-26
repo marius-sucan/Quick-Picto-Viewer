@@ -14826,7 +14826,7 @@ realtimePasteInPlaceBlurrator(previewMode, clipBMP, ByRef newBitmap) {
        If (viewportQPVimage.imgHandle)
           trGdip_GetImageDimensions(clipBMP, eImgW, eImgH)
 
-       pPath := createImgSelPath(0, 0, eImgW, eImgH, prevEllipseSelectMode, prevVPselRotation, prevrotateSelBoundsKeepRatio, 0, 1, 1, previnnerSelectionCavityX, previnnerSelectionCavityY)
+       pPath := createImgSelPath(0, 0, eImgW, eImgH, prevEllipseSelectMode, prevVPselRotation, prevrotateSelBoundsKeepRatio, 0, 1, 1, previnnerSelectionCavityX, previnnerSelectionCavityY, 0)
        If pPath
        {
           softEdges := (PasteInPlaceBlurEdgesSoft=1 && PasteInPlaceBlurAmount>1) ? 1 : 0
@@ -56368,9 +56368,9 @@ PasteInPlaceEraseArea(G2, mode) {
       }
 
       If (viewportQPVimage.imgHandle)
-         pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, oldSelectionArea[5], oldSelectionArea[6], oldSelectionArea[7], 0, 1, 1, oldSelectionArea[8], oldSelectionArea[9])
+         pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, oldSelectionArea[5], oldSelectionArea[6], oldSelectionArea[7], 0, 1, 1, oldSelectionArea[8], oldSelectionArea[9], 0)
       Else
-         pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, prevEllipseSelectMode, prevVPselRotation, prevrotateSelBoundsKeepRatio, 0, 1, 1, previnnerSelectionCavityX, previnnerSelectionCavityY)
+         pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, prevEllipseSelectMode, prevVPselRotation, prevrotateSelBoundsKeepRatio, 0, 1, 1, previnnerSelectionCavityX, previnnerSelectionCavityY, 0)
 
       If (mode=1)
       {
