@@ -88196,7 +88196,7 @@ createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, ellipse, angleu:=0, keepB
             imgSelH += 2
          }
 
-         p := testEntireImgSelected()
+         p := testEntireImgSelected(0, 0, 1)
          If (p=1)
          {
             imgSelW += 2
