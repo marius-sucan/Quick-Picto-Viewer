@@ -88184,7 +88184,9 @@ createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, ellipse, angleu:=0, keepB
       Gdip_AddPathEllipse(ImgSelPath, imgSelPx, imgSelPy, imgSelW, imgSelH)
    } Else
    {
-      If (isVarEqualTo(angleu, 0, 90, 180, 270, 360) && allowErrMargin=1)
+      ; no margin when the turned rectangle is fitted back into the box: it would change its size and place
+      fittedTurn := (keepBounds=1 && isVarEqualTo(angleu, 90, 270)) ? 1 : 0
+      If (isVarEqualTo(angleu, 0, 90, 180, 270, 360) && fittedTurn=0 && allowErrMargin=1)
       {
          If (imgSelPx=0)
          {
