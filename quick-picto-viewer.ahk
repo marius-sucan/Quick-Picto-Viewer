@@ -25117,7 +25117,7 @@ BlurSelectedArea(modus:="") {
              ApplySpecialFixedBlur(A_ThisFunc, xBitmap, o_blurAreaAmount, pEffect)
 
           ; trGdip_DisposeImage(zBitmap, 1)
-          zBitmap := trGdip_ResizeBitmap(A_ThisFunc, xBitmap, imgSelW, imgSelH, 1, 3, -1)
+          zBitmap := trGdip_ResizeBitmap(A_ThisFunc, xBitmap, imgSelW, imgSelH, 0, 3, -1)
           trGdip_DisposeImage(xBitmap, 1)
        }
     }
@@ -59003,7 +59003,7 @@ livePreviewBlurPanel() {
        } Else If (thisBlurMode>=2)
           QPV_BlurBitmapFilters(yBitmap, thisBlurAmount, thisBlurAmountY, thisBlurMode - 2, 0, blurAreaCircular, 1)
 
-       cBitmap := trGdip_ResizeBitmap(A_ThisFunc, yBitmap, uiboxSizeW, uiboxSizeH, 1, 3, -1)
+       cBitmap := trGdip_ResizeBitmap(A_ThisFunc, yBitmap, uiboxSizeW, uiboxSizeH, 0, 3, -1)
        If validBMP(cBitmap)
        {
           prevBMPc := yBitmap
