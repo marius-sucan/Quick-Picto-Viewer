@@ -204,7 +204,7 @@ The loop does not read the pointer during these, so a quick second stroke can lo
 
 **C1. Normal images: copy only what changed into `UserMemBMP`.** *Script.* If it holds the same picture as the painted bitmap when the stroke starts, only the stroke's rectangle needs copying, which halves the pause. The code I read keeps the two equal (the merges at the start of a stroke, the end of a stroke, undo), but I did not compare them in a run: that comes first. Two cautions: several caches recognize a change by the bitmap's handle, so they need the undo level's number to tell the pictures apart; and when `UserMemBMP` does not exist yet, the whole copy stays.
 
-**C1b. Undo levels that hold only the stroke's rectangle.** *Script, larger.* This removes the other half and most of the memory: a stroke over a tenth of a 100 MP image would keep 40 MB, not 403. `recordUndoLevelNow()` (:17398) already stores an offset with each level, but nothing reads it back: undo restores the whole bitmap (:17690-17703). Undo and redo would have to apply rectangles, for every tool that records levels. I would treat it as a project of its own.
+**C1b. Undo levels that hold only the stroke's rectangle.** *Script, larger.* This removes the other half and most of the memory: a stroke over a tenth of a 100 MP image would keep 40 MB, not 403. `recordUndoLevelNow()` (:17398) already stores an offset with each level, but nothing reads it back: undo restores the whole bitmap (:17690-17703). Undo and redo would have to apply rectangles, for every tool that records levels. I would treat it as a project of its own. The selection's rectangle would not be enough for every tool: section 9, added on 2026-12-26, says which ones go outside it and how to keep rectangles safely.
 
 ✅ **C2. Huge images: save tiles as the stroke reaches them.** *Script; no change in the DLL was needed, see `brush-undo-2026-12-25.md`.* The DLL already divides the image into 128x128 tiles for the opacity map. Saving a tile's pixels the first time a dab enters it would replace the whole copy. «Undo» puts the tiles back. The cost then follows the stroke, not the image. By proportion, a click on a 1,000 MP image costs about half a second today.
 
@@ -255,7 +255,7 @@ Painting on a thread of its own, or drawing the viewport with Direct2D, would se
 2. **A1 or A2 + A3?** A1 gains the most and adds a second way to draw the picture. A2 and A3 are a handful of lines for about half the gain. I suggest A1.
 3. ✅ **Navigation box and histogram during a stroke:** still until the stroke ends, or live? Decided: still.
 4. ✅ **The loop's delay with an exact clock (B1):** keep 15 and 5 ms, or lower the 15? Decided: keep both.
-5. **Whole undo levels on normal images:** keep them (C1 only), or plan C1b as separate work? I suggest C1 now.
+5. **Whole undo levels on normal images:** keep them (C1 only), or plan C1b as separate work? I suggest C1 now. Section 9 has what C1b needs to know about the other tools.
 6. **The DLL options:** D1, D2 and D3 together need one build from you. D2 and D3 are small; D1 is the larger one, with a 32-bit version to write. Take all three?
 
 ## 7. The timing script for your machine
@@ -280,3 +280,135 @@ If pushes and clears turn out to cost about 1 ms, use the other order given unde
 - Options other than A1 and D1 were not built, apart from the single DLL call per step that gained nothing. Their gains come from the measured cost of what they remove.
 - Pen input, textures, random position and size, and high-DPI screens were read in the code but not timed.
 - Some runs shared the processor. The counts are exact, but the times of the navigation box at 12 MP, the histogram, the selection and the mask panels were taken four runs at a time, so they are somewhat high. A1's before and after were taken two at a time, both under the same load. The rest ran alone.
+
+## 9. Which tools change pixels outside the selection
+
+*Added on 2026-12-26. Sources and line numbers: `f4d2967`. Normal images only. No application code was changed.*
+
+**Asked:** does any image editing tool go outside the selection when it is applied? If none did, an undo level could keep only the selection's rectangle (option C1b).
+
+**Yes, so that rectangle is not enough for every tool:**
+
+- **Draw lines, Draw shapes, Paste in place and Transform** go outside with ordinary settings.
+- **Flood fill and the brush** do so when they are told to ignore the selection or to work outside it.
+- **«Invert selection area»** changes everything but the selection, in every tool that has it.
+- **Viewport colour adjustments,** when they are on, are first applied to the whole image, in the same undo level as the tool's own work. Most tools do this.
+- **All the other tools stay inside,** except for one stray pixel in a rare case.
+
+| Word | Meaning |
+|---|---|
+| box | the selection's rectangle, from `imgSelX1, imgSelY1` to `imgSelX2, imgSelY2` |
+| shape | what is selected inside the box: all of it, an ellipse or a custom shape, turned or not |
+| undo level | the picture kept for one undo step |
+
+### How it was checked
+
+Every function that records an undo level on normal images was read. The tools then ran in the application under Wine: about 13,900 edits of a 360x240 image, opaque or with transparency, with up to 31 selections (rectangles, ellipses and custom shapes, turned, 2 px thin, across the image's edges). Each undo level was compared with the one before it, byte by byte. As a check of the method, 14 settings were also applied from the real panels, and gave the same pictures as the direct calls.
+
+### Tools that go outside
+
+| Tool | When | How far, in the runs | Stays inside when |
+|---|---|---|---|
+| Draw lines (panel 30) | «Pen alignment» is Centred or Outside; for some types with Inside too, see below | up to 83 px, pen of 20 px | the pen is Inside and «Crop output» is on |
+| Draw shapes (65) | «Pen clipping to shape» is No clipping or Outside | up to 65 px, pen of 20 px | it is Inside |
+| Paste in place (24), Transform (31) | «Original image size», if the object does not fit in the box | up to 159 px, object of 200x150 | another size is chosen, or «Crop manipulated image» is on |
+| Transform (31) | «Erase the initially selected area»: the place the object came from is cleared | as far as the object was moved | the option is off |
+| Flood fill (66), brush (64) | the selection is ignored, or outside is chosen | anywhere | inside is chosen |
+| every tool with «Invert selection area» | the option is on | everything but the selection | the option is off |
+
+**Draw lines, with the pen set to Inside:**
+
+| Type | Past the box, pen of 20 px |
+|---|---|
+| Margins, Rays, Grid, Spiral, centre not moved | none; 1 px if the selection is 2 px thin |
+| Mid lines, Diagonals | none, unless the pen is thicker than the selection: up to 29 px (mid lines with a pen of 60 px) |
+| a single diagonal, pen of 40 px with square caps | up to 46 px, with most selections |
+| Circular / Polar | up to 27 px, mostly when the selection is turned |
+| Maurer rose | up to 73 px, at the tips of the petals |
+| Rays, Grid, Spiral, centre moved | up to 56 px; 206 px for the spiral «Cone» |
+| a free line | up to 41 px |
+
+«Inside» only moves the lines inwards by half the pen. What clips them is «Crop output», for Rays, Grid, Spiral and Polar. In Draw shapes, «Inside» does clip.
+
+The farthest pixels are sharp corners. GDI+ extends a corner to a tip that can reach 5 pen widths past it; the longest one here reached 4.2.
+
+### Changes to the whole image, before the tool's own work
+
+- **Viewport colour adjustments.** `mergeViewPortEffectsImgEditing()` (:18034) applies them to the whole image, and one undo level holds both changes. With blur, text, fill, sharpen and colours, all 86,400 pixels changed. Erase, the flips and the older colours panel (74) do not call it. The brush does if «Auto-apply viewport colour effects to image» is on, which is the default.
+- **«Auto-expand canvas».** Paste, Transform, Fill, Insert text, lines and shapes can enlarge the image, so their undo level has another size than the one before. Crop, resize, canvas size and rotation by 90° do the same.
+- **A reduced colour depth or a turned view.** `mergeViewPortRotationImgEditing()` (:84801) first records a whole-image level of its own. The tool's level is not affected.
+
+### Changes nobody can see
+
+Draw lines and Draw shapes blend over the whole image (:23738). With «Swap blended layers» or the blend mode Behind, on an image with transparency, every fully transparent pixel loses the colour hidden under its transparency. Outside the box, 25,236 pixels changed that way, and none of them looks different. To bring back every byte, an undo level needs the whole image there.
+
+### One stray pixel
+
+It happens when the selection is a rectangle that starts at the image's top left corner, or 1 px from it, and leaves out only the last column, the last row or both. These tools then change that last column and row too: erase, invert, grey, the flips, colours (74, 89 and the viewport's), sharpen, symmetry, and the zoom, horizontal, vertical and spin blurs.
+
+`createImgSelPath()` (:88184) asks `testEntireImgSelected()` whether the whole image is selected. That test accepts 1 px less on each side, and the outline is then made 2 px wider and taller. With an exact test, in a test copy, no pixel changed outside: 0 of 32 edits, against 16 of 32 before.
+
+### Tools that stay inside the box
+
+Fill, Fill behind, Insert text, erase, invert, grey, the flips, both colour panels (74 and 89), viewport colours applied to the selection, auto colours, sharpen, all the blurs, pixelate, edges, noise, symmetry, rectangular to polar and back. Apart from the stray pixel, and from Fill with coordinates in reverse order (see «Also seen»), nothing changed outside in any run, with «Limit selection to image boundaries» on or off.
+
+Fill, Fill behind, Insert text and Paste in place draw their own shape in the box. They can therefore go past the selection's shape, for example an ellipse, but not past its box.
+
+### What it means for undo levels (C1b)
+
+There are two ways to know which rectangle an undo level must keep.
+
+**1. A rule for each tool:**
+
+| Tools | Rectangle that holds every change |
+|---|---|
+| Fill, Fill behind, text, blur, pixelate, edges, noise, auto colours, polar | the box |
+| erase, invert, grey, flips, colours, sharpen, symmetry, zoom and spin blurs | the box; up to the image's edge in the case of the stray pixel |
+| Paste, Transform | the object's rectangle, which `testAllowOutsidePasteInPlace()` (:14470) already computes, and the box of the erased area, with 2 px around both |
+| Draw lines, Draw shapes | the bounds of the drawn path, already computed on Apply, with 5 pen widths around; the whole image with «Swap blended layers» or Behind on an image with transparency |
+| Flood fill | the DLL has to return it; it does for huge images (`FloodFillFindRegion()`), but not in the call used here (`FloodFillWrapper()`) |
+| Brush | the area covered by the dabs |
+| any tool, with the selection inverted or viewport colours on | the whole image |
+| any change of the image's size | the whole picture, as today |
+
+**2. Compare the new picture with the last undo level, and keep the rectangle in which they differ.** This needs to know nothing about the tools. It covers every case in this section, and any option added later. Both pictures are read once:
+
+| Image | Comparing, one thread | Comparing, four threads | Copying the whole image |
+|---|---|---|---|
+| 24 MP | 8 to 11 ms | 6 ms | 7 ms |
+| 100 MP | 33 to 38 ms | 25 to 26 ms | 29 ms |
+
+*g++, a plain loop over the rows. The figures are for no change at all and for a change in the middle tenth of the image. If every pixel has changed, comparing takes almost no time.*
+
+**I suggest the second way for all tools except the brush.** The brush would pass on its stroke's rectangle, because the pause after each stroke matters most there. When viewport colours went into the same level, the brush would compare too.
+
+- The newest undo level stays a whole picture, and the older ones keep only rectangles. Ten edits over a tenth of a 100 MP image would take about 0.8 GB instead of 4.4 (calculated).
+- I expect the gain to be memory for most tools, and time only for the brush: comparing costs about as much as the copy it replaces.
+- A change of the image's size keeps the whole picture, as today.
+- Only `recordUndoLevelNow()` (:17402) and `coreChangeImgUndoLevel()` (:17693) read or write the pixels of a level. Going back several levels at once would apply their rectangles one after the other.
+
+### Selections that are not whole pixels
+
+As you said, a fraction in the selection is a bug. Two ways lead to one, and a third place makes fractions out of a whole selection. In the runs no tool wrote outside the box because of them. What suffers is the picture inside: it is cut out at whole pixels and drawn back at a fraction of a pixel, so it moves by up to half a pixel and gets softer.
+
+1. **Selection properties, «Percentages».** Typing 12.7, 20.3, 60.1 and 70.9 on the 360x240 image gave a selection from 45.72, 48.72 to 216.36, 170.16. The fractions were still there after the redraw and after the panel was closed. `updateUIselPropPanel()` (:58169-58172) rounds to three decimals.
+2. **Transform, on a turned selection.** Opening the panel set the selection from 101.417801, 59.999992 to 198.417801, 149.999992. If the panel is closed without applying, the fractions stay; Apply ends with whole numbers. They come from the next point (:51966-51968).
+3. **The bounds of a turned or curved shape.** `GetPathRelativeBounds()` (:26028) rounds the width and the height, but not the `x` and `y` that its callers use. Colours and noise, with settings that should change nothing, changed all the pixels inside 4 of the 7 selections tried. Panel 74, blur, zoom blur and edges use the same code (read, not run this way).
+
+The other ways to set a selection give whole numbers: mouse, typed pixels, pasted coordinates, auto-expand, selection undo. Typed pixels and pasted coordinates were run, the rest were read.
+
+**The fix would be small.** For 1, `Round()` without decimals in four places. For 2 and 3, whole bounds in `GetPathRelativeBounds()`. With this second change in a test copy, Transform set 101, 60 to 199, 150, and colours and noise changed nothing in all 7 selections. As a safety net, `ViewPortSelectionManageCoords()` (:87776) could also round the coordinates; it already sorts them at each redraw.
+
+### Also seen
+
+- **Transform erases 2 px too many,** to the right of the old place and below it, when the new selection covers the whole image: 82x62 instead of 80x60. It is the test behind the stray pixel again: it looks at the new selection while the old one is being drawn.
+- **Auto colours (80) shows an error and changes nothing** when the selection is under 84 px wide or high. `QPV_autoContrastBitmap()` (:20871-20873) then crops 1 px more than its thumbnail has. With «Adjust the colours based on the entire image» it also failed on 120x90.
+- **The spiral «Cone», with its centre moved,** shifts by the window's size and not by the selection's (:24230-24234). The preview should then differ from the result unless the zoom is 100% (read, not run).
+- **Draw shapes: the preview hides the longest tips.** It cuts them at 1.25 pen widths past the box (:24703-24708), and Apply does not. The tip of a right triangle reached 55 px with a pen of 20 px, of which the preview would show 25 (the preview was read, not run).
+- **Fill clears the wrong area if X1 > X2 or Y1 > Y2** (:20135). The test set such a selection directly. In the application each redraw sorts the coordinates first, and I found no way around that.
+
+### What was not run
+
+- **Windows.** How far sharp corners and turned curves reach depends on who draws them. Some of the longest tips, on turned ellipses and polar lines, look like Wine's own. I also expect the softening at fractions on Windows, but have not seen it there.
+- **GDI+ effects,** which do not work under Wine: the GDI+ blur, two of the sharpen modes, panel 74, negative viewport colours and a few options of other tools. A stand-in that inverts the colours showed which area they change, not the real picture.
+- **Huge images,** over 536 MP. They use other code, and already keep a rectangle or tiles.
