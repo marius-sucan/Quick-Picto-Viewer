@@ -14562,15 +14562,15 @@ PasteInPlaceSelectedArea() {
     }
 
     ; setImageLoading()
-    r1 := corePasteInPlaceActNow(G2, newBitmap, 0, thisBlendMode)
+    undoBoxes := corePasteInPlaceActNow(G2, newBitmap, 0, thisBlendMode)
     If (PasteInPlaceEraseInitial=1)
        currIMGdetails.HasAlpha := 1
 
     Gdip_DeleteGraphics(G2)
     corePasteInPlaceActNow("kill")
-    If (r1!="fail" && validBMP(newBitmap))
+    If (undoBoxes!="fail" && validBMP(newBitmap))
     {
-       wrapRecordUndoLevelNow(newBitmap)
+       wrapRecordUndoLevelNow(newBitmap, undoBoxes)
     } Else
     {
        msgBeepTimer("Failed to perform paste in place")
@@ -15588,7 +15588,8 @@ protectAlphaBlendMode(blendMode, keepAlpha:="") {
   Return (blendMode=1 && keepAlpha=1 && currIMGdetails.HasAlpha=1) ? 24 : blendMode
 }
 
-QPV_BlendBitmaps(pBitmap, pBitmap2Blend, blendMode, protectAlpha:=0, flipLayers:=0, linearGamma:=0, specialReplace:=0, opacity:=0, advancedReplaceMode:=1, alphaMaskGray:=0, invertAlphaMask:=0) {
+QPV_BlendBitmaps(pBitmap, pBitmap2Blend, blendMode, protectAlpha:=0, flipLayers:=0, linearGamma:=0, specialReplace:=0, opacity:=0, advancedReplaceMode:=1, alphaMaskGray:=0, invertAlphaMask:=0, box:=0) {
+; box: [x, y, w, h], the only area to blend; 0 for the entire bitmaps
   initQPVmainDLL()
   If (!qpvMainDll || isWinXP=1)
   {
@@ -15626,10 +15627,19 @@ QPV_BlendBitmaps(pBitmap, pBitmap2Blend, blendMode, protectAlpha:=0, flipLayers:
   If (allowAlphaMasking=1 && blendMode=24)
      xBitmap := trGdip_CloneBitmap(A_ThisFunc, pBitmap)
 
+  x := y := 0
+  If IsObject(box)
+  {
+     x := box[1]
+     y := box[2]
+     w := box[3]
+     h := box[4]
+  }
+
   fnOutputDebug(A_ThisFunc "(): blendMode = " blendMode " | " oblm " | alpha mask = " allowAlphaMasking "|" xBitmap)
-  E1 := trGdip_LockBits(pBitmap, 0, 0, w, h, stride, iScan, iData, 3)
-  E2 := trGdip_LockBits(pBitmap2Blend, 0, 0, w, h, stride, mScan, mData, 1)
-  E3 := (allowAlphaMasking=1) ? trGdip_LockBits(alphaMaskGray, 0, 0, w, h, stride, gScan, gData, 1) : -1
+  E1 := trGdip_LockBits(pBitmap, x, y, w, h, stride, iScan, iData, 3)
+  E2 := trGdip_LockBits(pBitmap2Blend, x, y, w, h, stride, mScan, mData, 1)
+  E3 := (allowAlphaMasking=1) ? trGdip_LockBits(alphaMaskGray, x, y, w, h, stride, gScan, gData, 1) : -1
   If (!E2 && !E3 && blendMode!=24)
      ra := DllCall("qpvmain.dll\SetBitmapAsAlphaChannel", "UPtr", mScan, "UPtr", gScan, "Int", w, "Int", h, "Int", stride, "int", 32, "Int", invertAlphaMask, "Int", 0, "Int", 1)
 
@@ -15639,7 +15649,7 @@ QPV_BlendBitmaps(pBitmap, pBitmap2Blend, blendMode, protectAlpha:=0, flipLayers:
   If (!E1 && !E3 && blendMode=24 && validBMP(xBitmap))
   {
      ; rb := DllCall("qpvmain.dll\SetBitmapAsAlphaChannel", "UPtr", iScan, "UPtr", gScan, "Int", w, "Int", h, "Int", stride, "int", 32, "Int", invertAlphaMask, "Int", 0, "Int", 1)
-     E4 := trGdip_LockBits(xBitmap, 0, 0, w, h, stride, nScan, nData)
+     E4 := trGdip_LockBits(xBitmap, x, y, w, h, stride, nScan, nData)
      If !E4
      {
         rb := DllCall("qpvmain.dll\MergeBitmapsWithMask", "UPtr", nScan, "UPtr", iScan, "UPtr", gScan, "int", invertAlphaMask, "Int", w, "Int", h, "int", 0, "int", 0, "int", stride, "int", 32, "int", linearGamma, "int", 0)
@@ -16371,8 +16381,12 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     thisBlendMode := blendMode ? blendMode : protectAlphaBlendMode(PasteInPlaceBlendMode)
     If (G2)
     {
+       undoBoxes := []
        If (PasteInPlaceEraseInitial=1)
-          PasteInPlaceEraseArea(G2, previewMode)
+       {
+          erasedBox := PasteInPlaceEraseArea(G2, previewMode)
+          undoBoxes.Push(erasedBox)
+       }
 
        prevClipBMP := trGdip_DisposeImage(prevClipBMP, 1)
        If (validBMP(userClipBMPpaste) && PasteInPlaceBlurAmount>1 && PasteInPlaceToolMode=0)
@@ -16806,6 +16820,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     } Else
     {
        trGdip_DisposeImage(clipBMP, 1)
+       undoBoxes.Push([imgSelPx, imgSelPy, ResizedW, ResizedH])
        ; userClipBMPpaste := trGdip_DisposeImage(userClipBMPpaste, 1)
        ; viewportStampBMP := trGdip_DisposeImage(viewportStampBMP, 1)
     }
@@ -16813,6 +16828,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     If (drawTurn=1 && previewMode=1)
        Gdip_DeleteMatrix(turnBox.obj)
     Gdip_DeletePath(pPath)
+    Return undoBoxes
 } ; // corePasteInPlaceActNow()
 
 drawTurnedBitmapPart(funcu, G, pBitmap, hMatrix, areaX, areaY, areaW, areaH, opacity:=1) {
@@ -18272,7 +18288,7 @@ ApplyVPcolorAdjustSelectedArea(modus:=0) {
     addJournalEntry(etaTime)
     If (r0!="fail" && r1!="fail" && G2 && validBMP(newBitmap) && okay=1)
     {
-       wrapRecordUndoLevelNow(newBitmap)
+       wrapRecordUndoLevelNow(newBitmap, (modus="outside") ? 0 : [[imgSelPx, imgSelPy, imgSelW, imgSelH]])
        If (AnyWindowOpen!=10)
        {
           imgFxMode := 1
@@ -18386,7 +18402,7 @@ AdjustColorsLegacySelectedArea(prevFXmode:=0) {
     realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
     If (r0!="fail" && r1!="fail" && G2 && validBMP(newBitmap) && okay=1)
     {
-       wrapRecordUndoLevelNow(newBitmap)
+       wrapRecordUndoLevelNow(newBitmap, [[imgSelPx, imgSelPy, imgSelW, imgSelH]])
     } Else
     {
        msgBeepTimer("Failed to apply the colour adjustments to the selected image area`nIt is all so blue in my coding...")
@@ -18478,7 +18494,7 @@ AdjustColorsSimpleSelectedArea() {
     trGdip_DisposeImage(xBitmap, 1)
     If (r0!="fail" && r1!="fail" && G2 && validBMP(newBitmap) && okay=1)
     {
-       wrapRecordUndoLevelNow(newBitmap)
+       wrapRecordUndoLevelNow(newBitmap, [[imgSelPx, imgSelPy, imgSelW, imgSelH]])
        dummyTimerDelayiedImageDisplay(50)
     } Else
     {
@@ -18636,7 +18652,7 @@ InsertTextSelectedArea() {
        If (TextInAreaBlendMode=25)
           currIMGdetails.hasAlpha := 1
 
-       wrapRecordUndoLevelNow(metaBitmap)
+       wrapRecordUndoLevelNow(metaBitmap, [[tX, tY, tW, tH]])
     } Else
     {
        trGdip_DisposeImage(metaBitmap)
@@ -18970,7 +18986,7 @@ FillSelectedArea() {
 
     coreFillSelectedArea("kill", 0)
     currIMGdetails.HasAlpha := hasAlpha
-    wrapRecordUndoLevelNow(newBitmap)
+    wrapRecordUndoLevelNow(newBitmap, (FillAreaInverted=1) ? 0 : [[imgSelPx, imgSelPy, imgSelW, imgSelH]])
     zeitOperation := A_TickCount - startZeit
     addJournalEntry("Fill selected area operation. Elapsed time: " SecToHHMMSS(Round(zeitOperation/1000, 3)))
     dummyTimerDelayiedImageDisplay(50)
@@ -20785,6 +20801,8 @@ EraseOrInvertOrGraySelectedArea(actionu, funcu) {
        r1 := dummyDrawImage(pEffect, clrMatrix, zBitmap, G2, funcu)
     
     realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
+    isWhole := (modus=4 || actionu="behind" && (FillBehindInvert=1 || FillBehindOpacity<=1)) ? 1 : 0
+    undoBoxes := (isWhole=1) ? 0 : [getPathBox(pPath)]
     Gdip_DeletePath(pPath)
     Gdip_DisposeEffect(pEffect)
     Gdip_DeleteGraphics(G2)
@@ -20797,7 +20815,7 @@ EraseOrInvertOrGraySelectedArea(actionu, funcu) {
        If (actionu="erase") || (InStr(actionu, "flip") && isInside=0)
           currIMGdetails.HasAlpha := 1
 
-       wrapRecordUndoLevelNow(metaBitmap)
+       wrapRecordUndoLevelNow(metaBitmap, undoBoxes)
     } Else
     {
        msgBeepTimer("Failed to " infoFriendly " the selected area")
@@ -21016,7 +21034,7 @@ SharpenSelectedArea() {
     trGdip_DisposeImage(zBitmap, 1)
     If (r1!="fail" && G2 && validBMP(metaBitmap))
     {
-       wrapRecordUndoLevelNow(metaBitmap)
+       wrapRecordUndoLevelNow(metaBitmap, (BlurAreaInverted=1) ? 0 : [[imgSelPx, imgSelPy, imgSelW, imgSelH]])
        dummyTimerDelayiedImageDisplay(50)
     } Else
     {
@@ -21156,7 +21174,7 @@ SymmetrySelectedArea() {
     {
        If (UserSymmetricaBlendMode=25 && (UserSymmetricaOpacity<255 || hasMasked=1))
           currIMGdetails.HasAlpha := 1
-       wrapRecordUndoLevelNow(metaBitmap)
+       wrapRecordUndoLevelNow(metaBitmap, (UserSymmetricaInvertArea=1) ? 0 : [[imgSelPx, imgSelPy, imgSelW, imgSelH]])
        dummyTimerDelayiedImageDisplay(50)
     } Else
     {
@@ -21256,7 +21274,7 @@ PolarRectSelectedArea(funcu, actionu, extraMod:=0, entireImg:=0) {
     Gdip_DeleteGraphics(G2)
     If (r1!="fail" && G2)
     {
-       wrapRecordUndoLevelNow(newBitmap)
+       wrapRecordUndoLevelNow(newBitmap, [[imgSelPx, imgSelPy, imgSelW, imgSelH]])
        dummyTimerDelayiedImageDisplay(50)
        allGood := 1
     } Else
@@ -23815,24 +23833,25 @@ DrawLinesInSelectedArea(modus) {
     }
 
     If (modus=1)
-       rz := coreDrawLinesStuffTool("parametric", G2, newBitmap)
+       coreDrawLinesStuffTool("parametric", G2, newBitmap, drawnBox)
     Else
-       rz := coreDrawLinesStuffTool("shapes", G2, newBitmap)
+       coreDrawLinesStuffTool("shapes", G2, newBitmap, drawnBox)
 
     Gdip_DeleteGraphics(G2)
-    If (rz!=-1)
+    If IsObject(drawnBox)
     {
+       drawnBox := getWholePixelsBox(drawnBox, 2, rw, rh)
        fBitmap := trGdip_CloneBitmap(A_ThisFunc, whichBitmap)
-       rzx := QPV_BlendBitmaps(fBitmap, newBitmap, thisBlendMode - 1, BlendModesPreserveAlpha, BlendModesFlipped, userimgGammaCorrect, 1)
+       rzx := QPV_BlendBitmaps(fBitmap, newBitmap, thisBlendMode - 1, BlendModesPreserveAlpha, BlendModesFlipped, userimgGammaCorrect, 1, 0, 1, 0, 0, drawnBox)
        trGdip_DisposeImage(newBitmap)
        newBitmap := fBitmap
     }
 
     If (rzx=1 && validBMP(fBitmap))
     {
-       wrapRecordUndoLevelNow(fBitmap)
        If (DrawLineAreaOpacity<255 && DrawLineAreaBlendMode=25)
           currIMGdetails.HasAlpha := 1
+       wrapRecordUndoLevelNow(fBitmap, [drawnBox])
     } Else
        trGdip_DisposeImage(newBitmap)
 
@@ -24494,7 +24513,7 @@ coreDrawParametricLinesMarginsMidsDiagos(x1, y1, x2, y2, imgSelW, imgSelH, ByRef
     Return pPathBrders
 }
 
-coreDrawParametricLinesTool(G2, previewMode, thisThick, imgSelPx, imgSelPy, imgSelW, imgSelH) {
+coreDrawParametricLinesTool(G2, previewMode, thisThick, imgSelPx, imgSelPy, imgSelW, imgSelH, ByRef drawnBox) {
     dR := (DrawLineAreaContourAlign=3) ? thisThick//2 : 0
     If (DrawLineAreaContourAlign=1)
        dR := -thisThick//2
@@ -24565,6 +24584,7 @@ coreDrawParametricLinesTool(G2, previewMode, thisThick, imgSelPx, imgSelPy, imgS
              Gdip_DeletePath(kPath)
              Return -2
           }
+          drawnBox := getStrokeBox(kPath, thisThick)
        }
 
        If (DrawLineAreaAtomizedGrid=1 && DrawLineAreaLineGenerator=1)
@@ -24617,7 +24637,7 @@ createDrawLinesPen(thisThick, modus:=1) {
     Return thisPen
 }
 
-coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0) {
+coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
     freeLine := (modus!="shapes" && isFreeLineMode()) ? 1 : 0
     If (G2)
     {
@@ -24739,9 +24759,9 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0) {
        Gdip_SetCompositingQuality(G2, 2)
 
     If (modus="shapes")
-       rz := coreDrawShapesLinesTool(G2, previewMode, thisThick, imgSelPx, imgSelPy, imgSelW, imgSelH)
+       rz := coreDrawShapesLinesTool(G2, previewMode, thisThick, imgSelPx, imgSelPy, imgSelW, imgSelH, drawnBox)
     Else
-       rz := coreDrawParametricLinesTool(G2, previewMode, thisThick, imgSelPx, imgSelPy, imgSelW, imgSelH)
+       rz := coreDrawParametricLinesTool(G2, previewMode, thisThick, imgSelPx, imgSelPy, imgSelW, imgSelH, drawnBox)
 
     If rz
        addJournalEntry("Failed to draw lines: " A_ThisFunc "(). Code=" rz ". " modus)
@@ -24767,7 +24787,7 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0) {
     Return rz
 }
 
-coreDrawShapesLinesTool(G2, previewMode, thisThick, imgSelPx, imgSelPy, imgSelW, imgSelH) {
+coreDrawShapesLinesTool(G2, previewMode, thisThick, imgSelPx, imgSelPy, imgSelW, imgSelH, ByRef drawnBox) {
     thisPen := createDrawLinesPen(thisThick)
     allowCavity := (DrawLineAreaContourAlign<=2) ? 1 : 0
     pPath := coreCreateFillAreaShape(imgSelPx, imgSelPy, imgSelW, imgSelH, FillAreaShape, VPselRotation, rotateSelBoundsKeepRatio, 2, allowCavity)
@@ -24793,7 +24813,8 @@ coreDrawShapesLinesTool(G2, previewMode, thisThick, imgSelPx, imgSelPy, imgSelW,
        vpWinClientSize(mainWidth, mainHeight)
        tk := Round(thisThick * (DrawLineAreaMitersBorder / 50))
        Gdip_SetClipRect(G2, imgSelPx - tk//1.6, imgSelPy - tk//1.6, imgSelW + tk*1.255, imgSelH + tk*1.255, 1)
-    }
+    } Else
+       drawnBox := getStrokeBox(pPath, thisThick)
 
     rr := Gdip_DrawPath(G2, thisPen, pPath)
     Gdip_ResetClip(G2)
@@ -25278,7 +25299,7 @@ BlurSelectedArea(modus:="") {
     realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
     If (r1!="fail" && r0!="fail" && validBMP(metaBitmap) && rzp=1 && errorsOccurred=0)
     {
-       wrapRecordUndoLevelNow(metaBitmap)
+       wrapRecordUndoLevelNow(metaBitmap, [[imgSelPx, imgSelPy, imgSelW, imgSelH]])
     } Else
     {
        msgBeepTimer("Failed to blur the selected image area.`nPlease do not tell anyone")
@@ -25405,7 +25426,7 @@ ZoomBlurSelectedArea() {
     realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
     If (r1!="fail" && r0!="fail" && validBMP(metaBitmap) && rz=1 && errorsOccurred=0)
     {
-       wrapRecordUndoLevelNow(metaBitmap)
+       wrapRecordUndoLevelNow(metaBitmap, [[imgSelPx, imgSelPy, imgSelW, imgSelH]])
     } Else
     {
        msgBeepTimer("Failed to apply the blur filter.`nIt is all such a blur...")
@@ -25464,7 +25485,7 @@ detectEdgesSelectedArea() {
     Loop, % thisCount
     {
        setWindowTitle("DETECTING EDGES - iteration " A_Index "/" thisCount ", please wait", 1)
-       rz := coreDetectEdgesSelectedArea(newBitmap, 0, G2)
+       rz := coreDetectEdgesSelectedArea(newBitmap, 0, G2, 0, usedBox)
        If rz
           Break
     }
@@ -25472,7 +25493,7 @@ detectEdgesSelectedArea() {
     Gdip_DeleteGraphics(G2)
     If (rz!="fail" && validBMP(newBitmap))
     {
-       wrapRecordUndoLevelNow(newBitmap)
+       wrapRecordUndoLevelNow(newBitmap, [usedBox])
     } Else
     {
        trGdip_DisposeImage(newBitmap)
@@ -25485,7 +25506,7 @@ detectEdgesSelectedArea() {
     addJournalEntry(A_ThisFunc "() elapsed time: " SecToHHMMSS(Round(zeitOperation/1000, 3)))
 }
 
-coreDetectEdgesSelectedArea(whichBitmap, previewMode, Gu:=0, fromSharpen:=0) {
+coreDetectEdgesSelectedArea(whichBitmap, previewMode, Gu:=0, fromSharpen:=0, ByRef usedBox:=0) {
     prm := getEdgesFilterParams(fromSharpen)
     trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
     calcImgSelection2bmp(1, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
@@ -25511,6 +25532,7 @@ coreDetectEdgesSelectedArea(whichBitmap, previewMode, Gu:=0, fromSharpen:=0) {
        }
     }
 
+    usedBox := [imgSelPx, imgSelPy, imgSelW, imgSelH]
     prebrighten := (prm.preEmphasis<0) ? prm.preEmphasis - prm.preContrast * abs(prm.preEmphasis)/255 : prm.preEmphasis
     precontrast := (prm.preContrast<0) ? 1 - abs(prm.preContrast)/100 : (prm.preContrast + 25) / 25
     postbrighten := (prm.emphasis<0) ? prm.emphasis - prm.contrast * abs(prm.emphasis)/255 : prm.emphasis
@@ -25587,11 +25609,11 @@ addNoiseSelectedArea() {
     }
 
     setWindowTitle("GENERATING NOISE, please wait", 1)
-    rz := coreAddNoiseSelectedArea(whichBitmap, 0, G2)
+    rz := coreAddNoiseSelectedArea(whichBitmap, 0, G2, usedBox)
     Gdip_DeleteGraphics(G2)
     If (rz!="fail" && validBMP(newBitmap))
     {
-       wrapRecordUndoLevelNow(newBitmap)
+       wrapRecordUndoLevelNow(newBitmap, [usedBox])
     } Else
     {
        trGdip_DisposeImage(newBitmap)
@@ -25604,7 +25626,7 @@ addNoiseSelectedArea() {
     addJournalEntry(A_ThisFunc "() elapsed time: " SecToHHMMSS(Round(zeitOperation/1000, 3)))
 }
 
-coreAddNoiseSelectedArea(whichBitmap, previewMode, Gu:=0) {
+coreAddNoiseSelectedArea(whichBitmap, previewMode, Gu:=0, ByRef usedBox:=0) {
     Critical, on
 
     trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
@@ -25629,6 +25651,7 @@ coreAddNoiseSelectedArea(whichBitmap, previewMode, Gu:=0) {
        imgSelW := imgW, imgSelH := imgH
     }
 
+    usedBox := [imgSelPx, imgSelPy, imgSelW, imgSelH]
     extendedClone := testSelectionLargerThanGiven(imgW, imgH)
     plasmaScale := (doubleBlurPreviewArea=1 && previewMode=1) ? UserAddNoisePixelizeAmount//1.25 : UserAddNoisePixelizeAmount
     thisPixelize := (doubleBlurPreviewArea=1 && previewMode=1) ? UserAddNoisePixelizeAmount/2 : UserAddNoisePixelizeAmount
@@ -26131,6 +26154,16 @@ GetPathRelativeBounds(pPath, imgSelPx, imgSelPy, tightFit:=0) {
     pB.w := Round(pB.w)
     pB.h := Round(pB.h)
     Return pB
+}
+
+getPathBox(pPath, margin:=0) {
+   r := getAccuratePathBounds(pPath)
+   Return [r.x - margin, r.y - margin, r.w + margin*2, r.h + margin*2]
+}
+
+getStrokeBox(pPath, penWidth) {
+; the pen's miter limit is 10: the tip of a join is at most 5 pen widths away from the path
+   Return getPathBox(pPath, max(penWidth, 1)*5)
 }
 
 getSelectedImageArea(whichBitmap, doCarving, applyVPfx, fakeBGR, newW:=0, newH:=0) {
@@ -56482,6 +56515,7 @@ PasteInPlaceEraseArea(G2, mode) {
          }
       } Else
       {
+         erasedBox := pPath ? getPathBox(pPath) : [0, 0, imgW, imgH]
          If pPath
             Gdip_SetClipPath(G2, pPath)
          trGdip_GraphicsClear(A_ThisFunc, G2)
@@ -56489,6 +56523,7 @@ PasteInPlaceEraseArea(G2, mode) {
       }
 
       Gdip_DeletePath(pPath)
+      Return erasedBox
 }
 
 WriteSettingsBlurPanel() {
