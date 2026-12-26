@@ -6442,6 +6442,7 @@ VPcreateSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, angleu, isAngleu, mainWidt
         prevState := ""
         If (prevPath)
            Gdip_DeletePath(prevPath)
+        prevPath := ""
         Return
      } Else If (imgSelPx="prevID")
      {
