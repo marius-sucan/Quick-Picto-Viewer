@@ -51863,14 +51863,14 @@ MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
        If (viewportQPVimage.imgHandle)
        {
           bpp := FreeImage_GetBPP(viewportQPVimage.imgHandle)
-          oldSelectionArea := [imgSelX1, imgSelY1, imgSelX2, imgSelY2, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, innerSelectionCavityX, innerSelectionCavityY, bpp]
-          VPselRotation := EllipseSelectMode := innerSelectionCavityX := innerSelectionCavityY := 0
           x1 := clampInRange(ImgSelX1, 0, imgW - 1)
           y1 := clampInRange(ImgSelY1, 0, imgH - 1)
           x2 := clampInRange(ImgSelX2, ImgSelX1 + 1, imgW)
           y2 := clampInRange(ImgSelY2, ImgSelY1 + 1, imgH)
           imgSelX1 := x1, imgSelY1 := y1
           imgSelX2 := x2, imgSelY2 := y2
+          oldSelectionArea := [imgSelX1, imgSelY1, imgSelX2, imgSelY2, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, innerSelectionCavityX, innerSelectionCavityY, bpp]
+          VPselRotation := EllipseSelectMode := innerSelectionCavityX := innerSelectionCavityY := 0
           defineRelativeSelCoords(imgW, imgH)
           oldSelectionArea[12] := imgSelX2 - imgSelX1
           oldSelectionArea[13] := imgSelY2 - imgSelY1
