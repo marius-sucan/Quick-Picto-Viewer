@@ -26025,8 +26025,19 @@ applyVPeffectsAdvOnBMP(zBitmap, allowCache:=0, givenID:=0, gImgW:=0, gImgH:=0, B
     Return nBitmap
 }
 
-GetPathRelativeBounds(pPath, imgSelPx, imgSelPy) {
+GetPathRelativeBounds(pPath, imgSelPx, imgSelPy, tightFit:=0) {
     pB := getAccuratePathBounds(pPath)
+    If (tightFit!=1)
+    {
+       ; whole pixels that cover the entire path; two decimals, to drop the noise of floats
+       x2 := Ceil(Round(pB.x + pB.w, 2))
+       y2 := Ceil(Round(pB.y + pB.h, 2))
+       pB.x := Floor(Round(pB.x, 2))
+       pB.y := Floor(Round(pB.y, 2))
+       pB.w := x2 - pB.x
+       pB.h := y2 - pB.y
+    }
+
     pB.xa := Round(imgSelPx + pB.x)
     pB.ya := Round(imgSelPy + pB.y)
     pB.w := Round(pB.w)
@@ -26047,7 +26058,7 @@ getSelectedImageArea(whichBitmap, doCarving, applyVPfx, fakeBGR, newW:=0, newH:=
     pPath := createImgSelPath(0, 0, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY, 0)
     If pPath
     {
-       pB := GetPathRelativeBounds(pPath, imgSelPx, imgSelPy)
+       pB := GetPathRelativeBounds(pPath, imgSelPx, imgSelPy, doCarving)
        pBxa := pB.xa
        pBya := pB.ya
        pBw := Floor(pB.w * k)
@@ -51961,12 +51972,16 @@ MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
        recordSelUndoLevelNow()
        trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
        calcImgSelection2bmp(1, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
-       pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY)
+       ; the same outline as in getSelectedImageArea(), so the selection fits the object
+       pPath := createImgSelPath(0, 0, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY, 0)
        pB := GetPathRelativeBounds(pPath, imgSelPx, imgSelPy)
-       imgSelX1 := pB.x, imgSelY1 := pB.y
-       imgSelX2 := pB.x + pB.w
-       imgSelY2 := pB.y + pB.h
-       VPstampBMPx := pB.x, VPstampBMPy := pB.y
+       Gdip_DeletePath(pPath)
+       imgSelX1 := pB.xa
+       imgSelY1 := pB.ya
+       imgSelX2 := pB.xa + pB.w
+       imgSelY2 := pB.ya + pB.h
+       VPstampBMPx := pB.xa
+       VPstampBMPy := pB.ya
        PasteInPlaceToolMode := 1
        dummyRefreshImgSelectionWindow()
        thisBtnHeight := createSettingsGUI(31, "PanelTransformSelectedArea", 1, 1)
