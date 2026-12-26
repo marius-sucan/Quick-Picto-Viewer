@@ -57981,10 +57981,12 @@ updateUIselEditsPropPanel() {
    } Else
    {
       trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
-      X1 := Round(imgSelX1 / imgW*100, 2)
-      Y1 := Round(imgSelY1 / imgH*100, 2)
-      X2 := Round(imgSelX2 / imgW*100, 2)
-      Y2 := Round(imgSelY2 / imgH*100, 2)
+      ; two decimals tell the pixels apart up to 10 000 px, three up to 100 000
+      dec := max(2, StrLen(max(imgW, imgH)) - 2)
+      X1 := Round(imgSelX1 / imgW*100, dec)
+      Y1 := Round(imgSelY1 / imgH*100, dec)
+      X2 := Round(imgSelX2 / imgW*100, dec)
+      Y2 := Round(imgSelY2 / imgH*100, dec)
  
       GuiControl, SettingsGUIA:, NewPosX1, % X1
       GuiControl, SettingsGUIA:, NewPosY1, % Y1
