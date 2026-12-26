@@ -20859,13 +20859,11 @@ QPV_autoContrastBitmap(pBitmap, typeu, whichBitmap:=0, entireImg:=0) {
      Return
 
   startZeit := A_TickCount
+  measuredBMP := (validBMP(whichBitmap) && entireImg=1) ? whichBitmap : pBitmap
+  trGdip_GetImageDimensions(measuredBMP, sw, sh)
   ; about 14 pixels a side at least: the levels of fewer averaged pixels lie too close to each other
-  f := clampInRange(min(w, h)/14, 1, 6)
-  If (validBMP(whichBitmap) && entireImg=1)
-     mini := trGdip_ResizeBitmap(A_ThisFunc, whichBitmap, Floor(w/f), Floor(h/f), 1, 7)
-  Else
-     mini := trGdip_ResizeBitmap(A_ThisFunc, pBitmap, Floor(w/f), Floor(h/f), 1, 7)
-
+  f := clampInRange(min(sw, sh)/14, 1, 6)
+  mini := trGdip_ResizeBitmap(A_ThisFunc, measuredBMP, Floor(sw/f), Floor(sh/f), 1, 7)
   If !validBMP(mini)
      Return
 
@@ -20885,7 +20883,7 @@ QPV_autoContrastBitmap(pBitmap, typeu, whichBitmap:=0, entireImg:=0) {
   Else
      E3 := -1
 
-  QPV_PrepareHugeImgSelectionArea(0, 0, w, h, w, h, 0, 0, 1, 0)
+  QPV_PrepareHugeImgSelectionArea(0, 0, w, h, w, h, -1, 0, 0, 0)
   If (!E1 && !E3)
      r := DllCall("qpvmain.dll\autoContrastBitmap", "UPtr", iScan, "UPtr", amScan, "Int", w, "Int", h, "int", mw, "int", mh, "int", typeu, "int", userAutoColorIntensity, "int", userimgGammaCorrect, "int", Stride, "int", strideMini, "int", 32, "UPtr", 0, "int", 0)
 
@@ -21185,8 +21183,14 @@ PolarRectSelectedArea(funcu, actionu, extraMod:=0, entireImg:=0) {
     Loop, % passes
     {
        thisMod := (passes=2) ? A_Index : extraMod
-       if (actionu=3 && entireImg=1)
-          mainBMP := trGdip_CloneBitmap(funcu, newBitmap)
+       If (actionu=3 && entireImg=1)
+       {
+          ; the second pass measures the whole image as the first one would leave it
+          If (A_Index=1)
+             mainBMP := trGdip_CloneBitmap(funcu, newBitmap)
+          Else
+             QPV_autoContrastBitmap(mainBMP, 1)
+       }
 
        zBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, newBitmap, imgSelPx, imgSelPy, imgSelW, imgSelH, 0, 0, 1)
        r0 := trGdip_GraphicsClear(A_ThisFunc, G2)
@@ -21205,7 +21209,6 @@ PolarRectSelectedArea(funcu, actionu, extraMod:=0, entireImg:=0) {
               QPV_MergeBitmapsWithMask(gBitmap, zBitmap, alphaMaskGray, alphaMaskColorReversed)
               trGdip_DisposeImage(alphaMaskGray)
            }
-           trGdip_DisposeImage(mainBMP)
        }
 
        trGdip_DisposeImage(zBitmap, 1)
@@ -21214,6 +21217,7 @@ PolarRectSelectedArea(funcu, actionu, extraMod:=0, entireImg:=0) {
        If (r1="fail")
           Break
     }
+    trGdip_DisposeImage(mainBMP)
     Gdip_DeletePath(pPath)
     Gdip_DeleteGraphics(G2)
     If (r1!="fail" && G2)
@@ -22157,9 +22161,12 @@ HugeImagesApplyAutoColors() {
       recordUndoLevelHugeImagesNow(obju.bX1, obju.bY1, obju.bImgSelW, obju.bImgSelH, 0, 0)
       If (userAutoColorAdjustMode=3)
       {
-         r := HugeImagesAutoColorsPass(hFIFimgX, imgW, imgH, bpp, 1, obju)
+         r := HugeImagesAutoColorsPass(hFIFimgX, imgW, imgH, bpp, 1, obju, hFIFimgMini)
+         If (!r && hFIFimgMini)
+            FreeImage_UnLoad(hFIFimgMini)
+
          ; the contrast pass has changed the image, so a failed second pass must keep its undo level
-         If (r && !HugeImagesAutoColorsPass(hFIFimgX, imgW, imgH, bpp, 2, obju))
+         If (r && !HugeImagesAutoColorsPass(hFIFimgX, imgW, imgH, bpp, 2, obju, hFIFimgMini))
             addJournalEntry("ERROR: " A_ThisFunc "(): the RGB levels pass failed; only the image contrast was adjusted")
       } Else
          r := HugeImagesAutoColorsPass(hFIFimgX, imgW, imgH, bpp, userAutoColorAdjustMode, obju)
@@ -22180,14 +22187,20 @@ HugeImagesApplyAutoColors() {
       ResetImgLoadStatus()
 }
 
-HugeImagesAutoColorsPass(hFIFimgX, imgW, imgH, bpp, modus, obju) {
+HugeImagesAutoColorsPass(hFIFimgX, imgW, imgH, bpp, modus, obju, ByRef hFIFimgMini:=0) {
       ; measured on a small copy of the image as the previous pass left it
+      ; hFIFimgMini: the copy for the second pass, with the first one applied to all of it, not only to the selection
       mw := imgW//6,    mh := imgH//6
-      hFIFimgA := trFreeImage_Rescale(hFIFimgX, mw, mh, 0)
+      hFIFimgA := hFIFimgMini ? hFIFimgMini : trFreeImage_Rescale(hFIFimgX, mw, mh, 0)
+      hFIFimgMini := 0
       If !hFIFimgA
          Return 0
 
-      If (userAutoColorAdjustAll=0 && editingSelectionNow=1 && testAllowSelInvert())
+      partial := (editingSelectionNow=1 && testAllowSelInvert()) ? 1 : 0
+      If (partial=1 && userAutoColorAdjustAll=1 && userAutoColorAdjustMode=3 && modus=1)
+         hFIFimgMini := FreeImage_Clone(hFIFimgA)
+
+      If (partial=1 && userAutoColorAdjustAll=0)
       {
          calcImgSelection2bmp(0, mw, mh, mw, mh, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, zX1, zY1, zX2, zY2, 0, 0, "a")
          hFIFimgD := FreeImage_Copy(hFIFimgA, zx1, zy1, zx2, zy2)
@@ -22214,6 +22227,12 @@ HugeImagesAutoColorsPass(hFIFimgX, imgW, imgH, bpp, modus, obju) {
       Stride := FreeImage_GetStride(hFIFimgX)
       QPV_PrepareHugeImgSelectionArea(obju.x1, obju.y1, obju.x2 - 1, obju.y2 - 1, obju.ImgSelW, obju.ImgSelH, EllipseSelectMode, VPselRotation, 0, 0, "a", "a", 1)
       r := DllCall("qpvmain.dll\autoContrastBitmap", "UPtr", pBitsAll, "UPtr", pBitsMini, "Int", imgW, "Int", imgH, "int", mw, "int", mh, "int", modus, "int", userAutoColorIntensity, "int", userimgGammaCorrect, "int", Stride, "int", strideMini, "int", bpp, "UPtr", mScan, "int", mStride)
+      If hFIFimgMini
+      {
+         QPV_PrepareHugeImgSelectionArea(0, 0, mw, mh, mw, mh, -1, 0, 0, 0)
+         DllCall("qpvmain.dll\autoContrastBitmap", "UPtr", FreeImage_GetBits(hFIFimgMini), "UPtr", pBitsMini, "Int", mw, "Int", mh, "int", mw, "int", mh, "int", modus, "int", userAutoColorIntensity, "int", userimgGammaCorrect, "int", strideMini, "int", strideMini, "int", bpp, "UPtr", 0, "int", 0)
+      }
+
       FreeImage_UnLoad(hFIFimgA)
       Return r
 }
