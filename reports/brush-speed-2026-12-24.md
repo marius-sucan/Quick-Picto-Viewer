@@ -455,7 +455,7 @@ The other ways to set a selection give whole numbers: mouse, typed pixels, paste
    | 0,60 to 110,150 | columns 18 to 91 | 18 to 89 |
    | 120,0 to 210,120 | rows 26 to 93 | 26 to 91 |
 
-   `createImgSelPath()` adds its 2 px before the turn, on what is then another side of the rectangle, and the turned shape is fitted into the widened box. **Fixed in `a71969c`:** the 2 px are left out for these turns when the ratio is kept. On 20 selections, 43 tools now change nothing outside the exact shape, apart from the flood fills that ignore the selection on purpose. The outline on the screen is exact there too.
+   `createImgSelPath()` adds its 2 px before the turn, on what is then another side of the rectangle, and the turned shape is fitted into the widened box. **Fixed in `a71969c`:** the 2 px are left out for these turns when the ratio is kept. On 20 selections, 43 tools now change nothing outside the exact shape, apart from the flood fills that ignore the selection on purpose, and a fill with an ellipse, whose hole is an ellipse too. The outline on the screen is exact there too.
 2. ✅ **Auto colours, «based on the entire image, regardless of the selected area»:** the levels do depend on the selected area. The thumbnail of the whole image is made to fit a sixth of the selection's size, not of the image's. In one photo of 3840x2160, 10% of the pixels were beyond the levels measured with a 600x400 selection, 17% with 300x200, and none with the whole image selected (calculated in Python, on 7 photos). **Fixed in `6a872d1`:** a selection now gets exactly what the whole image gets, on normal and on huge images. Before, the same pixels could differ by up to 214 of 255 levels.
    - The thumbnail takes its size from the image, still with about 14 px a side at least.
    - «Both» measured its second pass on a picture in which only the selection had got the first one. This was the larger part of the fault.
@@ -472,13 +472,17 @@ The other ways to set a selection give whole numbers: mouse, typed pixels, paste
 
 ### Found since, not changed
 
-1. **The 2 px that `createImgSelPath()` adds at the image's left and top edge.** They caused the first fault above, and still show in three places:
+1. **The 2 px that `createImgSelPath()` adds at the image's left and top edge.** They caused the first fault above, and still show in four places:
    - **A rectangle with a hole at one of those edges, not turned:** the hole is about 1 px off, so 33 of 43 tools changed pixels that are not selected.
    - **The outline on the screen** is 2 px off, to the left and upwards, when a rectangle is turned by 180 degrees, or by 90 or 270 without «Keep aspect ratio on rotation». It happens wherever the selection is. The tools change the right pixels.
    - **The spin blur,** near those two edges: up to 13 levels of 255 off. The zoom, horizontal and vertical blurs are not affected.
+   - **The colours panel with a gradient as alpha mask,** at those two edges: the gradient is stretched over a box 2 px larger. At most 9 levels of 255, so hardly visible.
 
-   You already took the 2 px out of blur and out of auto colours yourself, in 2023 (`a410633`, `3bd76b6`), and both clip at the same edges. So they could probably go everywhere. The selection turned by 90 degrees, in the Windows checks below, decides it: it has no 2 px any more, so if its first row clears, nothing else needs them.
+   I ran the 43 tools on the 20 selections in a copy without the 2 px, under Wine: all four places were exact. Nothing else changed, apart from 1 level in at most 13 px of the horizontal and vertical blurs.
+
+   You already took them out of blur, auto colours, edges and noise yourself, in 2023 (`a410633`, `3bd76b6`), and those clip at the same edges. So they could probably go everywhere. The first Windows check below decides it: the turned selections there have no 2 px any more. If their first row and column clear, nothing else needs them. One side effect: the fault in point 3 would then show at the image's left edge too, where the 2 px hide it.
 2. **Huge images, Transform on a selection that reaches outside the image.** With an ellipse, a custom shape or a turned rectangle, a part of the picture is lost even if nothing is changed, when «Erase the initially selected area» is on: 1,081 to 2,519 px, on selections of 160x120 and 140x110 px. The panel cuts the selection at the image's edges and fits the object's shape into what is left, but the place that is erased keeps the shape of the whole selection.
+3. **A linear gradient as alpha mask, on a selection turned by 180 degrees:** the first column gets the other end of the gradient, so erase clears it although it should stay, or the reverse. It is an older fault, seen with erase and the colours panel on a selection in the middle of the image. It happens with «No gradient tiling», the default, and with «Tiled gradient», not with the three flipped modes. Radial and box gradients are right. The first column lies exactly where the gradient ends and starts again. I have not seen it on Windows; it could be Wine's own.
 
 ### What was not run
 
@@ -486,7 +490,7 @@ The other ways to set a selection give whole numbers: mouse, typed pixels, paste
   - The first row and column of an object in Transform. Its outline has no margin of 2 px any more, so a rectangle must keep them: select the whole image or a corner of it, open Transform, tick «Erase the initially selected area», change nothing and apply. No line may appear along the top or the left edge.
   - The edges of turned and curved objects, in the same test. The old place is cleared through a clip, while the object gets its shape from a filled path. Wine covers the same pixels with both.
 - **Worth a look on Windows, for the last five fixes:**
-  - A selection at the image's top edge, turned by 90 degrees with «Keep aspect ratio on rotation»: erase. The first row inside it must clear.
+  - Two selections turned by 90 degrees with «Keep aspect ratio on rotation», then erased. One at the image's top edge, wider than it is tall: its first row must clear. One at the left edge, taller than it is wide: its first column must clear. Selections of the other shape no longer touch the edge once they are turned.
   - A turned ellipse on a huge image. Transform with nothing changed must not shrink or soften the picture. Pixelate and gradients must reach the ellipse's edges.
   - «Blur twice in one go» with Blur (GDI+), on 93x60 px. Wine only ran a stand-in for the blur itself.
   - Percentages on an image over 10,000 px wide: they must fit in their boxes.
