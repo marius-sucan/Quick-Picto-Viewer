@@ -482,7 +482,7 @@ DLL_API int DLL_CALLCONV GenerateRandomNoise(int* bgrImageData, int w, int h, in
 // The area of the w x h image that the small bitmap of GenerateRandomNoiseOnBitmap() and
 // PixelateHugeBitmap() stands for: the whole image when the selection is inverted, else the
 // selection box clipped to the image. AHK shifts the start row of a freeform selection by
-// imgSel.y1Push; a rotated ellipse's box is the rescaled one prepareSelectionArea() received.
+// imgSel.y1Push.
 static void smallBitmapArea(const int w, const int h, int &x, int &y, int &bw, int &bh) {
     if (imgSel.inverted==1)
     {

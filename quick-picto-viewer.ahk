@@ -15159,22 +15159,13 @@ QPV_PrepareHugeImgSelectionArea(x1, y1, x2, y2, w, h, mode, rotation, doFlip, in
       lastState :=""
       If (mode=1)
       {
+         ; GDI+ can draw the turned ellipse smaller than the box it was fitted in
          pPath := createImgSelPath(0, 0, w, h, 1, rotation, rotateSelBoundsKeepRatio, 0, 2, 0, 0, 0, 0)
-         ba := getAccuratePathBounds(pPath, 1, 21)
-         ra := (w>h) ? ba.h / h : ba.w / w
-         rw := w * ra
-         rh := h * ra
-         x1 := x1 + (w - rw)//2
-         y1 := y1 + (h - rh)//2
-         x2 := x1 + Round(rw)
-         y2 := y1 + Round(rh)
-         w := Round(rw)
-         h := Round(rh)
-         Gdip_GetRotatedEllipseDimensions(w, h, rotation, rw, rh)
-         rw := Round(rw)
-         rh := Round(rh)
-         ; ToolTip, % rw "|" rh "`n" ba.w "|" ba.h "`n" ra , , , 2
-         Gdip_DeletePath(pPath)
+         Gdip_FlattenPath(pPath, 0.1)
+         ba := getAccuratePathBounds(pPath)
+         TAngle := rotation*(pi/180)
+         rw := Sqrt((w*Cos(TAngle))**2 + (h*Sin(TAngle))**2)
+         rh := Sqrt((w*Sin(TAngle))**2 + (h*Cos(TAngle))**2)
       } Else If (rotateSelBoundsKeepRatio=0 && mode=0)
       {
          Gdip_GetRotatedDimensions(w, h, rotation, rw, rh)
@@ -15210,21 +15201,16 @@ QPV_PrepareHugeImgSelectionArea(x1, y1, x2, y2, w, h, mode, rotation, doFlip, in
          }
       }
 
-      If (rotateSelBoundsKeepRatio=1)
+      If (mode=1)
       {
-         If (mode=0)
-         {
-            xf := max(rw, rh)/min(w,h)
-            yf := max(rw, rh)/min(w,h)
-            If isVarEqualTo(round(rotation, 2), 0, 180, 360)
-               xf := yf := 1
-         } else
-         {
-            xf := (rw/w > 1) ? rw/w : w/rw
-            yf := (rh/h > 1) ? rh/h : h/rh
-            xf := max(xf, yf)
-            yf := max(xf, yf)
-         }
+         xf := rw/ba.w
+         yf := rh/ba.h
+      } Else If (rotateSelBoundsKeepRatio=1)
+      {
+         xf := max(rw, rh)/min(w,h)
+         yf := max(rw, rh)/min(w,h)
+         If isVarEqualTo(round(rotation, 2), 0, 180, 360)
+            xf := yf := 1
       } Else
       {
          xf := rw/w
