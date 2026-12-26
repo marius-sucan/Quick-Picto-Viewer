@@ -58166,10 +58166,10 @@ updateUIselPropPanel() {
 
          wNewPosY1 := min(NewPosY1, NewPosY2)
          wNewPosY2 := max(NewPosY1, NewPosY2)
-         imgSelX1 := Round(imgW*(wNewPosX1/100), 3)
-         imgSelY1 := Round(imgH*(wNewPosY1/100), 3)
-         imgSelX2 := Round(imgW*(wNewPosX2/100), 3)
-         imgSelY2 := Round(imgH*(wNewPosY2/100), 3)
+         imgSelX1 := Round(imgW*(wNewPosX1/100))
+         imgSelY1 := Round(imgH*(wNewPosY1/100))
+         imgSelX2 := Round(imgW*(wNewPosX2/100))
+         imgSelY2 := Round(imgH*(wNewPosY2/100))
       }
    }
 
