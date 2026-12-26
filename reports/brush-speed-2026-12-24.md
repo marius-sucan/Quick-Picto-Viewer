@@ -283,7 +283,7 @@ If pushes and clears turn out to cost about 1 ms, use the other order given unde
 
 ## 9. Which tools change pixels outside the selection
 
-*Added on 2026-12-26. Sources and line numbers: `f4d2967`. Normal images only. No application code was changed.*
+*Added on 2026-12-26. Sources and line numbers: `f4d2967`. Normal images only. Five faults it found were fixed the same day, one commit for each. ✅ marks a fixed entry.*
 
 **Asked:** does any image editing tool go outside the selection when it is applied? If none did, an undo level could keep only the selection's rectangle (option C1b).
 
@@ -293,7 +293,7 @@ If pushes and clears turn out to cost about 1 ms, use the other order given unde
 - **Flood fill and the brush** do so when they are told to ignore the selection or to work outside it.
 - **«Invert selection area»** changes everything but the selection, in every tool that has it.
 - **Viewport colour adjustments,** when they are on, are first applied to the whole image, in the same undo level as the tool's own work. Most tools do this.
-- **All the other tools stay inside,** except for one stray pixel in a rare case.
+- **All the other tools stay inside.** Some of them changed one stray row or column in a rare case, which is fixed.
 
 | Word | Meaning |
 |---|---|
@@ -304,6 +304,17 @@ If pushes and clears turn out to cost about 1 ms, use the other order given unde
 ### How it was checked
 
 Every function that records an undo level on normal images was read. The tools then ran in the application under Wine: about 13,900 edits of a 360x240 image, opaque or with transparency, with up to 31 selections (rectangles, ellipses and custom shapes, turned, 2 px thin, across the image's edges). Each undo level was compared with the one before it, byte by byte. As a check of the method, 14 settings were also applied from the real panels, and gave the same pictures as the direct calls.
+
+After the five fixes, 13,949 edits were run again and compared with the version before them. 12,651 gave the same pictures. The others:
+
+| Edits | Why they differ |
+|---|---|
+| 558 | the selection is turned or curved: whole pixels now |
+| 501 | the tool is random: noise, dissolve |
+| 147 | the selection was one pixel short of the whole image: the stray pixel |
+| 86 | auto colours: small selections, or levels of the entire image |
+| 5 | Transform with the old place erased |
+| 1 | a panel had not finished when the first log was written; the direct call gave the same picture in both versions |
 
 ### Tools that go outside
 
@@ -342,15 +353,17 @@ The farthest pixels are sharp corners. GDI+ extends a corner to a tip that can r
 
 Draw lines and Draw shapes blend over the whole image (:23738). With «Swap blended layers» or the blend mode Behind, on an image with transparency, every fully transparent pixel loses the colour hidden under its transparency. Outside the box, 25,236 pixels changed that way, and none of them looks different. To bring back every byte, an undo level needs the whole image there.
 
-### One stray pixel
+### ✅ One stray pixel
 
-It happens when the selection is a rectangle that starts at the image's top left corner, or 1 px from it, and leaves out only the last column, the last row or both. These tools then change that last column and row too: erase, invert, grey, the flips, colours (74, 89 and the viewport's), sharpen, symmetry, and the zoom, horizontal, vertical and spin blurs.
+It happened when the selection was a rectangle that started at the image's top left corner, or 1 px from it, and left out only the last column, the last row or both. These tools then changed that last column and row too: erase, invert, grey, the flips, colours (74, 89 and the viewport's), sharpen, symmetry, and the zoom, horizontal, vertical and spin blurs.
 
-`createImgSelPath()` (:88184) asks `testEntireImgSelected()` whether the whole image is selected. That test accepts 1 px less on each side, and the outline is then made 2 px wider and taller. With an exact test, in a test copy, no pixel changed outside: 0 of 32 edits, against 16 of 32 before.
+`createImgSelPath()` (:88184) asked `testEntireImgSelected()` whether the whole image is selected. That test accepts 1 px less on each side, and the outline was then made 2 px wider and taller.
+
+**Fixed in `5754b11`:** the outline asks for an exact match. In 1,008 edits with 9 selections of about the size of the image, pixels past the selection changed in 125 before and in none now. «Select all», a new selection and dragging past the image's edges give the exact size of the image, so they still count as the whole image.
 
 ### Tools that stay inside the box
 
-Fill, Fill behind, Insert text, erase, invert, grey, the flips, both colour panels (74 and 89), viewport colours applied to the selection, auto colours, sharpen, all the blurs, pixelate, edges, noise, symmetry, rectangular to polar and back. Apart from the stray pixel, and from Fill with coordinates in reverse order (see «Also seen»), nothing changed outside in any run, with «Limit selection to image boundaries» on or off.
+Fill, Fill behind, Insert text, erase, invert, grey, the flips, both colour panels (74 and 89), viewport colours applied to the selection, auto colours, sharpen, all the blurs, pixelate, edges, noise, symmetry, rectangular to polar and back. Apart from the stray pixel, now fixed, and from Fill with coordinates in reverse order (see «Also seen»), nothing changed outside in any run, with «Limit selection to image boundaries» on or off.
 
 Fill, Fill behind, Insert text and Paste in place draw their own shape in the box. They can therefore go past the selection's shape, for example an ellipse, but not past its box.
 
@@ -362,8 +375,7 @@ There are two ways to know which rectangle an undo level must keep.
 
 | Tools | Rectangle that holds every change |
 |---|---|
-| Fill, Fill behind, text, blur, pixelate, edges, noise, auto colours, polar | the box |
-| erase, invert, grey, flips, colours, sharpen, symmetry, zoom and spin blurs | the box; up to the image's edge in the case of the stray pixel |
+| Fill, Fill behind, text, erase, invert, grey, flips, colours, auto colours, sharpen, symmetry, all the blurs, pixelate, edges, noise, polar | the box |
 | Paste, Transform | the object's rectangle, which `testAllowOutsidePasteInPlace()` (:14470) already computes, and the box of the erased area, with 2 px around both |
 | Draw lines, Draw shapes | the bounds of the drawn path, already computed on Apply, with 5 pen widths around; the whole image with «Swap blended layers» or Behind on an image with transparency |
 | Flood fill | the DLL has to return it; it does for huge images (`FloodFillFindRegion()`), but not in the call used here (`FloodFillWrapper()`) |
@@ -387,28 +399,53 @@ There are two ways to know which rectangle an undo level must keep.
 - A change of the image's size keeps the whole picture, as today.
 - Only `recordUndoLevelNow()` (:17402) and `coreChangeImgUndoLevel()` (:17693) read or write the pixels of a level. Going back several levels at once would apply their rectangles one after the other.
 
-### Selections that are not whole pixels
+### ✅ Selections that are not whole pixels
 
-As you said, a fraction in the selection is a bug. Two ways lead to one, and a third place makes fractions out of a whole selection. In the runs no tool wrote outside the box because of them. What suffers is the picture inside: it is cut out at whole pixels and drawn back at a fraction of a pixel, so it moves by up to half a pixel and gets softer.
+As you said, a fraction in the selection is a bug. Two ways led to one, and a third place made fractions out of a whole selection. In the runs no tool wrote outside the box because of them. What suffered was the picture inside: it was cut out at whole pixels and drawn back at a fraction of a pixel, so it moved by up to half a pixel and got softer.
 
-1. **Selection properties, «Percentages».** Typing 12.7, 20.3, 60.1 and 70.9 on the 360x240 image gave a selection from 45.72, 48.72 to 216.36, 170.16. The fractions were still there after the redraw and after the panel was closed. `updateUIselPropPanel()` (:58169-58172) rounds to three decimals.
-2. **Transform, on a turned selection.** Opening the panel set the selection from 101.417801, 59.999992 to 198.417801, 149.999992. If the panel is closed without applying, the fractions stay; Apply ends with whole numbers. They come from the next point (:51966-51968).
-3. **The bounds of a turned or curved shape.** `GetPathRelativeBounds()` (:26028) rounds the width and the height, but not the `x` and `y` that its callers use. Colours and noise, with settings that should change nothing, changed all the pixels inside 4 of the 7 selections tried. Panel 74, blur, zoom blur and edges use the same code (read, not run this way).
+1. ✅ **Selection properties, «Percentages».** Typing 12.7, 20.3, 60.1 and 70.9 on the 360x240 image gave a selection from 45.72, 48.72 to 216.36, 170.16. The fractions were still there after the redraw and after the panel was closed. `updateUIselPropPanel()` (:58169-58172) rounded to three decimals. **Fixed in `400b414`:** whole pixels, with the limit to the image on or off, past its edges and with the corners reversed.
+2. ✅ **Transform, on a turned selection.** Opening the panel set the selection from 101.417801, 59.999992 to 198.417801, 149.999992, and closing it without applying left the fractions there. They came from the next point (:51966-51968). **Fixed in `840a925`:** it opens at 101, 60 to 199, 150, the size of the object itself.
+   - With nothing changed and «Erase the initially selected area» on, turned shapes lost 35 to 87 px at their edges. Now they lose none.
+   - «Reset position» and then Apply damaged 4 of 8 shapes. Now none.
+   - With «Limit selection to image boundaries» off, a selection at the image's left or top edge opened 2 px outside it, and the object was resampled. Now it opens in its own place, on huge images too.
+3. ✅ **The bounds of a turned or curved shape.** `GetPathRelativeBounds()` (:26028) rounded the width and the height, but not the `x` and `y` that its callers use: colours, noise, the blurs, pixelate and edges. **Fixed in `840a925`:** the bounds are the whole pixels that cover the entire shape.
+   - With settings that should change nothing, 46 of 182 runs (7 tools, 26 selections) changed the picture before. None does now.
+   - Noise and edges stopped with an error box when the whole image was selected and turned by 90°. Now they work.
+   - Copies, crops and the text recognition need the shape without a margin. They keep the bounds they had, and their pictures are the same, byte for byte.
 
-The other ways to set a selection give whole numbers: mouse, typed pixels, pasted coordinates, auto-expand, selection undo. Typed pixels and pasted coordinates were run, the rest were read.
-
-**The fix would be small.** For 1, `Round()` without decimals in four places. For 2 and 3, whole bounds in `GetPathRelativeBounds()`. With this second change in a test copy, Transform set 101, 60 to 199, 150, and colours and noise changed nothing in all 7 selections. As a safety net, `ViewPortSelectionManageCoords()` (:87776) could also round the coordinates; it already sorts them at each redraw.
+The other ways to set a selection give whole numbers: mouse, typed pixels, pasted coordinates, auto-expand, selection undo. Typed pixels and pasted coordinates were run, the rest were read. As a safety net, `ViewPortSelectionManageCoords()` (:87776) could also round the coordinates; it already sorts them at each redraw. That was not added.
 
 ### Also seen
 
-- **Transform erases 2 px too many,** to the right of the old place and below it, when the new selection covers the whole image: 82x62 instead of 80x60. It is the test behind the stray pixel again: it looks at the new selection while the old one is being drawn.
-- **Auto colours (80) shows an error and changes nothing** when the selection is under 84 px wide or high. `QPV_autoContrastBitmap()` (:20871-20873) then crops 1 px more than its thumbnail has. With «Adjust the colours based on the entire image» it also failed on 120x90.
+- ✅ **Transform erased 2 px too many,** to the right of the old place and below it, when the new selection covered the whole image: 82x62 instead of 80x60. It was the test behind the stray pixel again: it looked at the new selection while the old one was being drawn. **Fixed in `59de8b4`:** the old place, its preview and the shape of the object come from the same outline, without the 2 px.
+  - The object's own shape had the same fault. A rectangle with a cavity lost a thin line around the cavity (101 to 212 px), and the whole image turned by 90° lost 480 px.
+  - With nothing changed and the old place erased, 38 of 40 shapes now keep every pixel. The other two have a corner of the cavity exactly on half a pixel, and Wine rounds it one way for the object and the other way for the erased area (24 and 8 px).
+- ✅ **Auto colours (80) showed an error and changed nothing** when the selection was under 84 px wide or high. `QPV_autoContrastBitmap()` (:20871-20873) then cropped 1 px more than its thumbnail has. With «Adjust the colours based on the entire image» it also failed on 120x90, and small files failed in a batch. **Fixed in `f578913`:** all sizes work, from 2x2 px.
+  - The thumbnail is a sixth of the selection's size, and now has about 14 px a side at least. A smaller one leaves too few averaged pixels: on 8 photos, half of the pixels of a 16 px selection would have been beyond the measured levels, against 1% now (medians, calculated in Python).
+  - Where the tool worked before, the result is the same, byte for byte.
 - **The spiral «Cone», with its centre moved,** shifts by the window's size and not by the selection's (:24230-24234). The preview should then differ from the result unless the zoom is 100% (read, not run).
 - **Draw shapes: the preview hides the longest tips.** It cuts them at 1.25 pen widths past the box (:24703-24708), and Apply does not. The tip of a right triangle reached 55 px with a pen of 20 px, of which the preview would show 25 (the preview was read, not run).
 - **Fill clears the wrong area if X1 > X2 or Y1 > Y2** (:20135). The test set such a selection directly. In the application each redraw sorts the coordinates first, and I found no way around that.
 
+### Found while fixing, not changed
+
+1. **Turned by 90 or 270 degrees with «Keep aspect ratio on rotation», at the image's left or top edge:** erase, grey, colours and sharpen are 2 px off (run); invert, the flips, symmetry and the zoom blurs use the same outline (read).
+
+   | Selection | Columns or rows it covers | Changed |
+   |---|---|---|
+   | the whole image, 360x240 | columns 100 to 259 | 98 to 261 |
+   | 0,0 to 120,90 | columns 26 to 93 | 24 to 93 |
+   | 0,60 to 110,150 | columns 18 to 91 | 18 to 89 |
+   | 120,0 to 210,120 | rows 26 to 93 | 26 to 91 |
+
+   `createImgSelPath()` adds its 2 px before the turn, on what is then another side of the rectangle, and the turned shape is fitted into the widened box. The 2 px could be left out for these turns when the ratio is kept.
+2. **Auto colours, «based on the entire image, regardless of the selected area»:** the levels do depend on the selected area. The thumbnail of the whole image is made to fit a sixth of the selection's size, not of the image's. In one photo of 3840x2160, 10% of the pixels were beyond the levels measured with a 600x400 selection, 17% with 300x200, and none with the whole image selected (calculated in Python, on 7 photos). The thumbnail should take its size from the image.
+3. **Blur (GDI+) with «Blur twice in one go» fails on almost a third of the sizes,** with «Failed to blur the selected image area»: 113 of 384 plain rectangles, from 90x60 to 113x75 px. The half-size picture is enlarged with its ratio kept, and comes back 1 px smaller than the selection. The calculation alone gives the same 113 sizes, so Windows should fail on them too. Enlarging to the exact size would cure it.
+4. **Percentages on wide images.** The boxes show two decimals, so changing the units there and back can move a coordinate: by 1 px at 24,000 px wide and by 2 px at 60,000. Up to 10,000 px it was exact. Four decimals would cure it.
+5. **Huge images, Transform with a turned ellipse:** the object is resampled even when nothing was changed, which softens it slightly (at most 6 levels of 255 on a photo). Rectangles, turned or not, and ellipses that are not turned stay exact.
+
 ### What was not run
 
-- **Windows.** How far sharp corners and turned curves reach depends on who draws them. Some of the longest tips, on turned ellipses and polar lines, look like Wine's own. I also expect the softening at fractions on Windows, but have not seen it there.
+- **Windows.** The fixes were checked under Wine too, not on Windows. How far sharp corners and turned curves reach depends on who draws them. Some of the longest tips, on turned ellipses and polar lines, look like Wine's own. I also expect the softening at fractions on Windows, but have not seen it there.
 - **GDI+ effects,** which do not work under Wine: the GDI+ blur, two of the sharpen modes, panel 74, negative viewport colours and a few options of other tools. A stand-in that inverts the colours showed which area they change, not the real picture.
-- **Huge images,** over 536 MP. They use other code, and already keep a rectangle or tiles.
+- **Huge images,** over 536 MP. They use other code, and already keep a rectangle or tiles. Only Transform was run in that mode, on a small image.
