@@ -22153,8 +22153,11 @@ HugeImagesApplyAutoColors() {
             FreeImage_UnLoad(hFIFimgMini)
 
          ; the contrast pass has changed the image, so a failed second pass must keep its undo level
-         If (r && !HugeImagesAutoColorsPass(hFIFimgX, imgW, imgH, bpp, 2, obju, hFIFimgMini))
-            addJournalEntry("ERROR: " A_ThisFunc "(): the RGB levels pass failed; only the image contrast was adjusted")
+         If r
+         {
+            If !HugeImagesAutoColorsPass(hFIFimgX, imgW, imgH, bpp, 2, obju, hFIFimgMini)
+               addJournalEntry("ERROR: " A_ThisFunc "(): the RGB levels pass failed; only the image contrast was adjusted")
+         }
       } Else
          r := HugeImagesAutoColorsPass(hFIFimgX, imgW, imgH, bpp, userAutoColorAdjustMode, obju)
 
@@ -22216,8 +22219,9 @@ HugeImagesAutoColorsPass(hFIFimgX, imgW, imgH, bpp, modus, obju, ByRef hFIFimgMi
       r := DllCall("qpvmain.dll\autoContrastBitmap", "UPtr", pBitsAll, "UPtr", pBitsMini, "Int", imgW, "Int", imgH, "int", mw, "int", mh, "int", modus, "int", userAutoColorIntensity, "int", userimgGammaCorrect, "int", Stride, "int", strideMini, "int", bpp, "UPtr", mScan, "int", mStride)
       If hFIFimgMini
       {
+         miniBits := FreeImage_GetBits(hFIFimgMini)
          QPV_PrepareHugeImgSelectionArea(0, 0, mw, mh, mw, mh, -1, 0, 0, 0)
-         DllCall("qpvmain.dll\autoContrastBitmap", "UPtr", FreeImage_GetBits(hFIFimgMini), "UPtr", pBitsMini, "Int", mw, "Int", mh, "int", mw, "int", mh, "int", modus, "int", userAutoColorIntensity, "int", userimgGammaCorrect, "int", strideMini, "int", strideMini, "int", bpp, "UPtr", 0, "int", 0)
+         DllCall("qpvmain.dll\autoContrastBitmap", "UPtr", miniBits, "UPtr", pBitsMini, "Int", mw, "Int", mh, "int", mw, "int", mh, "int", modus, "int", userAutoColorIntensity, "int", userimgGammaCorrect, "int", strideMini, "int", strideMini, "int", bpp, "UPtr", 0, "int", 0)
       }
 
       FreeImage_UnLoad(hFIFimgA)
@@ -57968,13 +57972,10 @@ updateUIselEditsPropPanel() {
    } Else
    {
       trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
-      ; two decimals tell the pixels apart up to 10 000 px, three up to 100 000
-      dec := max(2, StrLen(max(imgW, imgH)) - 2)
-      X1 := Round(imgSelX1 / imgW*100, dec)
-      Y1 := Round(imgSelY1 / imgH*100, dec)
-      X2 := Round(imgSelX2 / imgW*100, dec)
-      Y2 := Round(imgSelY2 / imgH*100, dec)
- 
+      X1 := Round(imgSelX1 / imgW*100, 3)
+      Y1 := Round(imgSelY1 / imgH*100, 3)
+      X2 := Round(imgSelX2 / imgW*100, 3)
+      Y2 := Round(imgSelY2 / imgH*100, 3)
       GuiControl, SettingsGUIA:, NewPosX1, % X1
       GuiControl, SettingsGUIA:, NewPosY1, % Y1
       GuiControl, SettingsGUIA:, NewPosX2, % X2
