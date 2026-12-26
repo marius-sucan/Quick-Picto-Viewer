@@ -14826,7 +14826,7 @@ realtimePasteInPlaceBlurrator(previewMode, clipBMP, ByRef newBitmap) {
        If (viewportQPVimage.imgHandle)
           trGdip_GetImageDimensions(clipBMP, eImgW, eImgH)
 
-       pPath := createImgSelPath(0, 0, eImgW, eImgH, prevEllipseSelectMode, prevVPselRotation, prevrotateSelBoundsKeepRatio, 0, 1, 1, previnnerSelectionCavityX, previnnerSelectionCavityY, 0)
+       pPath := createImgSelPath(0, 0, eImgW, eImgH, prevEllipseSelectMode, prevVPselRotation, prevrotateSelBoundsKeepRatio, 0, 1, 1, previnnerSelectionCavityX, previnnerSelectionCavityY)
        If pPath
        {
           softEdges := (PasteInPlaceBlurEdgesSoft=1 && PasteInPlaceBlurAmount>1) ? 1 : 0
@@ -15160,7 +15160,7 @@ QPV_PrepareHugeImgSelectionArea(x1, y1, x2, y2, w, h, mode, rotation, doFlip, in
       If (mode=1)
       {
          ; GDI+ can draw the turned ellipse smaller than the box it was fitted in
-         pPath := createImgSelPath(0, 0, w, h, 1, rotation, rotateSelBoundsKeepRatio, 0, 2, 0, 0, 0, 0)
+         pPath := createImgSelPath(0, 0, w, h, 1, rotation, rotateSelBoundsKeepRatio, 0, 2, 0, 0, 0)
          Gdip_FlattenPath(pPath, 0.1)
          ba := getAccuratePathBounds(pPath)
          TAngle := rotation*(pi/180)
@@ -15244,7 +15244,7 @@ QPV_PrepareHugeImgSelectionArea(x1, y1, x2, y2, w, h, mode, rotation, doFlip, in
          Else If (mode=3)
             pPath := coreCreateFillAreaShape(xk, yk, mw, mh, FillAreaShape, rotation, rotateSelBoundsKeepRatio, 2, 0)
          Else
-            pPath := createImgSelPath(xk, yk, mw, mh, 2, rotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY, 0)
+            pPath := createImgSelPath(xk, yk, mw, mh, 2, rotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY)
 
          If (pPath="" || pPath=0)
          {
@@ -21153,7 +21153,7 @@ PolarRectSelectedArea(funcu, actionu, extraMod:=0, entireImg:=0) {
        Return
     }
 
-    pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY, 0)
+    pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY)
     If !pPath
     {
        msgBeepTimer("Failed to process the selected area`nUnable to create selection path`n" funcu "()")
@@ -25011,7 +25011,7 @@ BlurSelectedArea(modus:="") {
        Return
     }
 
-    pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY, 0)
+    pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY)
     pB := GetPathRelativeBounds(pPath, imgSelPx, imgSelPy)
     imgSelPx := pB.x,  imgSelPy := pB.y
     imgSelW  := pB.w,  imgSelH  := pB.h
@@ -25419,7 +25419,7 @@ coreDetectEdgesSelectedArea(whichBitmap, previewMode, Gu:=0, fromSharpen:=0) {
     } Else
     {
        G2 := Gu
-       pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY, 0)
+       pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY)
        pB := GetPathRelativeBounds(pPath, imgSelPx, imgSelPy)
        imgSelPx := pB.x,  imgSelPy := pB.y
        imgSelW  := pB.w,  imgSelH  := pB.h
@@ -25532,7 +25532,7 @@ coreAddNoiseSelectedArea(whichBitmap, previewMode, Gu:=0) {
     {
        G2 := Gu
        allowAlphaMasking := decideAlphaMaskingFeaseable(BlurAreaAlphaMask)
-       pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY, 0)
+       pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY)
        pB := GetPathRelativeBounds(pPath, imgSelPx, imgSelPy)
        imgSelPx := pB.x,  imgSelPy := pB.y
        imgSelW  := pB.w,  imgSelH  := pB.h
@@ -26062,7 +26062,7 @@ getSelectedImageArea(whichBitmap, doCarving, applyVPfx, fakeBGR, newW:=0, newH:=
     trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
     calcImgSelection2bmp(1, imgW, imgH, imgW - 1, imgH - 1, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2, 0, 0, "a")
     k := (viewportQPVimage.imgHandle) ? 1 : capIMGdimensionsGDIPlimits(imgSelW, imgSelH)
-    pPath := createImgSelPath(0, 0, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY, 0)
+    pPath := createImgSelPath(0, 0, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY)
     If pPath
     {
        pB := GetPathRelativeBounds(pPath, imgSelPx, imgSelPy, doCarving)
@@ -51980,7 +51980,7 @@ MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
        trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
        calcImgSelection2bmp(1, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
        ; the same outline as in getSelectedImageArea(), so the selection fits the object
-       pPath := createImgSelPath(0, 0, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY, 0)
+       pPath := createImgSelPath(0, 0, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY)
        pB := GetPathRelativeBounds(pPath, imgSelPx, imgSelPy)
        Gdip_DeletePath(pPath)
        imgSelX1 := pB.xa
@@ -56375,9 +56375,9 @@ PasteInPlaceEraseArea(G2, mode) {
       }
 
       If (viewportQPVimage.imgHandle)
-         pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, oldSelectionArea[5], oldSelectionArea[6], oldSelectionArea[7], 0, 1, 1, oldSelectionArea[8], oldSelectionArea[9], 0)
+         pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, oldSelectionArea[5], oldSelectionArea[6], oldSelectionArea[7], 0, 1, 1, oldSelectionArea[8], oldSelectionArea[9])
       Else
-         pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, prevEllipseSelectMode, prevVPselRotation, prevrotateSelBoundsKeepRatio, 0, 1, 1, previnnerSelectionCavityX, previnnerSelectionCavityY, 0)
+         pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, prevEllipseSelectMode, prevVPselRotation, prevrotateSelBoundsKeepRatio, 0, 1, 1, previnnerSelectionCavityX, previnnerSelectionCavityY)
 
       If (mode=1)
       {
@@ -88156,7 +88156,7 @@ InitHugeImgSelPath(advancedMode, imgW, imgH, shapeu:=0, angle:=0, keepBounds:=0)
    Return obju
 }
 
-createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, ellipse, angleu:=0, keepBounds:=0, zeroTension:=0, allowSelectionCenter:=1, allowCavity:=1, selCavityX:=0, selCavityY:=0, allowErrMargin:=1) {
+createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, ellipse, angleu:=0, keepBounds:=0, zeroTension:=0, allowSelectionCenter:=1, allowCavity:=1, selCavityX:=0, selCavityY:=0) {
    ImgSelPath := Gdip_CreatePath()
    If (ImgSelPath="")
       Return
@@ -88166,7 +88166,7 @@ createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, ellipse, angleu:=0, keepB
    If (ellipse=2)
    {
       PointsList := convertCustomShape2givenArea(customShapePoints, imgSelPx, imgSelPy, imgSelW, imgSelH, 1)
-      If (!(FillAreaCurveTension=1 || zeroTension=1) || bezierSplineCustomShape=1 || allowErrMargin=2)
+      If (!(FillAreaCurveTension=1 || zeroTension=1) || bezierSplineCustomShape=1)
       {
          alreadySorted := 1
          tempPath := Gdip_CreatePath()
@@ -88190,33 +88190,7 @@ createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, ellipse, angleu:=0, keepB
    {
       Gdip_AddPathEllipse(ImgSelPath, imgSelPx, imgSelPy, imgSelW, imgSelH)
    } Else
-   {
-      ; no margin when the turned rectangle is fitted back into the box: it would change its size and place
-      fittedTurn := (keepBounds=1 && isVarEqualTo(angleu, 90, 270)) ? 1 : 0
-      If (isVarEqualTo(angleu, 0, 90, 180, 270, 360) && fittedTurn=0 && allowErrMargin=1)
-      {
-         If (imgSelPx=0)
-         {
-            imgSelPx := -2
-            imgSelW += 2
-         }
-
-         If (imgSelPy=0)
-         {
-            imgSelPy := -2
-            imgSelH += 2
-         }
-
-         p := testEntireImgSelected(0, 0, 1)
-         If (p=1)
-         {
-            imgSelW += 2
-            imgSelH += 2
-         }
-      }
-
       Gdip_AddPathRectangle(ImgSelPath, imgSelPx, imgSelPy, imgSelW, imgSelH)
-   }
 
    If (viewportQPVimage.imgHandle && ellipse=2)
       allowCavity := 0
@@ -88224,11 +88198,10 @@ createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, ellipse, angleu:=0, keepB
    If (angleu!=0 && alreadySorted!=1)
       trGdip_RotatePathAtCenter(ImgSelPath, angleu, 1, 1, keepBounds, 1)
 
-   thisPath := (allowErrMargin=2) ? tempPath : 0
    If (ellipse=2)
-      vpFreeformShapeOffset := centerPath2bounds(ImgSelPath, imgSelPx, imgSelPy, imgSelW, imgSelH, thisPath, 1, allowSelectionCenter)
+      vpFreeformShapeOffset := centerPath2bounds(ImgSelPath, imgSelPx, imgSelPy, imgSelW, imgSelH, 0, 1, allowSelectionCenter)
 
-   If (selCavityX>0 && selCavityY>0 && allowCavity=1 && allowErrMargin!=2)
+   If (selCavityX>0 && selCavityY>0 && allowCavity=1)
    {
       clonedPath := Gdip_ClonePath(ImgSelPath)
       Gdip_ScalePathAtCenter(clonedPath, selCavityX, selCavityY)
@@ -88237,15 +88210,8 @@ createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, ellipse, angleu:=0, keepB
    }
    ; Sleep, -1
    ; fnOutputDebug(A_ThisFunc "(): " A_TickCount - startZeit)
-   If (allowErrMargin=2)
-   {
-      Gdip_DeletePath(ImgSelPath)
-      Return tempPath
-   } Else
-   {
-      Gdip_DeletePath(tempPath)
-      Return ImgSelPath
-   }
+   Gdip_DeletePath(tempPath)
+   Return ImgSelPath
 }
 
 centerPath2bounds(ImgSelPath, imgSelPx, imgSelPy, imgSelW, imgSelH, destinationPath:=0, scaleUniform:=1, doPrecise:=2) {
