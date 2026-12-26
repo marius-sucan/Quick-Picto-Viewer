@@ -283,7 +283,7 @@ If pushes and clears turn out to cost about 1 ms, use the other order given unde
 
 ## 9. Which tools change pixels outside the selection
 
-*Added on 2026-12-26. Sources and line numbers: `f4d2967`. Normal images only. Ten faults it found were fixed the same day, one commit for each. ✅ marks a fixed entry.*
+*Added on 2026-12-26. Sources and line numbers: `f4d2967`. Normal images only. Twelve faults it found were fixed the same day, one commit for each. ✅ marks a fixed entry.*
 
 **Asked:** does any image editing tool go outside the selection when it is applied? If none did, an undo level could keep only the selection's rectangle (option C1b).
 
@@ -466,22 +466,26 @@ The other ways to set a selection give whole numbers: mouse, typed pixels, paste
 4. ✅ **Percentages on wide images.** The boxes show two decimals, so changing the units there and back can move a coordinate: by 1 px at 24,000 px wide and by up to 3 px at 60,000. Up to 10,000 px it was exact. **Fixed in `9cbcb6b`:** the boxes show three decimals from 10,000 px in the longer side of the image, and four from 100,000. Smaller images keep two. In the real panel, 8,523 columns on six image sizes came back as they were.
 5. ✅ **Huge images, Transform with a turned ellipse:** the object is resampled even when nothing was changed, which softens it slightly: at most 6 levels of 255 on a photo (16 on a wide ellipse), and up to 200 on random pixels, where any resampling shows. Rectangles, turned or not, and ellipses that are not turned stay exact.
    - **On Windows it was probably worse:** the object, gradients, pixelate and noise should have shrunk inside the ellipse, by up to 12% (calculated). The size GDI+ measured for the ellipse decided it, and Windows measures more precisely than Wine.
-   - **Fixed in `249d12e`:** the DLL gets the selection's own box, as for rectangles. With nothing changed, 26 of 28 shapes keep every pixel (3 before). The other two reach outside the image, see the next list.
+   - **Fixed in `249d12e`:** the DLL gets the selection's own box, as for rectangles. With nothing changed, 26 of 28 shapes keep every pixel (3 before). The other two reach outside the image; the fix in point 2 of the next list cures them.
    - The same function deleted a GDI+ path twice for every turned ellipse. The second time, the memory could belong to something else, so this could damage the image or crash. That is cured too.
    - `Gdip_GetRotatedEllipseDimensions()` and the precise mode (21) of `getAccuratePathBounds()` have no callers any more. I left them in.
 
-### Found since, not changed
+### Found since
 
-1. **The 2 px that `createImgSelPath()` adds at the image's left and top edge.** They caused the first fault above, and still show in four places:
-   - **A rectangle with a hole at one of those edges, not turned:** the hole is about 1 px off, so 33 of 43 tools changed pixels that are not selected.
-   - **The outline on the screen** is 2 px off, to the left and upwards, when a rectangle is turned by 180 degrees, or by 90 or 270 without «Keep aspect ratio on rotation». It happens wherever the selection is. The tools change the right pixels.
-   - **The spin blur,** near those two edges: up to 13 levels of 255 off. The zoom, horizontal and vertical blurs are not affected.
-   - **The colours panel with a gradient as alpha mask,** at those two edges: the gradient is stretched over a box 2 px larger. At most 9 levels of 255, so hardly visible.
+1. ✅ **The 2 px that `createImgSelPath()` added at the image's left and top edge.** They caused the first fault above, and still showed in four places:
+   - **A rectangle with a hole at one of those edges:** the hole was up to 2 px off, so 29 of 43 tools changed pixels that are not selected, and missed some that are.
+   - **The outline on the screen** was 2 px too large for rectangles with a hole, and for those turned by 180 degrees, or by 90 or 270 without «Keep aspect ratio on rotation». It happened wherever the selection was; the tools changed the right pixels. The preview of erase had the same fault, and in the previews of colours and symmetry the hole was off.
+   - **The spin blur,** near those two edges: up to 13 levels of 255 off. The zoom, horizontal and vertical blurs were not affected.
+   - **The colours panel with a gradient as alpha mask,** at those two edges: the gradient was stretched over a box 2 px larger. At most 9 levels of 255, so hardly visible.
 
-   I ran the 43 tools on the 20 selections in a copy without the 2 px, under Wine: all four places were exact. Nothing else changed, apart from 1 level in at most 13 px of the horizontal and vertical blurs.
-
-   You already took them out of blur, auto colours, edges and noise yourself, in 2023 (`a410633`, `3bd76b6`), and those clip at the same edges. So they could probably go everywhere. The first Windows check below decides it: the turned selections there have no 2 px any more. If their first row and column clear, nothing else needs them. One side effect: the fault in point 3 would then show at the image's left edge too, where the 2 px hide it.
-2. **Huge images, Transform on a selection that reaches outside the image.** With an ellipse, a custom shape or a turned rectangle, a part of the picture is lost even if nothing is changed, when «Erase the initially selected area» is on: 1,081 to 2,519 px, on selections of 160x120 and 140x110 px. The panel cuts the selection at the image's edges and fits the object's shape into what is left, but the place that is erased keeps the shape of the whole selection.
+   **Fixed in `f244045`:** the 2 px are gone everywhere, and with them the parameter that 11 callers used to switch them off.
+   - **Why they were there:** you added them in 2023 (`3d5da2e`), when «fill behind» filled this outline with soft edges and did not quite cover the first row and column. Today it draws its own outline. The tools only clip to this one, and a clip has no soft edges.
+   - **Run under Wine:** 43 tools on 20 selections, before and after. They differ only where the 2 px were, and no tool changes a pixel outside the exact shape any more, except the four that do not follow the selection (three flood fills, and «fill behind» with its own shape). All 240 outlines are exact; 64 were not.
+   - **One side effect:** in the colours panel, the fault in point 3 now shows at the image's left edge too, where the 2 px hid it.
+2. ✅ **Huge images, Transform on a selection that reaches outside the image.** With an ellipse, a custom shape or a turned rectangle, a part of the picture was lost even if nothing was changed, when «Erase the initially selected area» was on: 1,081 to 2,519 px on selections of 160x120 and 140x110 px, and up to 10,498 px when the selection was larger than the whole image. The panel cuts the selection at the image's edges and fits the object's shape into what is left, but the place that was erased kept the shape of the whole selection.
+   - **Fixed in `d8f408f`:** both get the same box, as the preview already showed it. It took two lines in `MainPanelTransformArea()`.
+   - **Run under Wine,** 15 shapes at 7 places, on an opaque image and one with transparency. With nothing changed, all 210 cases keep every pixel (58 before). When the object moves, exactly the pixels painted at the new place are erased at the old one, in all 180 cases. Undo and redo bring back every pixel.
+   - **Your choice:** the object's shape is still squeezed into the visible part of the selection. Normal images move the visible part of the shape as you drew it. Doing that here would take a padded 32-bit copy of the whole selection box, but no DLL build.
 3. **A linear gradient as alpha mask, on a selection turned by 180 degrees:** the first column gets the other end of the gradient, so erase clears it although it should stay, or the reverse. It is an older fault, seen with erase and the colours panel on a selection in the middle of the image. It happens with «No gradient tiling», the default, and with «Tiled gradient», not with the three flipped modes. Radial and box gradients are right. The first column lies exactly where the gradient ends and starts again. I have not seen it on Windows; it could be Wine's own.
 
 ### What was not run
@@ -489,11 +493,14 @@ The other ways to set a selection give whole numbers: mouse, typed pixels, paste
 - **The fixes, on Windows.** They too were checked under Wine only. Two things may differ there, because GDI+ draws them and not Wine:
   - The first row and column of an object in Transform. Its outline has no margin of 2 px any more, so a rectangle must keep them: select the whole image or a corner of it, open Transform, tick «Erase the initially selected area», change nothing and apply. No line may appear along the top or the left edge.
   - The edges of turned and curved objects, in the same test. The old place is cleared through a clip, while the object gets its shape from a filled path. Wine covers the same pixels with both.
-- **Worth a look on Windows, for the last five fixes:**
+- **Worth a look on Windows, for the last seven fixes:**
+  - Erase, with the image's top left corner selected, and with the whole image selected: the first row and column must clear. With a hole in the selection, the hole must sit where its outline shows it.
+  - Transform on a huge image, with an ellipse that reaches over the image's edge and «Erase the initially selected area» on: change nothing and apply. The picture must stay as it is.
   - Two selections turned by 90 degrees with «Keep aspect ratio on rotation», then erased. One at the image's top edge, wider than it is tall: its first row must clear. One at the left edge, taller than it is wide: its first column must clear. Selections of the other shape no longer touch the edge once they are turned.
   - A turned ellipse on a huge image. Transform with nothing changed must not shrink or soften the picture. Pixelate and gradients must reach the ellipse's edges.
   - «Blur twice in one go» with Blur (GDI+), on 93x60 px. Wine only ran a stand-in for the blur itself.
   - Percentages on an image over 10,000 px wide: they must fit in their boxes.
+- **«Fill behind» on Windows,** which none of these fixes touches. Since v6.0 alpha (`e555678`, December 2023) it draws its own outline, with soft edges and without the 2 px. So the fault you cured in April 2023 may be back: with a transparent image entirely selected, its first row and column may be only half covered. Wine draws no soft edges, so I could not see it.
 - **Windows, before the fixes.** How far sharp corners and turned curves reach depends on who draws them. Some of the longest tips, on turned ellipses and polar lines, look like Wine's own. I also expect the softening at fractions on Windows, but have not seen it there.
 - **GDI+ effects,** which do not work under Wine: the GDI+ blur, two of the sharpen modes, panel 74, negative viewport colours and a few options of other tools. A stand-in that inverts the colours showed which area they change, not the real picture.
 - **Huge images,** over 536 MP. They use other code, and already keep a rectangle or tiles. Transform, auto colours, erase, invert, pixelate, gradients and the flood fill were run in that mode, on small images.
