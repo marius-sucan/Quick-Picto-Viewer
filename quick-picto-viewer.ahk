@@ -85079,10 +85079,13 @@ ActFloodFillNow() {
 
    vpWinClientSize(mainWidth, mainHeight)
    GetMouseCoord2wind(PVhwnd, mX, mY)
-   mX := (FlipImgH=1) ? mainWidth - mX : mX
-   mY := (FlipImgV=1) ? mainHeight - mY : mY
-   MouseCoords2Image(mX, mY, 0, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, kX, kY)
-   If (kX>=imgW || kY>=imgH || kX<1 || kY<1)
+   ; the image pixel drawn at the middle of the clicked viewport pixel
+   mX := (FlipImgH=1) ? mainWidth - mX - 0.5 : mX + 0.5
+   mY := (FlipImgV=1) ? mainHeight - mY - 0.5 : mY + 0.5
+   MouseCoords2Image(mX, mY, 0, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, kX, kY, 0, 0)
+   kX := Floor(kX)
+   kY := Floor(kY)
+   If (kX>=imgW || kY>=imgH || kX<0 || kY<0)
    {
       msgBeepTimer("Please click inside the image to perform flood fill", 0)
       SetTimer, ResetImgLoadStatus, -25
