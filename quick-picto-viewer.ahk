@@ -20701,6 +20701,7 @@ EraseOrInvertOrGraySelectedArea(actionu, funcu) {
           If (FillBehindOpacity>1)
              r0 := trGdip_GraphicsClear(A_ThisFunc, G2)
 
+          Gdip_SetPixelOffsetMode(G2, 4)   ; PixelOffsetModeHalf
           Gdip_FillRectangle(G2, thisBrush, 0, 0, imgW, imgH)
        } Else
        {
@@ -20709,9 +20710,11 @@ EraseOrInvertOrGraySelectedArea(actionu, funcu) {
              Gdip_SetClipPath(G2, pPath, 0)
 
           r0 := trGdip_GraphicsClear(A_ThisFunc, G2, 0)
+          Gdip_SetPixelOffsetMode(G2, 4)   ; PixelOffsetModeHalf
           Gdip_FillPath(G2, thisBrush, pPath)
        }
 
+       Gdip_SetPixelOffsetMode(G2, 0)   ; PixelOffsetModeDefault
        Gdip_DeleteBrush(thisBrush)
     } Else If (actionu="invert")
     {
