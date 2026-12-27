@@ -20598,7 +20598,6 @@ FillBehindSelectedArea() {
 EraseOrInvertOrGraySelectedArea(actionu, funcu) {
     Static bitsOptions := {0:0, 1:0, 2:2, 3:3, 4:4, 5:5, 6:6, 7:7, 8:8}
 
-    ha := currIMGdetails.HasAlpha
     If (editingSelectionNow!=1 && thumbsDisplaying!=1 && actionu!="erase")
        selectEntireImage("r")
 
@@ -20632,6 +20631,7 @@ EraseOrInvertOrGraySelectedArea(actionu, funcu) {
     If (stopNow=1 || !validBMP(whichBitmap) || thumbsDisplaying=1 || editingSelectionNow!=1)
        Return
 
+    ha := currIMGdetails.HasAlpha
     metaBitmap := trGdip_CloneBitmap(A_ThisFunc, whichBitmap)
     trGdip_GetImageDimensions(metaBitmap, imgW, imgH)
     calcImgSelection2bmp(!LimitSelectBoundsImg, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
@@ -82533,7 +82533,8 @@ CloneScreenMainBMP(imgPath, mustReloadIMG, ByRef hasFullReloaded) {
         zE := Gdip_BitmapSetColorDepth(rBitmap, "BW", 1)
         If !zE
            convertBmpToCoreFormat(A_ThisFunc, rBitmap)
-        currIMGdetails.HasAlpha := 0
+        If !validBMP(UserMemBMP)
+           currIMGdetails.HasAlpha := 0
      }
   } Else If (canCancelImageLoad<3 && usrColorDepth>1)
   {
@@ -82547,7 +82548,8 @@ CloneScreenMainBMP(imgPath, mustReloadIMG, ByRef hasFullReloaded) {
      If !zE
         convertBmpToCoreFormat(A_ThisFunc, rBitmap)
 
-     currIMGdetails.HasAlpha := 0
+     If !validBMP(UserMemBMP)
+        currIMGdetails.HasAlpha := 0
   }
 
   trGdip_GetImageDimensions(rBitmap, fimgW, fimgH)
@@ -84949,6 +84951,9 @@ mergeViewPortRotationImgEditing() {
    currIMGdetails.hadAlpha := currIMGdetails.HasAlpha   ; for the first undo level: the tool may change it before recording
    If ((usrColorDepth>1 || vpIMGrotation>0) && !viewportQPVimage.imgHandle && validBMP(useGdiBitmap()))
    {
+      If (usrColorDepth>1)
+         currIMGdetails.HasAlpha := 0
+
       wrapRecordUndoLevelNow(trGdip_CloneBitmap(A_ThisFunc, useGdiBitmap()))
       usrColorDepth := 1
       vpIMGrotation := 0
