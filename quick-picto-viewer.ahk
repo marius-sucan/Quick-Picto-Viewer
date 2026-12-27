@@ -55940,10 +55940,10 @@ PanelEraseSelectedArea() {
     }
     If (viewportQPVimage.imgHandle)
        EraseAreaUseAlpha := 0
-    Gui, Add, Text, x15 y15 Section w%txtWid%, Please decide how to erase or fade the selected area:
+
+    Gui, Add, Text, x15 y15 Section w%txtWid%, Erase or fade the selected image area:
     Gui, Add, Checkbox, xs y+10 hp+6 Checked%EraseAreaInvert% vEraseAreaInvert gupdateUIerasePanel, &Invert selection area
     Gui, Add, Checkbox, x+10 wp hp Checked%EraseAreaFader% vEraseAreaFader gupdateUIerasePanel, &Fade selected area
-
     Gui, Add, Checkbox, xs y+10 wp hp Checked%EraseAreaUseAlpha% vEraseAreaUseAlpha gupdateUIerasePanel, Apply alpha mas&k
     GuiAddSlider("EraseAreaOpacity", 0,255, 128, "Eraser opacity", "updateUIerasePanel", 1, "x+10 wp hp")
     If (viewportQPVimage.imgHandle)
