@@ -567,7 +567,7 @@ The other ways to set a selection give whole numbers: mouse, typed pixels, paste
 
 ### Seen while doing the undo levels
 
-All of these are older, and none was changed. Line numbers: `e5e07e9`.
+All of these are older. ✅ marks a fixed one. Line numbers: `e5e07e9`.
 
 1. **Symmetry with «90° rotation», on a new image:** the pattern comes out in another scale, and a part of the selection can turn black. A new image gets the resolution of its preset (72 DPI for the screen sizes, 150 and 300 for A4), and GDI+ goes by it when `coreSymmetricaImageGenerator()` (:59465) draws the turned tile without saying how large it is. It happens in all five modes when the scale is left at 100% (run, with Microsoft's GDI+). Giving the size would cure it, in one line. Opened JPEG, PNG, TIFF and BMP files are not affected, whatever their own resolution.
 2. **Flood fill on huge images starts one row above the click** (run): a click on the first row of a coloured area filled the area above it. `HugeImagesApplyGenericFilters()` (:23385) counts the rows from the bottom and needs `imgH - 1 - y`. One line as well.
@@ -577,7 +577,7 @@ All of these are older, and none was changed. Line numbers: `e5e07e9`.
 4. **An edited image with transparency counts as opaque once the dithered view was shown,** until the next undo or redo (run). `CloneScreenMainBMP()` clears the flag and does not set it again.
 5. **An outdated preview,** on images with transparency, when a panel stays open after «Apply» and the number of levels no longer grows: with «Limit memory usage» on, or at 100 levels. It came 6 or 7 times in 24 edits before, and 3 to 5 times now (run). `getImgOriginalSelectedAreaEdit()` (:56411) tells the pictures apart by a bitmap's address, which Windows can give out again. The result of «Apply» is right. Adding `UserMemBMP` to its key, as other previews have it, should cure it.
 6. **Eraser strokes that remove nothing** still mark the image as having transparency (run).
-7. **Pasting an image while the thumbnails are shown** keeps the picture opened before it in memory (run): `PasteClipboardIMG()` (:26614) overwrites `gdiBitmap` without freeing it.
+7. ✅ **Pasting an image while the thumbnails are shown** recorded no undo level, and kept the picture opened before it in memory (run): `PasteClipboardIMG()` (:26614) overwrote `gdiBitmap` without freeing it. My test called the function directly. In the application, Ctrl+V, the toolbar and the menus paste files there (`MenuPasteHDropFiles()`). The one way found to the fault was a quick search left open while the view was switched: Enter on «Paste clipboard» still pasted the image. **Fixed in `e36a47e`:** while the thumbnails are shown, `PasteClipboardIMG()` pastes files as well. In the image view, a pasted image was already a new undo level, and undo brings back the picture before it, every byte (run).
 8. **«Fill behind» gives the first row and the first column of the selection only half of the colour** (run, with Microsoft's GDI+). With an opacity of 200, those pixels got 100. It is the fault you cured in April 2023: it came back in v6.0 alpha (`e555678`, December 2023), when the tool got an outline of its own, drawn with soft edges. Two lines cure it: GDI+'s pixel offset set to «half» while the outline is filled. I tried that on a copy: every row and column then gets the full colour, and curves keep their soft edges.
 
 ### What was not run
