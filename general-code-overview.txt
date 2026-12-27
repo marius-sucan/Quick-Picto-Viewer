@@ -956,24 +956,53 @@ i) Image live editing
    by recordUndoLevelHugeImagesNow(). The undo/redo actions are handled 
    by ImgUndoAction() and ImgRedoAction().
 
-   The array "undoLevelsArray" holds the undo levels. The first one is the
-   image before any edit. Each of the others keeps in "areas" what differs
-   between it and the level before it: a list of [bitmap, x, y, w, h], or
-   a single [bitmap] when the entire image has to be kept. The bitmaps
-   always hold the pixels of the level that is not displayed.
-   coreChangeImgUndoLevel() goes from one level to the next, and
-   swapUndoAreas() exchanges these pixels with those of "UserMemBMP".
-   The same swap is the undo and the redo.
+   The undo levels are stored in an array object:
+   undoLevelsArray[index] := {areas: [area, area, ...], hasAlpha, isOpen}
 
-   "hasAlpha" tells if the image of a level has an alpha channel. A level with
-   "isOpen" set to 1 is joined by the next edit. This way, an edit that extends
-   the canvas first and then fills it is a single level, and so is everything
-   that was edited while the recording of undo levels was turned off.
+   Each area is an array as well:
+   [ 1_bitmap, 2_x, 3_y, 4_w, 5_h ]   - a rectangle of the image
+   [ 1_bitmap ]                       - the entire image, always the only area
+
+   "undoLevelsRecorded" is the number of levels and "currentUndoLevel" is
+   the index of the displayed one. The levels above it are for the redo, and
+   the next edit discards them. As long as no edit is recorded, the array is
+   empty and both variables are 0. The first recorded edit creates two levels.
+
+   "areas" covers what differs between a level and the one before it.
+   The image of the displayed level is in "UserMemBMP", not in the array.
+   The first level is the oldest one the user can return to: it has nothing
+   before it, therefore its "areas" is always empty.
+
+   The bitmaps hold the pixels of the level that is not displayed.
+   For example, with three levels recorded and the second one displayed:
+     undoLevelsArray[1].areas - empty
+     undoLevelsArray[2].areas - the pixels from before the first edit
+     undoLevelsArray[3].areas - the pixels from after the second edit
+
+   coreChangeImgUndoLevel() goes from one level to the next. The undo uses
+   the areas of the displayed level, and the redo those of the level above it.
+   swapUndoAreas() exchanges their pixels with those of "UserMemBMP", hence
+   the same areas serve both the undo and the redo. An entire image is
+   exchanged by its handle, which allows the levels to differ in dimensions,
+   e.g., after a crop. Areas may overlap: the redo goes through them from
+   the first to the last, and the undo from the last to the first.
+
+   The coordinates are whole pixels of the image, from its top-left corner.
+   copyUndoAreas() creates the areas from the boxes given by the editing tools.
+   It returns none when the entire image has to be kept.
+
+   "hasAlpha" is "currIMGdetails.HasAlpha" at the given level.
+
+   A level with "isOpen" set to 1 is joined by the next edit. This way, an edit
+   that extends the canvas first and then fills it is a single level, and so is
+   everything that was edited while the recording of undo levels was turned off.
+   Such a level keeps the entire image from before it, and the areas of
+   the edits that join it are discarded.
 
    limitUndoLevels() drops the oldest levels. "maxUndoLevels" is the limit, or
    two when "minimizeMemUsage" is 1. When over 85% of the memory is in use,
    it drops as many as it takes to make room for the new one, but leaves
-   at least three.
+   at least three. The level that becomes the first one has its "areas" emptied.
 
    recordUndoLevelNow() also discards what was drawn from the previous image:
    the reduced copies, the viewport's cache, the histogram, the navigation box.
