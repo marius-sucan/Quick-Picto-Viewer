@@ -26524,6 +26524,12 @@ PasteClipboardIMG(modus:=0, clipBMP:=0) {
     If (AnyWindowOpen>0)
        Return
 
+    If (thumbsDisplaying=1 && modus!="scanner")
+    {
+       MenuPasteHDropFiles()
+       Return
+    }
+
     stopGifORslidesPlayback()
     setImageLoading()
     changeMcursor()
