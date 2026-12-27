@@ -948,8 +948,10 @@ i) Image live editing
    "UserMemBMP" and "gdiBitmap". "gdiBitmap" is used for the viewport.
    "UserMemBMP" is the edited bitmap.
 
-   "currIMGdetails.isViewAltered" is 1 while "gdiBitmap" is not a plain copy
-   of the image, but blurred by the private mode, or dithered.
+   "currIMGdetails.isViewAltered" is above 0 while "gdiBitmap" is not a plain
+   copy of the image: 1 when blurred by the private mode, 2 when dithered and
+   3 for both. An edit starts with restoreUnalteredImage(): the private mode is
+   turned off, and the dithered image is recorded together with the edit.
 
    When editing images under 536 megapixels, up to 100 levels are recorded,
    via wrapRecordUndoLevelNow(). Otherwise, one undo level is recorded 

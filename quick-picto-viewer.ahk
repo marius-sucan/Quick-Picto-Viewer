@@ -17600,6 +17600,16 @@ MenuPurgeUndos() {
        Return
     }
 
+    If validBMP(UserMemBMP)
+    {
+       If (currIMGdetails.isViewAltered>1)
+       {
+          imgFxMode := 1
+          INIaction(1, "imgFxMode", "General")
+       }
+       restoreUnalteredImage()
+    }
+
     If validBMP(gdiBitmap)
        pBitmap := Gdip_CloneBitmap(gdiBitmap)
 
@@ -18217,7 +18227,7 @@ ApplyVPcolorAdjustSelectedArea(modus:=0) {
     Else If (editingSelectionNow!=1)
        selectEntireImage()
 
-    mergeViewPortRotationImgEditing()
+    mergeViewPortRotationImgEditing(0)
     whichBitmap := validBMP(UserMemBMP) ? UserMemBMP : gdiBitmap
     stopNow := (editingSelectionNow=1 && validBMP(whichBitmap)) ? 0 : 1
     If (stopNow=1)
@@ -18278,7 +18288,7 @@ ApplyVPcolorAdjustSelectedArea(modus:=0) {
     Gdip_SetClipPath(G2, pPath, thisMode)
     setImageLoading()
     zBitmap := trGdip_CloneBitmap(A_ThisFunc, useGdiBitmap())
-    zBitmap := applyVPeffectsOnBMP(zBitmap)
+    zBitmap := applyVPeffectsOnBMP(zBitmap, 1)
     r0 := trGdip_GraphicsClear(A_ThisFunc, G2)
     r1 := trGdip_DrawImage(A_ThisFunc, G2, zBitmap, 0, 0)
     Gdip_DeletePath(pPath)
@@ -21588,8 +21598,7 @@ refillUndoLevelHugeImages(hFIFimgA, x1, y1, x2, y2) {
 
 recordBrushUndoLevel(boxes) {
 ; the brush paints the viewport's copy of the image; here the edited image exchanges the painted tiles with it
-; a copy altered by the private mode or by dithering replaces the edited image
-   isWhole := (currIMGdetails.isViewAltered=1 || preventImgEditUndoLevels=1 && undoLevelsRecorded>0) ? 1 : 0
+   isWhole := (preventImgEditUndoLevels=1 && undoLevelsRecorded>0) ? 1 : 0
    areas := (isWhole=1) ? [] : copyUndoAreas(gdiBitmap, boxes)
    If (areas.Count() && swapUndoAreas(areas, 1))
    {
@@ -26595,6 +26604,8 @@ PasteClipboardIMG(modus:=0, clipBMP:=0) {
     }
 
     zoomLevel := IMGresizingMode := 1
+    restoreUnalteredImage()
+    currIMGdetails.isViewAltered := 0
     currIMGdetails.hadAlpha := currIMGdetails.HasAlpha
     If (modus!="scanner")
     {
@@ -58549,6 +58560,7 @@ BtnCreateNewImage() {
        resultedFilesList[currentFileIndex, 1] := "Q:\Temporary Memory Object\New-" clippyCount ".img"
     }
 
+    currIMGdetails.isViewAltered := 0
     currIMGdetails.HasAlpha := 1
     If (NewDocUseColor=1 && OutlierFillOpacity>253)
        currIMGdetails.HasAlpha := 0
@@ -82554,7 +82566,7 @@ CloneScreenMainBMP(imgPath, mustReloadIMG, ByRef hasFullReloaded) {
 
   trGdip_GetImageDimensions(rBitmap, fimgW, fimgH)
   BprevImgCall := AprevImgCall
-  currIMGdetails.isViewAltered := (userPrivateMode=1 || o_bwDithering=1) ? 1 : 0
+  currIMGdetails.isViewAltered := (userPrivateMode=1) + 2*o_bwDithering   ; 1 - private mode, 2 - dithered, 3 - both
   BbackupIMGdetails := AbackupIMGdetails.Clone()
   AbackupIMGdetails := currIMGdetails.Clone()
   p := viewportQPVimage.imgHandle ? 1 : ""     ; this is meant to block caching the dummy GDI+ bitmap when images are loaded through «very-large» mode; see LoadBitmapForScreen()
@@ -84946,7 +84958,48 @@ editedImageToCoreFormat() {
    convertBmpToCoreFormat(A_ThisFunc, UserMemBMP)
 }
 
-mergeViewPortRotationImgEditing() {
+restoreUnalteredImage(keepDithered:=0) {
+; reloads the viewport's copy of the image without the private mode and the dithering, and turns the private mode off
+; keepDithered=1: returns the dithered copy, if there is one
+   isAltered := Round(currIMGdetails.isViewAltered)
+   If (!isAltered || viewportQPVimage.imgHandle || thumbsDisplaying=1 || !validBMP(gdiBitmap))
+      Return
+
+   userPrivateMode := 0
+   If (isAltered>1)
+   {
+      usrColorDepth := 1
+      defineColorDepth()
+   }
+
+   alteredBitmap := gdiBitmap
+   gdiBitmap := ""
+   discardViewPortCaches()
+   o_imgFxMode := imgFxMode
+   o_canCancel := canCancelImageLoad
+   imgFxMode := 1
+   CloneScreenMainBMP(StrReplace(getIDimage(currentFileIndex), "||"), 1, hasFullReloaded)
+   canCancelImageLoad := o_canCancel
+   If !validBMP(gdiBitmap)
+   {
+      addJournalEntry(A_ThisFunc "(): ERROR. Failed to reload the image without the private mode or the dithering.")
+      gdiBitmap := alteredBitmap
+      alteredBitmap := ""
+   } Else If (isAltered!=2 || keepDithered=0)
+      alteredBitmap := trGdip_DisposeImage(alteredBitmap, 1)
+
+   If (isAltered=3 && keepDithered=1)
+   {
+      imgFxMode := 4
+      alteredBitmap := applyVPeffectsOnBMP(trGdip_CloneBitmap(A_ThisFunc, gdiBitmap), 1)
+   }
+
+   imgFxMode := o_imgFxMode
+   Return alteredBitmap
+}
+
+mergeViewPortRotationImgEditing(mergeDithering:=1) {
+   ditheredBitmap := restoreUnalteredImage(mergeDithering)
    editedImageToCoreFormat()
    currIMGdetails.hadAlpha := currIMGdetails.HasAlpha   ; for the first undo level: the tool may change it before recording
    If ((usrColorDepth>1 || vpIMGrotation>0) && !viewportQPVimage.imgHandle && validBMP(useGdiBitmap()))
@@ -84960,8 +85013,21 @@ mergeViewPortRotationImgEditing() {
       INIaction(1, "usrColorDepth", "General")
       INIaction(1, "vpIMGrotation", "General")
       defineColorDepth()
-      Return 1
+      hasMerged := 1
    }
+
+   If validBMP(ditheredBitmap)
+   {
+      ; the edit joins this undo level
+      currIMGdetails.HasAlpha := 0
+      wrapRecordUndoLevelNow(ditheredBitmap, 0, 0)
+      ; panel 74 keeps its own colour mode in imgFxMode
+      If (AnyWindowOpen!=74)
+         imgFxMode := 1
+      INIaction(1, "imgFxMode", "General")
+      INIaction(1, "usrColorDepth", "General")
+   }
+   Return hasMerged
 }
 
 ActFloodFillNow() {
