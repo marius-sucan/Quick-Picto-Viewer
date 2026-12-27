@@ -17532,7 +17532,8 @@ swapUndoAreas(areas, isRedo:=0) {
       w := area[4]
       h := area[5]
       r := 0
-      If (validBMP(thisBMP) && !trGdip_LockBits(thisBMP, 0, 0, w, h, mStride, mScan, mData))
+      rz := validBMP(thisBMP) ? trGdip_LockBits(thisBMP, 0, 0, w, h, mStride, mScan, mData) : -1
+      If (validBMP(thisBMP) && !rz)
       {
          r := DllCall("qpvmain.dll\UndoAiderSwapPixelRegions", "UPtr", iScan, "Int", imgW, "Int", imgH, "Int64", stride, "UPtr", mScan, "Int64", mStride, "int", 32, "int", x, "int", y, "int", x + w, "int", y + h)
          Gdip_UnlockBits(thisBMP, mData)

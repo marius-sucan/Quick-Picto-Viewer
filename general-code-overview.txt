@@ -17,7 +17,7 @@ Table of contents:
    p) AHK_H remnants [before v6.3.5]
 
 
-Dernière mise à jour: mercredi 25 novembre 2026.
+Dernière mise à jour: dimanche, 27 décembre 2026.
 =====================================================================
 
 -) Introduction
