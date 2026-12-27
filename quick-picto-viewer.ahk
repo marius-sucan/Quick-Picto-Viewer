@@ -17424,6 +17424,7 @@ recordUndoLevelNow(areas, isOpen:=0) {
    getImgOriginalSelectedAreaEdit("kill", 0, 0, 0, 0, 0, 0, 0)
    currentImgModified := 1
    imgIndexEditing := currentFileIndex
+   currIMGdetails.unturnedHasAlpha := ""
    If (undoLevelsRecorded<1)
    {
       If (preventImgEditUndoLevels=1 || !areas.Count())
@@ -17788,6 +17789,7 @@ coreChangeImgUndoLevel(levelu) {
    gdiBitmap := trGdip_CloneBitmap(A_ThisFunc "|recordUndoLevelNow", UserMemBMP)
    calcRelativeSelCoords(UserMemBMP)
    currIMGdetails.HasAlpha := undoLevelsArray[currentUndoLevel].hasAlpha
+   currIMGdetails.unturnedHasAlpha := ""
    setViewPortGDIPimageEditingProperties()
    vpIMGrotation := 0
    usrColorDepth := 1
@@ -26628,6 +26630,7 @@ PasteClipboardIMG(modus:=0, clipBMP:=0) {
     zoomLevel := IMGresizingMode := 1
     restoreUnalteredImage()
     currIMGdetails.isViewAltered := 0
+    currIMGdetails.unturnedHasAlpha := ""
     currIMGdetails.hadAlpha := currIMGdetails.HasAlpha
     If (modus!="scanner")
     {
@@ -58583,6 +58586,7 @@ BtnCreateNewImage() {
     }
 
     currIMGdetails.isViewAltered := 0
+    currIMGdetails.unturnedHasAlpha := ""
     currIMGdetails.HasAlpha := 1
     If (NewDocUseColor=1 && OutlierFillOpacity>253)
        currIMGdetails.HasAlpha := 0
@@ -82453,6 +82457,9 @@ CloneScreenMainBMP(imgPath, mustReloadIMG, ByRef hasFullReloaded) {
      QPV_post("uiAccessImgViewSetUIlabels")
 
   oBitmap := LoadBitmapForScreen(thisImgPath, allowCaching, desiredFrameIndex)
+  If (validBMP(UserMemBMP) && currIMGdetails.unturnedHasAlpha!="")
+     currIMGdetails.HasAlpha := currIMGdetails.unturnedHasAlpha
+  currIMGdetails.unturnedHasAlpha := ""
   ; fnOutputDebug(A_ThisFunc ": " allowCaching "|" desiredFrameIndex "|" currIMGdetails.OpenedWith)
   If !validBMP(oBitmap)
      Return "error"
@@ -82541,6 +82548,8 @@ CloneScreenMainBMP(imgPath, mustReloadIMG, ByRef hasFullReloaded) {
      {
         trGdip_GetImageDimensions(nBitmap, imgW, imgH)
         newW := imgW, newH := imgH
+        If validBMP(UserMemBMP)
+           currIMGdetails.unturnedHasAlpha := currIMGdetails.HasAlpha   ; the edited image itself is not turned
         currIMGdetails.HasAlpha := 1
         trGdip_DisposeImage(rBitmap, 1)
         rBitmap := nBitmap
@@ -85023,7 +85032,8 @@ restoreUnalteredImage(keepDithered:=0) {
 mergeViewPortRotationImgEditing(mergeDithering:=1) {
    ditheredBitmap := restoreUnalteredImage(mergeDithering)
    editedImageToCoreFormat()
-   currIMGdetails.hadAlpha := currIMGdetails.HasAlpha   ; for the first undo level: the tool may change it before recording
+   ; for the first undo level: the tool may change it before recording
+   currIMGdetails.hadAlpha := (currIMGdetails.unturnedHasAlpha!="") ? currIMGdetails.unturnedHasAlpha : currIMGdetails.HasAlpha
    If ((usrColorDepth>1 || vpIMGrotation>0) && !viewportQPVimage.imgHandle && validBMP(useGdiBitmap()))
    {
       If (usrColorDepth>1)
