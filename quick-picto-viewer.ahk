@@ -23383,7 +23383,8 @@ HugeImagesApplyGenericFilters(modus, allowRecord:=1, hFIFimgExtern:=0, warnMem:=
          cartoonMode := (FloodFillTolerance<3) ? 0 : FloodFillCartoonMode
          blendMode := (FloodFillBlendMode>23) ? 23 : FloodFillBlendMode - 1
 
-         x := hFIFimgExtern[1], y := imgH - hFIFimgExtern[2]
+         x := hFIFimgExtern[1]
+         y := imgH - 1 - hFIFimgExtern[2]
          tolerance := (FloodFillAltToler=1) ? Ceil(FloodFillTolerance*0.7) + 1 : FloodFillTolerance
          QPV_PrepareHugeImgSelectionArea(obju.x1, obju.y1, obju.x2 - 1, obju.y2 - 1, obju.imgSelW, obju.imgSelH, EllipseSelectMode, VPselRotation, 0, 0, "a", "a", 1)
          ; the pixels to paint are found first, so the undo level holds only the rectangle that changes
