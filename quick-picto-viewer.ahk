@@ -17421,6 +17421,7 @@ recordUndoLevelNow(areas, isOpen:=0) {
    GDIfadeVPcache := trGdip_DisposeImage(GDIfadeVPcache, 1)
    HistogramBMP := trGdip_DisposeImage(HistogramBMP, 1)
    coreCreateVPnavBox("expire")
+   getImgOriginalSelectedAreaEdit("kill", 0, 0, 0, 0, 0, 0, 0)
    currentImgModified := 1
    imgIndexEditing := currentFileIndex
    If (undoLevelsRecorded<1)
