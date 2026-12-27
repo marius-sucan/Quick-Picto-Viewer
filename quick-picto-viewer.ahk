@@ -59469,7 +59469,7 @@ coreSymmetricaImageGenerator(zBitmap) {
       ; tzGdip_DrawImageFast(Gp, pBitmap, 2, 2)
       Gdip_SetClipRect(Gp, 0, 0, gW, gH)
       Gdip_GraphicsClear(Gp)
-      tzGdip_DrawImageFast(Gp, pBitmap)
+      tzGdip_DrawImage(Gp, pBitmap, 0, 0, gW, gH)
       Gdip_DeleteGraphics(Gp)
       trGdip_DisposeImage(pBitmap)
       pBitmap := newBitmap
