@@ -292,7 +292,7 @@ All in `WM_MOUSEMOVE()` (113866) and `DelayedToolbarTooltips()` (113850):
 
 **Status: fixed in `87b9251`.** On Marius's answer, a right-click on opacity opens the flood fill opacity, the same slider as a left-click. The icon matched the mode in all five combinations tested.
 
-**Seen on the way, not fixed:** the list of modes inside the panel does not update this icon, in the flood fill panel and in the brush panel. Changed there from "ignore selection" to "outside", the icon kept saying anywhere. It was so before these fixes too.
+**✅ Seen on the way, fixed in `10c16dd`, on Marius's word:** the list of modes inside the panel did not update this icon, in the flood fill panel and in the brush panel. The icon now follows every change made in the list, also one made while the toolbar is hidden.
 
 ### 12. Right-click on zoom in and zoom out (run)
 
