@@ -28263,6 +28263,7 @@ pressBrushWidget(hwnd) {
        SetTimer, % fn, -1
     } Else If (A_TickCount - lastOtherWinClose>300)
        SetTimer, openBrushTexturesList, -1
+
     Return 1
 }
 
@@ -108438,13 +108439,11 @@ WM_LBUTTONdown(wP, lP, msg, hwnd) {
     If (!isVarEqualTo(thisWin, hSliderWidget, hQPVtoolbar, PVhwnd) && soloSliderWinVisible=1)
        destroySoloSliderWidget()
 
-    If (soloSliderWinVisible=1)
-       pressSoloSliderBtn(hwnd)
-
     hGui := DllCall("user32\GetParent", "UPtr", hwnd, "UPtr")
     If (hGui && hGui=hQPVtoolbar)
+    {
        focusClickedBtn(hwnd, hGui)
-    Else If (hGui && hGui=hCollapseWidget && AnyWindowOpen=64)
+    } Else If (hGui && hGui=hCollapseWidget && AnyWindowOpen=64)
     {
        hBtn := brushWidgetCtrls[brushWidgetCtrls[hwnd]].btn   ; the icon, for a click on its value
        focusClickedBtn(hBtn ? hBtn : hwnd, hGui)
@@ -108484,7 +108483,9 @@ WM_LBUTTONdown(wP, lP, msg, hwnd) {
           tlbrInvokeFunction(phwnd, "n", "n")
           showBtnPressed()
        }
-    } If (imgEditPanelOpened=1 && thisWin=hSetWinGui && panelWinCollapsed=1)
+    }
+
+    If (imgEditPanelOpened=1 && thisWin=hSetWinGui && panelWinCollapsed=1)
     {
        SetTimer, toggleImgEditPanelWindow, -50
     } Else If (thisWin=hSetWinGui) ; && (A_TickCount - lastInvoked<650)
@@ -110634,11 +110635,7 @@ OnLButtonDblClk(wParam, lParam, msg, hwnd) {
     If (AnyWindowOpen=64 && panelWinCollapsed=1 && pressBrushWidget(hwnd))
        Return 0
 
-    If (soloSliderWinVisible=1)
-       pressSoloSliderBtn(hwnd)
-
     WinGetClass, WinClass, ahk_id %hwnd%
-    ; ToolTip, % WinClass , , , 2
     If (WinClass="Static")
     {
        If !A_Gui
@@ -111013,20 +111010,7 @@ CreateSoloSliderWidgetWin(btnHwnd, givenVar, minu, maxu, varDefault, uiLabel, fu
     SetTimer, mouseTurnOFFtooltip, -150
 }
 
-pressSoloSliderBtn(hwnd) {
-   uiSlidersArray["pressCtrl"] := hwnd
-   uiSlidersArray["pressTime"] := A_TickCount
-   If !isVarEqualTo(hwnd, uiSlidersArray["minusBtn"], uiSlidersArray["plusBtn"])
-      Return
-
-   uiSlidersArray["keyCtrl"] := 0
-   fn := Func("stepSoloSlider").Bind(hwnd)
-   SetTimer, % fn, -1
-   SetTimer, repeatSoloSliderStep, -500
-}
-
 BtnSoloSliderStep(hwnd) {
-   ; a mouse click was already handled by pressSoloSliderBtn()
    If (uiSlidersArray["pressCtrl"]!=hwnd || uiSlidersArray["keyCtrl"]=hwnd)
       stepSoloSlider(hwnd)
    Else If (determineLClickState()!=1)
