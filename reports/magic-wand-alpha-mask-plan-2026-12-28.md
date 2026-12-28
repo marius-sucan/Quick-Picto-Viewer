@@ -21,8 +21,8 @@ You need to rebuild `qpvmain.dll`: the wand calls a new function in it.
 ### Where it differs from the plan
 - **«No mask yet» means «the mask is all white».** I look at the mask itself instead of remembering which bitmap was made for the wand. So the first «Add» also works like «Replace» after an undo that brings back the white mask. When it applies, the message says «show only similar colours».
 - **«Replace» twice on the same area** makes the same mask again. The second click says that nothing changed and leaves the undo step alone.
-- **The mask is drawn faster on screen.** The plan did not foresee this. A full-size mask took 66 to 400 ms per redraw at 24 megapixels, against 22 to 90 ms for the brush's smaller one. Masks finer than the brush's own are now read directly, which takes 10 to 15 ms. The mask sits on the image's pixels now, in mirrored views too; at high zoom it was up to 2 screen pixels off. Where the border of the selection falls between two screen pixels, an edge can still be one screen pixel off. The brush's own masks are drawn exactly as before. All of this is one `If` branch in `livePreviewAlphaMasking()`; without it everything is drawn the old way. The other panels with a painting tab use it only while you paint there with the mask alone on screen.
-- **Low quality for the mask while you paint.** The faster drawing uses nearest-pixel sampling, like the image itself in this mode. With the high quality option on, the edges of a full-size mask look slightly jagged when zoomed out.
+- **The mask is drawn faster on screen.** The plan did not foresee this. A full-size mask took 66 to 400 ms per redraw at 24 megapixels, against 22 to 90 ms for the brush's smaller one. The mask is now read directly, which takes 7 to 13 ms. That was first done for the wand's masks only; the brush's masks followed later the same day, see «Found on the way». The mask sits on the image's pixels now, in mirrored views too; at high zoom it was up to 3 screen pixels off. Where the border of the selection falls between two screen pixels, an edge can still be one screen pixel off. All of this is one `If` branch in `livePreviewAlphaMasking()`; without it everything is drawn the old way. The other panels with a painting tab use it only while you paint there with the mask alone on screen.
+- **Low quality for the mask while you paint.** The faster drawing uses nearest-pixel sampling, like the image itself in this mode. With the high quality option on, the edges of a full-size mask look slightly jagged when zoomed out. The brush's masks, which have half the image's resolution, are smoothed with that option on.
 - **The collapsed panel** needed no change: its small widget has no brush options for this panel.
 - **Brush keys and toolbar buttons** still change the brush's own settings while the wand is on. The wand ignores them.
 
@@ -48,10 +48,41 @@ A whole click, with the new mask, the undo copy and the redraw, takes about 130 
 - The tab was looked at in the light and dark themes, with normal and large fonts. In the light theme, Wine shows a black bar in place of every check box label in this panel, also of the one that was there before. So how these look on Windows is open.
 - **Not checked:** your own build of the DLL, AHK_H, and the look and feel on Windows.
 
-### Found on the way, not changed
-- **The preview of the mask's own blur is about twice too strong for masks painted with the brush.** `generateAlphaMaskBitmap()` scales it by the size of the mask bitmap, which is half the selection's. Measured at 100 % zoom: an edge 26 pixels wide in the result is 54 pixels wide in the preview. With the wand's masks the two are equal.
-- **The brush's own masks could be drawn the faster way too.** At 24 megapixels a redraw would take about 10 to 15 ms instead of 22 to 90. With the high quality option on, their edges would look slightly jagged when zoomed out.
-- **Painting with the brush in the fill and colours panels, on a mask made by the wand**, is slower at 24 megapixels with the whole image in view: 168 instead of 96 ms per redraw, and 132 instead of 71. At 100 % zoom it is faster than before. Reading the mask directly would help there as well.
+### Found on the way
+- ✅ **The preview of the mask's own blur now matches the result.** The preview blurred the mask by the wrong amount in most cases, not only for masks painted with the brush. The blur is now scaled by the size of the preview's mask against the size of the mask made when you apply the tool (`getAlphaMaskPreviewScale()`). In 288 previews in nine panels, at zooms from 16 % to 460 %, preview and result differ by at most 4 %, which comes from rounding the blur radius to whole pixels.
+
+  Blur in the preview, relative to the result:
+
+  | Mask | Before | Now |
+  |---|---|---|
+  | Painted with the brush | 2.0 | 1.0 |
+  | Painted with the brush, area inverted | 2.3 to 3.1 | 1.0 |
+  | Made by the wand | 1.0 | 1.0 |
+  | Made by the wand, area inverted | 1.15 to 1.5 | 1.0 |
+  | The main image as mask | 0.6 to 0.9 | 1.0 |
+  | Any of them, insert text panel | 0.03 to 0.5 | 1.0 |
+  | Any of them, transform panel | 0.4 to 2.7 | 1.0 |
+
+  **You will notice it most in the insert text panel**: the preview there now shows 2 to 30 times more blur than before. It is the blur that the applied text always got.
+- ✅ **The key that shows the mask alone** shows the same blur as the result. With an inverted area, and in the insert text and transform panels, the mask is also made in the right proportions, which changes how gradients look there. One case is left: in the transform panel, with a turned object and no blend mode, the blur it shows is still up to 1.4 times too strong.
+- ✅ **The brush's masks are drawn the faster way too**, in every panel with a painting tab. One redraw of the mask at 24 megapixels, mean of several, in milliseconds:
+
+  | Panel | Before | Now |
+  |---|---|---|
+  | Alpha mask editor, high quality on | 65 to 130 | 10 to 12 |
+  | Alpha mask editor, high quality off | 23 to 90 | 9 to 12 |
+  | Fill, mask alone on screen | 21 to 78 | 10 |
+  | Insert text, mask alone on screen | 20 to 77 | 7 to 11 |
+  | Transform, mask alone on screen | 61 to 293 | 10 |
+
+  In the transform panel this is also the normal view while you paint, when a large object is zoomed in.
+- **Two choices of mine, tell me if you want them otherwise.** Both are in `livePreviewAlphaMasking()`:
+  1. With high quality on, the brush's masks are drawn with bilinear sampling, not nearest-pixel. They have half the image's resolution, so nearest-pixel sampling would have shown them as blocks from 100 % zoom upwards, which I had not told you. The speed is the same. For nearest-pixel sampling, set `smooth := 0`.
+  2. The faster drawing covers the insert text and transform panels as well, which you had not named. To leave them out, add `doClamping=1 &&` before `visiblePartOfScaledBitmap()` in the `If`.
+- **Painting with the brush in the fill and colours panels, on a mask made by the wand** (not changed), is slower at 24 megapixels with the whole image in view: 168 instead of 96 ms per redraw, and 132 instead of 71. At 100 % zoom it is faster than before. Reading the mask directly would help there as well.
+- **Starting to paint on a blurred mask of the main image** (not changed) doubles its blur. Painting mode turns that mask into a painted one of half the selection's size, but blurs it with the radius meant for the full size. This one is in the result, not only in the preview. It concerns the alpha mask editor and the fill, insert text and both colour adjustment panels.
+
+Checks for these changes, in the real program under Wine: the blur and the drawn position in the panels above, mirrored views, selections partly outside the image, imported and pasted masks, and the wand's 269 clicks again, none wrong. The mask is drawn in its exact place; with high quality on, only its edges differ, because they are smoothed. In the alpha mask editor, the wand's masks are drawn exactly as before.
 
 ### To try on Windows
 1. Rebuild `qpvmain.dll`. Open the alpha mask editor over a photo, choose the «Magic wand» tab, press «Add» and click on the image.
@@ -61,6 +92,8 @@ A whole click, with the new mask, the undo copy and the redraw, takes about 130 
 5. Paint with the brush on the wand's mask, then go back to the wand.
 6. Use the mask with the erase or fill tool.
 7. In the light theme, look at the labels of the two check boxes on the new tab.
+8. Paint a mask with the brush, leave painting mode, raise the mask's blur, and compare the preview with the result. Do the same in the insert text panel.
+9. Paint with the brush on a large image, with high quality on, and look at the mask's edges at 100 % and 300 %.
 
 # The plan
 

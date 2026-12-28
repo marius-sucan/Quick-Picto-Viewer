@@ -15832,8 +15832,8 @@ OpenCV_GdipResizeBitmap(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, Inte
     Return r
 }
 
-OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh) {
-; the given rect resized by nearest neighbour on pixel centres into a new 32-ARGB bitmap, its alpha left straight
+OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, smooth:=0) {
+; the given rect resized by nearest neighbour, or bilinear when smooth=1, on pixel centres into a new 32-ARGB bitmap, its alpha left straight
     initQPVmainDLL()
     If (!qpvMainDll || !validBMP(pBitmap) || rw<1 || rh<1 || resizedW<1 || resizedH<1)
        Return
@@ -15842,10 +15842,11 @@ OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh) 
     If !validBMP(newBitmap)
        Return
 
+    interpolation := (smooth=1) ? 1 : 6 ; cv::INTER_LINEAR : cv::INTER_NEAREST_EXACT
     E1 := trGdip_LockBits(pBitmap, rx, ry, rw, rh, stride, iScan, iData, 1) ; ImageLockModeRead
     E2 := trGdip_LockBits(newBitmap, 0, 0, resizedW, resizedH, mStride, mScan, mData, 2) ; ImageLockModeWrite
     If (!E1 && !E2 && stride>0 && mStride>0)
-       r := DllCall("qpvmain.dll\openCVresizeBitmapExtended", "UPtr", iScan, "UPtr", mScan, "Int", rw, "Int", rh, "Int", stride, "Int", 0, "Int", 0, "Int", rw, "Int", rh, "Int", resizedW, "Int", resizedH, "Int", mStride, "Int", 32, "Int", 6) ; cv::INTER_NEAREST_EXACT
+       r := DllCall("qpvmain.dll\openCVresizeBitmapExtended", "UPtr", iScan, "UPtr", mScan, "Int", rw, "Int", rh, "Int", stride, "Int", 0, "Int", 0, "Int", rw, "Int", rh, "Int", resizedW, "Int", resizedH, "Int", mStride, "Int", 32, "Int", interpolation)
 
     If !E1
        Gdip_UnlockBits(pBitmap, iData)
@@ -56480,10 +56481,13 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
    If isNowAlphaPainting()
    {
       trGdip_GetImageDimensions(userAlphaMaskBmpPainted, oImgW, oImgH)
-      ; the brush makes masks of half the selection size; the finer ones are read directly
-      If (dummy="live" && doClamping=1 && oImgW>imgSelW//2 && visiblePartOfScaledBitmap(objSel.sx, objSel.sy, objSel.sw, objSel.sh, oImgW, oImgH, mainWidth, mainHeight, sX, sY, sW, sH, dX, dY, dW, dH))
+      ; the brush makes masks coarser than the image
+      smooth := (userimgQuality=1 && oImgW<imgSelW) ? 1 : 0
+      If (dummy="live" && visiblePartOfScaledBitmap(objSel.sx, objSel.sy, objSel.sw, objSel.sh, oImgW, oImgH, mainWidth, mainHeight, sX, sY, sW, sH, dX, dY, dW, dH))
+         wBitmap := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, userAlphaMaskBmpPainted, dW, dH, sX, sY, sW, sH, smooth)
+
+      If validBMP(wBitmap)
       {
-         wBitmap := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, userAlphaMaskBmpPainted, dW, dH, sX, sY, sW, sH)
          ; the bitmap has its final size; the other modes draw it one pixel off in mirrored views
          canvasMode := Gdip_GetInterpolationMode(2NDglPG)
          Gdip_SetInterpolationMode(2NDglPG, 5) ; InterpolationModeNearestNeighbor
