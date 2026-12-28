@@ -111650,7 +111650,7 @@ processToolbarFunctions(btnID, actu, simulacrum:=0) {
          If isNowAlphaPainting()
             func2Call := ["toggleAlphaPaintingMode"]
          Else If (isImgEditingNow()=1 && drawingShapeNow=1)
-            func2Call := ["stopDrawingShape", "cancel"]
+            func2Call := ["MenuCancelDrawingShape"]
          Else If (isImgEditingNow()=1 && imgEditPanelOpened=1)
             func2Call := ["BtnCloseWindow"]
          Else If !AnyWindowOpen
@@ -113474,6 +113474,8 @@ tlbrDecideTooltips(hwnd) {
    } Else If (btnID="BtnHelp")
    {
       msgu := "About Quick Picto Viewer v" appVersion
+      If (TouchScreenMode=1 || editingSelectionNow=1)
+         msgu := "L: " msgu "`nR: Viewport help map"
    } Else If (btnID="BTNquickFileActs")
    {
       ph := allowUserQuickFileActions=1 ? "(ACTIVATED)" : "(DEACTIVATED)"
@@ -113560,7 +113562,7 @@ tlbrDecideTooltips(hwnd) {
       keyu := (AnyWindowOpen=64) ? " «J»" : ""
       friendly := (AnyWindowOpen=64 && BrushToolType=3) ? "Toggle dynamic cloner source coordinates" : "Cloner - soft brush"
       keyus := (AnyWindowOpen=64 && BrushToolType=3) ? " «S»" : ""
-      msgu := "L: " friendly keyu "`nR: Define cloner source" keyus
+      msgu := (AnyWindowOpen=64) ? "L: " friendly keyu "`nR: Define cloner source" keyus : friendly
    } Else If InStr(icoFile, "brush-main")
    {
       keyu := (AnyWindowOpen=64) ? " «B»" : " «P»"
@@ -113675,7 +113677,7 @@ tlbrDecideTooltips(hwnd) {
    } Else If InStr(icoFile, "adjust-colors")
    {
       If (isImgEditingNow()=1 && (AnyWindowOpen=31 || AnyWindowOpen=24))
-         msgu := "Toggle colour adjustments for the image object «U»"
+         msgu := "L: Toggle colour adjustments for the image object «U»`nR: Reset viewport adjustments « \ »"
       Else If (thumbsDisplaying=1)
          msgu := "L: Adjust viewport colours and more «U»`nR: Reset viewport adjustments « \ »"
       Else If isTlbrViewModus()
@@ -113711,7 +113713,7 @@ tlbrDecideTooltips(hwnd) {
       If (editing=1 && editingSelectionNow=1 && AnyWindowOpen && !alph)
          msgu2 := "Selected image area - flip horizontally «Shift + H»"
       Else If ( (thumbsDisplaying=1 && maxFilesIndex>0 && CurrentSLD && !AnyWindowOpen)
-      || (editing=1 && alph=1) )
+      || (editing=1 && editingSelectionNow=1) )
          msgu2 := "Viewport - flip horizontally «H»"
 
       If msgu2
@@ -113736,7 +113738,7 @@ tlbrDecideTooltips(hwnd) {
       If (editing=1 && editingSelectionNow=1 && AnyWindowOpen && !alph)
          msgu2 := "Selected image area - flip vertically «Shift + V»"
       Else If ( (thumbsDisplaying=1 && maxFilesIndex>0 && CurrentSLD && !AnyWindowOpen)
-      || (editing=1 && alph=1) )
+      || (editing=1 && editingSelectionNow=1) )
          msgu2 := "Viewport - flip vertically «V»"
 
       If msgu2
@@ -113791,7 +113793,7 @@ tlbrDecideTooltips(hwnd) {
       moreFriendly := isNowAlphaPainting() ? "Exit Alpha Painting mode «Enter / Escape»" : "L: Apply current tool «Enter»`nR: Abandon current tool «Escape»"
       msgu := !AnyWindowOpen ? "L: Open previous panel" defineLastPanel() "`nR: Switch to " friendly : moreFriendly
       If (isImgEditingNow()=1 && drawingShapeNow=1)
-         msgu := "Apply changes to the vector shape and exit vector drawing mode «Enter»"
+         msgu := "L: Apply changes to the vector shape and exit vector drawing mode «Enter»`nR: Abandon changes «Escape»"
    } Else If InStr(icoFile, "brush-set-soft")
    {
       msgu := "Brush softness: " BrushToolSoftness "% «Shift + ]»"
@@ -113812,10 +113814,8 @@ tlbrDecideTooltips(hwnd) {
       msgu := "L: Brush " friendly ": " BrushToolSize " px « [ » `nR: Switch to " friendly2 " mode «Shift + S»"
    } Else If InStr(icoFile, "brush-set-angle")
    {
-      If (BrushToolAutoAngle=1)
-         msgu := "Deactivate the brush angle based on mouse movements"
-      Else
-         msgu := "L: Brush angle: " BrushToolAngle "° «Ctrl + ]»`nR: Activate angle based on mouse movements"
+      friendly := (BrushToolAutoAngle=1) ? "Deactivate" : "Activate"
+      msgu := "L: Brush angle: " BrushToolAngle "° «Ctrl + ]»`nR: " friendly " angle based on mouse movements"
    } Else If InStr(icoFile, "brush-set-ratio")
    {
       msgu := "L: Brush aspect ratio: " BrushToolAspectRatio "% «Alt + ]»`nR: Reset brush aspect ratio"
@@ -113831,7 +113831,9 @@ tlbrDecideTooltips(hwnd) {
    } Else If InStr(icoFile, "vp-grid")
    {
       b := (drawingShapeNow=1) ? "Toggle" : "Configure"
-      msgu := "L: Adjust viewport grid «Alt + =»`nR: " b " viewport grid"
+      msgu := "L: Adjust viewport grid «Alt + =»"
+      If (AnyWindowOpen!=31 && AnyWindowOpen!=24)
+         msgu .= "`nR: " b " viewport grid"
       If (drawingShapeNow!=1)
          msgu .= "`nHold Ctrl and L-click to toggle the grid"
    } Else If (btnID="BTNthumbsList")
@@ -113872,6 +113874,8 @@ tlbrDecideTooltips(hwnd) {
    } Else If InStr(icoFile, "recent") 
    {
       msgu := "Recently opened folders"
+      If !isWelcomeScreenu
+         msgu := "L: " msgu "`nR: Explore file location menu «Shift + F4»"
    } Else If InStr(icoFile, "infos") 
    {
       msgu := "L: Image and viewport details «I»`nR: File information panel «Alt + Enter»"
@@ -113883,12 +113887,11 @@ tlbrDecideTooltips(hwnd) {
          msgu := "Favourited images"
    } Else If InStr(icoFile, "manage-folders") 
    {
-      If (RegExMatch(CurrentSLD, sldsPattern) && SLDcacheFilesList=1)
-         friendly := "`nR: Update files list selectively «Ctrl + U»"
-      msgu := "L: Manage folders list to be indexed «Alt + U»" friendly
+      friendly := (RegExMatch(CurrentSLD, sldsPattern) && SLDcacheFilesList=1) ? "Update files list selectively" : "Folders containing indexed files"
+      msgu := "L: Manage folders list to be indexed «Alt + U»`nR: " friendly " «Ctrl + U»"
    } Else If InStr(icoFile, "font-size") 
    {
-      msgu := "Change viewport font size: " OSDfontSize " «Ctrl + =»"
+      msgu := "L: Increase viewport font size: " OSDfontSize " «Ctrl + =»`nR: Decrease viewport font size «Ctrl + -»"
    } Else If InStr(icoFile, "select-align") 
    {
       msgu := "Align selection menu"
