@@ -17,6 +17,8 @@ Each finding is marked **(run)** when it was seen happening, or **(read)** when 
 
 **Status, 2026-12-28, later.** Finding 2 is fixed in `e0ce52b`, on Marius's rule and answers; the choices that go beyond them are listed under the finding. In `2b6434a`, also on Marius's decision, the menus return the keyboard to the toolbar.
 
+**Status, 2026-12-28, evening.** Findings 6 to 11 are fixed, one commit each: 6 in `962a946`, 7 in `c653361`, 8 in `28a9350`, 9 in `aaf102f`, 10 in `1c81d33`, 11 in `87b9251`. Each was run again at `ac17ad4` before any change, and all six were still there. Findings 12 to 23 are untouched. Nothing was run on Windows.
+
 ## Words used here
 
 | Word | Meaning |
@@ -36,12 +38,12 @@ Each finding is marked **(run)** when it was seen happening, or **(read)** when 
 | 3 | ✅ A right-click on the wet brush, with no panel open, leaves the application in painting mode | high | run |
 | 4 | ✅ A right-click on the crop button resizes the image while the transform panel is open, and the tooltip does not say so | high | run |
 | 5 | ✅ Enter on the colours swatch does one thing or another, depending on where the mouse pointer is | medium | run |
-| 6 | Space does nothing on the rotate button | medium | run |
-| 7 | Digit keys: 0 does nothing, 1 is the handle, the numeric keypad does nothing | medium | run |
-| 8 | With a customized toolbar, the colours swatch can be painted over another button in the thumbnails | medium | run |
-| 9 | Screen readers: button names are raw identifiers, and instant buttons cannot be activated | medium | run |
-| 10 | Tooltips do not come back on the same button, or do not come at all | medium | run |
-| 11 | In the flood fill panel, two buttons mix up the brush and the flood fill | medium | run |
+| 6 | ✅ Space does nothing on the rotate button | medium | run |
+| 7 | ✅ Digit keys: 0 does nothing, 1 is the handle, the numeric keypad does nothing | medium | run |
+| 8 | ✅ With a customized toolbar, the colours swatch can be painted over another button in the thumbnails | medium | run |
+| 9 | ✅ Screen readers: button names are raw identifiers, and instant buttons cannot be activated | medium | run |
+| 10 | ✅ Tooltips do not come back on the same button, or do not come at all | medium | run |
+| 11 | ✅ In the flood fill panel, two buttons mix up the brush and the flood fill | medium | run |
 | 12 | A right-click on the zoom buttons changes the font size and the size of the toolbar, unannounced | medium | run |
 | 13 | The mouse wheel over the toolbar changes a slider of the open panel | medium | run |
 | 14 | Pan: the double-click reset does not work; in other view modes the button is silent | medium | run |
@@ -229,18 +231,22 @@ In the same panel, a right-click on the selection button (111435) turns the sele
 
 **Status: fixed in `a5dcb2f`**: in keyboard mode, Enter always chooses the colour, wherever the pointer is. Shift+Enter still swaps the colours.
 
-### 6. Space on the rotate button (run)
+### 6. ✅ Space on the rotate button (run)
 
 `KeyboardResponder()` accepts Space and Enter alike, but the loop of `tlbrChangeStuffRotation()` (110668) checks only the Enter key. Enter turned the image by 5° for every 120 ms held; Space did nothing. For this test, the check of the held key was changed in the test copy, because simulated keys do not count as physically held.
 
-### 7. Digit keys (run)
+**Status: fixed in `962a946`.** Space held for 500 ms now turns the image as far as Enter does.
+
+### 7. ✅ Digit keys (run)
 
 - **0** is meant to go to button 10, but the digit 0 arrives as `00.1` (`constructKbdKey()`, 563), so a button that does not exist is asked for.
 - **1** is the handle and **2** the first real button; Home goes to 2.
 - The numeric keypad digits do nothing.
 - The help shown by H does not mention the digits.
 
-### 8. The colours swatch over another button (run)
+**Status: fixed in `c653361`**, on Marius's answer: 1 to 9 and 0 reach the first ten buttons after the handle, so 1 goes where Home goes. The numeric keypad works too, and the help mentions the digits. A digit without a button does nothing.
+
+### 8. ✅ The colours swatch over another button (run)
 
 When the view changes and the new toolbar has as many buttons as the old one, the buttons are kept and only their icons and actions change (112286). `tlbrIconzList` then still holds the entries of the buttons that are gone, by name, and they lead to the control now used by another button.
 
@@ -250,7 +256,9 @@ The default toolbar is safe, because the swatch is the last button in both views
 
 **Fix:** remove the old entries when the buttons are reused. Small.
 
-### 9. Screen readers and other assistive programs (run)
+**Status: fixed in `28a9350`**, as proposed. After four changes between two customized toolbars of equal length, no name led to another button.
+
+### 9. ✅ Screen readers and other assistive programs (run)
 
 - The name of a button is its identifier, such as `BTNnavNextImgu`, until the mouse has been over it. Only `WM_MOUSEMOVE()` sets the name (~113926). Moving along the toolbar with the keyboard never does.
 - The name is written once per hover, so it keeps old values, for example of the undo level.
@@ -258,7 +266,14 @@ The default toolbar is safe, because the swatch is the last button in both views
 
 **Fix:** set the names when the toolbar is built and when the state changes, from `tlbrDecideTooltips()`. Medium.
 
-### 10. Tooltips (run)
+**Status: fixed in `aaf102f`**, in a simpler way than proposed, on Marius's answer:
+
+- The name is the fixed, readable one from the table of the icons, such as "Next image in the list". It holds no shortcuts and no current values, so it cannot be outdated. The code that wrote names on hover is gone.
+- The mouse press of an instant button is no longer passed on to the button. A click that still reaches it therefore comes from an assistive program, and it runs. The position of the mouse pointer no longer matters, except on the first two pixels of the toolbar, where accidental clicks are still refused.
+- `BM_CLICK` was tested on six buttons, with the pointer in four places, posted and sent by another process: 24 of 24 ran, once each. Before the fix, 4 of 24 did, all on ordinary buttons.
+- On the rotate button, such a click turns the image by 5°, as the tooltip says. The same now happens after a very short press of Enter or Space, and after a mouse click made while the image is loading. An ordinary mouse click without dragging still turns nothing.
+
+### 10. ✅ Tooltips (run)
 
 All in `WM_MOUSEMOVE()` (113866) and `DelayedToolbarTooltips()` (113850):
 
@@ -268,10 +283,16 @@ All in `WM_MOUSEMOVE()` (113866) and `DelayedToolbarTooltips()` (113850):
 
 **Fix:** make the text when it is shown, forget the last button when the pointer leaves, and use a timer that restarts instead of a skip. Small to medium.
 
-### 11. The flood fill panel (run)
+**Status: fixed in `1c81d33`**, as proposed. On Marius's answer, a click hides the tooltip, and it returns only after the pointer has left the button.
+
+### 11. ✅ The flood fill panel (run)
 
 - **Opacity:** a left-click opens the slider of the flood fill opacity, a right-click the slider of the *brush* opacity (111488).
 - **Fill mode icon:** when the panel opens, the icon is drawn from the brush option, not from the flood fill one (112232). With the brush on OUTSIDE and the flood fill on ANYWHERE, the icon said outside and the tooltip said anywhere. The first change of the mode corrects it.
+
+**Status: fixed in `87b9251`.** On Marius's answer, a right-click on opacity opens the flood fill opacity, the same slider as a left-click. The icon matched the mode in all five combinations tested.
+
+**Seen on the way, not fixed:** the list of modes inside the panel does not update this icon, in the flood fill panel and in the brush panel. Changed there from "ignore selection" to "outside", the icon kept saying anywhere. It was so before these fixes too.
 
 ### 12. Right-click on zoom in and zoom out (run)
 
@@ -354,7 +375,7 @@ The reverse, a right-click announced that does nothing: "Define cloner source" o
 ### Small things in the code (read)
 
 - `decideIconBTNmainTooler()` (111147) is never called.
-- `WM_MOUSEMOVE()` (113927) writes the tooltip into field 11 of the button's entry, where the menu mode is kept. No reader of that field was found after this point, so no effect was seen.
+- ✅ `WM_MOUSEMOVE()` (113927) writes the tooltip into field 11 of the button's entry, where the menu mode is kept. No reader of that field was found after this point, so no effect was seen. Removed with finding 9.
 
 ## Checked, and in order
 
@@ -378,9 +399,9 @@ Wine is not proof of these:
 1. Finding 1, after its fix, with your mouse and your double-click time: quick clicks on undo, redo, zoom and next image, also on a large image, and a held undo. The length of the repaint in 1c depends on the image and the computer.
 2. Finding 2, after its fix: Shift+Tab, then Enter on undo several times; a menu button, then Escape, and again with an item picked; an item that shows a message box, then a click on the image; "open", then cancel the dialog; delete with real files. After a change of the font size or of the view, whether the focus mark is visible on the button.
 3. An arrow key held down on the toolbar. In Wine, with a key repeat of 33 ms, it moved two buttons at a time.
-4. Finding 9, with Narrator.
+4. Finding 9, after its fix, with Narrator: the names it reads, and its "activate" command on zoom in, undo and an ordinary button.
 5. Finding 16, in the Task Manager.
-6. Finding 10, with a real mouse: the test moved the pointer in single jumps.
+6. Finding 10, after its fix, with a real mouse: the test moved the pointer in single jumps. Rest on a button, leave and come back; slide quickly over several buttons; click and stay on the button.
 7. Finding 13: whether the wheel reaches the toolbar also depends on the Windows setting "Scroll inactive windows when I hover over them".
 
 ## Questions
