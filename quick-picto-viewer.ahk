@@ -111405,10 +111405,8 @@ processToolbarFunctions(btnID, actu, simulacrum:=0) {
          func2Call := ["importAlphaMaskFromClipboard"]
       } Else If (btnID="BTNcrop")
       {
-         If (isImgEditingNow()=1 && editingSelectionNow!=1)
-            func2Call := ["PanelImgAutoCrop"]
-         Else If (isImgEditingNow()=1 && editingSelectionNow=1)
-            func2Call := ["ResizeIMGviewportSelection"]
+         If (isImgEditingNow()=1 && !AnyWindowOpen)
+            func2Call := (editingSelectionNow=1) ? ["ResizeIMGviewportSelection"] : ["PanelImgAutoCrop"]
       } Else If (btnID="BTNsave")
       {
          If (maxFilesIndex>0 && CurrentSLD && !AnyWindowOpen)
@@ -111462,7 +111460,7 @@ processToolbarFunctions(btnID, actu, simulacrum:=0) {
       {
          If (thumbsDisplaying=1 && maxFilesIndex>0 && CurrentSLD && !AnyWindowOpen) 
             func2Call := ["invokeFilesSelectionMenu", "tlbr"]
-         Else If (isImgEditingNow()=1)
+         Else If (isImgEditingNow()=1 && AnyWindowOpen!=31 && AnyWindowOpen!=24)
             func2Call := ["MenuToggleEditImgSelection"]
       } Else If (btnID="BTNselectFileu")
       {
@@ -113541,7 +113539,9 @@ tlbrDecideTooltips(hwnd) {
       If (isImgEditingNow()=1 && editingSelectionNow=1 && (AnyWindowOpen=31 || AnyWindowOpen=24))
          msgu := "Cycle through shapes to clip the image object «Shift + C»"
       Else If (isImgEditingNow()=1 && editingSelectionNow=1)
-         msgu := "L: Crop image to selection area «Shift + Enter»`nR: Resize image to selection area «Alt + R»"
+         msgu := AnyWindowOpen ? "Crop image to selection area «Shift + Enter»" : "L: Crop image to selection area «Shift + Enter»`nR: Resize image to selection area «Alt + R»"
+      Else If (isImgEditingNow()=1 && AnyWindowOpen)
+         msgu := "Adjust image canvas size «Alt + A»"
       Else
          msgu := (thumbsDisplaying=1 && maxFilesIndex>0 && CurrentSLD && !AnyWindowOpen) ? "Resize / crop / rotate image" f " «Ctrl + R»" : "L: Adjust image canvas size «Alt + A»`nR: Auto-crop image «Alt + Y»"
    } Else If InStr(icoFile, "save-disk")
