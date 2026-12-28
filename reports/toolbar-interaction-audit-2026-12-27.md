@@ -15,7 +15,7 @@ Each finding is marked **(run)** when it was seen happening, or **(read)** when 
 
 **Status, 2026-12-28.** Findings 1, 3, 4 and 5 are fixed, on Marius's answers; ✅ marks them. Each was run again at `94fb197` before any change. Finding 1 is in `f36e52e`, finding 3 in `91e00a5`, finding 4 in `6967834`, finding 5 in `a5dcb2f`. The other findings are untouched. The figures under «Status» come from the same tests, on the fixed text; nothing was run on Windows.
 
-**Status, 2026-12-28, later.** Finding 2 is fixed in `e0ce52b`, on Marius's rule and answers; the choices that go beyond them are listed under the finding.
+**Status, 2026-12-28, later.** Finding 2 is fixed in `e0ce52b`, on Marius's rule and answers; the choices that go beyond them are listed under the finding. In `2b6434a`, also on Marius's decision, the menus return the keyboard to the toolbar.
 
 ## Words used here
 
@@ -139,13 +139,13 @@ Closing a slider pop-up with Escape does the same (110808).
 
 **Fix:** in keyboard mode, leave the toolbar active, and after a rebuild put the focus back on the same button. Also clear `isToolbarKBDnav` whenever another window becomes active. Small to medium.
 
-**Status: fixed in `e0ce52b`**, on Marius's rule: the buttons that open menus or panels lose the keyboard; the repeatable ones and the toggles keep it.
+**Status: fixed in `e0ce52b`**, on Marius's rule: the buttons that open menus or panels lose the keyboard; the repeatable ones and the toggles keep it. **Changed in `2b6434a`**, also on Marius's decision: the menus return the keyboard to their button; see «The menus» below.
 
 Every distinct action was run with Enter or Shift+Enter at `acab530`, in thirteen states of the toolbar, then again on the fix:
 
 | What the action does | Before | After |
 |---|---|---|
-| opens a menu, closed with Escape | 15 of 16 kept the keyboard | all give it up |
+| opens a menu, closed with Escape | 15 of 16 kept the keyboard | all gave it up in `e0ce52b`; all keep it since `2b6434a` |
 | opens a panel | all gave it up, but the next click on the image was ignored | all give it up, and the click counts |
 | opens nothing | about half lost it | all keep it, except those named below |
 | undo, zoom, flip: Enter three times | the first one acted | all three act |
@@ -155,7 +155,7 @@ What decided it was whether the toolbar was refreshed after the action, not the 
 The same button can open a panel in one state and be a toggle in another, for example "adjust colours", so the rule follows what the action did, not a list of buttons:
 
 - `createGUItoolbar()` leaves the keyboard on the toolbar in keyboard mode, and `restoreTlbrKbdFocus()` puts it back on the same button after a rebuild. The button is looked up by its identifier: some changes of the toolbar reuse the same buttons for other actions.
-- The menus and the panels end keyboard mode. A click inside a panel does too, so the next click on the image counts.
+- The panels end keyboard mode. A click inside a panel does too, so the next click on the image counts.
 
 Marius's answers:
 
@@ -176,6 +176,18 @@ What to expect:
 - A held Enter now repeats the action: next image ran 9 to 14 times in 2 seconds. This also holds for cut, paste and invert, and in the thumbnails list for rotate and flip, which rewrite the image file.
 - A click on the image while the toolbar has the keyboard still only leaves the toolbar. That is the guard from `ee0263b`; only the clicks ignored after the toolbar had lost the keyboard are fixed.
 - The tooltip shown by the arrow keys is not shown again after an action.
+
+The menus (`2b6434a`):
+
+- After Escape, or after an item that opens nothing, the keyboard is back on the button that opened the menu.
+- The items that open something else give it up: `OpenFavesEntry()`, `OpenRecentEntry()`, `OpenDirsFavedEntry()`, `tryOpenGivenFolder()`, `OpenDialogFiles()`, `openFoldersDialogWrapper()`, `openFileDialogWrapper()`.
+- So do the items that continue in the image: the slideshow, `MenuGoPlaySlidesNow()`; the vector drawing, `startDrawingShape()`; colour picking, `changeBrushColorPicker()`; the clone source, `BtnSetClonerBrushSource()`; alpha mask painting, `toggleAlphaPaintingMode()`. Without this, the slideshow needed two presses of Escape to stop, and the first click on the image was lost.
+- `OpenSLD()` does not give it up, because the refresh button calls it too, when a files list is open.
+- The folder tree and the quick search end keyboard mode when they open, because they are not ordinary panels. Hiding the toolbar ends it too, and so does the next refresh of the toolbar when another window is active, for example after a message box.
+- After an item was picked, the first click on the image only leaves the toolbar, as after any toggle.
+- A recent or favourite entry that no longer exists gives up the keyboard, although nothing opens.
+
+A message box was run for real this time; the file dialogs were stand-ins.
 
 Clicks with the mouse are unchanged. Not covered: in Wine, file dialogs, message boxes and the recycle bin were replaced by stand-ins.
 
@@ -364,7 +376,7 @@ The reverse, a right-click announced that does nothing: "Define cloner source" o
 Wine is not proof of these:
 
 1. Finding 1, after its fix, with your mouse and your double-click time: quick clicks on undo, redo, zoom and next image, also on a large image, and a held undo. The length of the repaint in 1c depends on the image and the computer.
-2. Finding 2, after its fix: Shift+Tab, then Enter on undo several times; a menu button, then Escape; "open", then cancel the dialog; delete with real files. After a change of the font size or of the view, whether the focus mark is visible on the button.
+2. Finding 2, after its fix: Shift+Tab, then Enter on undo several times; a menu button, then Escape, and again with an item picked; an item that shows a message box, then a click on the image; "open", then cancel the dialog; delete with real files. After a change of the font size or of the view, whether the focus mark is visible on the button.
 3. An arrow key held down on the toolbar. In Wine, with a key repeat of 33 ms, it moved two buttons at a time.
 4. Finding 9, with Narrator.
 5. Finding 16, in the Task Manager.
@@ -374,7 +386,7 @@ Wine is not proof of these:
 ## Questions
 
 1. ✅ *Answered: run it, one click only.* **A click during the repaint (1c):** run it as soon as the repaint ends, or keep refusing it? I recommend running it, for one click only. You had the queue of clicks removed from the sliders (8ac4701), so this is not to be added without your word.
-2. ✅ *Answered: "the buttons that open menus or panels, must lose focus, but the buttons that are repeatable, such as undo/redo, or toggles... they must keep focus".* **Keyboard focus (2):** after an action run with Enter, should the toolbar keep the keyboard, on the same button? I recommend yes; Escape and Tab already leave it.
+2. ✅ *Answered: "the buttons that open menus or panels, must lose focus, but the buttons that are repeatable, such as undo/redo, or toggles... they must keep focus". Later: the menus return it to the toolbar.* **Keyboard focus (2):** after an action run with Enter, should the toolbar keep the keyboard, on the same button? I recommend yes; Escape and Tab already leave it.
 3. ✅ *Answered: only with no panel open.* **Crop button, right-click (4):** in the transform panel, remove "resize image to selection", or only announce it? I recommend removing it. Should the other live panels follow?
 4. **Zoom buttons, right-click (12):** keep the font size and announce it, or give it another action, such as 100% and fit to window?
 5. **Mouse wheel over the toolbar (13):** ignore it, or treat it as over the viewport?
