@@ -110336,6 +110336,9 @@ tlbrAddNewIcon(obju, wi, he, IconSpacing, noSpacing, simpleRefresh) {
     If (simpleRefresh=1)
     {
        hwndul := tlbrIconzList[indexBtn, 1]
+       If (tlbrIconzList[tlbrIconzList[indexBtn, 10], 1]=hwndul)
+          tlbrIconzList.Delete(tlbrIconzList[indexBtn, 10])
+
        If (icoFile!=tlbrIconzList[indexBtn, 2])
           tlbrSetImageIcon(icoFile, hwndul, wi, he)
     } Else
