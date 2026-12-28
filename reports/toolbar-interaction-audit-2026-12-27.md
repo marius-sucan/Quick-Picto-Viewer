@@ -17,7 +17,9 @@ Each finding is marked **(run)** when it was seen happening, or **(read)** when 
 
 **Status, 2026-12-28, later.** Finding 2 is fixed in `e0ce52b`, on Marius's rule and answers; the choices that go beyond them are listed under the finding. In `2b6434a`, also on Marius's decision, the menus return the keyboard to the toolbar.
 
-**Status, 2026-12-28, evening.** Findings 6 to 11 are fixed, one commit each: 6 in `962a946`, 7 in `c653361`, 8 in `28a9350`, 9 in `aaf102f`, 10 in `1c81d33`, 11 in `87b9251`. Each was run again at `ac17ad4` before any change, and all six were still there. Findings 12 to 23 are untouched. Nothing was run on Windows.
+**Status, 2026-12-28, evening.** Findings 6 to 11 are fixed, one commit each: 6 in `962a946`, 7 in `c653361`, 8 in `28a9350`, 9 in `aaf102f`, 10 in `1c81d33`, 11 in `87b9251`. Each was run again at `ac17ad4` before any change, and all six were still there. Nothing was run on Windows.
+
+**Status, 2026-12-28, night.** Findings 12, 13, 14, 19, 20, 22 and 23 are fixed, one commit each: 12 in `8002c80`, 13 in `eabba63`, 14 in `977bffa`, 19 in `522c9ee`, 20 in `18ab1d0`, 22 in `22dc01d`, 23 in `af38757`. Each was run again at `55c6883` before any change, and all seven were still there; some rows of finding 22 turned out to be wrong, see its status. Findings 15 to 18 and 21 are untouched. Nothing was run on Windows.
 
 ## Words used here
 
@@ -44,18 +46,18 @@ Each finding is marked **(run)** when it was seen happening, or **(read)** when 
 | 9 | ✅ Screen readers: button names are raw identifiers, and instant buttons cannot be activated | medium | run |
 | 10 | ✅ Tooltips do not come back on the same button, or do not come at all | medium | run |
 | 11 | ✅ In the flood fill panel, two buttons mix up the brush and the flood fill | medium | run |
-| 12 | A right-click on the zoom buttons changes the font size and the size of the toolbar, unannounced | medium | run |
-| 13 | The mouse wheel over the toolbar changes a slider of the open panel | medium | run |
-| 14 | Pan: the double-click reset does not work; in other view modes the button is silent | medium | run |
+| 12 | ✅ A right-click on the zoom buttons changes the font size and the size of the toolbar, unannounced | medium | run |
+| 13 | ✅ The mouse wheel over the toolbar changes a slider of the open panel | medium | run |
+| 14 | ✅ Pan: the double-click reset does not work; in other view modes the button is silent | medium | run |
 | 15 | Dragging the attached toolbar is undone at once; the place of a detached one is not remembered | medium | run / read |
 | 16 | Rotate and the loupe use most of a processor core while held still | low | run |
 | 17 | With a slider pop-up open, a click on another button only closes the pop-up | low | run |
 | 18 | In keyboard mode, other keys vanish without a word | low | run |
-| 19 | Up and Down skip every second button on the welcome screen | low | run |
-| 20 | The favourites menu opens at the mouse pointer when called from the keyboard | low | run |
+| 19 | ✅ Up and Down skip every second button on the welcome screen | low | run |
+| 20 | ✅ The favourites menu opens at the mouse pointer when called from the keyboard | low | run |
 | 21 | Buttons that do nothing, silently | low | run |
-| 22 | Right-click actions missing from the tooltips | low | run |
-| 23 | Shift+Tab can go to the dimmed toolbar while a regular panel is open | low | run |
+| 22 | ✅ Right-click actions missing from the tooltips | low | run |
+| 23 | ✅ Shift+Tab can go to the dimmed toolbar while a regular panel is open | low | run |
 
 ## High weight
 
@@ -294,20 +296,26 @@ All in `WM_MOUSEMOVE()` (113866) and `DelayedToolbarTooltips()` (113850):
 
 **✅ Seen on the way, fixed in `10c16dd`, on Marius's word:** the list of modes inside the panel did not update this icon, in the flood fill panel and in the brush panel. The icon now follows every change made in the list, also one made while the toolbar is hidden.
 
-### 12. Right-click on zoom in and zoom out (run)
+### 12. ✅ Right-click on zoom in and zoom out (run)
 
 It changes the font size of the texts on the viewport (111514-111517). The buttons are sized from that font, so the whole toolbar changes size as well: two right-clicks made it 86 pixels wide instead of 74, and the buttons moved under the pointer. In the image view, the tooltip says only "Zoom in".
 
-### 13. The mouse wheel over the toolbar (run)
+**Status: fixed in `8002c80`**, on Marius's answer: the right-click opens the adapt modes menu, the same as on the image sizes button, and the tooltips say so. The menu opens next to the button; opened with Shift+Enter, it returns the keyboard to it. Over the thumbnails, the right-click does nothing.
+
+### 13. ✅ The mouse wheel over the toolbar (run)
 
 With the brush panel active and one of its sliders focused, three wheel steps over the toolbar changed the brush opacity from 200 to 194. Over the viewport, the same wheel steps go to the image. `dispatchMouseWheel()` (`lib/module-interface.ahk` 108) sends every wheel movement outside the main window to `adjustWheelNumbersEditFields()`, which moves the focused slider of the panel wherever the pointer is.
 
-### 14. The pan button (run)
+**Status: fixed in `eabba63`**, on Marius's answer: the wheel over the toolbar is ignored. This also holds when Windows sends the wheel to the focused slider instead of the control under the pointer. One exception: a pop-up slider still follows the wheel in that case, because its button is usually under the pointer.
+
+### 14. ✅ The pan button (run)
 
 - A double-click is meant to put the image back at the origin (111242). It did not, because of finding 1a: the second click never arrives.
 - When the image is adapted to the window, the button does nothing and gives no message.
 
-Since finding 1 was fixed, the double-click reset works: two clicks 195 ms apart put the image back at the origin. The second point is open.
+Since finding 1 was fixed, the double-click reset works: two clicks 195 ms apart put the image back at the origin.
+
+**Status: the second point is fixed in `977bffa`**, on Marius's answers. The button is silent whenever the whole image is visible: adapted to the window, or at a small fixed zoom. It now says "Nothing to pan: the entire image is visible", and what to do. In the touch screen mode, a quick-action button, "Pan outside viewport", turns on the panning outside the viewport. That option alone has no effect while the image is adapted to the window, so the button also sets a fixed zoom level, at the size on screen; it then applies to the next images too, as after any zoom in. In the vector mode only the message is shown, because the quick-action bar belongs to the vector tool there.
 
 ### 15. The handle (run / read)
 
@@ -335,13 +343,17 @@ With the slider of the brush angle open, a click on the size button closed the s
 
 `decideBlockKbdKeys()` (634) blocks every key while the toolbar is active, and only some are used. Ctrl+Z, Alt+F4, F10 and Shift+F10 did nothing. The Apps key leaves the toolbar instead of opening the right-click action of the button.
 
-### 19. Up and Down on the welcome screen (run)
+### 19. ✅ Up and Down on the welcome screen (run)
 
 With the two-column option on, Up and Down move by two buttons (114071). The welcome screen always has one column (112257), so there Down went from button 2 to 4 to 6. Left and Right reach the others.
 
-### 20. The favourites menu from the keyboard (run)
+**Status: fixed in `522c9ee`.** Down goes from button 2 to 3 to 4; with an image open, nothing changed in the three layouts.
+
+### 20. ✅ The favourites menu from the keyboard (run)
 
 Shift+Enter on the favourites button opens its menu at the mouse pointer (111480). The other menus of the toolbar open next to their button.
+
+**Status: fixed in `18ab1d0`.** The same call serves the mouse, so after a right-click the menu also opens next to the button, no longer at the pointer.
 
 ### 21. Buttons that do nothing, silently (run)
 
@@ -349,7 +361,7 @@ Shift+Enter on the favourites button opens its menu at the mouse pointer (111480
 - **Transform**, in the brush, flood fill, fill and alpha mask panels: the tooltip still says "L: Transform selected image area".
 - **Crop**, in the alpha mask panel: the same for "L: Crop image to selection area".
 
-### 22. Right-click actions missing from the tooltips (run)
+### 22. ✅ Right-click actions missing from the tooltips (run)
 
 | Button | Unannounced right-click |
 |---|---|
@@ -368,13 +380,27 @@ Shift+Enter on the favourites button opens its menu at the mouse pointer (111480
 
 The reverse, a right-click announced that does nothing: "Define cloner source" on the **cloner**, outside the brush panel, and "Configure viewport grid" on the **grid** button, in the transform panel.
 
-### 23. Shift+Tab while a regular panel is open (run)
+**Status: fixed in `22dc01d`.** Every right-click that does something else than the left-click is now announced, and the two false announcements are gone. On Marius's answers, the right-clicks on adjust colours, in the transform panels, and on exit vector mode were kept and announced. The font size button, in the thumbnails, was missing from the table: its right-click makes the font smaller; it is announced too.
+
+Five rows of the table were wrong. Running them showed that there is nothing to announce:
+
+- **undo, redo:** without a selection, the right-click does nothing.
+- **create selection:** both clicks do the same.
+- **filter list:** without an active filter, the right-click does nothing; with one, it was already announced.
+- **recent folders:** on the welcome screen, the right-click does nothing. It works when a customized toolbar shows this button elsewhere, and it is announced there.
+- **about:** the help map appears only in the touch screen mode or with a selection, so it is announced only then.
+
+### 23. ✅ Shift+Tab while a regular panel is open (run)
 
 `focusToolbarNavKeys()` (71306) does not check whether the toolbar is available. With the auto-crop panel open and the main window active, Shift+Tab moved to the dimmed toolbar, the arrows moved along it with their tooltips, and Enter did nothing. This is rare: a click in the viewport goes back to the panel, so the main window must be activated by its title bar.
+
+**Status: fixed in `af38757`**, on Marius's answer: Shift+Tab gives the keyboard to the open panel, without a sound. With no panel, or a live one, it still goes to the toolbar.
 
 ### Small things in the code (read)
 
 - `decideIconBTNmainTooler()` (111147) is never called.
+- With a selection and recorded selection levels, the tooltips of undo and redo have a stray bracket: "R: Undo selection area: 2 / 3 ] [Ctrl + Shift + Z]". Not fixed.
+- With an active filter, the tooltip of the filter button lacks a space: "L:Filter files list". Not fixed.
 - ✅ `WM_MOUSEMOVE()` (113927) writes the tooltip into field 11 of the button's entry, where the menu mode is kept. No reader of that field was found after this point, so no effect was seen. Removed with finding 9.
 
 ## Checked, and in order
@@ -402,15 +428,16 @@ Wine is not proof of these:
 4. Finding 9, after its fix, with Narrator: the names it reads, and its "activate" command on zoom in, undo and an ordinary button.
 5. Finding 16, in the Task Manager.
 6. Finding 10, after its fix, with a real mouse: the test moved the pointer in single jumps. Rest on a button, leave and come back; slide quickly over several buttons; click and stay on the button.
-7. Finding 13: whether the wheel reaches the toolbar also depends on the Windows setting "Scroll inactive windows when I hover over them".
+7. Finding 13, after its fix: with a slider of the brush panel focused, turn the wheel over the toolbar, with the Windows setting "Scroll inactive windows when I hover over them" on and off; the slider must not move. The collapsed brush toolbar must still follow the wheel: in Wine it did not react to the test, before the fix or after it.
+8. Finding 14, after its fix, in the touch screen mode: press pan on an image adapted to the window, tap "Pan outside viewport", then pan. The test called the function of that button, it did not tap it.
 
 ## Questions
 
 1. ✅ *Answered: run it, one click only.* **A click during the repaint (1c):** run it as soon as the repaint ends, or keep refusing it? I recommend running it, for one click only. You had the queue of clicks removed from the sliders (8ac4701), so this is not to be added without your word.
 2. ✅ *Answered: "the buttons that open menus or panels, must lose focus, but the buttons that are repeatable, such as undo/redo, or toggles... they must keep focus". Later: the menus return it to the toolbar.* **Keyboard focus (2):** after an action run with Enter, should the toolbar keep the keyboard, on the same button? I recommend yes; Escape and Tab already leave it.
 3. ✅ *Answered: only with no panel open.* **Crop button, right-click (4):** in the transform panel, remove "resize image to selection", or only announce it? I recommend removing it. Should the other live panels follow?
-4. **Zoom buttons, right-click (12):** keep the font size and announce it, or give it another action, such as 100% and fit to window?
-5. **Mouse wheel over the toolbar (13):** ignore it, or treat it as over the viewport?
+4. ✅ *Answered: the adapt modes menu.* **Zoom buttons, right-click (12):** keep the font size and announce it, or give it another action, such as 100% and fit to window?
+5. ✅ *Answered: ignore it.* **Mouse wheel over the toolbar (13):** ignore it, or treat it as over the viewport?
 6. **Attached toolbar (15):** should dragging it detach it, or should the handle refuse and say why? And should the place of a detached toolbar be saved?
 
 The other findings need no decision; 6, 7, 8, 10, 11, 16, 17, 19, 20 and 23 are small.
