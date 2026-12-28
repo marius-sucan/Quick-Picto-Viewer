@@ -822,7 +822,8 @@ g) Windows, AHK GUIs, Menus, Toolbar
    tlbrChangeStuffRotation().
 
    focusToolbarNavKeys() gives the keyboard to the toolbar and sets
-   "isToolbarKBDnav" to 1. After an action run with Enter, the
+   "isToolbarKBDnav" to 1. If a regular panel is open, the panel gets
+   the keyboard instead. After an action run with Enter, the
    toolbar keeps the keyboard, on the same button, if the action
    opened nothing: createGUItoolbar() restores it through
    restoreTlbrKbdFocus(), also when the buttons were built anew. 

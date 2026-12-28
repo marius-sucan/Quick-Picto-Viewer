@@ -71335,7 +71335,10 @@ MenuSelAreaMoveLeft() {
 }
 
 focusToolbarNavKeys() {
-   If (ShowAdvToolbar=1 && hQPVtoolbar)
+   If (AnyWindowOpen && imgEditPanelOpened!=1)
+   {
+      WinActivate, ahk_id %hSetWinGui%
+   } Else If (ShowAdvToolbar=1 && hQPVtoolbar)
    {
       WinActivate, ahk_id %hQPVtoolbar%
       isToolbarKBDnav := 1
