@@ -13,6 +13,8 @@
 
 Each finding is marked **(run)** when it was seen happening, or **(read)** when it comes from the code only. Line numbers are those of `quick-picto-viewer.ahk` unless a file is named.
 
+**Status, 2026-12-28.** Findings 1, 3, 4 and 5 are fixed, on Marius's answers; ✅ marks them. Each was run again at `94fb197` before any change. Finding 1 is in `f36e52e`, finding 3 in `91e00a5`, finding 4 in `6967834`, finding 5 in `a5dcb2f`. The other findings are untouched. The figures under «Status» come from the same tests, on the fixed text; nothing was run on Windows.
+
 ## Words used here
 
 | Word | Meaning |
@@ -27,11 +29,11 @@ Each finding is marked **(run)** when it was seen happening, or **(read)** when 
 
 | No. | Finding | Weight | Seen |
 |---|---|---|---|
-| 1 | Quick clicks are lost, on the same icon and between different icons; a quick click on redo after undo can even run undo again | high | run |
+| 1 | ✅ Quick clicks are lost, on the same icon and between different icons; a quick click on redo after undo can even run undo again | high | run |
 | 2 | After most actions run with Enter, the toolbar loses the keyboard; a second Enter then opens the thumbnails list, and the next click in the viewport is ignored | high | run |
-| 3 | A right-click on the wet brush, with no panel open, leaves the application in painting mode | high | run |
-| 4 | A right-click on the crop button resizes the image while the transform panel is open, and the tooltip does not say so | high | run |
-| 5 | Enter on the colours swatch does one thing or another, depending on where the mouse pointer is | medium | run |
+| 3 | ✅ A right-click on the wet brush, with no panel open, leaves the application in painting mode | high | run |
+| 4 | ✅ A right-click on the crop button resizes the image while the transform panel is open, and the tooltip does not say so | high | run |
+| 5 | ✅ Enter on the colours swatch does one thing or another, depending on where the mouse pointer is | medium | run |
 | 6 | Space does nothing on the rotate button | medium | run |
 | 7 | Digit keys: 0 does nothing, 1 is the handle, the numeric keypad does nothing | medium | run |
 | 8 | With a customized toolbar, the colours swatch can be painted over another button in the thumbnails | medium | run |
@@ -53,7 +55,7 @@ Each finding is marked **(run)** when it was seen happening, or **(read)** when 
 
 ## High weight
 
-### 1. Quick clicks are lost, or run the wrong action (run)
+### 1. ✅ Quick clicks are lost, or run the wrong action (run)
 
 There are three separate causes. The times below are from one press to the next.
 
@@ -101,6 +103,24 @@ About 0.4 s after an undo or a zoom, the image is repainted (`dummyTimerDelayied
 - 1b: end the loops of undo, redo and zoom when the button is let go. Small. 1a needs it too, otherwise the second click arrives during the wait.
 - 1c: a choice for you, question 1.
 
+**Status: fixed in `f36e52e`**, on Marius's answer to question 1: a click made during the repaint runs once the repaint ends.
+
+- 1a: `OnLButtonDblClk()` passes a double-click on an instant button to `WM_LBUTTONdown()`.
+- 1b: `isTlbrBtnHeld()` ends the repeats of undo, redo and zoom as soon as the button is let go, or pressed on another toolbar button. A held button repeats at the same rate as before, also when the pointer slides off the toolbar. The pause of 50 ms after an action, during which clicks are refused, no longer applies to instant buttons.
+- 1c: `runLateTlbrClick()` keeps one click, never a queue: a newer click replaces it, and it is dropped after one second, or when the toolbar has been rebuilt without that button. Two buttons still refuse such a click: the colours swatch, because its action depends on where the pointer is by then, and delete, because the file on screen may not be the one that would be deleted. Enter pressed during the repaint is refused as before.
+
+Clicks that acted, out of the clicks made:
+
+| Test | Before | After |
+|---|---|---|
+| undo and redo, 120 to 400 ms apart | 14 of 24 | 23 of 24 |
+| undo and redo, 320 to 700 ms apart | 45 of 64 | 64 of 64 |
+| zoom in, zoom out, information, flip, alternating | 30 of 48 | 41 of 48 |
+| next and previous image, zoom, flip, alternating | 24 of 40 | 32 of 40 |
+| three clicks on the same icon | 46 of 72 | 67 of 72 |
+
+Most of the clicks still lost were 120 or 180 ms apart: with one waiting click only, a second click made during the same repaint replaces the first.
+
 ### 2. The toolbar loses the keyboard after most actions (run)
 
 In keyboard mode, Enter was pressed on eight buttons, one at a time. After next image, zoom in, flip, image sizes and copy, the main window had the keyboard, not the toolbar. Only rotate (by 45°) and the information button kept it. The adjust colours button opens a panel, which rightly takes it.
@@ -117,7 +137,7 @@ Closing a slider pop-up with Escape does the same (110808).
 
 **Fix:** in keyboard mode, leave the toolbar active, and after a rebuild put the focus back on the same button. Also clear `isToolbarKBDnav` whenever another window becomes active. Small to medium.
 
-### 3. A right-click on the wet brush leaves the application in painting mode (run)
+### 3. ✅ A right-click on the wet brush leaves the application in painting mode (run)
 
 `changeBrushWetness()` (84544) sets `liveDrawingBrushTool := 1` without checking that a brush panel is open. The toolbar calls it from everywhere (111367). With a selection on the image and no panel open:
 
@@ -131,7 +151,9 @@ It lasts until a panel is opened. The tooltip, "Soft wet brush", does not mentio
 
 **Fix:** set the flag only when panel 64 is open. One line. The same assignment in the other brush functions called by the toolbar deserves the same check.
 
-### 4. A right-click on crop resizes the image under the transform panel (run)
+**Status: fixed in `91e00a5`**, on Marius's answer: the right-click works only while the brush panel (64) is open, and does nothing otherwise. The fault was wider than described above: with the fill, insert text, alpha mask or simple colours panel open, the same right-click turned on alpha mask painting. In the brush panel, the tooltip now announces it («R: Decrease wetness», or «deform intensity» for bulge and pinch), when the brush has that option. No other button of the toolbar reaches such an assignment without the brush panel, alpha mask painting or the flood fill panel.
+
+### 4. ✅ A right-click on crop resizes the image under the transform panel (run)
 
 With the transform panel open (31), the tooltip of the crop button says only "Cycle through shapes to clip the image object". A right-click resized the image itself, from 2400 x 1800 to 632 x 631, with the panel still open. An undo level was recorded.
 
@@ -141,13 +163,17 @@ In the same panel, a right-click on the selection button (111435) turns the sele
 
 **Fix:** no right action in panels 24 and 31, or announce it. See question 3.
 
+**Status: fixed in `6967834`**, on Marius's answers: the right-click on crop works only with no panel open, and its tooltip mentions it only then. This covers both of its actions, the resize and, without a selection, auto-crop. It also resized the image under the alpha mask panel (70) and was offered in the simple colours panel (89). In panels 24 and 31, a right-click on the selection button does nothing; elsewhere it is unchanged.
+
 ## Medium weight
 
-### 5. The colours swatch, from the keyboard (run)
+### 5. ✅ The colours swatch, from the keyboard (run)
 
 `tlbrActColorsSwatch()` (110554) decides between "choose colour" and "swap colours" from the position of the mouse pointer. From the keyboard, with the pointer over the image, Enter swapped the two colours. With the pointer over the left part of the swatch, Enter opened the colour dialogue. The tooltip announces Enter as "Choose colour".
 
 **Fix:** pass on that the call came from the keyboard, and ignore the pointer then. Small.
+
+**Status: fixed in `a5dcb2f`**: in keyboard mode, Enter always chooses the colour, wherever the pointer is. Shift+Enter still swaps the colours.
 
 ### 6. Space on the rotate button (run)
 
@@ -206,6 +232,8 @@ With the brush panel active and one of its sliders focused, three wheel steps ov
 - A double-click is meant to put the image back at the origin (111242). It did not, because of finding 1a: the second click never arrives.
 - When the image is adapted to the window, the button does nothing and gives no message.
 
+Since finding 1 was fixed, the double-click reset works: two clicks 195 ms apart put the image back at the origin. The second point is open.
+
 ### 15. The handle (run / read)
 
 - **Attached toolbar (run):** it follows the mouse, stays where it is dropped for about half a second, then jumps back. The tooltip says "Reposition toolbar", and nothing tells that it must be detached first.
@@ -251,7 +279,7 @@ Shift+Enter on the favourites button opens its menu at the mouse pointer (111480
 | Button | Unannounced right-click |
 |---|---|
 | zoom in, zoom out | font size (finding 12) |
-| wet brush | less wetness (finding 3) |
+| ✅ wet brush | less wetness (finding 3); announced in the brush panel, the only place where it works |
 | undo, redo, when nothing can be undone | undo or redo of the selection |
 | create selection, with none on the image | shows the selection |
 | flip, with a selection | flips the view of the whole image |
@@ -293,7 +321,7 @@ The reverse, a right-click announced that does nothing: "Define cloner source" o
 
 Wine is not proof of these:
 
-1. Finding 1, with your mouse and your double-click time. The length of the repaint in 1c depends on the image and the computer.
+1. Finding 1, after its fix, with your mouse and your double-click time: quick clicks on undo, redo, zoom and next image, also on a large image, and a held undo. The length of the repaint in 1c depends on the image and the computer.
 2. An arrow key held down on the toolbar. In Wine, with a key repeat of 33 ms, it moved two buttons at a time.
 3. Finding 9, with Narrator.
 4. Finding 16, in the Task Manager.
@@ -302,13 +330,13 @@ Wine is not proof of these:
 
 ## Questions
 
-1. **A click during the repaint (1c):** run it as soon as the repaint ends, or keep refusing it? I recommend running it, for one click only. You had the queue of clicks removed from the sliders (8ac4701), so this is not to be added without your word.
+1. ✅ *Answered: run it, one click only.* **A click during the repaint (1c):** run it as soon as the repaint ends, or keep refusing it? I recommend running it, for one click only. You had the queue of clicks removed from the sliders (8ac4701), so this is not to be added without your word.
 2. **Keyboard focus (2):** after an action run with Enter, should the toolbar keep the keyboard, on the same button? I recommend yes; Escape and Tab already leave it.
-3. **Crop button, right-click (4):** in the transform panel, remove "resize image to selection", or only announce it? I recommend removing it. Should the other live panels follow?
+3. ✅ *Answered: only with no panel open.* **Crop button, right-click (4):** in the transform panel, remove "resize image to selection", or only announce it? I recommend removing it. Should the other live panels follow?
 4. **Zoom buttons, right-click (12):** keep the font size and announce it, or give it another action, such as 100% and fit to window?
 5. **Mouse wheel over the toolbar (13):** ignore it, or treat it as over the viewport?
 6. **Attached toolbar (15):** should dragging it detach it, or should the handle refuse and say why? And should the place of a detached toolbar be saved?
 
-The other findings need no decision; 1a, 1b, 3, 5, 6, 7, 8, 10, 11, 16, 17, 19, 20 and 23 are small.
+The other findings need no decision; 6, 7, 8, 10, 11, 16, 17, 19, 20 and 23 are small.
 
 The test kit is in `.claude/scratch/toolbar-interaction-2026-12-27/` (`run.sh <name> <batch> "<settings>"`; not part of the repository).
