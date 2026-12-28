@@ -29855,6 +29855,27 @@ quickBarRecordUndos() {
       TogglePreventUndos()
 }
 
+quickBarFreePanning() {
+; Pan outside viewport button: turns the option on, never off; it needs a fixed zoom level
+   If (isImgEditingNow()!=1)
+      Return
+
+   If (IMGresizingMode!=4)
+   {
+      IMGresizingMode := 4
+      customZoomAdaptMode := 0
+      INIaction(1, "IMGresizingMode", "General")
+      INIaction(1, "zoomLevel", "General")
+      uiPanelOpenCloseEvent()
+      dummyDisplayZoomImgInfo()
+   }
+
+   If (allowFreeIMGpanning!=1)
+      toggleFreeIMGpanning()
+   PrintPosX := "X"
+   dummyTimerDelayiedImageDisplay(90)
+}
+
 quickBarShowSelection() {
    If (editingSelectionNow!=1)
       ToggleEditImgSelection("show-edit")
@@ -111373,6 +111394,13 @@ tlbrPanIMG() {
       simplePanIMGonClick(0, 1, 1, oX, oY)
       lastInvoked := A_TickCount
       decideWinReactivation()
+   } Else If (isImgEditingNow()=1)
+   {
+      friendly := (allowFreeIMGpanning=1) ? "." : ", or allow outside viewport image panning."
+      showTOOLtip("Nothing to pan: the entire image is visible.`nZoom in" friendly)
+      SetTimer, RemoveTooltip, % -msgDisplayTime
+      If (drawingShapeNow!=1)
+         quickBarLater("Pan outside viewport,,quickBarFreePanning")
    }
    Return "m"
 }
