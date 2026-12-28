@@ -811,6 +811,17 @@ g) Windows, AHK GUIs, Menus, Toolbar
    has to be called. The decision is made primarily in
    processToolbarFunctions().
 
+   Some buttons act when the mouse button goes down, and repeat while
+   it is held, e.g., undo or zoom in: the field 4 in "tlbrIconzList"
+   equals 1. WM_LBUTTONdown() starts them, and OnLButtonDblClk() for
+   the second of two quick clicks. isTlbrBtnHeld() ends the repeats
+   when the button is let go or another one is pressed.
+
+   A click made while the image is loading is kept by
+   runLateTlbrClick(), which runs it afterwards, if the wait is under
+   one second. Only the last click is kept, and none for the colours
+   swatch and the delete button.
+
    The buttons can have left and right click actions associated.
    Some of them invoke CreateSoloSliderWidgetWin(), eg.,
    tlbrFloodFillSlidersInvoker(). These are pop-up sliders. Others

@@ -110402,10 +110402,32 @@ tlbrInvokeFunction(a, b, c) {
    Static lastInvoked := 1
 
    mouseTurnOFFtooltip()
-   If (AnyWindowOpen && imgEditPanelOpened!=1 || runningLongOperation=1 || imageLoading=1 || slideShowRunning=1 || openingPanelNow=1)
+   If (AnyWindowOpen && imgEditPanelOpened!=1 || runningLongOperation=1 || slideShowRunning=1 || openingPanelNow=1)
    || (A_TickCount - lastOtherWinClose<250) || (A_TickCount - lastZeitOpenWin<250) || (A_TickCount - lastInvoked<50)
       Return
 
+   hwnd := (c="kbd" || b="n") ? a : Format("0x{1:x}", a)
+   btnID := tlbrIconzList[hwnd, 10]
+   btnType := tlbrIconzList[hwnd, 4]
+   If (b="Normal" && c=0 && btnType=1)
+      Return
+
+   If (c!="kbd" && c!="late")
+   {
+      GetMouseCoord2wind(hQPVtoolbar, nX, nY)
+      If (nX<2 || nY<2) ; prevent accidental clicks
+         Return
+   }
+
+   If (imageLoading=1)
+   {
+      ; the action of the swatch depends on the mouse position; the file to delete may not be visible yet
+      If (c!="kbd" && btnID!="BTNcolorsSwatch" && btnID!="BTNdeleteTool")
+         runLateTlbrClick(hwnd, b)
+      Return
+   }
+
+   SetTimer, runLateTlbrClick, Off
    If (soloSliderWinVisible=1)
    {
       destroySoloSliderWidget()
@@ -110413,19 +110435,7 @@ tlbrInvokeFunction(a, b, c) {
    }
 
    lastInvoked := A_TickCount
-   hwnd := (c="kbd" || b="n") ? a : Format("0x{1:x}", a)
-   btnID := tlbrIconzList[hwnd, 10]
    ; ToolTip, % a "|" b "|" c "|" btnID , , , 2
-   If (b="Normal" && c=0 && tlbrIconzList[hwnd, 4]=1)
-      Return
-
-   If (c!="kbd")
-   {
-      GetMouseCoord2wind(hQPVtoolbar, nX, nY)
-      If (nX<2 || nY<2) ; prevent accidental clicks
-         Return
-   }
-
    welcomeSlidesTimer("off")
    If (c!="kbd")
       deactivateTlbrKbdMode()
@@ -110456,10 +110466,48 @@ tlbrInvokeFunction(a, b, c) {
    Else If r
       simpleMsgBoxWrapper(appTitle ": ERROR", "An error occurred while calling " r "() function for " btnID ".")
 
-   lastInvoked := A_TickCount
+   If (btnType!=1)
+      lastInvoked := A_TickCount
    MouseGetPos, OutputVarX, OutputVarY, OutputVarWin, OutputVarControl, 2
    If ((InStr(b, "right") || OutputVarWin!=hQPVtoolbar) && c!="kbd")
       decideWinReactivation()
+}
+
+runLateTlbrClick(hwnd:=0, clickType:=0) {
+; keeps one click made while the image is loading; a newer click replaces it
+   Static btn, btnID, typu, startZeit
+   If hwnd
+   {
+      btn := hwnd
+      btnID := tlbrIconzList[hwnd, 10]
+      typu := clickType
+      startZeit := A_TickCount
+   } Else If (A_TickCount - startZeit>1000 || btnID!=tlbrIconzList[btn, 10] || !WinExist("ahk_id " btn))
+   {
+      Return
+   } Else If (imageLoading!=1)
+   {
+      tlbrInvokeFunction(btn, typu, "late")
+      Return
+   }
+
+   SetTimer, runLateTlbrClick, -15
+}
+
+isTlbrBtnHeld(delayu) {
+; waits, and returns 0 as soon as the mouse button is let go or pressed on another toolbar button
+   startZeit := A_TickCount
+   Loop
+   {
+      MouseGetPos, , , , hwnd, 2
+      If (determineLClickState()!=1 || hwnd!=lastTlbrClicked && tlbrIconzList[hwnd, 10])
+         Return 0
+
+      If (A_TickCount - startZeit>=delayu)
+         Return 1
+
+      Sleep, 5
+   }
 }
 
 Button_BM_SETSTATE(hwnd, mode) {
@@ -110473,6 +110521,9 @@ OnLButtonDblClk(wParam, lParam, msg, hwnd) {
     Critical, On
     If (AnyWindowOpen=64 && hwnd=hBrushTextureCtrl)
        Return 0
+
+    If (ShowAdvToolbar=1 && tlbrIconzList[Format("0x{1:x}", hwnd), 4]=1)
+       Return WM_LBUTTONdown(wParam, lParam, msg, hwnd)
 
     If (AnyWindowOpen=64 && panelWinCollapsed=1 && pressBrushWidget(hwnd))
        Return 0
@@ -111022,10 +111073,7 @@ tlbrZoomINout(dummy:=0) {
          Else If (dummy="zout")
             dir := -1
 
-         If InStr(dummy, "z")
-         {
-            Sleep, 25
-         } Else If isDotInRect(mX, mY, 5, 5, cX, cY, 1)
+         If (!InStr(dummy, "z") && isDotInRect(mX, mY, 5, 5, cX, cY, 1))
          {
             If !isInRange(thisIndex, lastIndex - 2, lastIndex + 2)
             || (A_TickCount - lastInvoked>100)
@@ -111038,7 +111086,11 @@ tlbrZoomINout(dummy:=0) {
          lastInvoked := A_TickCount
          cX := mX, cY := mY
          VPChangeZoom(dir, 0, 1, 1) 
-         Sleep, % (thumbsDisplaying=1 || InStr(dummy, "z")) ? 10 : -1
+         If !InStr(dummy, "z")
+            Sleep, % (thumbsDisplaying=1) ? 10 : -1
+         Else If !isTlbrBtnHeld(35)
+            Break
+
          thisIndex++
       }
       vpImgPanningNow := 0
@@ -111188,13 +111240,15 @@ tlbrUndoAction(redo:=0) {
    }
 
    whileLoopExec := 1
-   While, (determineLClickState()=1 || A_Index=1)
+   Loop
    {
       If redo
          ImgRedoAction()
       Else
          ImgUndoAction()
-      Sleep, % (A_Index<10) ? 200 : 90
+
+      If !isTlbrBtnHeld((A_Index<10) ? 200 : 90)
+         Break
    }
    whileLoopExec := 0
    Return "m"
