@@ -79882,14 +79882,17 @@ destroyGDIPcanvas() {
 
 createGDIPcanvas(W:=0, H:=0, forceIT:=0) {
    Critical, on
-   Static prevDimensions, hasInit
+   Static prevDimensions, hasInit, prevW := 0, prevH := 0
    WinGet, p, MinMax, ahk_id %PVhwnd%
    z := DllCall("IsIconic", "UPtr", PVhwnd) ; detect if window is minimized
-   If ((A_TickCount - lastMenuBarUpdated<500) && (forceIT=0) || z=1 || p=-1)
+   If (z=1 || p=-1)
       Return
 
    If (!W || !H)
       vpWinClientSize(W, H)
+
+   If ((A_TickCount - lastMenuBarUpdated<500) && forceIT=0 && W<=prevW && H<=prevH)
+      Return
 
    azp := (ShowAdvToolbar=1 && lockToolbar2Win=1) ? 1 "|" TLBRverticalAlign "|" TLBRtwoColumns : 0
    newDimensions := "w" W "-h" H "-mbar" showMainMenuBar azp
@@ -79920,6 +79923,8 @@ createGDIPcanvas(W:=0, H:=0, forceIT:=0) {
       Gdip_SetPixelOffsetMode(2NDglPG, 2)
 
       hasInit := 1
+      prevW := W
+      prevH := H
       prevDimensions := newDimensions
       addJournalEntry("Canvas info: " prevDimensions " - glPG:" glPG " - glHDC:" glHDC " - glOBM:" glOBM " - glHbmp:" glHbitmap " - 2NDglPG:" 2NDglPG " - 2NDglHDC:" 2NDglHDC " - 2NDglOBM:" 2NDglOBM " - 2NDglHbmp:" 2NDglHbitmap)
       If (!glPG || !glHDC || !glHbitmap || !glOBM || !2NDglPG || !2NDglHDC || !2NDglOBM || !2NDglHbitmap)
