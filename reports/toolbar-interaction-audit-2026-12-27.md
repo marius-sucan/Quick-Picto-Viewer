@@ -15,7 +15,7 @@ Each finding is marked **(run)** when it was seen happening, or **(read)** when 
 
 **Status, 2026-12-28.** Findings 1, 3, 4 and 5 are fixed, on Marius's answers; ✅ marks them. Each was run again at `94fb197` before any change. Finding 1 is in `f36e52e`, finding 3 in `91e00a5`, finding 4 in `6967834`, finding 5 in `a5dcb2f`. The other findings are untouched. The figures under «Status» come from the same tests, on the fixed text; nothing was run on Windows.
 
-**Status, 2026-12-28, later.** Finding 2 is fixed in `e0ce52b`, on Marius's rule and three answers; the choices that go beyond them are listed under the finding, as questions.
+**Status, 2026-12-28, later.** Finding 2 is fixed in `e0ce52b`, on Marius's rule and answers; the choices that go beyond them are listed under the finding.
 
 ## Words used here
 
@@ -162,11 +162,11 @@ Marius's answers:
 - Delete gives up the keyboard. In image view, without a selection, it asks nothing, even with "always prompt" on, so a second Enter would have deleted a second file.
 - A pop-up slider closed with Escape returns the keyboard to its button.
 - The thumbnails button keeps it: the focus moves to its counterpart, and a second Enter switches back.
+- The actions that open nothing and are no toggles keep the keyboard: copy, cut, paste, crop, invert, first and last image.
+- The slideshow gives it up, although it is a toggle: it used to need two presses of Escape to stop, the first one being taken by the hidden toolbar. So do colour picking and the clone source, where the next step is a click on the image.
 
 Choices made while fixing, not covered by the rule or the answers; each is a small change to reverse:
 
-- The actions that open nothing and are no toggles keep the keyboard: copy, cut, paste, crop, invert, first and last image.
-- The slideshow gives it up, although it is a toggle: it used to need two presses of Escape to stop, the first one being taken by the hidden toolbar. So do colour picking and the clone source, where the next step is a click on the image.
 - The file and colour dialogs count as panels.
 - Shift+Enter on delete, which removes the entry from the list, gives it up as well.
 - When the button is gone after the action (pen, freeform selection, alpha mask painting, apply, close, cancel), the open panel or the main window gets the keyboard.
