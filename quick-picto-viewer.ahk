@@ -28253,10 +28253,10 @@ pressBrushWidget(hwnd) {
     If (!isDraggable && whichVar!="BrushToolTexture")
        Return 0
 
+    showBtnPressed(brushWidgetCtrls[whichVar].btn)
     If isBrushWidgetBusy()
        Return 1
 
-    showBtnPressed(brushWidgetCtrls[whichVar].btn)
     If isDraggable
     {
        fn := GetKeyState("Ctrl", "P") ? Func("askBrushWidgetValue").Bind(whichVar) : Func("dragBrushWidgetValue").Bind(whichVar, hwnd)
@@ -108432,7 +108432,7 @@ WM_LBUTTONup(wP, lP, msg, hwnd) {
 }
 
 WM_LBUTTONdown(wP, lP, msg, hwnd) {
-    Global hBrushTextureCtrl
+    Global hBrushTextureCtrl, brushWidgetCtrls
     Static lastInvoked := 1
     thisWin := WinActive("A")
     If (!isVarEqualTo(thisWin, hSliderWidget, hQPVtoolbar, PVhwnd) && soloSliderWinVisible=1)
@@ -108440,6 +108440,15 @@ WM_LBUTTONdown(wP, lP, msg, hwnd) {
 
     If (soloSliderWinVisible=1)
        pressSoloSliderBtn(hwnd)
+
+    hGui := DllCall("user32\GetParent", "UPtr", hwnd, "UPtr")
+    If (hGui && hGui=hQPVtoolbar)
+       focusClickedBtn(hwnd, hGui)
+    Else If (hGui && hGui=hCollapseWidget && AnyWindowOpen=64)
+    {
+       hBtn := brushWidgetCtrls[brushWidgetCtrls[hwnd]].btn   ; the icon, for a click on its value
+       focusClickedBtn(hBtn ? hBtn : hwnd, hGui)
+    }
 
     If (ShowAdvToolbar=1)
     {
@@ -110578,16 +110587,33 @@ showBtnPressed(hwnd:=0) {
    {
       heldBtn := hwnd
       Button_BM_SETSTATE(hwnd, 1)
-      ; only the dialog manager takes the default button look off the old button
-      WinGet, styleu, Style, % "ahk_id " DllCall("user32\GetFocus", "UPtr")
-      If ((styleu & 0xF)=1)   ; BS_DEFPUSHBUTTON
-         DllCall("user32\SendMessage", "UPtr", DllCall("user32\GetParent", "UPtr", hwnd, "UPtr"), "UInt", 0x28, "UPtr", hwnd, "Ptr", 1)   ; WM_NEXTDLGCTL
-      Else
-         DllCall("user32\SetFocus", "UPtr", hwnd)
    }
 
    If heldBtn
       SetTimer, showBtnPressed, -15
+}
+
+focusClickedBtn(hwnd, hGui) {
+; a mouse click or SetFocus() may leave the look of the default button on another button
+   WinGet, btnsList, ControlListHwnd, ahk_id %hGui%
+   Loop, Parse, btnsList, `n
+   {
+      WinGet, styleu, Style, ahk_id %A_LoopField%
+      If ((styleu & 0xF)=1 && A_LoopField!=hwnd)   ; BS_TYPEMASK, BS_DEFPUSHBUTTON
+      {
+         hadLook := 1
+         Button_BM_SETSTYLE(A_LoopField, 0)   ; BS_PUSHBUTTON
+      }
+   }
+
+   WinGet, styleu, Style, ahk_id %hwnd%
+   If (hadLook=1 && (styleu & 0xF)=0)
+      Button_BM_SETSTYLE(hwnd, 1)   ; BS_DEFPUSHBUTTON
+   DllCall("user32\SetFocus", "UPtr", hwnd)
+}
+
+Button_BM_SETSTYLE(hwnd, styleu) {
+   DllCall("user32\SendMessage", "UPtr", hwnd, "UInt", 0x00F4, "UPtr", styleu, "Ptr", 1)    ; BM_SETSTYLE
 }
 
 Button_BM_SETSTATE(hwnd, mode) {
