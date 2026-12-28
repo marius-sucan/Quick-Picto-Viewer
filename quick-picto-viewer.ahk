@@ -108484,6 +108484,7 @@ WM_LBUTTONdown(wP, lP, msg, hwnd) {
           showBtnPressed(phwnd)
           tlbrInvokeFunction(phwnd, "n", "n")
           showBtnPressed()
+          Return 0   ; a click that still reaches the button comes from an assistive program
        }
     }
 
@@ -110341,9 +110342,11 @@ tlbrAddNewIcon(obju, wi, he, IconSpacing, noSpacing, simpleRefresh) {
 
        If (icoFile!=tlbrIconzList[indexBtn, 2])
           tlbrSetImageIcon(icoFile, hwndul, wi, he)
+       If (btnName!=tlbrIconzList[indexBtn, 3])
+          ControlSetText, , %btnName%, ahk_id %hwndul%
     } Else
     {
-       Gui, OSDguiToolbar: Add, Button, w%wi% h%he% %otherz% vtlbrValueIcon%IndexBtn% +hwndhwndul gtlbrInvokeFunction +0x8000, % btnID ; Windows Narrator friendly buttons 
+       Gui, OSDguiToolbar: Add, Button, w%wi% h%he% %otherz% vtlbrValueIcon%IndexBtn% +hwndhwndul gtlbrInvokeFunction +0x8000, % btnName ; Windows Narrator friendly buttons 
        ; the tablet property is per HWND and Windows checks the window under the pen: set on the
        ; button itself it keeps a pen or touch long-press from turning into a right-click, so the
        ; type-1 buttons [undo/redo, pan, zoom] get their button-down at once and repeat while held
@@ -110473,13 +110476,11 @@ tlbrInvokeFunction(a, b, c) {
    hwnd := (c="kbd" || b="n") ? a : Format("0x{1:x}", a)
    btnID := tlbrIconzList[hwnd, 10]
    btnType := tlbrIconzList[hwnd, 4]
-   If (b="Normal" && c=0 && btnType=1)
-      Return
-
    If (c!="kbd" && c!="late")
    {
+      MouseGetPos, , , winu
       GetMouseCoord2wind(hQPVtoolbar, nX, nY)
-      If (nX<2 || nY<2) ; prevent accidental clicks
+      If (winu=hQPVtoolbar && (nX<2 || nY<2)) ; prevent accidental clicks
          Return
    }
 
@@ -110587,6 +110588,7 @@ showBtnPressed(hwnd:=0) {
    {
       Button_BM_SETSTATE(heldBtn, 0)
       heldBtn := 0
+      decideWinReactivation()
    }
 
    If hwnd
@@ -110690,7 +110692,7 @@ tlbrActColorsSwatch() {
    GetMouseCoord2wind(Format("0x{1:x}", hwnd), nX, nY)
    wi := tlbrIconzList["BTNcolorsSwatch", 7]
    ; ToolTip, % hwnd "|" nX "|" wi , , , 2
-   If (nX>wi/1.7 && isToolbarKBDnav!=1)
+   If (isInRange(nX, wi/1.7, wi) && isToolbarKBDnav!=1)
    {
       BtnToggleBrushColors("infoz", "no-leds")
       Return
@@ -110799,7 +110801,7 @@ tlbrChangeStuffRotation(modus) {
    mouseMode := determineLClickState()
    Critical, off
    bonusMsg := (mouseMode=1) ? "°`nDrag the mouse around the toolbar icon`nHold Alt to deactivate snapping every 90°" : ""
-   While, (determineLClickState()=1 || !mouseMode && (GetKeyState("Enter", "P") || GetKeyState("Space", "P")))
+   While, (determineLClickState()=1 || !mouseMode && (A_Index=1 || GetKeyState("Enter", "P") || GetKeyState("Space", "P")))
    {
       If (mouseMode=1)
       {
@@ -113970,7 +113972,7 @@ DelayedToolbarTooltips(msgu, idu) {
 }
 
 WM_MOUSEMOVE(wP, lP, msg, hwnd) {
-   Static lastInvoked := 1, prevCtrlHover, prevState, prevMsg, lkmu
+   Static lastInvoked := 1, prevCtrlHover, prevState, prevMsg
    If (A_TickCount - scriptStartTime < 900)
       Return
 
@@ -114025,17 +114027,6 @@ WM_MOUSEMOVE(wP, lP, msg, hwnd) {
      {
         ; Button_BM_SETCHECK(ctrlHover, 1)
         ; isThisWin :=(OutputVarWin=PVhwnd) ? 1 : 0
-        If (imageLoading!=1 && runningLongOperation!=1)
-        {
-           IndexBtn := tlbrIconzList[ctrlHover, 5]
-           If (A_Gui="OSDguiToolbar" && ctrlHover && IndexBtn>0 && lkmu!=msgu)
-           {
-              ControlSetText , , % StrReplace(msgu, "`n", ".`n") ".", ahk_id %ctrlHover%
-              tlbrIconzList[ctrlHover, 11] := msgu
-              lkmu := msgu
-           }
-        }
-
         brr := ((openingPanelNow=1 || determineLClickState()=1 || soloSliderWinVisible=1) || (A_TickCount - lastZeitOpenWin<350) || (A_TickCount - lastOtherWinClose<350)) ? 1 : 0
         If (slideShowRunning!=1 && imageLoading!=1 && runningLongOperation!=1 && prevCtrlHover!=ctrlHover && prevMsg!=msgu && brr!=1)
         {
@@ -114044,7 +114035,7 @@ WM_MOUSEMOVE(wP, lP, msg, hwnd) {
            prevState := thisState
            If (ShowToolTipsToolbar=1)
            {
-              fn := Func("DelayedToolbarTooltips").Bind(msgu, "tlbrValueIcon" IndexBtn)
+              fn := Func("DelayedToolbarTooltips").Bind(msgu, "tlbrValueIcon" tlbrIconzList[ctrlHover, 5])
               SetTimer, % fn, -300
            }
         }
