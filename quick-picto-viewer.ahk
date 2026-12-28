@@ -110581,7 +110581,7 @@ tlbrActColorsSwatch() {
    GetMouseCoord2wind(Format("0x{1:x}", hwnd), nX, nY)
    wi := tlbrIconzList["BTNcolorsSwatch", 7]
    ; ToolTip, % hwnd "|" nX "|" wi , , , 2
-   If (nX>wi/1.7)
+   If (nX>wi/1.7 && isToolbarKBDnav!=1)
    {
       BtnToggleBrushColors("infoz", "no-leds")
       Return
