@@ -429,7 +429,7 @@ Wine is not proof of these:
 5. Finding 16, in the Task Manager.
 6. Finding 10, after its fix, with a real mouse: the test moved the pointer in single jumps. Rest on a button, leave and come back; slide quickly over several buttons; click and stay on the button.
 7. Finding 13, after its fix: with a slider of the brush panel focused, turn the wheel over the toolbar, with the Windows setting "Scroll inactive windows when I hover over them" on and off; the slider must not move. The collapsed brush toolbar must still follow the wheel: in Wine it did not react to the test, before the fix or after it.
-8. Finding 14, after its fix, in the touch screen mode: press pan on an image adapted to the window, tap "Pan outside viewport", then pan. The test called the function of that button, it did not tap it.
+8. Finding 14, after its fix, in the touch screen mode: press pan on an image adapted to the window, tap "Pan outside viewport", then pan. In Wine, a real click on it worked, and the picture stayed in place.
 
 ## Questions
 
