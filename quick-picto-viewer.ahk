@@ -111621,11 +111621,11 @@ processToolbarFunctions(btnID, actu, simulacrum:=0) {
          func2Call := ["ToggleIMGalign"]
       Else If (btnID="BTNimgSizers")
          func2Call := ["InvokeMenuImgSizeVP", "tlbr"]
-      Else If (btnID="BTNzoomInIMG")
-         func2Call := ["MenuChangeOSDZoomPlus"]
-      Else If (btnID="BTNzoomOutIMG")
-         func2Call := ["MenuChangeOSDZoomMinus"]
-      Else If (btnID="BTNnavFirstImgu")
+      Else If (btnID="BTNzoomInIMG" || btnID="BTNzoomOutIMG")
+      {
+         If (thumbsDisplaying!=1)
+            func2Call := ["InvokeMenuImgSizeVP", "tlbr"]
+      } Else If (btnID="BTNnavFirstImgu")
          func2Call := ["PrevRandyPicture"]
       Else If (btnID="BTNnavLastImgu")
          func2Call := ["RandomPicture"]
@@ -113442,12 +113442,12 @@ tlbrDecideTooltips(hwnd) {
       msgu := "L: Select / deselect active file «Tab / Space»`nR: Drop files selection «Ctrl + D»"
    } Else If (btnID="BTNzoomOutIMG")
    {
-      msgu := "Zoom out"
+      msgu := "L: Zoom out`nR: Adapt modes options menu"
       If (thumbsDisplaying=1)
          msgu := (thumbsListViewMode=1) ? "Decrease the number of columns" : "Decrease font size"
    } Else If (btnID="BTNzoomInIMG")
    {
-      msgu := "Zoom in"
+      msgu := "L: Zoom in`nR: Adapt modes options menu"
       If (thumbsDisplaying=1)
          msgu := (thumbsListViewMode=1) ? "Increase the number of columns"  : "Increase font size"
    } Else If (btnID="BTNprivatModa")
