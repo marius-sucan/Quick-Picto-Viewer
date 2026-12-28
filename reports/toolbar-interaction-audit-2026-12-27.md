@@ -15,6 +15,8 @@ Each finding is marked **(run)** when it was seen happening, or **(read)** when 
 
 **Status, 2026-12-28.** Findings 1, 3, 4 and 5 are fixed, on Marius's answers; ✅ marks them. Each was run again at `94fb197` before any change. Finding 1 is in `f36e52e`, finding 3 in `91e00a5`, finding 4 in `6967834`, finding 5 in `a5dcb2f`. The other findings are untouched. The figures under «Status» come from the same tests, on the fixed text; nothing was run on Windows.
 
+**Status, 2026-12-28, later.** Finding 2 is fixed in `e0ce52b`, on Marius's rule and three answers; the choices that go beyond them are listed under the finding, as questions.
+
 ## Words used here
 
 | Word | Meaning |
@@ -30,7 +32,7 @@ Each finding is marked **(run)** when it was seen happening, or **(read)** when 
 | No. | Finding | Weight | Seen |
 |---|---|---|---|
 | 1 | ✅ Quick clicks are lost, on the same icon and between different icons; a quick click on redo after undo can even run undo again | high | run |
-| 2 | After most actions run with Enter, the toolbar loses the keyboard; a second Enter then opens the thumbnails list, and the next click in the viewport is ignored | high | run |
+| 2 | ✅ After most actions run with Enter, the toolbar loses the keyboard; a second Enter then opens the thumbnails list, and the next click in the viewport is ignored | high | run |
 | 3 | ✅ A right-click on the wet brush, with no panel open, leaves the application in painting mode | high | run |
 | 4 | ✅ A right-click on the crop button resizes the image while the transform panel is open, and the tooltip does not say so | high | run |
 | 5 | ✅ Enter on the colours swatch does one thing or another, depending on where the mouse pointer is | medium | run |
@@ -121,7 +123,7 @@ Clicks that acted, out of the clicks made:
 
 Most of the clicks still lost were 120 or 180 ms apart: with one waiting click only, a second click made during the same repaint replaces the first.
 
-### 2. The toolbar loses the keyboard after most actions (run)
+### 2. ✅ The toolbar loses the keyboard after most actions (run)
 
 In keyboard mode, Enter was pressed on eight buttons, one at a time. After next image, zoom in, flip, image sizes and copy, the main window had the keyboard, not the toolbar. Only rotate (by 45°) and the information button kept it. The adjust colours button opens a panel, which rightly takes it.
 
@@ -136,6 +138,46 @@ The cause is `createGUItoolbar()`, 113213-113214: whenever the toolbar is the ac
 Closing a slider pop-up with Escape does the same (110808).
 
 **Fix:** in keyboard mode, leave the toolbar active, and after a rebuild put the focus back on the same button. Also clear `isToolbarKBDnav` whenever another window becomes active. Small to medium.
+
+**Status: fixed in `e0ce52b`**, on Marius's rule: the buttons that open menus or panels lose the keyboard; the repeatable ones and the toggles keep it.
+
+Every distinct action was run with Enter or Shift+Enter at `acab530`, in thirteen states of the toolbar, then again on the fix:
+
+| What the action does | Before | After |
+|---|---|---|
+| opens a menu, closed with Escape | 15 of 16 kept the keyboard | all give it up |
+| opens a panel | all gave it up, but the next click on the image was ignored | all give it up, and the click counts |
+| opens nothing | about half lost it | all keep it, except those named below |
+| undo, zoom, flip: Enter three times | the first one acted | all three act |
+
+What decided it was whether the toolbar was refreshed after the action, not the button. One more consequence was found: after Enter on "next image", Escape closed the application, when nothing was unsaved, instead of leaving the toolbar.
+
+The same button can open a panel in one state and be a toggle in another, for example "adjust colours", so the rule follows what the action did, not a list of buttons:
+
+- `createGUItoolbar()` leaves the keyboard on the toolbar in keyboard mode, and `restoreTlbrKbdFocus()` puts it back on the same button after a rebuild. The button is looked up by its identifier: some changes of the toolbar reuse the same buttons for other actions.
+- The menus and the panels end keyboard mode. A click inside a panel does too, so the next click on the image counts.
+
+Marius's answers:
+
+- Delete gives up the keyboard. In image view, without a selection, it asks nothing, even with "always prompt" on, so a second Enter would have deleted a second file.
+- A pop-up slider closed with Escape returns the keyboard to its button.
+- The thumbnails button keeps it: the focus moves to its counterpart, and a second Enter switches back.
+
+Choices made while fixing, not covered by the rule or the answers; each is a small change to reverse:
+
+- The actions that open nothing and are no toggles keep the keyboard: copy, cut, paste, crop, invert, first and last image.
+- The slideshow gives it up, although it is a toggle: it used to need two presses of Escape to stop, the first one being taken by the hidden toolbar. So do colour picking and the clone source, where the next step is a click on the image.
+- The file and colour dialogs count as panels.
+- Shift+Enter on delete, which removes the entry from the list, gives it up as well.
+- When the button is gone after the action (pen, freeform selection, alpha mask painting, apply, close, cancel), the open panel or the main window gets the keyboard.
+
+What to expect:
+
+- A held Enter now repeats the action: next image ran 9 to 14 times in 2 seconds. This also holds for cut, paste and invert, and in the thumbnails list for rotate and flip, which rewrite the image file.
+- A click on the image while the toolbar has the keyboard still only leaves the toolbar. That is the guard from `ee0263b`; only the clicks ignored after the toolbar had lost the keyboard are fixed.
+- The tooltip shown by the arrow keys is not shown again after an action.
+
+Clicks with the mouse are unchanged. Not covered: in Wine, file dialogs, message boxes and the recycle bin were replaced by stand-ins.
 
 ### 3. ✅ A right-click on the wet brush leaves the application in painting mode (run)
 
@@ -322,16 +364,17 @@ The reverse, a right-click announced that does nothing: "Define cloner source" o
 Wine is not proof of these:
 
 1. Finding 1, after its fix, with your mouse and your double-click time: quick clicks on undo, redo, zoom and next image, also on a large image, and a held undo. The length of the repaint in 1c depends on the image and the computer.
-2. An arrow key held down on the toolbar. In Wine, with a key repeat of 33 ms, it moved two buttons at a time.
-3. Finding 9, with Narrator.
-4. Finding 16, in the Task Manager.
-5. Finding 10, with a real mouse: the test moved the pointer in single jumps.
-6. Finding 13: whether the wheel reaches the toolbar also depends on the Windows setting "Scroll inactive windows when I hover over them".
+2. Finding 2, after its fix: Shift+Tab, then Enter on undo several times; a menu button, then Escape; "open", then cancel the dialog; delete with real files. After a change of the font size or of the view, whether the focus mark is visible on the button.
+3. An arrow key held down on the toolbar. In Wine, with a key repeat of 33 ms, it moved two buttons at a time.
+4. Finding 9, with Narrator.
+5. Finding 16, in the Task Manager.
+6. Finding 10, with a real mouse: the test moved the pointer in single jumps.
+7. Finding 13: whether the wheel reaches the toolbar also depends on the Windows setting "Scroll inactive windows when I hover over them".
 
 ## Questions
 
 1. ✅ *Answered: run it, one click only.* **A click during the repaint (1c):** run it as soon as the repaint ends, or keep refusing it? I recommend running it, for one click only. You had the queue of clicks removed from the sliders (8ac4701), so this is not to be added without your word.
-2. **Keyboard focus (2):** after an action run with Enter, should the toolbar keep the keyboard, on the same button? I recommend yes; Escape and Tab already leave it.
+2. ✅ *Answered: "the buttons that open menus or panels, must lose focus, but the buttons that are repeatable, such as undo/redo, or toggles... they must keep focus".* **Keyboard focus (2):** after an action run with Enter, should the toolbar keep the keyboard, on the same button? I recommend yes; Escape and Tab already leave it.
 3. ✅ *Answered: only with no panel open.* **Crop button, right-click (4):** in the transform panel, remove "resize image to selection", or only announce it? I recommend removing it. Should the other live panels follow?
 4. **Zoom buttons, right-click (12):** keep the font size and announce it, or give it another action, such as 100% and fit to window?
 5. **Mouse wheel over the toolbar (13):** ignore it, or treat it as over the viewport?
