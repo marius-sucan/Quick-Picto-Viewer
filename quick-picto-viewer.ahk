@@ -111391,7 +111391,8 @@ processToolbarFunctions(btnID, actu, simulacrum:=0) {
             func2Call := ["BtnSetClonerBrushSource"]
       } Else If (btnID="BTNwetbrush")
       {
-         func2Call := ["MenuDecBrushWetness"]
+         If (AnyWindowOpen=64)
+            func2Call := ["MenuDecBrushWetness"]
       } Else If (btnID="BTNpenVector")
       {
          func2Call := ["MenuRealStartDrawingLines"]
@@ -113475,6 +113476,8 @@ tlbrDecideTooltips(hwnd) {
    } Else If InStr(icoFile, "brush-wet")
    {
       msgu := (AnyWindowOpen=64 && BrushToolType<3) ? "Soft wet brush: " Round(BrushToolWetness/22 * 100) "%" : "Soft wet brush"
+      If (AnyWindowOpen=64 && isVarEqualTo(BrushToolType, 2, 7, 8))
+         msgu := "L: " msgu "`nR: Decrease " ((BrushToolType>6) ? "deform intensity" : "wetness")
    } Else If InStr(icoFile, "flood-fill")
    {
       msgu := (AnyWindowOpen=66) ? "Set colour similarity tolerance" : "Flood fill / colour bucket «K»"
