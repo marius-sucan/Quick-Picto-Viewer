@@ -29857,7 +29857,7 @@ quickBarRecordUndos() {
 
 quickBarFreePanning() {
 ; Pan outside viewport button: turns the option on, never off; it needs a fixed zoom level
-   If (isImgEditingNow()!=1)
+   If (isImgEditingNow()!=1 || IMGresizingMode=4 && allowFreeIMGpanning=1)
       Return
 
    If (IMGresizingMode!=4)
@@ -111396,7 +111396,7 @@ tlbrPanIMG() {
       decideWinReactivation()
    } Else If (isImgEditingNow()=1)
    {
-      friendly := (allowFreeIMGpanning=1) ? "." : ", or allow outside viewport image panning."
+      friendly := (IMGresizingMode=4) ? ", or allow outside viewport image panning." : "."
       showTOOLtip("Nothing to pan: the entire image is visible.`nZoom in" friendly)
       SetTimer, RemoveTooltip, % -msgDisplayTime
       If (drawingShapeNow!=1)
