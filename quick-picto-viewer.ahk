@@ -28243,6 +28243,7 @@ pressBrushWidget(hwnd) {
     Global brushWidgetCtrls
     If (hwnd=brushWidgetCtrls.dragger)
     {
+       showBtnPressed(hwnd)
        SetTimer, DragCollapsedWidget, -1
        Return 1
     }
@@ -28255,6 +28256,7 @@ pressBrushWidget(hwnd) {
     If isBrushWidgetBusy()
        Return 1
 
+    showBtnPressed(brushWidgetCtrls[whichVar].btn)
     If isDraggable
     {
        fn := GetKeyState("Ctrl", "P") ? Func("askBrushWidgetValue").Bind(whichVar) : Func("dragBrushWidgetValue").Bind(whichVar, hwnd)
@@ -108468,7 +108470,11 @@ WM_LBUTTONdown(wP, lP, msg, hwnd) {
        btnName := tlbrIconzList[phwnd, 3]
        ; ToolTip, % btnName "|" phwnd "|" OutputVarControl  , , , 2
        If tlbrIconzList[phwnd, 4]
+       {
+          showBtnPressed(phwnd)
           tlbrInvokeFunction(phwnd, "n", "n")
+          showBtnPressed()
+       }
     } If (imgEditPanelOpened=1 && thisWin=hSetWinGui && panelWinCollapsed=1)
     {
        SetTimer, toggleImgEditPanelWindow, -50
@@ -110557,6 +110563,31 @@ isTlbrBtnHeld(delayu) {
 
       Sleep, 5
    }
+}
+
+showBtnPressed(hwnd:=0) {
+; for the buttons that act at the press, without waiting for their own mouse message
+   Static heldBtn := 0
+   If (heldBtn && heldBtn!=hwnd && (hwnd || determineLClickState()!=1))
+   {
+      Button_BM_SETSTATE(heldBtn, 0)
+      heldBtn := 0
+   }
+
+   If hwnd
+   {
+      heldBtn := hwnd
+      Button_BM_SETSTATE(hwnd, 1)
+      ; only the dialog manager takes the default button look off the old button
+      WinGet, styleu, Style, % "ahk_id " DllCall("user32\GetFocus", "UPtr")
+      If ((styleu & 0xF)=1)   ; BS_DEFPUSHBUTTON
+         DllCall("user32\SendMessage", "UPtr", DllCall("user32\GetParent", "UPtr", hwnd, "UPtr"), "UInt", 0x28, "UPtr", hwnd, "Ptr", 1)   ; WM_NEXTDLGCTL
+      Else
+         DllCall("user32\SetFocus", "UPtr", hwnd)
+   }
+
+   If heldBtn
+      SetTimer, showBtnPressed, -15
 }
 
 Button_BM_SETSTATE(hwnd, mode) {
