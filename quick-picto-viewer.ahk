@@ -27821,7 +27821,7 @@ DragCollapsedWidget() {
    }
    whileLoopExec := 0
    If (Dx || Dy)
-      placeCollapsedWidget(winX + Dx, winY + Dy, "save")
+      placeCollapsedWidget(winX + Dx, winY + Dy, "dragged")
 
    Sleep, 2
    WinActivate, ahk_id %PVhwnd%
@@ -27838,16 +27838,24 @@ Return
 
 placeCollapsedWidget(x:="", y:="", modus:="") {
 ; without coordinates, the widget returns to the place it was last given, moved inside the screen if needed
-   Static lastX := 0, lastY := 0
+; "open" prefers the place the user dragged the widget to during this session
+   Static lastX := 0, lastY := 0, userX := "", userY := ""
+   If (modus="open" && userX!="" && MDMF_FromPoint(userX + 8, userY + 8))
+   {
+      x := userX
+      y := userY
+   }
+
    If (x!="")
    {
       lastX := x
       lastY := y
    }
 
-   If (modus="save")
+   If (modus="dragged")
    {
-      IniWrite, % x "|" y, % mainSettingsFile, General, collapsedWidgetPos
+      userX := x
+      userY := y
       Return
    }
 
@@ -96944,16 +96952,8 @@ toggleImgEditPanelWindow(modus:="") {
    {
       WinGetPos, x, y,,, ahk_id %hSetWinGui%
       prepareCollapsedWidget()
-      IniRead, savedPos, % mainSettingsFile, General, collapsedWidgetPos, %A_Space%
-      p := StrSplit(savedPos, "|")
-      If (isNumber(p[1]) && isNumber(p[2]) && MDMF_FromPoint(p[1] + 8, p[2] + 8))
-      {
-         x := p[1]
-         y := p[2]
-      }
-
       Gui, SettingsGUIA: Hide
-      placeCollapsedWidget(x, y)
+      placeCollapsedWidget(x, y, "open")
       WinActivate, ahk_id %PVhwnd%
       disableWindowPenServices(hCollapseWidget)
       panelWinCollapsed := 1

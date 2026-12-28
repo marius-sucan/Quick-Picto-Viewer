@@ -656,7 +656,7 @@ g) Windows, AHK GUIs, Menus, Toolbar
       hCollapseWidget, collapseWidgetGUIA
       It is invokable by collapsing the panel of a live tool.
       placeCollapsedWidget() positions it. The place the user drags it
-      to is kept in the INI file [collapsedWidgetPos], for all the tools.
+      to is kept in memory, for the current session and all the tools.
       CreateCollapsedPanelBrushToolbar() creates the one of the brush
       tool, in the same window. It has in addition the brush options,
       listed in brushWidgetCtrls, an object only while the window holds
