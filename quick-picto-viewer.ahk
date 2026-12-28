@@ -745,7 +745,10 @@ WM_KEYDOWN(wParam, lParam, msg, ctrlHwnd) {
 }
 
 deactivateTlbrKbdMode(m:=0) {
-; m: 1 activates the main window; 2 the open panel, or the main window; 3 same as 2, but only if the keyboard is on the toolbar
+; m options:
+; 1 = activates the main window;
+; 2 = the open panel, or the main window;
+; 3 = same as 2, but only if the keyboard is on the toolbar
    If (m=3)
       m := (isToolbarKBDnav=1 && WinActive("A")=hQPVtoolbar) ? 2 : 0
 
