@@ -788,18 +788,16 @@ g) Windows, AHK GUIs, Menus, Toolbar
    The toolbar can be customized by users via PanelCustomizeToolbar().
    The custom toolbar is loaded only if userCustomizedToolbar equals 1.
    "userThumbsToolbarList" and "userImgViewToolbarList" hold the lists
-   of the user's customized toolbars for the thumbnails list and the image view.
-   The other modes cannot be customized.
-   One switch, userCustomizedToolbar, serves both lists: a mode whose
-   list holds fewer than two buttons keeps its default toolbar, and
-   the switch goes off only when neither list holds two or more
-   (isTlbrListDefined()). With no list of its own, the panel's
-   «Custom list» starts from the toolbar built last, when
-   CoreGUItoolbar() built it as that mode's default with no panel
-   open ("defaultBuiltFor"); otherwise from the mode's viewer-mode
-   list ("simpleThumbs" or "simpleView"). «Apply» writes the list
-   only while the panel is customizable and «Use custom toolbar» is
-   ticked.
+   of the user's customized toolbars for the thumbnails list and the
+   image view. The other modes cannot be customized.
+
+   userCustomizedToolbar serves both lists: a mode whose custom
+   list holds fewer than two buttons keeps its default toolbar.
+   userCustomizedToolbar is set to 0 when neither list holds two
+   or more buttons, checked via isTlbrListDefined().
+   With no list of its own, the panel's «Custom list» starts from
+   the last built toolbar. «Apply» writes the list only while the
+   panel is customizable and «Use custom toolbar» is ticked.
 
    WM_MOUSEMOVE(), the mouse-move handler of the panels and of the
    toolbar, invokes tlbrDecideTooltips() to dynamically display
@@ -832,14 +830,8 @@ g) Windows, AHK GUIs, Menus, Toolbar
    "isToolbarKBDnav" to 1. After an action run with Enter, the
    toolbar keeps the keyboard, on the same button, if the action
    opened nothing: createGUItoolbar() restores it through
-   restoreTlbrKbdFocus(), also when the buttons were built anew. A
-   closed menu and a pop-up slider closed with Escape return it to
-   their button. The panels, the dialogs, the delete button, the
-   functions that open images, folders or files lists chosen by the
-   user, and the actions that continue in the image, e.g., the
-   slideshow or the vector drawing, take it away with
-   deactivateTlbrKbdMode(), as does hiding the toolbar. OpenSLD()
-   does not, because RefreshFilesList() calls it as well.
+   restoreTlbrKbdFocus(), also when the buttons were built anew. 
+   The function is called in other contexts as well when suitable.
 
 
 h) Input responses
