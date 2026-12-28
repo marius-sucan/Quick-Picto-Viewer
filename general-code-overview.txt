@@ -655,21 +655,16 @@ g) Windows, AHK GUIs, Menus, Toolbar
    7. CreateCollapsedPanelWidget() - collapsed panel widget
       hCollapseWidget, collapseWidgetGUIA
       It is invokable by collapsing the panel of a live tool.
-      placeCollapsedWidget() positions it. The place the user drags it
-      to is kept in memory, for the current session and all the tools.
-      CreateCollapsedPanelBrushToolbar() creates the one of the brush
-      tool, in the same window. It has in addition the brush options,
+      placeCollapsedWidget() positions it. 
+
+      CreateCollapsedPanelBrushToolbar() creates the brushes toolbare,
+      in the same window. It has in addition the brush options,
       listed in brushWidgetCtrls, an object only while the window holds
       the brush toolbar. isBrushOptionAvailable() decides which ones the
       brush type has; layoutBrushWidget() hides the others.
-      It has the colours, icons and flat buttons of the main toolbar,
-      through tlbrSetImageIcon() and tlbrSetButtonStyle().
-      A click on the brush size or angle toggles the double size or
-      the auto-rotate mode; a drag changes the value.
-      A click on the colour swatch opens or closes the colour picker,
-      as the one of the main toolbar does: toggleBrushColorPicker().
+
       refreshCollapsedWidget() recreates the widget when the toolbar
-      scale or the OSD font size changes: they set the size of its icons.
+      scale or the OSD font size changes.
 
 
    QPV shows messages in the viewport using CreateOSDinfoLine(),
