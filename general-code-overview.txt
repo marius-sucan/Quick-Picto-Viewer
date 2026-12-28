@@ -828,6 +828,16 @@ g) Windows, AHK GUIs, Menus, Toolbar
    allow users to click and drag to adjust a value, eg.,
    tlbrChangeStuffRotation().
 
+   focusToolbarNavKeys() gives the keyboard to the toolbar and sets
+   "isToolbarKBDnav" to 1. After an action run with Enter, the
+   toolbar keeps the keyboard, on the same button, if the action
+   opened nothing: createGUItoolbar() restores it through
+   restoreTlbrKbdFocus(), also when the buttons were built anew. The
+   menus, the panels, the dialogs, the delete button and the actions
+   that continue in the image, e.g., the slideshow, take it away with
+   deactivateTlbrKbdMode(). A pop-up slider closed with Escape
+   returns it to its button.
+
 
 h) Input responses
 =====================================================================

@@ -745,9 +745,31 @@ WM_KEYDOWN(wParam, lParam, msg, ctrlHwnd) {
 }
 
 deactivateTlbrKbdMode(m:=0) {
+; m: 1 activates the main window; 2 the open panel, or the main window
    isToolbarKBDnav := 0
-   If (m=1)
-      WinActivate, ahk_id %PVhwnd%
+   whichWin := (m=2 && AnyWindowOpen && panelWinCollapsed!=1) ? hSetWinGui : PVhwnd
+   If m
+      WinActivate, ahk_id %whichWin%
+}
+
+restoreTlbrKbdFocus(btnID) {
+   Loop, 2
+   {
+      hwnd := tlbrIconzList[btnID, 1]
+      If (hwnd && tlbrIconzList[hwnd, 10]=btnID && WinExist("ahk_id " hwnd))
+      {
+         If (WinActive("A")!=hQPVtoolbar)
+            WinActivate, ahk_id %hQPVtoolbar%
+
+         GuiControl, OSDguiToolbar: Focus, % "tlbrValueIcon" tlbrIconzList[btnID, 5]
+         isToolbarKBDnav := 1
+         Return
+      }
+
+      btnID := (btnID="BTNswitchThumbs") ? "BtnReturnImgView" : (btnID="BtnReturnImgView") ? "BTNswitchThumbs" : ""
+   }
+
+   deactivateTlbrKbdMode(2)
 }
 
 KeyboardResponder(givenKey, thisWin, abusive) {
@@ -30105,6 +30127,7 @@ createSettingsGUI(IDwin, thisCaller:=0, allowReopen:=1, isImgLiveEditor:=0) {
        }
     }
 
+    deactivateTlbrKbdMode()
     thisBtnHeight := (PrefsLargeFonts=1) ? 34 : 24
     setLVrowsCount()
     stopGifORslidesPlayback()
@@ -75459,6 +75482,9 @@ showThisMenu(menarg, forceIT:=0, manubarMode:=0, manuID:=0) {
       Return
    }
 
+   If (isToolbarKBDnav=1 && WinActive("A")=hQPVtoolbar)
+      deactivateTlbrKbdMode(2)
+
    If (VisibleQuickMenuSearchWin=1 && mustPreventMenus!=1 && forceIT!=1 && omniBoxMode=0)
       closeQuickSearch()
 
@@ -108341,7 +108367,7 @@ decideWinReactivation() {
 }
 
 dummyDecideWinReactivation() {
-    If (WinActive("A")!=hQPVtoolbar)
+    If (isToolbarKBDnav=1 || WinActive("A")!=hQPVtoolbar)
        Return
 
     btnID := tlbrIconzList[lastTlbrClicked, 10]
@@ -108432,6 +108458,7 @@ WM_LBUTTONdown(wP, lP, msg, hwnd) {
        SetTimer, toggleImgEditPanelWindow, -50
     } Else If (thisWin=hSetWinGui) ; && (A_TickCount - lastInvoked<650)
     {
+       deactivateTlbrKbdMode()
        GuiControlGet, OutputVname, SettingsGUIA: FocusV
        GuiControlGet, OutputVar, SettingsGUIA: Focus
        GuiControlGet, OutputVal, SettingsGUIA:, % OutputVname
@@ -110441,6 +110468,10 @@ tlbrInvokeFunction(a, b, c) {
       deactivateTlbrKbdMode()
 
    func2Call := processToolbarFunctions(btnID, b)
+   ; Enter must not delete a second file; the others continue in the image or in a dialog
+   If (c="kbd" && (btnID="BTNdeleteTool" || isVarEqualTo(func2Call[1], "MenuGoPlaySlidesNow", "changeBrushColorPicker", "BtnSetClonerBrushSource", "OpenDialogFiles", "addNewFile2list", "addNewFolder2list")))
+      deactivateTlbrKbdMode(2)
+
    ; ToolTip, % z "=" a "=" b "=" c "=" func2Call , , , 2
    WinGetPos, aX, aY,,, ahk_id %hwnd%
    lastTlbrClicked := hwnd
@@ -110471,6 +110502,8 @@ tlbrInvokeFunction(a, b, c) {
    MouseGetPos, OutputVarX, OutputVarY, OutputVarWin, OutputVarControl, 2
    If ((InStr(b, "right") || OutputVarWin!=hQPVtoolbar) && c!="kbd")
       decideWinReactivation()
+   Else If (c="kbd" && WinActive("A")!=hQPVtoolbar)
+      deactivateTlbrKbdMode()
 }
 
 runLateTlbrClick(hwnd:=0, clickType:=0) {
@@ -110586,6 +110619,9 @@ tlbrActColorsSwatch() {
       BtnToggleBrushColors("infoz", "no-leds")
       Return
    }
+
+   If (isToolbarKBDnav=1)
+      deactivateTlbrKbdMode(2)
 
    If (AnyWindowOpen=64)
    {
@@ -110822,12 +110858,16 @@ userChangeBrushRatio(modus, dir) {
 
 SoloSliderWidgetGUIAGuiClose:
 SoloSliderWidgetGUIAGuiEscape:
-   destroySoloSliderWidget()
+   destroySoloSliderWidget(uiSlidersArray["tlbrKbdBtn"])
 Return
 
-destroySoloSliderWidget() {
+destroySoloSliderWidget(tlbrBtnID:=0) {
    Gui, SoloSliderWidgetGUIA: Destroy
-   WinActivate, ahk_id %PVhwnd%
+   If tlbrBtnID
+      restoreTlbrKbdFocus(tlbrBtnID)
+   Else
+      WinActivate, ahk_id %PVhwnd%
+
    Loop, % tlbrIconzList["counter"]
    {
        h := tlbrIconzList[A_Index, 1]
@@ -110879,6 +110919,7 @@ CreateSoloSliderWidgetWin(btnHwnd, givenVar, minu, maxu, varDefault, uiLabel, fu
     r := GuiAddSlider(givenVar, minu, maxu, varDefault, uiLabel, func2exec, fillMode, "x+1 yp w" w " h" h, 0, 1, "SoloSliderWidgetGUIA")
     hPlus := GuiAddButton("x+1 yp w" h " h" h " gBtnSoloSliderStep", "+", "Increase", 0, "SoloSliderWidgetGUIA")
     uiSlidersArray["soloSlider"] := givenVar
+    uiSlidersArray["tlbrKbdBtn"] := (isToolbarKBDnav=1) ? tlbrIconzList[btnHwnd, 10] : ""
     uiSlidersArray["minusBtn"] := hMinus
     uiSlidersArray["plusBtn"] := hPlus
     GuiControl, SoloSliderWidgetGUIA: Focus, customSliders%givenVar%
@@ -113203,6 +113244,13 @@ createGUItoolbar(dummy:=0) {
       Return
    }
 
+   kbdMode := (isToolbarKBDnav=1 && WinActive("A")=hQPVtoolbar) ? 1 : 0
+   If (kbdMode=1)
+   {
+      GuiControlGet, ctrlu, OSDguiToolbar: FocusV
+      focusedBtnID := tlbrIconzList[StrReplace(ctrlu, "tlbrValueIcon"), 10]
+   }
+
    ; ToolTip, % "a=" addAlphaIcons "|TP=" isTransPanel "|p=" isPaintPanel , , , 2
    ; msgbox, %currstateSimple%`n%prevStateSimple%
    If (prevState!=currState || dummy="forced" || mustDoRefresh=1)
@@ -113233,9 +113281,10 @@ createGUItoolbar(dummy:=0) {
       ; fnOutputDebug(UserToolbarX "|" UserToolbarY)
       tX := Round(UserToolbarX),    tY := Round(UserToolbarY)
       Gui, OSDguiToolbar: Show, NoActivate x%tX% y%tY%, QPV toolbar
-      whichWin := (AnyWindowOpen && panelWinCollapsed!=1) ? hSetWinGui : PVhwnd
-      If (WinActive("A")=hQPVtoolbar)
-         WinActivate, ahk_id %whichWin%
+      If (kbdMode=1)
+         restoreTlbrKbdFocus(focusedBtnID)
+      Else If (WinActive("A")=hQPVtoolbar)
+         deactivateTlbrKbdMode(2)
    } Else If (ShowAdvToolbar=0)
       Gui, OSDguiToolbar: Hide
 
