@@ -953,6 +953,11 @@ i) Image live editing
    3 for both. An edit starts with restoreUnalteredImage(): the private mode is
    turned off, and the dithered image is recorded together with the edit.
 
+   "currIMGdetails.unturnedHasAlpha" keeps the "HasAlpha" of the edited image
+   while its view is turned, because the turned copy counts as transparent.
+   It is empty otherwise, and has to be emptied whenever "UserMemBMP" receives
+   another picture.
+
    When editing images under 536 megapixels, up to 100 levels are recorded,
    via wrapRecordUndoLevelNow(). Otherwise, one undo level is recorded 
    by recordUndoLevelHugeImagesNow(). The undo/redo actions are handled 
