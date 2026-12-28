@@ -110794,7 +110794,7 @@ tlbrChangeStuffRotation(modus) {
    mouseMode := determineLClickState()
    Critical, off
    bonusMsg := (mouseMode=1) ? "°`nDrag the mouse around the toolbar icon`nHold Alt to deactivate snapping every 90°" : ""
-   While, (determineLClickState()=1 || !mouseMode && GetKeyState("enter", "P"))
+   While, (determineLClickState()=1 || !mouseMode && (GetKeyState("Enter", "P") || GetKeyState("Space", "P")))
    {
       If (mouseMode=1)
       {
