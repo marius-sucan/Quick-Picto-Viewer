@@ -49546,6 +49546,7 @@ updateUIfloodFillPanel() {
    GuiControl, % actu, FloodFillEightWays
 
    GuiRefreshSliders()
+   decideIconBTNpaintBrushSelect()
    SetTimer, dummyRefreshImgSelectionWindow, -150
    SetTimer, WriteSettingsFloodFillPanel, -200
 }
@@ -49957,6 +49958,7 @@ updateUIbrushTool() {
    createLivePreviewBrush()
    GuiRefreshSliders()
    updateCollapsedBrushWidget()
+   decideIconBTNpaintBrushSelect()
    SetTimer, dummyRefreshImgSelectionWindow, -400
 }
 
@@ -111276,6 +111278,7 @@ decideIconBTNpaintBrushSelect() {
    {
       tlbrIconzList["BTNpaintSelection", 2] := icoFile
       tlbrSetImageIcon(icoFile, thisHwnd, w, h)
+      Gdi_RedrawWindow(thisHwnd, 0x1)   ; RDW_INVALIDATE
    }
 }
 
