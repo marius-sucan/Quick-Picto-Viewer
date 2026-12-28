@@ -111011,47 +111011,10 @@ CreateSoloSliderWidgetWin(btnHwnd, givenVar, minu, maxu, varDefault, uiLabel, fu
 }
 
 BtnSoloSliderStep(hwnd) {
-   If (uiSlidersArray["pressCtrl"]!=hwnd || uiSlidersArray["keyCtrl"]=hwnd)
-      stepSoloSlider(hwnd)
-   Else If (determineLClickState()!=1)
-      GuiControl, SoloSliderWidgetGUIA: Focus, % "customSliders" uiSlidersArray["soloSlider"]
-}
-
-stepSoloSlider(hwnd) {
    whichSlider := uiSlidersArray["soloSlider"]
    keyu := (hwnd=uiSlidersArray["plusBtn"]) ? "plus" : "minus"
    Gui, SoloSliderWidgetGUIA: Default
    GuiSlidersResponder(uiSlidersArray[whichSlider, 1], "uiLabel", keyu)
-}
-
-repeatSoloSliderStep() {
-   Critical, off
-   hwnd := uiSlidersArray["pressCtrl"]
-   If (soloSliderWinVisible!=1 || !isVarEqualTo(hwnd, uiSlidersArray["minusBtn"], uiSlidersArray["plusBtn"]))
-      Return
-
-   pressTime := uiSlidersArray["pressTime"]
-   If (determineLClickState()!=1)
-   {
-      Sleep, 1   ; let in the click's g-label
-      If (pressTime=uiSlidersArray["pressTime"])
-      {
-         uiSlidersArray["pressCtrl"] := 0
-         If !uiSlidersArray["keyCtrl"]   ; no key was pressed since
-            GuiControl, SoloSliderWidgetGUIA: Focus, % "customSliders" uiSlidersArray["soloSlider"]
-      }
-      Return
-   }
-
-   whichSlider := uiSlidersArray["soloSlider"]
-   givenVar := SubStr(whichSlider, 2)
-   limitu := uiSlidersArray[whichSlider, (hwnd=uiSlidersArray["plusBtn"]) ? 3 : 2]
-   SendMessage, 0xF2, 0, 0,, ahk_id %hwnd%   ; BM_GETSTATE
-   If ((ErrorLevel & 0x4) && %givenVar%!=limitu)   ; BST_PUSHED
-      stepSoloSlider(hwnd)
-
-   If (pressTime=uiSlidersArray["pressTime"])
-      SetTimer, repeatSoloSliderStep, % (A_TickCount - pressTime>3000) ? -50 : -100
 }
 
 InvokeSelectAreaAlignMenu(givenCoords:=0) {
