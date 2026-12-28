@@ -4,6 +4,13 @@
 // Project began in early May 2019.
 // Related: general-code-overview.txt
 
+- v6.4.00 (2026-12-20)
+  - [new] magic wand tool for defining alpha masks
+  - [new] HSL/RGB color wheel picker for the brush tool
+  - [new] brush tool toolbar accessible by collapsing the brush tool panel; it is easy to use and compact
+  - [improvement] image undo levels use considerably less memory; undo levels are stored more efficiently
+  - bug fixes
+
 - v6.3.50 (2026-12-20)
   - [new] extract texts from images with the OCR engine preinstalled on Windows 10 / 11
   - [new] blur selected image area on bitmaps larger than 536 megapixels
