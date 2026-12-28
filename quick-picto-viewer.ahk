@@ -932,6 +932,7 @@ KeyboardResponder(givenKey, thisWin, abusive) {
          folderTreeCutCopyFolder("copy")
    } Else If (thisWin=hQPVtoolbar && ShowAdvToolbar=1 && Az=thisWin)
    {
+       digit := StrReplace(givenKey, "NumPad")
        If isVarEqualTo(givenKey, "+Tab", "Tab", "Escape", "AppsKey", "BackSpace")
        {
           If (givenKey="escape")
@@ -970,10 +971,11 @@ KeyboardResponder(givenKey, thisWin, abusive) {
        } Else If (givenKey="Space" || givenKey="Enter")
        {
           invokeKbdToolbarAct("n")
-       } Else If (isInRange(givenKey, 0, 9) && isNumber(givenKey))
+       } Else If (isInRange(digit, 0, 9) && isNumber(digit))
        {
-          v := givenKey ? givenKey : 10
-          KeyboardMoveMouseToolbar(v)
+          v := (digit<1) ? 11 : digit + 1   ; the first button is the handle
+          If (v<=tlbrIconzList["counter"])
+             KeyboardMoveMouseToolbar(v)
        }
    } Else If (thisWin=PVhwnd && identifyThisWin()=1)
    {
@@ -114146,7 +114148,7 @@ displayNowToolbarHelp(msgu) {
    calcScreenLimits()
    v := OSDfontSize//2
    If (msgu=1)
-      msgu := "The toolbar can be navigated with the arrow keys.`nPress Enter to execute the main action.`nPress Shift + Enter for the secondary action."
+      msgu := "The toolbar can be navigated with the arrow keys.`nThe digits 1 to 9 and 0 jump to the first ten buttons.`nPress Enter to execute the main action.`nPress Shift + Enter for the secondary action."
    Else If (msgu=2)
       msgu := "The toolbar has keyboard focus. Press H for help."
    Else If (msgu=3)
