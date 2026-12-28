@@ -17982,12 +17982,12 @@ ImgRedoAction(dummy:=0) {
       Return
    }
 
-   If (!validBMP(UserMemBMP) || thumbsDisplaying=1 || imageLoading=1)
-      Return
-
    If (isNowAlphaPainting()=1)
    {
       performUndoAlphaPainting()
+      Return
+   } Else If (!validBMP(UserMemBMP) || thumbsDisplaying=1 || imageLoading=1)
+   {
       Return
    } Else If (currentUndoLevel>=undoLevelsRecorded)
    {
