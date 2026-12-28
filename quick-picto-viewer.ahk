@@ -745,9 +745,12 @@ WM_KEYDOWN(wParam, lParam, msg, ctrlHwnd) {
 }
 
 deactivateTlbrKbdMode(m:=0) {
-; m: 1 activates the main window; 2 the open panel, or the main window
+; m: 1 activates the main window; 2 the open panel, or the main window; 3 same as 2, but only if the keyboard is on the toolbar
+   If (m=3)
+      m := (isToolbarKBDnav=1 && WinActive("A")=hQPVtoolbar) ? 2 : 0
+
    isToolbarKBDnav := 0
-   whichWin := (m=2 && AnyWindowOpen && panelWinCollapsed!=1) ? hSetWinGui : PVhwnd
+   whichWin := (m>1 && AnyWindowOpen && panelWinCollapsed!=1) ? hSetWinGui : PVhwnd
    If m
       WinActivate, ahk_id %whichWin%
 }
@@ -29072,6 +29075,7 @@ readFoldersFavedList() {
 }
 
 OpenDirsFavedEntry(a, b, c) {
+   deactivateTlbrKbdMode(3)
    openThisu := SubStr(a, 2, InStr(a, ". ")-2)
    favesFoldersList := readFoldersFavedList()
    folderu := favesFoldersList[openThisu]
@@ -32672,6 +32676,7 @@ PanelFoldersTree() {
     If MsgBox2hwnd
        Return
 
+    deactivateTlbrKbdMode()
     stopGifORslidesPlayback()
     If (AnyWindowOpen=61 || AnyWindowOpen=83)
        CloseWindow()
@@ -36879,6 +36884,7 @@ deleteSQLdbEntry(fullPath, dbIndex) {
 openFileDialogWrapper(p_Type, optionz, startPath, msg, pattern, ByRef n_FilterIndex:="", chooseFilterIndex:=1, defaultEditField:="") {
 ; p_Type: O = open, O1 = open with the open modes on the Open button, M = several files, S = save.
 ; n_FilterIndex receives the open mode picked for O1, the file type index for M and S.
+   deactivateTlbrKbdMode(3)
    thisHwnd := (AnyWindowOpen) ? hSetWinGui : PVhwnd
    If (p_Type="O1")
    {
@@ -45111,6 +45117,7 @@ PanelQuickSearchMenuOptions(whatu:=0,given:=0) {
     If (AnyWindowOpen && imgEditPanelOpened!=1)
        Return
 
+    deactivateTlbrKbdMode()
     If (given="yes" && StrLen(whatu)>1 && createdQuickMenuSearchWin=1)
     {
        userQuickMenusEdit := whatu   ; GuiControl alone leaves the variable behind stale
@@ -49416,6 +49423,7 @@ BtnSetClonerBrushSource() {
    If (AnyWindowOpen!=64 || !isImgEditingNow())
       Return
 
+   deactivateTlbrKbdMode(3)
    If (BrushToolType!=3)
       toggleBrushTypeCloner()
 
@@ -53239,6 +53247,7 @@ startDrawingShape(modus, dummy:=0, forcePanel:=0, wasOpen:=0, brr:=0) {
      If (VisibleQuickMenuSearchWin=1)
         closeQuickSearch()
 
+     deactivateTlbrKbdMode(3)
      vectorToolModus := 1
      postVectorWinOpen := 0
      If (AnyWindowOpen && imgEditPanelOpened=1)
@@ -68566,6 +68575,7 @@ OpenFolders(dummy:="", noDialog:=0) {
 }
 
 openFoldersDialogWrapper(startPath, msg:="") {
+   deactivateTlbrKbdMode(3)
    thisHwnd := (AnyWindowOpen>0) ? hSetWinGui : PVhwnd
    recentFolders := dialogRecentFolders(0)
    prevDlgState := uiFileDialogShown(1)
@@ -69022,6 +69032,7 @@ OpenDialogFiles() {
        Return
 
     lastInvoked := A_TickCount
+    deactivateTlbrKbdMode(3)
     initQPVmainDLL()
     hideMenuFlyoutNow()
     stopSlideshow()
@@ -75482,9 +75493,6 @@ showThisMenu(menarg, forceIT:=0, manubarMode:=0, manuID:=0) {
       Return
    }
 
-   If (isToolbarKBDnav=1 && WinActive("A")=hQPVtoolbar)
-      deactivateTlbrKbdMode(2)
-
    If (VisibleQuickMenuSearchWin=1 && mustPreventMenus!=1 && forceIT!=1 && omniBoxMode=0)
       closeQuickSearch()
 
@@ -76335,6 +76343,7 @@ OpenRecentImage(menuItem) {
 }
 
 OpenRecentEntry(menuItem, modus:=0) {
+  deactivateTlbrKbdMode(3)
   testOs := SubStr(menuItem, 1, 3)
   initQPVmainDLL()
   startZeit := A_TickCount
@@ -76418,6 +76427,7 @@ OpenRecentEntry(menuItem, modus:=0) {
 }
 
 OpenFavesEntry(menuItem) {
+  deactivateTlbrKbdMode(3)
   testOs := menuItem
   openThisu := SubStr(testOs, 2, InStr(testOs, ". ")-2)
   If (InStr(CurrentSLD, "\QPV\favourite-images-list.SLD") && maxFilesIndex>500)
@@ -77108,6 +77118,7 @@ folderzNavInvokeSubs(menuItem) {
 
 tryOpenGivenFolder(thisFolder, oldFolder, oldIndex, askFirst:=0, recursive:=0) {
    Static reopenList := 1
+   deactivateTlbrKbdMode(3)
    oldFolderu := StrReplace(oldFolder, "|")
    thisFolder := StrReplace(thisFolder, "|")
    thisFolder := StrReplace(Trimmer(thisFolder, "\"), "\\", "\")
@@ -83941,6 +83952,7 @@ toggleAlphaPaintingMode() {
          Return
       }
 
+      deactivateTlbrKbdMode(3)
       liveDrawingBrushTool := 1
       imgSelW := Round( max(ImgSelX1, ImgSelX2) - min(ImgSelX1, ImgSelX2) )
       imgSelH := Round( max(ImgSelY1, ImgSelY2) - min(ImgSelY1, ImgSelY2) )
@@ -84423,6 +84435,7 @@ changeBrushColorPicker(reopenPanel:=0) {
     If preventColorChange() 
        Return
 
+    deactivateTlbrKbdMode(3)
     endCaptureCloneBrush()
     clrs := getSwatchColors()
     ; showTOOLtip("Pick brush color")
@@ -110468,8 +110481,8 @@ tlbrInvokeFunction(a, b, c) {
       deactivateTlbrKbdMode()
 
    func2Call := processToolbarFunctions(btnID, b)
-   ; Enter must not delete a second file; the others continue in the image or in a dialog
-   If (c="kbd" && (btnID="BTNdeleteTool" || isVarEqualTo(func2Call[1], "MenuGoPlaySlidesNow", "changeBrushColorPicker", "BtnSetClonerBrushSource", "OpenDialogFiles", "addNewFile2list", "addNewFolder2list")))
+   ; Enter must not delete a second file
+   If (c="kbd" && btnID="BTNdeleteTool")
       deactivateTlbrKbdMode(2)
 
    ; ToolTip, % z "=" a "=" b "=" c "=" func2Call , , , 2
@@ -110599,6 +110612,7 @@ OSDguiToolbarGuiContextMenu(GuiHwnd, CtrlHwnd, EventInfo, IsRightClick, X, Y) {
 }
 
 MenuGoPlaySlidesNow() {
+   deactivateTlbrKbdMode(3)
    lastOtherWinClose := 1
    If (thumbsDisplaying=1)
       ToggleThumbsMode()
@@ -113209,9 +113223,13 @@ createGUItoolbar(dummy:=0) {
       Return
    }
 
+   If (isToolbarKBDnav=1 && WinActive("A")!=hQPVtoolbar)
+      deactivateTlbrKbdMode()
+
    If (ShowAdvToolbar=0)
    {
       ; prevState := ""
+      deactivateTlbrKbdMode(3)
       ToolbarWinW := ToolbarWinH := 0   ; nothing must keep reserving viewport space for a hidden toolbar
       If (TouchToolbarGUIcreated=1)
          Gui, OSDguiToolbar: Hide
