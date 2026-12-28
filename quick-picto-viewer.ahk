@@ -114162,7 +114162,7 @@ KeyboardMoveMouseToolbar(thisu:=0, l:=0) {
       indexBtn := thisu
    } Else
    {
-      If ((thisu="up" || thisu="down") && TLBRverticalAlign=1 && TLBRtwoColumns=1)
+      If ((thisu="up" || thisu="down") && TLBRtwoColumns=1 && !isWelcomeScreenu)
       {
          If (thisu="up")
             SendInput, {Left 2}
