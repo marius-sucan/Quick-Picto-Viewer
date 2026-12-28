@@ -9,12 +9,12 @@ Words used here:
 
 ## What was built
 
-✅ The «Magic wand» tab with the five shared options and the buttons «Add», «Subtract» and «Replace», as planned below.
-✅ `FloodFillAlphaMask()` in `flood-fill.h`. The flood fill tool gives the same results as before, byte for byte.
-✅ Your decisions 1 to 4, the smaller choices 5 to 12, and Shift + click and Alt + click.
-✅ Ctrl+Y for the mask: the gap was real, and is fixed in a commit of its own (1c8d320).
-✅ The two merges: `getClickedImagePixel()` and `calcFloodFillTolerance()`.
-✅ Short entries in `general-code-overview.txt`.
+- ✅ The «Magic wand» tab with the five shared options and the buttons «Add», «Subtract» and «Replace», as planned below.
+- ✅ `FloodFillAlphaMask()` in `flood-fill.h`. The flood fill tool gives the same results as before, byte for byte.
+- ✅ Your decisions 1 to 4, the smaller choices 5 to 12, and Shift + click and Alt + click.
+- ✅ Ctrl+Y for the mask: the gap was real, and is fixed in a commit of its own (1c8d320).
+- ✅ The two merges: `getClickedImagePixel()` and `calcFloodFillTolerance()`.
+- ✅ Short entries in `general-code-overview.txt`.
 
 You need to rebuild `qpvmain.dll`: the wand calls a new function in it.
 
@@ -42,7 +42,7 @@ A whole click, with the new mask, the undo copy and the redraw, takes about 130 
 
 ### Checks
 - **DLL, on Linux.** Ordinary fills match the version before byte for byte. The wand matches a slow, simple reference in 12,000 random cases. The memory and thread checkers found nothing. Eight faults put in on purpose were all noticed by the tests.
-- **The real program, under Wine**, with stock AutoHotkey, Microsoft's GDI+ and the new DLL function compiled for Windows. 269 clicks and 1,764 checks, none wrong; a separate program worked out every mask again from the picture.
+- **The real program, under Wine**, with stock AutoHotkey, Microsoft's GDI+ and the new DLL function compiled for Windows. 269 clicks and 1,764 checks, none wrong; a separate program worked out every mask again from the picture. Seven faults put in the script on purpose were all noticed.
 - They cover: the three buttons with and without Shift and Alt, undo and redo, zoom from 53 % to 1100 %, mirrored and turned views, the selection limit on and off, selections partly outside the image, viewport effects, a gradient as first mask, brush to wand and back, every way to stop, the collapsed panel, and the erase tool with the finished mask.
 - Also: the messages stay on screen, a failing DLL call leaves the mask alone, and 40 clicks leave no bitmap behind.
 - The tab was looked at in the light and dark themes, with normal and large fonts.
