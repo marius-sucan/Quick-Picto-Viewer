@@ -27976,8 +27976,9 @@ CreateCollapsedPanelBrushToolbar() {
        ll .= addBrushWidgetOption("uiBtnSetCloner", w, "brush-cloner", "Define cloner source", "Define cloner source [S]")
        ll .= addBrushWidgetOption("BrushToolDynamicCloner", w, "brush-cloner-dynamic", "Dynamic X/Y source coordinates", "Dynamic X/Y source coordinates [J]")
        ll .= addBrushWidgetOption("BrushToolEraserRestore", w, "eraser", "Eraser mode: redefine opacity")
-       ll .= addBrushToolbarButton("toolbar", "x+2 yp gtoggleAppToolbar", w, w, "Toggle toolbar. Shift+F10", "Toggle toolbar [Shift+F10]") "|"
-       ll .= addBrushToolbarButton("menu", "x+2 yp gToggleMenuBaru", w, w, "Toggle menu bar. F10", "Toggle menu bar [F10]") "|"
+       brushWidgetCtrls.ShowAdvToolbar := {isOn: 1, btn: addBrushToolbarButton("toolbar", "x+2 yp gtoggleAppToolbar", w, w, "Toggle toolbar. Shift+F10", "Toggle toolbar [Shift+F10]", 1)}
+       brushWidgetCtrls.showMainMenuBar := {isOn: 1, btn: addBrushToolbarButton("menu", "x+2 yp gToggleMenuBaru", w, w, "Toggle menu bar. F10", "Toggle menu bar [F10]", 1)}
+       ll .= brushWidgetCtrls.ShowAdvToolbar.btn "|" brushWidgetCtrls.showMainMenuBar.btn "|"
        ll .= addBrushToolbarButton("cancel-tool", "x+2 yp gBtnCloseWindow", w, w, "Exit painting mode. Escape", "Exit brush tool [Esc]")
        disableWindowPenServices(hCollapseWidget)
        Loop, Parse, % ll, |
@@ -28110,7 +28111,7 @@ updateCollapsedBrushWidget(forced:=0) {
        }
 
        valu := %whichVar%
-       If isVarEqualTo(whichVar, "BrushToolOverDraw", "BrushToolDynamicCloner", "BrushToolEraserRestore")
+       If isVarEqualTo(whichVar, "BrushToolOverDraw", "BrushToolDynamicCloner", "BrushToolEraserRestore", "ShowAdvToolbar", "showMainMenuBar")
        {
           GuiControl, collapseWidgetGUIA:, % c.btn, % valu
           Continue
@@ -77584,6 +77585,7 @@ ToggleMenuBaru() {
 
    SetTimer, refreshEntireViewport, -400
    lastInvoked := A_TickCount
+   updateCollapsedBrushWidget()
    If (panelWinCollapsed=1 && AnyWindowOpen)
       SetTimer, collapseWidgetGUIAGuiEscape, -25
    If (showMainMenuBar!=1 && ShowAdvToolbar!=1)
@@ -78119,6 +78121,7 @@ toggleAppToolbar() {
 
     SetTimer, refreshEntireViewport, -400
     SetTimer, updateTlbrColorsSwatch, -150
+    updateCollapsedBrushWidget()
     If (panelWinCollapsed=1 && AnyWindowOpen)
        SetTimer, collapseWidgetGUIAGuiEscape, -25
     If (showMainMenuBar!=1 && ShowAdvToolbar!=1)
@@ -114059,6 +114062,7 @@ ToggleToolBarValign() {
    IniAction(1, "TLBRtwoColumns", "General")
    IniAction(1, "ShowAdvToolbar", "General")
    createGUItoolbar()
+   updateCollapsedBrushWidget()
    SetTimer, refreshEntireViewport, -350
 }
 
@@ -114070,6 +114074,7 @@ toggleToolbarTwoColumns() {
    IniAction(1, "TLBRtwoColumns", "General")
    IniAction(1, "ShowAdvToolbar", "General")
    createGUItoolbar()
+   updateCollapsedBrushWidget()
    SetTimer, refreshEntireViewport, -350
 }
 
