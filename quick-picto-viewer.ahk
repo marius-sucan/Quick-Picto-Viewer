@@ -108557,7 +108557,7 @@ adjustWheelNumbersEditFields(wParam, lParam, msg) {
    {
       MouseGetPos,,, OutputVarWin
       If (OutputVarWin=hQPVtoolbar)
-         Return
+         Return 0
 
       guiu := (AnyWindowOpen=64 && ClrPick_IsActive()) ? "ClrPick" : "SettingsGUIA"
       GuiControlGet, OutputVname, %guiu%: FocusV
