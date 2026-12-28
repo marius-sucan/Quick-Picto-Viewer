@@ -699,6 +699,7 @@ g) Windows, AHK GUIs, Menus, Toolbar
 
          - alpha masking brush mode (sub-mode of live image editing, never otherwise)
            Detectable via: isNowAlphaPainting()
+           alphaMaskWandMode() tells if the magic wand is used, not the brush
 
        - freeform vector shapes editor (sub-mode of image view, never otherwise)
          var: drawingShapeNow = 1
@@ -949,12 +950,15 @@ i) Image live editing
    is called. The live brush response during painting is handled by
    ActDrawAlphaMaskBrushNow() together with the specific live preview
    function of the active tool. In this mode, one undo level is recorded.
+   The "Magic wand" tab of PanelSoloAlphaMasker() relies on the same mode:
+   BTNalphaMaskWand() activates it and ActAlphaMaskWandNow() handles the
+   clicks, using FloodFillAlphaMask() from qpvmain.dll.
 
    When drawing tools are used, "liveDrawingBrushTool" is set to 1.
 
-   The aforementioned functions, ActDrawAlphaMaskBrushNow(), ActFloodFillNow()
-   and ActPaintBrushNow() are invoked by WinClickAction() when users click 
-   on the canvas.
+   The aforementioned functions, ActDrawAlphaMaskBrushNow(), ActFloodFillNow(),
+   ActAlphaMaskWandNow() and ActPaintBrushNow() are invoked by WinClickAction()
+   when users click on the canvas.
 
    When images are edited, two images are continually updated:
    "UserMemBMP" and "gdiBitmap". "gdiBitmap" is used for the viewport.

@@ -7,6 +7,7 @@
 //    FloodFillFindRegion(imageData, modus, ..., &bounds)   finds and keeps the region, then
 //    FloodFillPaintRegion(imageData, w, h, Stride, bpp)    paints it, or
 //    FloodFillDiscardRegion()                              drops it
+//    FloodFillAlphaMask(imageData, modus, ..., maskData)   finds in the image, paints on an alpha mask
 //
 // #included by qpv-main.cpp after selection-mask.h, whose selection state and clipMaskFilter() it
 // uses; it also uses CalculateNewBlendModes() from blend-modes.h, and CalcPixOffset(), RGBtoGray()
@@ -169,26 +170,28 @@ auto RGBtoLAB(int &sR, int &sG, int &sB) {
   return Lab;
 }
 
-RGBAColor mixColorsFloodFill(RGBAColor &colorB, RGBAColor &colorA, float &fillOpacity, int dynamicOpacity, int &blendMode, float prevCLRindex, float tolerance, int alternateMode, float thisCLRindex, int linearGamma, int flipLayers) {
-  int opacity = 0;
-  if (dynamicOpacity==1)
-  {
-     // a colour equal to the clicked one keeps the full opacity; at tolerance 0 it would be 0/0
-     float fz = 0.0f;
-     if (alternateMode==3) {
-        if (thisCLRindex>0)
-           fz = clamp ( (float)thisCLRindex/tolerance, 0.0f, 1.0f);
-     } else 
-     {
-        float diffu = max(thisCLRindex, prevCLRindex) - min(thisCLRindex, prevCLRindex);
-        if (diffu>0)
-           fz = clamp( (float)diffu/tolerance, 0.0f, 1.0f);
-     }
-     float f = 1.0f - clamp(fillOpacity - fz, 0.0f, 1.0f);
-     opacity = (unsigned char)(f * 255.0f + 0.5f);
-  } else
-     opacity = (unsigned char)((1.0f - fillOpacity) * 255.0f + 0.5f);
+// how much of the old colour the fill keeps, 0-255; with dynamicOpacity it grows with the distance from the clicked colour
+static int floodFillKeeps(float fillOpacity, int dynamicOpacity, float prevCLRindex, float tolerance, int alternateMode, float thisCLRindex) {
+  if (dynamicOpacity!=1)
+     return (unsigned char)((1.0f - fillOpacity) * 255.0f + 0.5f);
 
+  // a colour equal to the clicked one keeps the full opacity; at tolerance 0 it would be 0/0
+  float fz = 0.0f;
+  if (alternateMode==3) {
+     if (thisCLRindex>0)
+        fz = clamp ( (float)thisCLRindex/tolerance, 0.0f, 1.0f);
+  } else
+  {
+     float diffu = max(thisCLRindex, prevCLRindex) - min(thisCLRindex, prevCLRindex);
+     if (diffu>0)
+        fz = clamp( (float)diffu/tolerance, 0.0f, 1.0f);
+  }
+  float f = 1.0f - clamp(fillOpacity - fz, 0.0f, 1.0f);
+  return (unsigned char)(f * 255.0f + 0.5f);
+}
+
+RGBAColor mixColorsFloodFill(RGBAColor &colorB, RGBAColor &colorA, float &fillOpacity, int dynamicOpacity, int &blendMode, float prevCLRindex, float tolerance, int alternateMode, float thisCLRindex, int linearGamma, int flipLayers) {
+  const int opacity = floodFillKeeps(fillOpacity, dynamicOpacity, prevCLRindex, tolerance, alternateMode, thisCLRindex);
   return CalculateNewBlendModes(colorA, colorB, blendMode, flipLayers, linearGamma, 0, 32, opacity);
 }
 
@@ -308,6 +311,8 @@ struct FloodParams {
     float tolerance = 0, prevCLRindex = 0, opacity = 0;
     int dynamicOpacity = 0, blendMode = 0, cartoonMode = 0, alternateMode = 0;
     int linearGamma = 0, flipLayers = 0, keepAlpha = 0, useSelArea = 0;
+    unsigned char *mask = NULL;       // a 32-bit bitmap of w x h pixels to paint on; img is then only read
+    int maskStride = 0, maskLevel = 0;
 };
 
 // clipMaskFilter() for 64 pixels of a row at once; a set bit is a pixel the fill must leave alone
@@ -510,7 +515,8 @@ struct FloodJob {
     FloodSel sel;
     int T = 1, paintT = 1, wpr = 0, stripW = 0;
     int constPaint = 0, writeAlpha = 0, wantIndex = 0, seedByDistance = 0;
-    uint32_t oldRGB = 0, constBGRA = 0;
+    uint32_t oldRGB = 0, constBGRA = 0, constCover = 0;
+    std::atomic<INT64> maskChanged{0};
     float defIndex = 0;
     uint64_t *colourTable = NULL, *indexMemo = NULL;
     uint32_t *grayRanges = NULL;      // "Grayscale [fast]": the matching blues of each (red, green)
@@ -653,6 +659,7 @@ struct FloodJob {
         return r;
     }
 
+    // BGRA; with a mask, how far a pixel of this colour moves it towards p.maskLevel, 0-255
     uint32_t paintedColour(uint32_t key) {
         RGBAColor prev = {(int)(key & 255), (int)((key >> 8) & 255), (int)((key >> 16) & 255), (int)(key >> 24)};
         const uint32_t rgb = key & 0xFFFFFF;
@@ -670,6 +677,9 @@ struct FloodJob {
            }
         }
 
+        if (p.mask)
+           return 255 - floodFillKeeps(p.opacity, p.dynamicOpacity, p.prevCLRindex, p.tolerance, p.alternateMode, index);
+
         RGBAColor nc = p.newColor;
         float op = p.opacity;
         int bm = p.blendMode;
@@ -677,11 +687,28 @@ struct FloodJob {
         return (uint32_t)(unsigned char)t.b | ((uint32_t)(unsigned char)t.g << 8) | ((uint32_t)(unsigned char)t.r << 16) | ((uint32_t)(unsigned char)t.a << 24);
     }
 
-    void paintRun(unsigned char *row, int x1, int x2, FloodPaintMemo *memo) {
-        unsigned char *q = row + (INT64)x1 * p.bpx;
+    QPV_FORCEINLINE int coverMaskPixel(unsigned char *m, int cover) const {
+        const int v = (m[0] * (255 - cover) + p.maskLevel * cover + 127) / 255;
+        if (v==m[0])
+           return 0;
+
+        m[0] = m[1] = m[2] = (unsigned char)v;
+        m[3] = 255;
+        return 1;
+    }
+
+    // returns how many pixels of the mask changed
+    INT64 paintRun(int y, int x1, int x2, FloodPaintMemo *memo) {
+        unsigned char *q = p.img + (INT64)y * p.stride + (INT64)x1 * p.bpx;
+        unsigned char *m = p.mask ? p.mask + (INT64)y * p.maskStride + (INT64)x1 * 4 : NULL;
+        INT64 changed = 0;
         if (constPaint)
         {
-           if (p.bpx==4 && writeAlpha)
+           if (m)
+           {
+              for (int x = x1; x <= x2; x++, m += 4)
+                  changed += coverMaskPixel(m, constCover);
+           } else if (p.bpx==4 && writeAlpha)
            {
               for (int x = x1; x <= x2; x++, q += 4)
                   memcpy(q, &constBGRA, 4);
@@ -695,7 +722,7 @@ struct FloodJob {
                      q[3] = ca;
               }
            }
-           return;
+           return changed;
         }
 
         const int shift = memo ? 32 - memo->bits : 0;
@@ -718,10 +745,18 @@ struct FloodJob {
                v = paintedColour(key);
             }
 
+            if (m)
+            {
+               changed += coverMaskPixel(m, v);
+               m += 4;
+               continue;
+            }
+
             q[0] = v & 255;  q[1] = (v >> 8) & 255;  q[2] = (v >> 16) & 255;
             if (writeAlpha)
                q[3] = v >> 24;
         }
+        return changed;
     }
 
     uint64_t testWord(int y, int k);
@@ -1087,7 +1122,8 @@ void FloodJob::setupPaint() {
     // the exact fill paints a colour mixed beforehand; the replacement mixes per pixel like the tolerance fill
     const bool exactFill = p.exact && !p.replace;
     const int simpleMode = (p.opacity==1 && p.blendMode==0 && p.cartoonMode==0 && p.dynamicOpacity==0) ? 1 : 0;
-    constPaint = (exactFill || simpleMode || p.cartoonMode==1) ? 1 : 0;
+    constPaint = (p.mask ? (p.exact || p.dynamicOpacity!=1) : (exactFill || simpleMode || p.cartoonMode==1)) ? 1 : 0;
+    constCover = 255 - floodFillKeeps(p.opacity, 0, 0, 0, 0, 0);
     const RGBAColor &c = (!exactFill && !simpleMode && p.cartoonMode==1) ? p.oldColor : p.newColor;
     constBGRA = (uint32_t)(unsigned char)c.b | ((uint32_t)(unsigned char)c.g << 8) | ((uint32_t)(unsigned char)c.r << 16) | ((uint32_t)(unsigned char)c.a << 24);
     wantIndex = (!constPaint && p.dynamicOpacity==1) ? 1 : 0;
@@ -1376,7 +1412,7 @@ INT64 FloodJob::find() {
        count = replaceScan(false);
        return count;
     }
-    if (p.exact && p.oldColor.r==p.newColor.r && p.oldColor.g==p.newColor.g && p.oldColor.b==p.newColor.b)
+    if (!p.mask && p.exact && p.oldColor.r==p.newColor.r && p.oldColor.g==p.newColor.g && p.oldColor.b==p.newColor.b)
        return 0;
     if (p.exact)
        p.eightWay = 0;   // the exact fill is 4-connected
@@ -1466,6 +1502,8 @@ void FloodJob::paintRows(int y1, int y2, int x1, int x2) {
               mp = NULL;
            }
         }
+
+        INT64 changed = 0;
         for (;;)
         {
             const int ya = nextRow.fetch_add(chunk, std::memory_order_relaxed);
@@ -1475,7 +1513,6 @@ void FloodJob::paintRows(int y1, int y2, int x1, int x2) {
             for (int y = ya; y <= yb; y++)
             {
                 const uint64_t *row = F + (size_t)(y - r0) * wpr;
-                unsigned char *px = p.img + (INT64)y * p.stride;
                 int open = -1;   // start of a run that reaches the end of the previous word
                 for (int k = k1; k <= k2; k++)
                 {
@@ -1485,7 +1522,7 @@ void FloodJob::paintRows(int y1, int y2, int x1, int x2) {
                        if (v==~0ULL)
                           continue;
                        const int e = floodLowBit(~v);
-                       paintRun(px, open, (k << 6) + e - 1, mp);
+                       changed += paintRun(y, open, (k << 6) + e - 1, mp);
                        open = -1;
                        v &= ~0ULL << e;
                     }
@@ -1499,16 +1536,17 @@ void FloodJob::paintRows(int y1, int y2, int x1, int x2) {
                            break;
                         }
                         const int e = floodLowBit(gap);
-                        paintRun(px, (k << 6) + s, (k << 6) + e - 1, mp);
+                        changed += paintRun(y, (k << 6) + s, (k << 6) + e - 1, mp);
                         v &= ~0ULL << e;
                     }
                 }
                 if (open >= 0)
-                   paintRun(px, open, std::min(p.w - 1, (k2 << 6) + 63), mp);
+                   changed += paintRun(y, open, std::min(p.w - 1, (k2 << 6) + 63), mp);
                 if (mp && !mp->worthKeeping())
                    mp = NULL;
             }
         }
+        maskChanged.fetch_add(changed, std::memory_order_relaxed);
     };
 
     const INT64 rows = (INT64)y2 - y1 + 1;
@@ -1608,7 +1646,7 @@ INT64 FloodJob::replaceScan(bool paintIt) {
            }
         }
 
-        INT64 n = 0;
+        INT64 n = 0, changed = 0;
         int lx1 = INT_MAX, ly1 = INT_MAX, lx2 = -1, ly2 = -1;
         for (;;)
         {
@@ -1621,7 +1659,6 @@ INT64 FloodJob::replaceScan(bool paintIt) {
                 if (onlyHits && !((rowHits[y >> 6] >> (y & 63)) & 1))
                    continue;
 
-                unsigned char *row = p.img + (INT64)y * p.stride;
                 bool hit = false;
                 for (int k = k1; k <= k2; k++)
                 {
@@ -1640,7 +1677,7 @@ INT64 FloodJob::replaceScan(bool paintIt) {
                         const uint64_t gap = ~m & (~0ULL << s);
                         const int e = gap ? floodLowBit(gap) : 64;
                         if (paintIt)
-                           paintRun(row, (k << 6) + s, (k << 6) + e - 1, mp);
+                           changed += paintRun(y, (k << 6) + s, (k << 6) + e - 1, mp);
                         n += e - s;
                         m = (e < 64) ? m & (~0ULL << e) : 0;
                     }
@@ -1658,6 +1695,7 @@ INT64 FloodJob::replaceScan(bool paintIt) {
         }
 
         total.fetch_add(n, std::memory_order_relaxed);
+        maskChanged.fetch_add(changed, std::memory_order_relaxed);
         if (!paintIt && n > 0)
         {
            std::lock_guard<std::mutex> lk(boxLock);
@@ -1849,6 +1887,31 @@ DLL_API int DLL_CALLCONV FloodFillPaintRegion(unsigned char *imageData, int w, i
 DLL_API int DLL_CALLCONV FloodFillDiscardRegion() {
     floodDiscardPending();
     return 1;
+}
+
+// The «Magic wand» of the alpha mask editor: the fill that a click at x, y would make in the image, painted on a
+// mask of the same size as grey [maskLevel] instead. maskData is 32-bit; the image does not change.
+// Returns how many mask pixels changed, or -1 when memory ran out.
+DLL_API int DLL_CALLCONV FloodFillAlphaMask(unsigned char *imageData, int modus, int w, int h, int x, int y, int tolerance, int fillOpacity, int dynamicOpacity, int alternateMode, int Stride, int bpp, unsigned char *maskData, int maskStride, int maskLevel) {
+    FloodParams q;
+    const int kind = floodFillPrepare(q, imageData, modus, w, h, x, y, 0, tolerance, fillOpacity, dynamicOpacity, 0, 0, alternateMode, 0, 0, 0, Stride, bpp, 0, imgSel.inverted, 0);
+    if (kind==0)
+       return 0;
+
+    q.mask = maskData;
+    q.maskStride = maskStride;
+    q.maskLevel = maskLevel;
+    FloodJob *job = new (std::nothrow) FloodJob(q);
+    if (!job)
+       return -1;
+
+    INT64 r = (kind==1) ? job->replaceAll() : job->find();
+    if (kind > 1 && r > 0)
+       r = job->paint();
+    if (r >= 0)
+       r = job->maskChanged.load();
+    delete job;
+    return (r < 0) ? -1 : floodClampCount(r);
 }
 
 #endif // QPV_FLOOD_FILL_H
