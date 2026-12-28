@@ -111256,6 +111256,13 @@ decideIconBTNmainTooler() {
    }
 }
 
+getPaintSelectionIcon() {
+   varu := (AnyWindowOpen=66) ? FloodFillSelectionMode : BrushToolOutsideSelection
+   If (varu=1)
+      Return "paint-any"
+   Return (varu=3) ? "paint-outside" : "paint-inside"
+}
+
 decideIconBTNpaintBrushSelect() {
    thisHwnd := tlbrIconzList["BTNpaintSelection", 1]
    If !thisHwnd
@@ -111264,11 +111271,7 @@ decideIconBTNpaintBrushSelect() {
    initialIcon := tlbrIconzList["BTNpaintSelection", 2]
    w := tlbrIconzList[thisHwnd, 7]
    h := tlbrIconzList[thisHwnd, 8]
-   varu := (AnyWindowOpen=66) ? FloodFillSelectionMode : BrushToolOutsideSelection
-   icoFile := (varu=1) ? "paint-any" : "paint-inside"
-   If (varu=3)
-      icoFile := "paint-outside"
-
+   icoFile := getPaintSelectionIcon()
    If (icoFile!=initialIcon)
    {
       tlbrIconzList["BTNpaintSelection", 2] := icoFile
@@ -111579,6 +111582,8 @@ processToolbarFunctions(btnID, actu, simulacrum:=0) {
          func2Call := ["ToggleSlideshowModes"]
       Else If (btnID="BTNchangeBrushSoft")
          func2Call := (simulacrum=1) ? ["MenuDecBrushSoftness"] : ["userChangeBrushSoft", "tlbr", -1]
+      Else If (btnID="BTNchangeBrushOpacity" && AnyWindowOpen=66)
+         func2Call := ["tlbrFloodFillSlidersInvoker", 2]
       Else If (btnID="BTNchangeBrushOpacity")
          func2Call := (simulacrum=1) ? ["MenuDecBrushOpacity"] : ["tlbrBrushSlidersInvoker", 5]
       Else If (btnID="BTNchangeBrushSize")
@@ -112320,11 +112325,7 @@ CoreGUItoolbar(scopul:=0, whichList:=0) {
     If (drawingShapeNow=1)
        BTNvectTmodes[1] := "vector-mode-" defineVectToolMode()
 
-    icoFile := (BrushToolOutsideSelection=1) ? "paint-any" : "paint-inside"
-    If (BrushToolOutsideSelection=3)
-       icoFile := "paint-outside"
-    BTNpaintSelection[1] := icoFile
-
+    BTNpaintSelection[1] := getPaintSelectionIcon()
     icoFile := (EllipseSelectMode=1) ? "select-ellipse" : "select-rect"
     If (thumbsDisplaying=1)
        icoFile := "select-rect"
