@@ -89269,7 +89269,7 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
        fullLoadZeit2 := (fullLoadZeit + drawModeCzeit)//2
        drawModeCzeit := max(fullLoadZeit, fullLoadZeit2)
     }
-    Return r2 ? r2 : "error"
+    Return r2 ? r2 : "screen update failed"
 } ; // QPV_ShowImgonGui
 
 performFadeTransition(imgPath, gifAnim) {
@@ -89509,7 +89509,7 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
    r2 := doLayeredWinUpdate(A_ThisFunc, whichWin, glHDC)
    ; ToolTip, % Round(sfW) "|" Round(sfH) "|" imgW "|" imgH  "=" rimgW "|" rimgH "??" kW "|" kH , , , 2
    ; ToolTip, yay , , , 2
-   Return r2 ? r2 : "error"
+   Return r2 ? r2 : "screen update failed"
 }
 
 getTabStopStyle(hwnd) {
