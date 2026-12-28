@@ -21,7 +21,7 @@ You need to rebuild `qpvmain.dll`: the wand calls a new function in it.
 ### Where it differs from the plan
 - **«No mask yet» means «the mask is all white».** I look at the mask itself instead of remembering which bitmap was made for the wand. So the first «Add» also works like «Replace» after an undo that brings back the white mask. When it applies, the message says «show only similar colours».
 - **«Replace» twice on the same area** makes the same mask again. The second click says that nothing changed and leaves the undo step alone.
-- **The mask is drawn faster on screen.** The plan did not foresee this. A full-size mask took 66 to 400 ms per redraw at 24 megapixels, against 22 to 90 ms for the brush's smaller one. Masks finer than the brush's own are now read directly, which takes 10 to 15 ms. The mask also sits exactly on the image's pixels now; at high zoom it was up to 2 screen pixels off. The brush's own masks are drawn exactly as before.
+- **The mask is drawn faster on screen.** The plan did not foresee this. A full-size mask took 66 to 400 ms per redraw at 24 megapixels, against 22 to 90 ms for the brush's smaller one. Masks finer than the brush's own are now read directly, which takes 10 to 15 ms. The mask sits on the image's pixels now, in mirrored views too; at high zoom it was up to 2 screen pixels off. Where the border of the selection falls between two screen pixels, an edge can still be one screen pixel off. The brush's own masks are drawn exactly as before. All of this is one `If` branch in `livePreviewAlphaMasking()`; without it everything is drawn the old way. The other panels with a painting tab use it only while you paint there with the mask alone on screen.
 - **Low quality for the mask while you paint.** The faster drawing uses nearest-pixel sampling, like the image itself in this mode. With the high quality option on, the edges of a full-size mask look slightly jagged when zoomed out.
 - **The collapsed panel** needed no change: its small widget has no brush options for this panel.
 - **Brush keys and toolbar buttons** still change the brush's own settings while the wand is on. The wand ignores them.
@@ -44,8 +44,8 @@ A whole click, with the new mask, the undo copy and the redraw, takes about 130 
 - **DLL, on Linux.** Ordinary fills match the version before byte for byte. The wand matches a slow, simple reference in 12,000 random cases. The memory and thread checkers found nothing. Eight faults put in on purpose were all noticed by the tests.
 - **The real program, under Wine**, with stock AutoHotkey, Microsoft's GDI+ and the new DLL function compiled for Windows. 269 clicks and 1,764 checks, none wrong; a separate program worked out every mask again from the picture. Seven faults put in the script on purpose were all noticed.
 - They cover: the three buttons with and without Shift and Alt, undo and redo, zoom from 53 % to 1100 %, mirrored and turned views, the selection limit on and off, selections partly outside the image, viewport effects, a gradient as first mask, brush to wand and back, every way to stop, the collapsed panel, and the erase tool with the finished mask.
-- Also: the messages stay on screen, a failing DLL call leaves the mask alone, and 40 clicks leave no bitmap behind.
-- The tab was looked at in the light and dark themes, with normal and large fonts.
+- Also: the messages stay on screen, a failing DLL call leaves the mask alone, and 40 clicks leave no bitmap behind. A mask kept from a selection of another size is drawn in the right place.
+- The tab was looked at in the light and dark themes, with normal and large fonts. In the light theme, Wine shows a black bar in place of every check box label in this panel, also of the one that was there before. So how these look on Windows is open.
 - **Not checked:** your own build of the DLL, AHK_H, and the look and feel on Windows.
 
 ### Found on the way, not changed
@@ -60,6 +60,7 @@ A whole click, with the new mask, the undo copy and the redraw, takes about 130 
 4. Zoom in to 800 % and click right beside a colour edge, also with the view mirrored.
 5. Paint with the brush on the wand's mask, then go back to the wand.
 6. Use the mask with the erase or fill tool.
+7. In the light theme, look at the labels of the two check boxes on the new tab.
 
 # The plan
 

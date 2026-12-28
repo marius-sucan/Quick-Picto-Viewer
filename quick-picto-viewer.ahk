@@ -15061,8 +15061,8 @@ QPV_FloodFillAlphaMask(pBitmap, imgX, imgY, alphaMask, maskX, maskY, w, h, x, y,
      Return
   }
 
-  E1 := trGdip_LockBits(pBitmap, imgX, imgY, w, h, Stride, iScan, iData, 1)
-  E2 := trGdip_LockBits(alphaMask, maskX, maskY, w, h, mStride, mScan, mData, 3)
+  E1 := trGdip_LockBits(pBitmap, imgX, imgY, w, h, Stride, iScan, iData, 1) ; ImageLockModeRead
+  E2 := trGdip_LockBits(alphaMask, maskX, maskY, w, h, mStride, mScan, mData, 3) ; ImageLockModeRead | ImageLockModeWrite
   If (!E1 && !E2)
      r := DllCall("qpvmain.dll\FloodFillAlphaMask", "UPtr", iScan, "Int", FloodFillModus, "Int", w, "Int", h, "Int", x, "Int", y, "Int", calcFloodFillTolerance(), "Int", FloodFillOpacity, "Int", FloodFillDynamicOpacity, "Int", FloodFillAltToler, "Int", Stride, "Int", 32, "UPtr", mScan, "Int", mStride, "Int", maskLevel, "Int")
 
@@ -55338,6 +55338,7 @@ PanelSoloAlphaMasker() {
     Gui, Add, Checkbox, xs y+8 h%ha% gupdateUImagicWandTab Checked%FloodFillModus% vFloodFillModus, Similar colours anywhere
     keysInfo := "`nShift + click adds, Alt + click subtracts, whichever button is pressed.`n«Invert mask» swaps visible and hidden."
     btnWid := (slideWid*2 - 10)//3
+    ; +0x1000 = BS_PUSHLIKE
     Gui, Add, Checkbox, xs y+15 w%btnWid% h%btnHeight% +0x1000 gBTNalphaMaskWand vuiAlphaWandBtn1 +hwndhTemp, &Add
     ToolTip2ctrl(hTemp, "Similar colours become white in the mask: visible." keysInfo)
     Gui, Add, Checkbox, x+5 wp hp +0x1000 gBTNalphaMaskWand vuiAlphaWandBtn2 +hwndhTemp, &Subtract
@@ -56456,9 +56457,13 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
       If (dummy="live" && doClamping=1 && oImgW>imgSelW//2 && visiblePartOfScaledBitmap(objSel.sx, objSel.sy, objSel.sw, objSel.sh, oImgW, oImgH, mainWidth, mainHeight, sX, sY, sW, sH, dX, dY, dW, dH))
       {
          wBitmap := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, userAlphaMaskBmpPainted, dW, dH, sX, sY, sW, sH)
+         ; the bitmap has its final size; the other modes draw it one pixel off in mirrored views
+         canvasMode := Gdip_GetInterpolationMode(2NDglPG)
+         Gdip_SetInterpolationMode(2NDglPG, 5) ; InterpolationModeNearestNeighbor
          Gdip_SetClipRect(2NDglPG, vPimgSelX, vPimgSelY, vPimgSelW, vPimgSelH)
          trGdip_DrawImage(A_ThisFunc, 2NDglPG, wBitmap, dX, dY, dW, dH,,,,, clrMatrix)
          Gdip_ResetClip(2NDglPG)
+         Gdip_SetInterpolationMode(2NDglPG, canvasMode)
       } Else
       {
          objSel.nw := oImgW,      objSel.nh := oImgH
@@ -85326,7 +85331,7 @@ ActAlphaMaskWandNow(shiftState, altState) {
       Gdip_GraphicsClear(G, "0xFF000000")
       Gdip_DeleteGraphics(G)
    } Else
-      newMask := trGdip_ResizeBitmap(A_ThisFunc, userAlphaMaskBmpPainted, selW, selH, 0, 7, -1)
+      newMask := trGdip_ResizeBitmap(A_ThisFunc, userAlphaMaskBmpPainted, selW, selH, 0, 7, -1) ; InterpolationModeHighQualityBicubic
 
    maskLevel := (wandMode=2) ? 0 : 255
    If (imgFxMode>1)
