@@ -19,7 +19,7 @@ Each finding is marked **(run)** when it was seen happening, or **(read)** when 
 
 **Status, 2026-12-28, evening.** Findings 6 to 11 are fixed, one commit each: 6 in `962a946`, 7 in `c653361`, 8 in `28a9350`, 9 in `aaf102f`, 10 in `1c81d33`, 11 in `87b9251`. Each was run again at `ac17ad4` before any change, and all six were still there. Nothing was run on Windows.
 
-**Status, 2026-12-28, night.** Findings 12, 13, 14, 19, 20, 22 and 23 are fixed, one commit each: 12 in `8002c80`, 13 in `eabba63`, 14 in `977bffa`, 19 in `522c9ee`, 20 in `18ab1d0`, 22 in `22dc01d`, 23 in `af38757`. Each was run again at `55c6883` before any change, and all seven were still there; some rows of finding 22 turned out to be wrong, see its status. Findings 15 to 18 and 21 are untouched. Nothing was run on Windows.
+**Status, 2026-12-28, night.** Findings 12, 13, 14, 19, 20, 22 and 23 are fixed, one commit each: 12 in `8002c80`, 13 in `eabba63` and `1a4c31a`, 14 in `977bffa` and `5602444`, 19 in `522c9ee`, 20 in `18ab1d0`, 22 in `22dc01d`, 23 in `af38757`. Each was run again at `55c6883` before any change, and all seven were still there; some rows of finding 22 turned out to be wrong, see its status. Findings 15 to 18 and 21 are untouched. Nothing was run on Windows.
 
 ## Words used here
 
@@ -306,7 +306,7 @@ It changes the font size of the texts on the viewport (111514-111517). The butto
 
 With the brush panel active and one of its sliders focused, three wheel steps over the toolbar changed the brush opacity from 200 to 194. Over the viewport, the same wheel steps go to the image. `dispatchMouseWheel()` (`lib/module-interface.ahk` 108) sends every wheel movement outside the main window to `adjustWheelNumbersEditFields()`, which moves the focused slider of the panel wherever the pointer is.
 
-**Status: fixed in `eabba63`**, on Marius's answer: the wheel over the toolbar is ignored. This also holds when Windows sends the wheel to the focused slider instead of the control under the pointer. One exception: a pop-up slider still follows the wheel in that case, because its button is usually under the pointer.
+**Status: fixed in `eabba63` and `1a4c31a`**, on Marius's answer: the wheel over the toolbar is ignored. This also holds when Windows sends the wheel to the focused slider instead of the control under the pointer. One exception: a pop-up slider still follows the wheel in that case, because its button is usually under the pointer.
 
 ### 14. ✅ The pan button (run)
 
@@ -315,7 +315,7 @@ With the brush panel active and one of its sliders focused, three wheel steps ov
 
 Since finding 1 was fixed, the double-click reset works: two clicks 195 ms apart put the image back at the origin.
 
-**Status: the second point is fixed in `977bffa`**, on Marius's answers. The button is silent whenever the whole image is visible: adapted to the window, or at a small fixed zoom. It now says "Nothing to pan: the entire image is visible", and what to do. In the touch screen mode, a quick-action button, "Pan outside viewport", turns on the panning outside the viewport. That option alone has no effect while the image is adapted to the window, so the button also sets a fixed zoom level, at the size on screen; it then applies to the next images too, as after any zoom in. In the vector mode only the message is shown, because the quick-action bar belongs to the vector tool there.
+**Status: the second point is fixed in `977bffa` and `5602444`**, on Marius's answers. The button is silent whenever the whole image is visible: adapted to the window, or at a small fixed zoom. It now says "Nothing to pan: the entire image is visible", and what to do. In the touch screen mode, a quick-action button, "Pan outside viewport", turns on the panning outside the viewport. That option alone has no effect while the image is adapted to the window, so the button also sets a fixed zoom level, at the size on screen; it then applies to the next images too, as after any zoom in. A stretched image gets its proportions back (950 x 723 became 950 x 713 in the test); in the other modes the picture did not move. In the vector mode only the message is shown, because the quick-action bar belongs to the vector tool there.
 
 ### 15. The handle (run / read)
 
@@ -380,7 +380,7 @@ Shift+Enter on the favourites button opens its menu at the mouse pointer (111480
 
 The reverse, a right-click announced that does nothing: "Define cloner source" on the **cloner**, outside the brush panel, and "Configure viewport grid" on the **grid** button, in the transform panel.
 
-**Status: fixed in `22dc01d`.** Every right-click that does something else than the left-click is now announced, and the two false announcements are gone. On Marius's answers, the right-clicks on adjust colours, in the transform panels, and on exit vector mode were kept and announced. The font size button, in the thumbnails, was missing from the table: its right-click makes the font smaller; it is announced too.
+**Status: fixed in `22dc01d`.** In the 13 states tested, every right-click that does something else than the left-click is now announced, and the two false announcements are gone. One case remains by design: on the rotate button, "R: Reset rotation" is also shown when nothing is rotated. On Marius's answers, the right-clicks on adjust colours, in the transform panels, and on exit vector mode were kept and announced. The font size button, in the thumbnails, was missing from the table: its right-click makes the font smaller; it is announced too.
 
 Five rows of the table were wrong. Running them showed that there is nothing to announce:
 
@@ -394,11 +394,12 @@ Five rows of the table were wrong. Running them showed that there is nothing to 
 
 `focusToolbarNavKeys()` (71306) does not check whether the toolbar is available. With the auto-crop panel open and the main window active, Shift+Tab moved to the dimmed toolbar, the arrows moved along it with their tooltips, and Enter did nothing. This is rare: a click in the viewport goes back to the panel, so the main window must be activated by its title bar.
 
-**Status: fixed in `af38757`**, on Marius's answer: Shift+Tab gives the keyboard to the open panel, without a sound. With no panel, or a live one, it still goes to the toolbar.
+**Status: fixed in `af38757`**, on Marius's answer: Shift+Tab gives the keyboard to the open panel, without a sound. With no panel, or a live one, it still goes to the toolbar. The panels that are message boxes, such as "jump to index", are not concerned: they disable the main window, so the key does not reach it.
 
 ### Small things in the code (read)
 
 - `decideIconBTNmainTooler()` (111147) is never called.
+- The menu of folder locations, on a right-click on the folder tree and recent folders buttons, opens at the mouse pointer (run): `invokeFoldersListerMenu()` does not take the "tlbr" parameter it is given. Finding 20 said that all the other menus open next to their button; this one does not. Not fixed.
 - With a selection and recorded selection levels, the tooltips of undo and redo have a stray bracket: "R: Undo selection area: 2 / 3 ] [Ctrl + Shift + Z]". Not fixed.
 - With an active filter, the tooltip of the filter button lacks a space: "L:Filter files list". Not fixed.
 - ✅ `WM_MOUSEMOVE()` (113927) writes the tooltip into field 11 of the button's entry, where the menu mode is kept. No reader of that field was found after this point, so no effect was seen. Removed with finding 9.
