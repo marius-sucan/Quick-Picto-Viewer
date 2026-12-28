@@ -17497,24 +17497,6 @@ copyUndoAreas(pBitmap, boxes, margin:=0) {
    Return areas
 }
 
-areBitmapAreasOpaque(pBitmap, boxes) {
-   trGdip_GetImageDimensions(pBitmap, imgW, imgH)
-   For i, box in boxes
-   {
-      area := getWholePixelsBox(box, 0, imgW, imgH)
-      If (area[3]<1 || area[4]<1)
-         Continue
-
-      thisBMP := trGdip_CloneBitmapArea(A_ThisFunc, pBitmap, area[1], area[2], area[3], area[4], coreDesiredPixFmt)
-      E := Gdip_GetHistogram(thisBMP, 7, levels, 0, 0)   ; HistogramFormatA
-      trGdip_DisposeImage(thisBMP, 1)
-      If (E || levels[255]!=area[3]*area[4])
-         Return 0
-   }
-
-   Return 1
-}
-
 getWholePixelsBox(box, margin, imgW, imgH) {
 ; the pixels of the image under the given [x, y, w, h] and its margin
    x1 := clampInRange(Floor(box[1]) - margin, 0, imgW)
@@ -85402,7 +85384,7 @@ ActPaintBrushNow() {
       If (BrushToolType=3)
          hFIFbare := FreeImage_AllocateHeaderForBits(imgBits, imgPitch, 1, imgW, imgH, imgBpp)   ; FIT_BITMAP
    }
-   wasOpaque := (isLarge=0 && currIMGdetails.HasAlpha!=1) ? 1 : 0
+
    If ((isLarge=1) ? (imgBpp=32 && BrushToolType=4) : (BrushToolType=4 || BrushToolBlendMode=25)) ; eraser brush
       currIMGdetails.HasAlpha := 1
 
@@ -85647,8 +85629,10 @@ ActPaintBrushNow() {
             If (Xgood=1 && Ygood=1 && A_Index>1 || stepu<=1 && BrushToolType>5 || BrushToolStepping=0 && brushSize>1 || BrushToolType>=7 || brushSize<1 || thisOpacity<0.005)
                Break
          }
+
          If (A_Index<3)
             clearGivenGDIwin(A_ThisFunc, 2NDglPG, 2NDglHDC, hGDIinfosWin)
+
          prevState := thisState
          zeitSillyPrevent := A_TickCount
          prevMX := kX
@@ -85686,9 +85670,6 @@ ActPaintBrushNow() {
    If (isLarge=0)
    {
       MouseMoveResponder()
-      If (wasOpaque=1 && currIMGdetails.HasAlpha=1)
-         currIMGdetails.HasAlpha := !areBitmapAreasOpaque(gdiBitmap, strokeBoxes)
-
       If strokeBoxes.Count()
          recordBrushUndoLevel(strokeBoxes)
    }
