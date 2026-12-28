@@ -16009,6 +16009,26 @@ createPlasmaNoiseBitmap(W, H, intensity, details, scaleu, doGray, blurX, blurY, 
   return pBitmap
 }
 
+getAlphaMaskPreviewScale(maskW, maskH, selObj, transformTool) {
+; the size of a preview mask divided by the size of the mask made when the tool is applied
+    If (transformTool=1 && protectAlphaBlendMode(PasteInPlaceBlendMode)=1)
+    {
+       ; that mask covers the object at its own size
+       trGdip_GetImageDimensions(userClipBMPpaste, finalW, finalH)
+       If !IsObject(selObj)
+          trGdip_GetImageDimensions(viewportStampBMP, maskW, maskH)
+
+       Return (maskW + maskH)/(finalW + finalH)
+    }
+
+    finalW := selObj.sw
+    finalH := selObj.sh
+    If (selObj.invertArea=1)
+       getVPselSize(finalW, finalH, 0, 1)
+
+    Return zoomLevel*(maskW + maskH)/(finalW + finalH)
+}
+
 generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0, sizeIDu:=0, doGrayScale:=0, transformTool:=0) {
     Static prevBMPu, prevState
     If (clipBMP="last")
@@ -16072,8 +16092,12 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
        pa := "a" oW oH
     }
 
+    thisAlphaBlur := (externBMP=1) ? Round((alphaMaskGradientScale - 1)/302 * 255) : 0
+    If (thisAlphaBlur>0 && previewMode=1)
+       thisAlphaBlur := Round(thisAlphaBlur * getAlphaMaskPreviewScale(rImgW, rImgH, selObj, transformTool))
+
     objectGeo := (externBMP=1 && alphaMaskRefBMP=3 && transformTool=1) ? "g" PasteInPlaceOrientation PasteInPlaceOrientFlipX PasteInPlaceOrientFlipY shearImgX shearImgY prevEllipseSelectMode PasteInPlaceToolMode PasteInPlaceRevealOriginal : ""
-    thisState := "a" externBMP previewMode thisAlphaFile VPselRotation sizeIDu getAlphaMaskIDu() pa brushZeitung objectGeo
+    thisState := "a" externBMP previewMode thisAlphaFile VPselRotation sizeIDu getAlphaMaskIDu() pa brushZeitung objectGeo "|" thisAlphaBlur
     If (thisState=prevState && validBMP(prevBMPu) && minimizeMemUsage!=1)
     {
        ; fnOutputDebug("cached alpha mask bitmap used")
@@ -16096,7 +16120,6 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
     {
        userAlpha := (objectGeo!="") ? orientRotateSkewPasteObject(thisAlphaFile, lol, (previewMode!=1 && PasteInPlaceToolMode!=1)) : trGdip_CloneBitmap(A_ThisFunc, thisAlphaFile)
        trGdip_GetImageDimensions(userAlpha, testImgW, testImgH)
-       msize := (testImgW + testImgH)//2
        If (validBMP(userAlpha) && testImgW>1 && testImgH>1)
        {
           If (!rImgW || !rImgH)
@@ -16106,7 +16129,6 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
           contrLvl := alphaMaskBMPcontrast
           thisImgQuality := (PasteInPlaceQuality=1 && previewMode!=1) ? 7 : 5
           alphaMaskGray := realtimePasteInPlaceAlphaMaskRotator(previewMode, userAlpha, rImgW, rImgH, thisImgQuality, objectGeo)
-          rsize := (rImgW + rimgH)//2
           If !validBMP(alphaMaskGray)
           {
              addJournalEntry(A_ThisFunc "(): failed to rotate alpha mask")
@@ -16124,10 +16146,6 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
              Gdip_BitmapApplyEffect(alphaMaskGray, pEffect)
              Gdip_DisposeEffect(pEffect)
           }
-
-          thisAlphaBlur := Round((alphaMaskGradientScale - 1)/302 * 255)
-          If (previewMode=1)
-             thisAlphaBlur := Round(thisAlphaBlur * (rsize / msize))
 
           If (thisAlphaBlur>1)
              QPV_BlurBitmapFilters(alphaMaskGray, thisAlphaBlur, thisAlphaBlur, 0, 0, 0, 0, 1)
@@ -16723,7 +16741,8 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
           trGdip_DisposeImage(maskRect, 1)
        } Else If (hasVisible=1)
        {
-          maskBMP := generateAlphaMaskBitmap(clipBMP, previewMode, 0, 0, 0, 0, 0, 1, 1)
+          maskObj := {sw: ResizedW, sh: ResizedH, zw: oImgW, zh: oImgH}
+          maskBMP := generateAlphaMaskBitmap(clipBMP, previewMode, maskObj, 0, 0, 0, 0, 1, 1)
           maskPart := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, maskBMP, dW, dH, sX, sY, sW, sH)
           If (minimizeMemUsage=1)
              trGdip_DisposeImage(maskBMP, 1)
@@ -56433,12 +56452,20 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
    }
 
    ; ToolTip, % oImgW "|" oImgH "`n" imgSelW "|" imgSelH , , , 2
-   getVPselSize(zW, zH, 1, 0)
+   objSel.invertArea := (doInvertPreview=1 && dummy!="live") ? 1 : 0
+   getVPselSize(zW, zH, 1, objSel.invertArea)
+   If (doClamping=0)
+   {
+      ; the mask has the shape of the text box or of the transformed object
+      zW := objSel.sw
+      zH := objSel.sh
+      capIMGdimensionsFormatlimits("qpv-live", 1, zW, zH)
+   }
+
    objSel.dw := vPimgSelW,    objSel.dh := vPimgSelH
    objSel.dx := vPimgSelX,    objSel.dy := vPimgSelY
    objSel.zw := zw,           objSel.zh := zh
    objSel.nw := zw,           objSel.nh := zh
-   objSel.invertArea := (doInvertPreview=1 && dummy!="live") ? 1 : 0
 
    imgSelW := Round( max(ImgSelX1, ImgSelX2) - min(ImgSelX1, ImgSelX2) )
    imgSelH := Round( max(ImgSelY1, ImgSelY2) - min(ImgSelY1, ImgSelY2) )
@@ -56487,7 +56514,7 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
 
       thisIDu := "a" alphaMaskingMode alphaMaskColorReversed userAlphaMaskBmpPainted ImgSelW ImgSelH VPselRotation zoomLevel userPrevAlphaMaskBmpPainted
       transformTool := (AnyWindowOpen=31 || AnyWindowOpen=24) ? 1 : 0
-      alphaMaskGray := generateAlphaMaskBitmap(0, 1, zw, zh, 0, 0, thisIDu, 1, transformTool)
+      alphaMaskGray := generateAlphaMaskBitmap(0, 1, objSel, 0, 0, 0, thisIDu, 1, transformTool)
       msg := "Alpha mask type: " friendly "`nDimensions: " groupDigits(w) " x " groupDigits(h) " (" Round(w/h, 2) ")`nSelection dimensions: " groupDigits(imgSelW) " x " groupDigits(imgSelH) " (" Round(imgSelW / imgSelH, 2) ")"
       If validBMP(alphaMaskGray)
       {
