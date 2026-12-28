@@ -108531,6 +108531,10 @@ adjustWheelNumbersEditFields(wParam, lParam, msg) {
       OutputVname := "customSliders" uiSlidersArray["soloSlider"]
    } Else
    {
+      MouseGetPos,,, OutputVarWin
+      If (OutputVarWin=hQPVtoolbar)
+         Return
+
       guiu := (AnyWindowOpen=64 && ClrPick_IsActive()) ? "ClrPick" : "SettingsGUIA"
       GuiControlGet, OutputVname, %guiu%: FocusV
    }
