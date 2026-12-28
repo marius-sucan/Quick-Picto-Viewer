@@ -1906,6 +1906,7 @@ trackMouseDragging() {
 }
 
 WM_MOUSELEAVE(wP, lP, msg, hwnd) {
+   hoverTlbrBtn(hwnd, 1)
    If !isUIrootWin(hwnd)  ; pre-merge this handler saw only the interface windows
       Return
     lastMouseLeave := A_TickCount

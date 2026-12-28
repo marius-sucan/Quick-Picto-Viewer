@@ -110469,6 +110469,7 @@ tlbrInvokeFunction(a, b, c) {
    Static lastInvoked := 1
 
    mouseTurnOFFtooltip()
+   SetTimer, DelayedToolbarTooltips, Off
    If (AnyWindowOpen && imgEditPanelOpened!=1 || runningLongOperation=1 || slideShowRunning=1 || openingPanelNow=1)
    || (A_TickCount - lastOtherWinClose<250) || (A_TickCount - lastZeitOpenWin<250) || (A_TickCount - lastInvoked<50)
       Return
@@ -113956,23 +113957,25 @@ coreprocessTlbrTooltip(msgu, lf) {
    Return msgu
 }
 
-DelayedToolbarTooltips(msgu, idu) {
-  zbb := (slideShowRunning=1 || imageLoading=1 || runningLongOperation=1) ? 1 : 0
-  If ((determineLClickState()=1 || zbb=1 || soloSliderWinVisible=1) || (A_TickCount - lastZeitOpenWin<350) || (A_TickCount - lastOtherWinClose<350))
-     Return
+hoverTlbrBtn(hwnd, hasLeft:=0) {
+   Static prevBtn := 0
+   If (hasLeft && hwnd!=prevBtn || !hasLeft && hwnd=prevBtn)
+      Return
 
-  MouseGetPos,,,, ctrlHover, 2
-  IndexBtn := tlbrIconzList[ctrlHover, 5] - 1
-  ; thisHwnd := tlbrIconzList[indexBtn, 1]
-  thisu := "tlbrValueIcon" IndexBtn + 1
-  thisSize := OSDfontSize//3 + 2
-  ; ToolTip, % thisu "|" idu "|" msgu , , , 2
-  If (thisu=idu && ShowAdvToolbar=1)
-     mouseCreateOSDinfoLine(msgu, thisSize)
+   prevBtn := hasLeft ? 0 : hwnd
+   SetTimer, DelayedToolbarTooltips, % (prevBtn && ShowToolTipsToolbar=1) ? -300 : "Off"
+}
+
+DelayedToolbarTooltips() {
+   MouseGetPos, , , , ctrlHover, 2
+   If (slideShowRunning=1 || imageLoading=1 || runningLongOperation=1 || openingPanelNow=1 || soloSliderWinVisible=1)
+   || (A_TickCount - lastZeitOpenWin<350) || (A_TickCount - lastOtherWinClose<350)
+      hoverTlbrBtn(ctrlHover, 1)   ; the next mouse movement tries again
+   Else If (determineLClickState()!=1 && ShowAdvToolbar=1)
+      mouseCreateOSDinfoLine(tlbrDecideTooltips(ctrlHover), OSDfontSize//3 + 2)
 }
 
 WM_MOUSEMOVE(wP, lP, msg, hwnd) {
-   Static lastInvoked := 1, prevCtrlHover, prevState, prevMsg
    If (A_TickCount - scriptStartTime < 900)
       Return
 
@@ -114005,43 +114008,18 @@ WM_MOUSEMOVE(wP, lP, msg, hwnd) {
   ; x := (lP >> 16) & 0xffff      ; returns the HIWORD
   ; y := lP & 0xffff              ; returns the LOWORD
   Az := WinActive("A")
-  MouseGetPos, OutputVarX, OutputVarY, OutputVarWin, OutputVarControl, 2
+  MouseGetPos, , , OutputVarWin, OutputVarControl, 2
   okay := (Az=hQPVtoolbar || identifyThisWin() || Az=hSetWinGui) ? 1 : 0
-  thisState := "a" OutputVarWin OutputVarControl OutputVarX OutputVarY
-  If (okay=1 && thisState!=prevState && OutputVarWin=hQPVtoolbar) && (A_TickCount - zeitSillyPrevent>150)
+  If (okay=1 && OutputVarWin=hQPVtoolbar && !(wP & 0x1) && (A_TickCount - zeitSillyPrevent>150))   ; MK_LBUTTON
   {
-     ctrlHover := OutputVarControl
-     If (wP&0x1) ;L-Click
-        Return
-
-     If (soloSliderWinVisible!=1)
-        msgu := tlbrDecideTooltips(ctrlHover)
-
-     If InStr(tlbrIconzList[ctrlHover, 2], "dragger")
+     icoFile := tlbrIconzList[OutputVarControl, 2]
+     If InStr(icoFile, "dragger")
         uiChangeMcursor("move")
-     
-     If (!msgu && ShowToolTipsToolbar=1)
-        mouseTurnOFFtooltip()
 
-     If ((A_TickCount - lastInvoked > 155) && msgu) ; && (thisPos!=prevPos)
-     {
-        ; Button_BM_SETCHECK(ctrlHover, 1)
-        ; isThisWin :=(OutputVarWin=PVhwnd) ? 1 : 0
-        brr := ((openingPanelNow=1 || determineLClickState()=1 || soloSliderWinVisible=1) || (A_TickCount - lastZeitOpenWin<350) || (A_TickCount - lastOtherWinClose<350)) ? 1 : 0
-        If (slideShowRunning!=1 && imageLoading!=1 && runningLongOperation!=1 && prevCtrlHover!=ctrlHover && prevMsg!=msgu && brr!=1)
-        {
-           prevCtrlHover := ctrlHover
-           prevMsg := msgu
-           prevState := thisState
-           If (ShowToolTipsToolbar=1)
-           {
-              fn := Func("DelayedToolbarTooltips").Bind(msgu, "tlbrValueIcon" tlbrIconzList[ctrlHover, 5])
-              SetTimer, % fn, -300
-           }
-        }
-        ; prevPos := mX "-" mY
-        lastInvoked := A_TickCount
-     }
+     If (icoFile && icoFile!="disabled")
+        hoverTlbrBtn(OutputVarControl)
+     Else If (ShowToolTipsToolbar=1)
+        mouseTurnOFFtooltip()
   }
 }
 

@@ -794,9 +794,10 @@ g) Windows, AHK GUIs, Menus, Toolbar
    panel is customizable and «Use custom toolbar» is ticked.
 
    WM_MOUSEMOVE(), the mouse-move handler of the panels and of the
-   toolbar, invokes tlbrDecideTooltips() to dynamically display
-   tooltips for the toolbar buttons, which can change based on
-   the context.
+   toolbar, invokes hoverTlbrBtn(), which starts the timer of
+   DelayedToolbarTooltips(). This one displays the tooltips of the
+   toolbar buttons, made by tlbrDecideTooltips() based on the
+   context.
 
    The toolbar buttons' actions are invoked via tlbrInvokeFunction() -
    a wrapper that utilizes "tlbrIconzList" to decide what function 
