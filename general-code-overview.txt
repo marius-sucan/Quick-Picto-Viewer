@@ -657,7 +657,7 @@ g) Windows, AHK GUIs, Menus, Toolbar
       It is invokable by collapsing the panel of a live tool.
       placeCollapsedWidget() positions it. 
 
-      CreateCollapsedPanelBrushToolbar() creates the brushes toolbare,
+      CreateCollapsedPanelBrushToolbar() creates the brushes toolbar,
       in the same window. It has in addition the brush options,
       listed in brushWidgetCtrls, an object only while the window holds
       the brush toolbar. isBrushOptionAvailable() decides which ones the
