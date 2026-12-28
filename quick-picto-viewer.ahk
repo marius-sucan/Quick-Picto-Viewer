@@ -113548,7 +113548,7 @@ tlbrDecideTooltips(hwnd) {
          If undoLevelsRecorded
             infosA := ": " currentUndoLevel "/" undoLevelsRecorded
          If (totalSelUndos := undoSelLevelsArray.Count()) && (editingSelectionNow=1)
-            infosB := ": " currentSelUndoLevel " / " totalSelUndos " »"
+            infosB := ": " currentSelUndoLevel " / " totalSelUndos
       }
 
       msgu := "Undo image" infosA " «Ctrl + Z»"
@@ -113564,7 +113564,7 @@ tlbrDecideTooltips(hwnd) {
          If undoLevelsRecorded
             infosA := ": " currentUndoLevel "/" undoLevelsRecorded
          If (totalSelUndos := undoSelLevelsArray.Count()) && (editingSelectionNow=1)
-            infosB := ": " currentSelUndoLevel " / " totalSelUndos " »"
+            infosB := ": " currentSelUndoLevel " / " totalSelUndos
       }
 
       msgu := "Redo image" infosA " «Ctrl + Y»"
@@ -113885,7 +113885,7 @@ tlbrDecideTooltips(hwnd) {
       msgu := "L: Rename file" f " «F2»`nR: Modify focused index entry «Ctrl + F2»"
    } Else If InStr(icoFile, "filter") 
    {
-      friendly := StrLen(filesFilter)>2 ? "L:" : ""
+      friendly := StrLen(filesFilter)>2 ? "L: " : ""
       msgu := friendly "Filter files list «Ctrl + F»"
       If (StrLen(filesFilter)>2)
          msgu .= "`nR: Deactivate active files list filter «Ctrl + Space»"

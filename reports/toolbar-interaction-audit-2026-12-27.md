@@ -399,9 +399,9 @@ Five rows of the table were wrong. Running them showed that there is nothing to 
 ### Small things in the code (read)
 
 - `decideIconBTNmainTooler()` (111147) is never called.
-- The menu of folder locations, on a right-click on the folder tree and recent folders buttons, opens at the mouse pointer (run): `invokeFoldersListerMenu()` does not take the "tlbr" parameter it is given. Finding 20 said that all the other menus open next to their button; this one does not. Not fixed.
-- With a selection and recorded selection levels, the tooltips of undo and redo have a stray bracket: "R: Undo selection area: 2 / 3 ] [Ctrl + Shift + Z]". Not fixed.
-- With an active filter, the tooltip of the filter button lacks a space: "L:Filter files list". Not fixed.
+- The menu of folder locations, on a right-click on the folder tree and recent folders buttons, opens at the mouse pointer (run): `invokeFoldersListerMenu()` does not take the "tlbr" parameter it is given. Finding 20 said that all the other menus open next to their button; this one does not. Left as it is, on Marius's answer.
+- ✅ With a selection and recorded selection levels, the tooltips of undo and redo had a stray bracket (run): "R: Undo selection area: 4 / 4 ] [Ctrl + Shift + Z]". Fixed on 2026-12-28.
+- ✅ With an active filter, the tooltip of the filter button lacked a space (run): "L:Filter files list". Fixed on 2026-12-28.
 - ✅ `WM_MOUSEMOVE()` (113927) writes the tooltip into field 11 of the button's entry, where the menu mode is kept. No reader of that field was found after this point, so no effect was seen. Removed with finding 9.
 
 ## Checked, and in order
