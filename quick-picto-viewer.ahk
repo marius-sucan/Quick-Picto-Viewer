@@ -60055,11 +60055,12 @@ livePreviewSimpleColorsAdjustImage(modus:=0, extraMode:=0) {
       Else
          allowAlphaMasking := (extraMode="desaturate") ?  decideAlphaMaskingFeaseable(EraseAreaUseAlpha) : decideAlphaMaskingFeaseable(1)
 
+      isMasked := (allowAlphaMasking=1 || live=1) ? 1 : 0
       modus := (thisInvertArea=1) ? 4 : 0
       Gdip_SetClipRect(2NDglPG, 0, 0, mainWidth, mainHeight)
       If (extraMode!="vp-colors")
          zBitmap := applyVPeffectsOnBMP(zBitmap)
-      If (allowAlphaMasking=1 || live=1 || extraMode="vp-colors" && imgColorsFXopacity<255)
+      If (isMasked=1 || extraMode="vp-colors" && imgColorsFXopacity<255)
          pBitmap := trGdip_CloneBitmap(A_ThisFunc, zBitmap)
 
       thisBitsDepth := bitsOptions[DesaturateAreaLevels]
@@ -60073,12 +60074,13 @@ livePreviewSimpleColorsAdjustImage(modus:=0, extraMode:=0) {
       threB := (userImgAdjustLinkThresholds=1) ? userImgAdjustThreR : userImgAdjustThreB
       threG := (userImgAdjustLinkThresholds=1) ? userImgAdjustThreR : userImgAdjustThreG
       partu := getVPselIDs("saiz-vpos-xy") VPselRotation EllipseSelectMode imgSelW imgSelH innerSelectionCavityX innerSelectionCavityY rotateSelBoundsKeepRatio zoomLevel prevDestPosX prevDestPosY
-      thisIDu := "a" getIDvpFX() imgColorsFXopacity userImgAdjustInvertColors userImgAdjustAltSat userImgAdjustSat userImgAdjustAltBright userImgAdjustBright userImgAdjustAltContra userImgAdjustContra userImgAdjustAltHiLows userImgAdjustShadows userImgAdjustHighs userImgAdjustHue userImgAdjustTintDeg userImgAdjustTintAmount userImgAdjustAltTint userImgAdjustGamma userImgAdjustOffR userImgAdjustOffG userImgAdjustOffB userImgAdjustOffA userImgAdjustThreR ThreG ThreB userImgAdjustThreA userImgAdjustSeeThrough userImgAdjustNoClamp userImgAdjustWhitePoint userImgAdjustBlackPoint userImgAdjustNoisePoints userimgGammaCorrect DesaturateAreaLevels DesaturateAreaDither DesaturateAreaAmount DesaturateAreaInvert DesaturateAreaChannel DesaturateAreaBright DesaturateAreaContra DesaturateAreaHue partu thisInvertArea userImgChannelAlphaAdd
+      thisIDu := "a" getIDvpFX() imgColorsFXopacity userImgAdjustInvertColors userImgAdjustAltSat userImgAdjustSat userImgAdjustAltBright userImgAdjustBright userImgAdjustAltContra userImgAdjustContra userImgAdjustAltHiLows userImgAdjustShadows userImgAdjustHighs userImgAdjustHue userImgAdjustTintDeg userImgAdjustTintAmount userImgAdjustAltTint userImgAdjustGamma userImgAdjustOffR userImgAdjustOffG userImgAdjustOffB userImgAdjustOffA userImgAdjustThreR ThreG ThreB userImgAdjustThreA userImgAdjustSeeThrough userImgAdjustNoClamp userImgAdjustWhitePoint userImgAdjustBlackPoint userImgAdjustNoisePoints userimgGammaCorrect DesaturateAreaLevels DesaturateAreaDither DesaturateAreaAmount DesaturateAreaInvert DesaturateAreaChannel DesaturateAreaBright DesaturateAreaContra DesaturateAreaHue partu thisInvertArea userImgChannelAlphaAdd isMasked
       trGdip_GetImageDimensions(zBitmap, oImgW, oImgH)
       ; ToolTip, % oImgW "|" oImgH "`n" imgSelW "|" imgSelH , , , 2
       objSel.dw := imgSelW,    objSel.dh := imgSelH
       objSel.dx := imgSelPx,   objSel.dy := imgSelPy
       objSel.nw := oImgW,      objSel.nh := oImgH
+      objSel.invertArea := thisInvertArea
       If (thisIDu!=prevIDu || !validBMP(prevBMP))
       {
          trGdip_DisposeImage(prevBMP, 1)
@@ -60102,7 +60104,7 @@ livePreviewSimpleColorsAdjustImage(modus:=0, extraMode:=0) {
          Else
             QPV_AdjustImageColors(zBitmap, imgColorsFXopacity, userImgAdjustInvertColors, userImgAdjustAltSat, userImgAdjustSat, userImgAdjustAltBright, userImgAdjustBright, userImgAdjustAltContra, userImgAdjustContra, userImgAdjustAltHiLows, userImgAdjustShadows, userImgAdjustHighs, userImgAdjustHue, userImgAdjustTintDeg, userImgAdjustTintAmount, userImgAdjustAltTint, userImgAdjustGamma, userImgAdjustOffR, userImgAdjustOffG, userImgAdjustOffB, userImgAdjustOffA, userImgAdjustThreR, ThreG, ThreB, userImgAdjustThreA, userImgAdjustSeeThrough, userImgAdjustInvertArea, userImgAdjustNoClamp, userImgAdjustWhitePoint, userImgAdjustBlackPoint, userImgAdjustNoisePoints, -1)
 
-         If (!viewportQPVimage.imgHandle && allowAlphaMasking!=1)
+         If (!viewportQPVimage.imgHandle && isMasked!=1)
             liveCarvePathBitmap(pPath, zBitmap, imgSelPx, imgSelPy, thisInvertArea)
 
          prevBMP := trGdip_CloneBitmap(A_ThisFunc, zBitmap)
@@ -60132,7 +60134,6 @@ livePreviewSimpleColorsAdjustImage(modus:=0, extraMode:=0) {
       {
          getVPselSize(zW, zH, 1, thisInvertArea)
          objSel.zw := zw,        objSel.zh := zh
-         objSel.invertArea := thisInvertArea
          thisIDu := thisIDu "a" getAlphaMaskIDu() thisInvertArea currentUndoLevel undoLevelsRecorded useGdiBitmap() 
          realtimePasteInPlaceAlphaMasker(1, zBitmap, thisIDu, newBitmap, objSel, 0, 0, 0, 0, pBitmap, 0)
          If validBMP(newBitmap)
@@ -60142,7 +60143,7 @@ livePreviewSimpleColorsAdjustImage(modus:=0, extraMode:=0) {
          }
       }
 
-      If (!viewportQPVimage.imgHandle && EllipseSelectMode>0)
+      If (!viewportQPVimage.imgHandle && isMasked=1 && (thisInvertArea=1 || EllipseSelectMode>0 || VPselRotation!=0 || innerSelectionCavityX>0 && innerSelectionCavityY>0))
          liveCarvePathBitmap(pPath, zBitmap, imgSelPx, imgSelPy, thisInvertArea)
 
       r1 := trGdip_DrawImage(A_ThisFunc, 2NDglPG, zBitmap, imgSelPx, imgSelPy)
