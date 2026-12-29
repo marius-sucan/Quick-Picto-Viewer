@@ -3920,14 +3920,17 @@ ResizeAlphaMask2sel() {
    If (z<0 || z=1)
       Return
 
+   newSize := groupDigits(imgSelW) " x " groupDigits(imgSelH) " (" Round(imgSelW/imgSelH, 2) ")"
+   trGdip_GetImageDimensions(userAlphaMaskBmpPainted, maskW, maskH)
+   If (maskW=imgSelW && maskH=imgSelH)
+      Return msgBeepTimer("The alpha mask bitmap already has this size:`n" newSize, 0)
+
    alphaMaskGray := trGdip_ResizeBitmap(A_ThisFunc, userAlphaMaskBmpPainted, imgSelW, imgSelH, 0, 7, -1)
    If validBMP(alphaMaskGray)
    {
-      userAlphaMaskBmpPainted := trGdip_DisposeImage(userAlphaMaskBmpPainted, 1)
-      userPrevAlphaMaskBmpPainted := trGdip_DisposeImage(userPrevAlphaMaskBmpPainted, 1)
-      userAlphaMaskBmpPainted := alphaMaskGray
+      replaceUserPaintedAlpha(alphaMaskGray)
       UItriggerBrushUpdate(1, 5)
-      msgBeepTimer("Alpha mask bitmap resized to:`n" groupDigits(imgSelW) " x " groupDigits(imgSelH) " (" Round(imgSelW/imgSelH, 2) ")", 0)
+      msgBeepTimer("Alpha mask bitmap resized to:`n" newSize, 0)
    } Else
       msgBeepTimer("ERROR: Failed to resize the alpha mask bitmap")
 }
@@ -72963,11 +72966,10 @@ createMenuAlphaMask(givenMenu:="PValpha") {
          kMenu(givenMenu, "Disable", "&Discard the painted alpha mask")
          kMenu(givenMenu, "Add", "Flip painted mask &horizontally`tShift+H", "FlipHalphaMask")
          kMenu(givenMenu, "Add", "Flip painted mask &vertically`tShift+V", "FlipValphaMask")
-      } Else
-      {
-         If (editingSelectionNow=1 && alphaMaskingMode=5 && alphaMaskRefBMP=1)
-            kMenu(givenMenu, "Add", "Resize &bitmap to selection dimensions", "ResizeAlphaMask2sel")
       }
+
+      If (editingSelectionNow=1 && alphaMaskingMode=5 && alphaMaskRefBMP=1)
+         kMenu(givenMenu, "Add", "Resize &bitmap to selection dimensions", "ResizeAlphaMask2sel")
    } Else
    {
       kMenu(givenMenu, "Add", "&Discard the painted alpha mask", "dummy")
@@ -84127,6 +84129,20 @@ toggleInvertAlphaMask() {
    SetTimer, RemoveTooltip, % -msgDisplayTime
 }
 
+replaceUserPaintedAlpha(newMask) {
+; the replaced mask becomes the undo copy
+   If (preventImgEditUndoLevels=1)
+   {
+      trGdip_DisposeImage(userAlphaMaskBmpPainted, 1)
+   } Else
+   {
+      trGdip_DisposeImage(userPrevAlphaMaskBmpPainted, 1)
+      userPrevAlphaMaskBmpPainted := userAlphaMaskBmpPainted
+   }
+
+   userAlphaMaskBmpPainted := newMask
+}
+
 toggleAlphaPaintingMode() {
    Critical, on
    Static prevBrushToolClrs := []
@@ -85545,16 +85561,7 @@ ActAlphaMaskWandNow(shiftState, altState) {
    lastInvoked := A_TickCount
    If (r>0)
    {
-      If (preventImgEditUndoLevels=1)
-      {
-         trGdip_DisposeImage(userAlphaMaskBmpPainted, 1)
-      } Else
-      {
-         trGdip_DisposeImage(userPrevAlphaMaskBmpPainted, 1)
-         userPrevAlphaMaskBmpPainted := userAlphaMaskBmpPainted
-      }
-
-      userAlphaMaskBmpPainted := newMask
+      replaceUserPaintedAlpha(newMask)
       brushZeitung := A_TickCount kX kY
       SetTimer, RemoveTooltip, -10
       corelivePreviewsImageEditing()
@@ -86496,7 +86503,7 @@ brushAirFlowOpacity(opacity, size, aspectRatio, angle, softness, x, y, ByRef pre
 
 ActDrawAlphaMaskBrushNow() {
    Critical, on
-   Static lastInvoked := 1, prevMX, prevMY, countClicks
+   Static lastInvoked := 1, prevMX, prevMY, prevMaskSize, countClicks
    trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
    If (!imgW || !imgH)
       Return msgBeepTimer("ERROR: Main bitmap seems to be inexistent or invalid.`nFailure occurred in " A_ThisFunc "()")
@@ -86579,9 +86586,10 @@ ActDrawAlphaMaskBrushNow() {
    If (!stepu || BrushToolType>=7 || BrushToolStepping=0)
       stepu := 1
 
-   If !GetKeyState("Shift", "P")
+   If (!GetKeyState("Shift", "P") || prevMaskSize!=imgW "x" imgH)
       prevMX := prevMY := ""
 
+   prevMaskSize := imgW "x" imgH
    offX := offY := 0
    DllCall("qpvmain.dll\ResetBrushOpacityMap")
    whileLoopExec := 1
