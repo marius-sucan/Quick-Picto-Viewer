@@ -85887,7 +85887,7 @@ ActPaintBrushNow() {
 
    ; ToolTip, % stepu "|" fstp, , , 2
    If !GetKeyState("Shift", "P")
-      prevMX := prevMY := 0
+      prevMX := prevMY := ""
 
    offX := offY := 0
    smudgePrevX := smudgePrevY := ""
@@ -85993,7 +85993,7 @@ ActPaintBrushNow() {
       MouseCoords2Image(mX, mY, 0, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH, kX, kY, whichBitmap, 1, imgW, imgH)
       If (brushSize>1)
       {
-         If isDotInRect(kX, kY, prevMX - stepu, prevMX + stepu, prevMY - stepu, prevMY + stepu)
+         If (prevMX!="" && isDotInRect(kX, kY, prevMX - stepu, prevMX + stepu, prevMY - stepu, prevMY + stepu))
          || !isDotInRect(kX, kY, 0 - brushSize//2, imgW + brushSize//2, 0 - brushSize//2, imgH + brushSize//2)
             Continue
       }
@@ -86008,10 +86008,12 @@ ActPaintBrushNow() {
       thisState := "a" mX mY kX kY
       If (prevState!=thisState && (brushLoopClock(exactClock) - thisZeit>dabsDelay))
       {
-         If !prevMX
-            prevMX := kX 
-         If !prevMY
+         If (prevMX="")
+         {
+            prevMX := kX
             prevMY := kY
+         }
+
          distX := Abs(kX - prevMX)
          distY := Abs(kY - prevMY)
          If (distX<1)
@@ -86569,7 +86571,7 @@ ActDrawAlphaMaskBrushNow() {
       stepu := 1
 
    If !GetKeyState("Shift", "P")
-      prevMX := prevMY := 0
+      prevMX := prevMY := ""
 
    offX := offY := 0
    DllCall("qpvmain.dll\ResetBrushOpacityMap")
@@ -86588,7 +86590,7 @@ ActDrawAlphaMaskBrushNow() {
       mY := (FlipImgV=1) ? mainHeight - mY : mY
       MouseCoords2Image(mX, mY, 0, pDPX, pDPY, pVPimgW, pVPimgH, kX, kY, whichBitmap, 1, imgW, imgH)
       ; ToolTip, % offX "-" offY "`n" kX "-" kY "`n" oMx "-" oMy , , , 2
-      If isDotInRect(kX, kY, prevMX - stepu, prevMX + stepu, prevMY - stepu, prevMY + stepu)
+      If (prevMX!="" && isDotInRect(kX, kY, prevMX - stepu, prevMX + stepu, prevMY - stepu, prevMY + stepu))
       || !isDotInRect(kX, kY, 0 - brushSize//2, imgW + brushSize//2, 0 - brushSize//2, imgH + brushSize//2)
          Continue
 
@@ -86598,10 +86600,12 @@ ActDrawAlphaMaskBrushNow() {
       If (prevState!=thisState && (A_TickCount - thisZeit>5))
       {
          ; calculate coords for the brush
-         If !prevMX
-            prevMX := kX 
-         If !prevMY
+         If (prevMX="")
+         {
+            prevMX := kX
             prevMY := kY
+         }
+
          distX := Abs(kX - prevMX) ; max(kX, prevMX) - min(kX, prevMX)
          distY := Abs(kY - prevMY) ; max(kY, prevMY) - min(kX, prevMY)
          maxDistuK := (distX>=distY) ? 1 : 2
