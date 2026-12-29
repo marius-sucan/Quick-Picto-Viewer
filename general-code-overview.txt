@@ -1102,6 +1102,10 @@ j) How to enable alpha masking for an image editing live tool
  
    8. If the tool alters another image area than the selection, define it
    in getAlphaMaskImageBox(). The magic wand relies on this function.
+ 
+   9. The alpha mask covers the entire selection box. A tool that alters
+   only the bounds of the selection outline must get its mask from
+   generateAlphaMaskForArea(). See BlurSelectedArea() as an example.
 
 
 k) Vector shapes drawing mode

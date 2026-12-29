@@ -16272,6 +16272,17 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
     trGdip_DisposeImage(alphaMaskGray, 1)
 } ; // generateAlphaMaskBitmap()
 
+generateAlphaMaskForArea(maskBox, areaBox) {
+; the part over areaBox of an alpha mask that covers the entire maskBox; both are [x, y, w, h]
+    alphaMaskGray := generateAlphaMaskBitmap(0, 0, maskBox[3], maskBox[4], 0, 0, 0, 1, 0)
+    If (!validBMP(alphaMaskGray) || maskBox[3]=areaBox[3] && maskBox[4]=areaBox[4])
+       Return alphaMaskGray
+
+    newBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, alphaMaskGray, areaBox[1] - maskBox[1], areaBox[2] - maskBox[2], areaBox[3], areaBox[4], 0, 0, 1)
+    trGdip_DisposeImage(alphaMaskGray, 1)
+    Return newBitmap
+}
+
 realtimePasteInPlaceAlphaMasker(previewMode, clipBMP, givenID, ByRef newBitmap, offX:=0, offY:=0, offW:=0, offH:=0, transformTool:=0, initialBitmap:=0, maskOpacity:=0) {
     Static prevBMPu, prevState
     If (previewMode="kill")
@@ -25226,6 +25237,7 @@ BlurSelectedArea(modus:="") {
     }
 
     pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY)
+    maskBox := [imgSelPx, imgSelPy, imgSelW, imgSelH]
     pB := GetPathRelativeBounds(pPath, imgSelPx, imgSelPy)
     imgSelPx := pB.x,  imgSelPy := pB.y
     imgSelW  := pB.w,  imgSelH  := pB.h
@@ -25241,6 +25253,7 @@ BlurSelectedArea(modus:="") {
        imgSelPx := imgSelPy := 0
        imgSelW := imgW
        imgSelH := imgH
+       maskBox := [0, 0, imgW, imgH]
     }
 
     thisOpacity := blurAreaOpacity/255
@@ -25366,8 +25379,7 @@ BlurSelectedArea(modus:="") {
 
     If (errorsOccurred=0 && allowAlphaMasking=1 && alphaMaskingMode>1)
     {
-       trGdip_GetImageDimensions(zBitmap, zzw, zzh)
-       alphaMaskGray := generateAlphaMaskBitmap(0, 0, zzw, zzh, 0, 0, 0, 1, 0)
+       alphaMaskGray := generateAlphaMaskForArea(maskBox, [imgSelPx, imgSelPy, imgSelW, imgSelH])
        If validBMP(maskBitmap)
        {
           kpa := (alphaMaskColorReversed=1) ? 5 : 2
@@ -25465,6 +25477,7 @@ ZoomBlurSelectedArea() {
     }
 
     pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY)
+    maskBox := [imgSelPx, imgSelPy, imgSelW, imgSelH]
     pB := GetPathRelativeBounds(pPath, imgSelPx, imgSelPy)
     imgSelPx := pB.x,  imgSelPy := pB.y
     imgSelW  := pB.w,  imgSelH  := pB.h
@@ -25474,6 +25487,7 @@ ZoomBlurSelectedArea() {
        imgSelPx := imgSelPy := 0
        imgSelW := imgW
        imgSelH := imgH
+       maskBox := [0, 0, imgW, imgH]
     }
 
     bgrBMPu := Gdip_CloneBmpCoreArea(A_ThisFunc, metaBitmap, imgSelPx, imgSelPy, imgSelW, imgSelH, 0, 0, 1, 0)
@@ -25514,9 +25528,8 @@ ZoomBlurSelectedArea() {
     If (BlurAreaBlendMode>1 && errorsOccurred=0)
        applyBlurColorsFX(gBitmap)
 
-    trGdip_GetImageDimensions(gBitmap, zzw, zzh)
     If (errorsOccurred=0 && allowAlphaMasking=1 && alphaMaskingMode>1)
-       alphaMaskGray := generateAlphaMaskBitmap(0, 0, zzw, zzh, 0, 0, 0, 1, 0)
+       alphaMaskGray := generateAlphaMaskForArea(maskBox, [imgSelPx, imgSelPy, imgSelW, imgSelH])
 
     setWindowTitle("APPLYING BLENDING MODE, please wait", 1)
     rz := QPV_BlendBitmaps(bgrBMPu, gBitmap, protectAlphaBlendMode(BlurAreaBlendMode) - 1, BlendModesPreserveAlpha, BlendModesFlipped, userimgGammaCorrect, 0, 255 - blurAreaOpacity, 1, alphaMaskGray, alphaMaskColorReversed)
@@ -25748,6 +25761,7 @@ coreAddNoiseSelectedArea(whichBitmap, previewMode, Gu:=0, ByRef usedBox:=0) {
        G2 := Gu
        allowAlphaMasking := decideAlphaMaskingFeaseable(BlurAreaAlphaMask)
        pPath := createImgSelPath(imgSelPx, imgSelPy, imgSelW, imgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY)
+       maskBox := [imgSelPx, imgSelPy, imgSelW, imgSelH]
        pB := GetPathRelativeBounds(pPath, imgSelPx, imgSelPy)
        imgSelPx := pB.x,  imgSelPy := pB.y
        imgSelW  := pB.w,  imgSelH  := pB.h
@@ -25820,8 +25834,7 @@ coreAddNoiseSelectedArea(whichBitmap, previewMode, Gu:=0, ByRef usedBox:=0) {
     If (allowAlphaMasking=1 && previewMode!=1 && alphaMaskingMode>1)
     {
        convertBmpToCoreFormat(A_ThisFunc, noiseBMP)
-       trGdip_GetImageDimensions(noiseBMP, zzw, zzh)
-       alphaMaskGray := generateAlphaMaskBitmap(0, 0, zzw, zzh, 0, 0, 0, 1, 0)
+       alphaMaskGray := generateAlphaMaskForArea(maskBox, usedBox)
        QPV_SetBitmapAsAlphaChannel(noiseBMP, alphaMaskGray, alphaMaskColorReversed)
        trGdip_DisposeImage(alphaMaskGray)
     }
