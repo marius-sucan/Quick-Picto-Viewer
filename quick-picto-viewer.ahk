@@ -55996,7 +55996,7 @@ PanelSymmetricaImage() {
     GuiAddSlider("UserSymmetricaSelOffX", 0,200, 0, "Offset X", "updateUIsymmetricaPanel", 1, "xs+20 y+5 w" btnWid2 " h" ha)
     GuiAddSlider("UserSymmetricaSelOffY", 0,200, 0, "Offset Y", "updateUIsymmetricaPanel", 1, "x+10 wp hp")
     Gui, Add, Checkbox, xs y+10 Checked%UserSymmetricaInvertArea% gupdateUIsymmetricaPanel vUserSymmetricaInvertArea, &Invert selection area
-    Gui, Add, Checkbox, x+15 Checked%UserSymmetricaUseAlpha% gupdateUIsymmetricaPanel vUserSymmetricaUseAlpha, Use alpha mas&k
+    Gui, Add, Checkbox, x+15 Checked%UserSymmetricaUseAlpha% gupdateUIsymmetricaPanel vUserSymmetricaUseAlpha, Apply alpha mas&k
 
     Gui, Tab, 2
     ml := (PrefsLargeFonts=1) ? 35 : 25
