@@ -1080,11 +1080,13 @@ j) How to enable alpha masking for an image editing live tool
    makes the alpha mask controls show or hide
    as users expect.
  
-   5. Define the "viewportDynamicOBJcoords" object properties: x, y,
-   w, h and zl. It must be defined inside the live preview drawing
-   function of the tool itself, eg., livePreviewSimpleColorsAdjustImage(),
-   which livePreviewAdjustColorsArea() calls.
-   The object is used by MouseMoveResponder().
+   5. Call defineViewportDynamicOBJcoords() with the viewport area
+   covered by the alpha mask. It must be called inside the live preview
+   drawing function of the tool itself, eg.,
+   livePreviewSimpleColorsAdjustImage(), which
+   livePreviewAdjustColorsArea() calls. It defines the
+   "viewportDynamicOBJcoords" object, used by MouseMoveResponder() and
+   ActDrawAlphaMaskBrushNow().
  
    6. The live preview drawing function must generate a bitmap and
    then pass it to realtimePasteInPlaceAlphaMasker() based on
@@ -1100,8 +1102,9 @@ j) How to enable alpha masking for an image editing live tool
    if condition. The user alpha mask bitmap must be created based on
    the selection area dimensions.
  
-   8. If the tool alters another image area than the selection, define it
-   in getAlphaMaskImageBox(). The magic wand relies on this function.
+   8. If the tool can invert the selection area, add its option to
+   isAlphaMaskAreaInverted(). If it alters any other image area than the
+   selection, define it in getAlphaMaskImageBox(), for the magic wand.
  
    9. The alpha mask covers the entire selection box. A tool that alters
    only the bounds of the selection outline must get its mask from

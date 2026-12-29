@@ -16442,6 +16442,20 @@ recordPrevAlphaMaskCoords(imgSelPx, imgSelPy, ResizedW, ResizedH) {
    ; prevAlphaMaskCoordsPreview := [imgSelPx, imgSelPy, ResizedW, ResizedH]
 }
 
+defineViewportDynamicOBJcoords(x, y, w, h) {
+; the viewport area covered by the painted alpha mask
+   If isAlphaMaskAreaInverted()
+   {
+      x := prevDestPosX
+      y := prevDestPosY
+      w := prevResizedVPimgW
+      h := prevResizedVPimgH
+   }
+
+   trGdip_GetImageDimensions(userAlphaMaskBmpPainted, maskW, maskH)
+   viewportDynamicOBJcoords := {x:x, y:y, w:w, h:h, zl:(w/maskW + h/maskH)/2 + 0.0001}
+}
+
 corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     Critical, on
     Static prevImgCall, prevClipBMP, eImgW, eImgH, hasRotated, thisHasRan
@@ -16640,13 +16654,7 @@ corePasteInPlaceActNow(G2:=0, whichBitmap:=0, brushingMode:=0, blendMode:=0) {
     }
 
     If (brushingMode=1 && previewMode=1)
-    {
-       trGdip_GetImageDimensions(userAlphaMaskBmpPainted, zImgW, zImgH)
-       viewportDynamicOBJcoords.x := imgSelPx, viewportDynamicOBJcoords.y := imgSelPy
-       viewportDynamicOBJcoords.w := ResizedW, viewportDynamicOBJcoords.h := ResizedH
-       viewportDynamicOBJcoords.zl := (ResizedW/zImgW + ResizedH/zImgH)/2 + 0.0001
-       ; ToolTip, % zImgW "|" zImgH , , , 2
-    }
+       defineViewportDynamicOBJcoords(imgSelPx, imgSelPy, ResizedW, ResizedH)
 
     recordPrevAlphaMaskCoords(imgSelPx, imgSelPy, ResizedW, ResizedH)
     If (brushingMode=1 && previewMode=1 && (allowPreviewThis!=1 || forceLiveAlphaPreviewMode=1))
@@ -17779,6 +17787,19 @@ terminateIMGediting(modus:=0) {
 isAlphaMaskPartialWin(m:=0) {
    k := (m=1) ? prevOpenedWindow[1] : AnyWindowOpen
    Return isVarEqualTo(k, 81, 66, 55, 25)
+}
+
+isAlphaMaskAreaInverted() {
+; 1 = the tool of the opened panel stretches the alpha mask over the entire image
+   If (AnyWindowOpen=23)
+      Return FillAreaInverted
+   Else If (AnyWindowOpen=81)
+      Return UserSymmetricaInvertArea
+   Else If (AnyWindowOpen=89)
+      Return userImgAdjustInvertArea
+   Else If isVarEqualTo(AnyWindowOpen, 25, 55, 74)
+      Return EraseAreaInvert
+   Return 0
 }
 
 isAlphaMaskWindow(m:=0) {
@@ -18946,10 +18967,7 @@ livePreviewInsertTextinArea(actionu:=0, brushingMode:=0) {
        Gdip_DeleteGraphics(Gr)
        If (alphaMaskingMode>1 && brushingMode=1 && validBMP(bgrBMPu))
        {
-          trGdip_GetImageDimensions(userAlphaMaskBmpPainted, zImgW, zImgH)
-          viewportDynamicOBJcoords.x := objSel.sx,  viewportDynamicOBJcoords.y := objSel.sy
-          viewportDynamicOBJcoords.w := objSel.sw,  viewportDynamicOBJcoords.h := objSel.sH
-          viewportDynamicOBJcoords.zl := (objSel.sw/zImgW + objSel.sh/zImgH)/2 + 0.0001
+          defineViewportDynamicOBJcoords(objSel.sx, objSel.sy, objSel.sw, objSel.sh)
           wBitmap := getRectFromBitmap(userAlphaMaskBmpPainted, objSel, 1)
           alphaMaskGray := validBMP(wBitmap) ? wBitmap : userAlphaMaskBmpPainted
           QPV_SetBitmapAsAlphaChannel(newBitmap, alphaMaskGray, alphaMaskColorReversed, alphaMaskReplaceMode)
@@ -20185,10 +20203,7 @@ coreFillSelectedArea(previewMode, whichBitmap:=0, brushingMode:=0, ByRef hasAlph
    ; fnOutputDebug("crp=" validBMP(croppedOBJblurBMP) "=" croppedOBJblurBMP "|fba=" validBMP(fBitmapA) "=" fBitmapA "|gla=" validBMP(glassBitmap) "=" glassBitmap "|grd=" gradientsBMP "=" validBMP(gradientsBMP))
    If (alphaMaskingMode>1 && brushingMode=1)
    {
-      trGdip_GetImageDimensions(userAlphaMaskBmpPainted, zImgW, zImgH)
-      viewportDynamicOBJcoords.x := objSel.sx,  viewportDynamicOBJcoords.y := objSel.sy
-      viewportDynamicOBJcoords.w := objSel.sw,  viewportDynamicOBJcoords.h := objSel.sH
-      viewportDynamicOBJcoords.zl := (objSel.sw/zImgW + objSel.sh/zImgH)/2 + 0.0001
+      defineViewportDynamicOBJcoords(objSel.sx, objSel.sy, objSel.sw, objSel.sh)
       trGdip_GetImageDimensions(fBitmapA, oImgW, oImgH)
       objSel.nw := oImgW,      objSel.nh := oImgH
       wBitmap := getRectFromBitmap(userAlphaMaskBmpPainted, objSel, 1)
@@ -56446,10 +56461,10 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
       doClamping := 0
    } Else doClamping := 1
 
-   doInvertPreview := (AnyWindowOpen=81 && UserSymmetricaInvertArea=1) || (AnyWindowOpen=23 && FillAreaInverted=1) || ((AnyWindowOpen=25 || AnyWindowOpen=55) && EraseAreaInvert=1) ? 1 : 0
-   If (doInvertPreview=1 && dummy!="live")
+   doInvertPreview := isAlphaMaskAreaInverted()
+   If (doInvertPreview=1)
    {
-      If ( (AnyWindowOpen=23 && FillAreaInverted=1) || ((AnyWindowOpen=25 || AnyWindowOpen=55) && EraseAreaInvert=1) )
+      If (dummy!="live" && AnyWindowOpen!=81)
          pPath := createImgSelPath(vPimgSelX, vPimgSelY, vPimgSelW, vPimgSelH, EllipseSelectMode, VPselRotation, rotateSelBoundsKeepRatio, 0, 1, 1, innerSelectionCavityX, innerSelectionCavityY)
 
       getClampedVPimgBounds(vPimgSelX, vPimgSelY, kX, kY, vPimgSelW, vPimgSelH)
@@ -56460,15 +56475,10 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
    {
       Sleep, -1
    } Else If validBMP(userAlphaMaskBmpPainted)
-   {
-      trGdip_GetImageDimensions(userAlphaMaskBmpPainted, w, h)
-      viewportDynamicOBJcoords.x := objSel.sx,  viewportDynamicOBJcoords.y := objSel.sy
-      viewportDynamicOBJcoords.w := objSel.sw,  viewportDynamicOBJcoords.h := objSel.sH
-      viewportDynamicOBJcoords.zl := (objSel.sw/w + objSel.sh/h)/2 + 0.0001
-   }
+      defineViewportDynamicOBJcoords(objSel.sx, objSel.sy, objSel.sw, objSel.sh)
 
    ; ToolTip, % oImgW "|" oImgH "`n" imgSelW "|" imgSelH , , , 2
-   objSel.invertArea := (doInvertPreview=1 && dummy!="live") ? 1 : 0
+   objSel.invertArea := doInvertPreview
    getVPselSize(zW, zH, 1, objSel.invertArea)
    If (doClamping=0)
    {
@@ -56494,7 +56504,7 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
    If isNowAlphaPainting()
    {
       trGdip_GetImageDimensions(userAlphaMaskBmpPainted, oImgW, oImgH)
-      If (dummy="live" && visiblePartOfScaledBitmap(objSel.sx, objSel.sy, objSel.sw, objSel.sh, oImgW, oImgH, mainWidth, mainHeight, sX, sY, sW, sH, dX, dY, dW, dH))
+      If (dummy="live" && visiblePartOfScaledBitmap(viewportDynamicOBJcoords.x, viewportDynamicOBJcoords.y, viewportDynamicOBJcoords.w, viewportDynamicOBJcoords.h, oImgW, oImgH, mainWidth, mainHeight, sX, sY, sW, sH, dX, dY, dW, dH))
          wBitmap := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, userAlphaMaskBmpPainted, dW, dH, sX, sY, sW, sH)
 
       If validBMP(wBitmap)
@@ -60113,10 +60123,7 @@ livePreviewSimpleColorsAdjustImage(modus:=0, extraMode:=0) {
 
       If (live=1 && validBMP(pBitmap))
       {
-         trGdip_GetImageDimensions(userAlphaMaskBmpPainted, zImgW, zImgH)
-         viewportDynamicOBJcoords.x := objSel.sx,  viewportDynamicOBJcoords.y := objSel.sy
-         viewportDynamicOBJcoords.w := objSel.sw,  viewportDynamicOBJcoords.h := objSel.sH
-         viewportDynamicOBJcoords.zl := (objSel.sw/zImgW + objSel.sh/zImgH)/2 + 0.0001
+         defineViewportDynamicOBJcoords(objSel.sx, objSel.sy, objSel.sw, objSel.sh)
          wBitmap := getRectFromBitmap(userAlphaMaskBmpPainted, objSel, 1)
          alphaMaskGray := validBMP(wBitmap) ? wBitmap : userAlphaMaskBmpPainted
 
@@ -85376,7 +85383,7 @@ isAlphaMaskSameAs(pBitmap:=0) {
 
 getAlphaMaskImageBox(imgW, imgH, ByRef x, ByRef y, ByRef w, ByRef h) {
 ; the image area beneath the alpha mask when the tool of the opened panel is applied
-   If (AnyWindowOpen=23 && FillAreaInverted=1 || AnyWindowOpen=74 && EraseAreaInvert=1 || AnyWindowOpen=89 && userImgAdjustInvertArea=1)
+   If isAlphaMaskAreaInverted()
    {
       x := y := 0
       w := imgW
