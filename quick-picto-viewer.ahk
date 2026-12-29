@@ -18449,19 +18449,21 @@ AdjustColorsLegacySelectedArea(prevFXmode:=0) {
        Return
     }
 
-    pB := GetPathRelativeBounds(pPath, imgSelPx, imgSelPy)
-    imgSelPx := pB.x,  imgSelPy := pB.y
-    imgSelW  := pB.w,  imgSelH  := pB.h
+    allowAlphaMasking := decideAlphaMaskingFeaseable(1)
     If (EraseAreaInvert=1)
     {
        imgSelPx := 0,     imgSelPy := 0
        imgSelW  := imgW,  imgSelH  := imgH
+    } Else If (allowAlphaMasking!=1)   ; a mask covers the entire selection box
+    {
+       pB := GetPathRelativeBounds(pPath, imgSelPx, imgSelPy)
+       imgSelPx := pB.x,  imgSelPy := pB.y
+       imgSelW  := pB.w,  imgSelH  := pB.h
     }
 
     setImageLoading()
     imgFxMode := prevFXmode
     thisOpacity := imgColorsFXopacity/255
-    allowAlphaMasking := decideAlphaMaskingFeaseable(1)
     zBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, newBitmap, imgSelPx, imgSelPy, imgSelW, imgSelH, 0, 0, 1, 1)
     xBitmap := trGdip_CloneBitmap(A_ThisFunc, zBitmap)
 
@@ -18550,18 +18552,20 @@ AdjustColorsSimpleSelectedArea() {
        Return
     }
 
-    pB := GetPathRelativeBounds(pPath, imgSelPx, imgSelPy)
-    imgSelPx := pB.x,  imgSelPy := pB.y
-    imgSelW  := pB.w,  imgSelH  := pB.h
+    allowAlphaMasking := decideAlphaMaskingFeaseable(1)
     If (userImgAdjustInvertArea=1)
     {
        imgSelPx := 0,     imgSelPy := 0
        imgSelW  := imgW,  imgSelH  := imgH
+    } Else If (allowAlphaMasking!=1)   ; a mask covers the entire selection box
+    {
+       pB := GetPathRelativeBounds(pPath, imgSelPx, imgSelPy)
+       imgSelPx := pB.x,  imgSelPy := pB.y
+       imgSelW  := pB.w,  imgSelH  := pB.h
     }
 
     imgFxMode := 1
     thisOpacity := imgColorsFXopacity/255
-    allowAlphaMasking := decideAlphaMaskingFeaseable(1)
     zBitmap := Gdip_CloneBmpCoreArea(A_ThisFunc, newBitmap, imgSelPx, imgSelPy, imgSelW, imgSelH, 0, 0, 1, 1)
     xBitmap := trGdip_CloneBitmap(A_ThisFunc, zBitmap)
 
