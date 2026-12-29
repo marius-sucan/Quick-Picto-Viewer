@@ -1100,7 +1100,8 @@ j) How to enable alpha masking for an image editing live tool
    with no object as reference», and «create new bitmap for these
    tools». Add the AnyWindowOpen ID of the tool to the isVarEqualTo()
    if condition. The user alpha mask bitmap must be created based on
-   the selection area dimensions.
+   the selection area dimensions, or on the image dimensions when the
+   area is inverted.
  
    8. If the tool can invert the selection area, add its option to
    isAlphaMaskAreaInverted(). If it alters any other image area than the

@@ -84192,6 +84192,9 @@ toggleAlphaPaintingMode() {
       liveDrawingBrushTool := 1
       imgSelW := Round( max(ImgSelX1, ImgSelX2) - min(ImgSelX1, ImgSelX2) )
       imgSelH := Round( max(ImgSelY1, ImgSelY2) - min(ImgSelY1, ImgSelY2) )
+      If isAlphaMaskAreaInverted()
+         trGdip_GetImageDimensions(useGdiBitmap(), imgSelW, imgSelH)
+
       showTOOLtip("Please wait, activating painting mode")
       If !validBMP(userAlphaMaskBmpPainted)
       {
