@@ -14901,7 +14901,6 @@ realtimePasteInPlaceAlphaMaskRotator(previewMode, userAlphaBMP, rImgW, rImgH, th
 
     fnOutputDebug("redraw: " A_ThisFunc)
     prevBMPu := trGdip_DisposeImage(prevBMPu, 1)
-    thisImgQuality := (PasteInPlaceQuality=1 && previewMode!=1) ? 7 : 5
     If (alphaMaskGradientAngle!=0 && isNumber(alphaMaskGradientAngle) && validBMP(thisBMP))
     {
        changeMcursor()
@@ -16130,7 +16129,7 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
 
           brLvl := alphaMaskBMPbright
           contrLvl := alphaMaskBMPcontrast
-          thisImgQuality := (PasteInPlaceQuality=1 && previewMode!=1) ? 7 : 5
+          thisImgQuality := (previewMode=1) ? 5 : 7
           alphaMaskGray := realtimePasteInPlaceAlphaMaskRotator(previewMode, userAlpha, rImgW, rImgH, thisImgQuality, objectGeo)
           If !validBMP(alphaMaskGray)
           {
