@@ -3902,8 +3902,17 @@ ResizeAlphaMask2sel() {
    If !validBMP(userAlphaMaskBmpPainted)
       Return msgBeepTimer("WARNING: There is no user painted alpha mask available")
 
-   imgSelW := max(ImgSelX1, ImgSelX2) - min(ImgSelX1, ImgSelX2)
-   imgSelH := max(ImgSelY1, ImgSelY2) - min(ImgSelY1, ImgSelY2)
+   If isAlphaMaskAreaInverted()
+   {
+      trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
+      imgSelW := imgW//2
+      imgSelH := imgH//2
+   } Else
+   {
+      imgSelW := max(ImgSelX1, ImgSelX2) - min(ImgSelX1, ImgSelX2)
+      imgSelH := max(ImgSelY1, ImgSelY2) - min(ImgSelY1, ImgSelY2)
+   }
+
    If (imgSelW<5 || imgSelH<5 || !imgSelW || !imgSelH)
       Return msgBeepTimer("ERROR: Invalid selection area")
 
