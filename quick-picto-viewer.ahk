@@ -15843,7 +15843,8 @@ OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, 
     If !validBMP(newBitmap)
        Return
 
-    interpolation := (smooth=2) ? 3 : (smooth=1) ? 1 : 6 ; cv::INTER_AREA : cv::INTER_LINEAR : cv::INTER_NEAREST_EXACT
+    ; interpolation := (smooth=2) ? 3 : (smooth=1) ? 1 : 6 ; cv::INTER_AREA : cv::INTER_LINEAR : cv::INTER_NEAREST_EXACT
+    interpolation := 6
     E1 := trGdip_LockBits(pBitmap, rx, ry, rw, rh, stride, iScan, iData, 1) ; ImageLockModeRead
     E2 := trGdip_LockBits(newBitmap, 0, 0, resizedW, resizedH, mStride, mScan, mData, 2) ; ImageLockModeWrite
     If (!E1 && !E2 && stride>0 && mStride>0)
