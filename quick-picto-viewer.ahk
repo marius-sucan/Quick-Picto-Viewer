@@ -55344,30 +55344,24 @@ PanelSoloAlphaMasker() {
 
     Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Alpha mask|Painting mode|Magic wand
     Gui, Tab, 1
-    ; Gui, Add, Text, x+10 y+10 Section w%slideWid%, Hello vorld
-
     uiADDalphaMaskTabs(1, 2, "updateUIalphaMaskerPanel")
 
     Gui, Tab, 3 ; magic wand
     ha := (PrefsLargeFonts=1) ? 27 : 18
     colWid := (PrefsLargeFonts=1) ? 230 : 160
-    GuiAddSlider("FloodFillOpacity", 3,255, 255, "Opacity", "updateUImagicWandTab", 1, "x+15 y+15 Section w" slideWid*2 " h" ha)
-    Gui, Add, Checkbox, xs y+8 h%ha% gupdateUImagicWandTab Checked%FloodFillDynamicOpacity% vFloodFillDynamicOpacity, Flood opacity based on colour similarity
-    GuiAddSlider("FloodFillTolerance", 0,255, 10, "Tolerance", "updateUImagicWandTab", 1, "xs y+15 w" slideWid*2 " h" ha)
+    GuiAddSlider("FloodFillOpacity", 3,255, 255, "Wand fill opacity", "updateUImagicWandTab", 1, "x+15 y+15 Section w" slideWid " h" ha)
+    Gui, Add, Checkbox, x+5 h%ha% gupdateUImagicWandTab Checked%FloodFillDynamicOpacity% vFloodFillDynamicOpacity, Dynamic opacity
+    GuiAddSlider("FloodFillTolerance", 0,255, 10, "Colour similarity tolerance", "updateUImagicWandTab", 1, "xs y+15 w" slideWid*2 " h" ha)
     GuiAddDropDownList("xs y+8 w" colWid " gupdateUImagicWandTab AltSubmit Choose" FloodFillAltToler " vFloodFillAltToler", "Greyscale [fast]|L*a*b*-based greyscale|CIE 2000 Delta E [accurate]", "Colour similarity algorithm", "The selected algorithm is used to determine the degree of similarity between the colours")
     Gui, Add, Checkbox, xs y+8 h%ha% gupdateUImagicWandTab Checked%FloodFillModus% vFloodFillModus, Similar colours anywhere
     keysInfo := "`nShift + click adds, Alt + click subtracts, whichever button is pressed.`n«Invert mask» swaps visible and hidden."
-    btnWid := (slideWid*2 - 10)//3
-    ; +0x1000 = BS_PUSHLIKE
-    Gui, Add, Checkbox, xs y+15 w%btnWid% h%btnHeight% +0x1000 gBTNalphaMaskWand vuiAlphaWandBtn1 +hwndhTemp, &Add
-    ToolTip2ctrl(hTemp, "Similar colours become white in the mask: visible." keysInfo)
+    btnWid := (slideWid*2 - 10)//4
+    Gui, Add, Text, xs y+15 hp, Tool mode:
+    Gui, Add, Checkbox, xp+15 y+10 w%btnWid% +0x1000 hp gBTNalphaMaskWand vuiAlphaWandBtn1 +hwndhTemp, &Add
     Gui, Add, Checkbox, x+5 wp hp +0x1000 gBTNalphaMaskWand vuiAlphaWandBtn2 +hwndhTemp, &Subtract
-    ToolTip2ctrl(hTemp, "Similar colours become black in the mask: hidden." keysInfo)
     Gui, Add, Checkbox, x+5 wp hp +0x1000 gBTNalphaMaskWand vuiAlphaWandBtn3 +hwndhTemp, &Replace
-    ToolTip2ctrl(hTemp, "Only similar colours remain white in the mask, everything else becomes black: hidden." keysInfo)
 
     Gui, Tab
-    GuiAddSlider("alphaMaskPreviewOpacity", 1,255, 255, "Preview opacity", "updateUIalphaMaskerPanel", 1, "xm+0 y+10 w" slideWid*2 " h" ha)
     thisW := (PrefsLargeFonts=1) ? 85 : 65
     ml := (PrefsLargeFonts=1) ? 35 : 25
     GuiAddCollapseBtn("xm+0 y+15 h" thisBtnHeight " w" ml)
@@ -55377,6 +55371,7 @@ PanelSoloAlphaMasker() {
        Gui, Add, Button, x+5 hp w%thisW% gBTNopenPrevPanel Default, &Back
 
     Gui, Add, Button, x+5 hp w%thisW% %defu% gBtnCloseWindow, &Close
+    GuiAddSlider("alphaMaskPreviewOpacity", 1,255, 255, "Preview opacity", "updateUIalphaMaskerPanel", 1, "x+10 yp w" slideWid " hp")
 
     winPos := (prevSetWinPosY && prevSetWinPosX && thumbsDisplaying!=1) ? " x" prevSetWinPosX " y" prevSetWinPosY : 1
     repositionWindowCenter("SettingsGUIA", hSetWinGui, PVhwnd, "Define alpha mask: " appTitle, winPos)
@@ -56472,8 +56467,6 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
    imgSelH := Round( max(ImgSelY1, ImgSelY2) - min(ImgSelY1, ImgSelY2) )
    ; pEffectGray := Gdip_CreateEffect(6, 0, -100, 0)
    thisOpacity := (alphaMaskPreviewOpacity<254 && AnyWindowOpen=70) ? alphaMaskPreviewOpacity/255 : 1
-   If (dummy="live" && alphaMaskWandMode())
-      thisOpacity := min(thisOpacity, 0.5)
    If dummyOpacity
       thisOpacity := dummyOpacity
 
