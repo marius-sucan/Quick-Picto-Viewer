@@ -294,7 +294,7 @@ Alt + ]|Increase brush aspect ratio|Painting mode|-
 Shift + .|Increase brush wetness or deform intensity|Painting mode|-
 Shift + ,|Decrease brush wetness or deform intensity|Painting mode|-
 0-9|Set brush opacity at level 5%..100%|Painting mode|-
-B|Toggle between simple and soft edges brush types|Painting mode|-
+B|Cycle brush types: simple, soft edges and magic wand [for alpha masks]|Painting mode|-
 Ctrl + K|Paint alpha mask|Live editing|-
 M|Toggle alpha mask preview|Live editing|-
 N|Invert alpha mask|Live editing|-

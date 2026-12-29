@@ -2,6 +2,8 @@
 
 Approved and built on 2026-12-28. First what was built, then the plan with your decisions. Line numbers in the plan are from commit a1ed0bc on `development`, before the work.
 
+**Since 2026-12-29 the wand is a brush type on the painting tab of all seven panels with alpha masks.** The separate tab, its three buttons, the full-size mask and the half-opacity display described below no longer exist.
+
 Words used here:
 - **mask**: the alpha mask bitmap, `userAlphaMaskBmpPainted`. White is visible, black is hidden.
 - **affected pixels**: the image pixels the flood fill reaches from the clicked one.

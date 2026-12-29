@@ -140,7 +140,7 @@ Global PVhwnd := 1, hGDIwin := 1, hGDIthumbsWin := 1, pPen4 := "", pPen5 := "", 
    , imgSelLargerViewPort := 0, dynamicLiveObjVisible := 1, prevSelDotX := "", prevSelDotY := "", prevSelDotAx := "", prevSelDotAy := ""
    , userActionConflictingFile := 1, LastWasFastDisplay := 0, FontList := [], prevFileSavePath := ""
    , imgHUDbaseUnit := Round(OSDfontSize*2.5), lastLongOperationAbort := 1, brushBclrAlpha := "010101"
-   , brushAopacityAlpha := "", brushBopacityAlpha := ""
+   , brushAopacityAlpha := "", brushBopacityAlpha := "", brushTypeAlpha := "", BrushToolWandMode := 1, BrushToolWandObject := 1
    , lastOtherWinClose := 1, editingSelectionNow := 0, EntryMarkedMoveIndex := 0, imgEditPanelOpened := 0, alphaMaskCoffsetY := 0
    , ForceNoColorMatrix := 0, prevFastDisplay := 1, hSNDmediaDuration, lastMenuBarUpdated := 1
    , imgSelX1 := 0, imgSelY1 := 0, imgSelX2 := -1, imgSelY2 := -1, adjustNowSel := 0, hasHamDistCached := 0
@@ -15051,7 +15051,7 @@ calcFloodFillTolerance() {
   Return (FloodFillAltToler=1) ? Ceil(FloodFillTolerance*0.7) + 1 : FloodFillTolerance
 }
 
-QPV_FloodFillAlphaMask(pBitmap, imgX, imgY, alphaMask, maskX, maskY, w, h, x, y, maskLevel) {
+QPV_FloodFillAlphaMask(pBitmap, imgX, imgY, alphaMask, maskX, maskY, w, h, x, y, maskLevel, fillOpacity) {
   ; the flood fill of the [imgX, imgY, w, h] area of pBitmap, started at its pixel [x, y], paints only the alphaMask area at [maskX, maskY]
   ; returns how many pixels of the mask changed; blank or below zero on failure
   initQPVmainDLL()
@@ -15064,7 +15064,7 @@ QPV_FloodFillAlphaMask(pBitmap, imgX, imgY, alphaMask, maskX, maskY, w, h, x, y,
   E1 := trGdip_LockBits(pBitmap, imgX, imgY, w, h, Stride, iScan, iData, 1) ; ImageLockModeRead
   E2 := trGdip_LockBits(alphaMask, maskX, maskY, w, h, mStride, mScan, mData, 3) ; ImageLockModeRead | ImageLockModeWrite
   If (!E1 && !E2)
-     r := DllCall("qpvmain.dll\FloodFillAlphaMask", "UPtr", iScan, "Int", FloodFillModus, "Int", w, "Int", h, "Int", x, "Int", y, "Int", calcFloodFillTolerance(), "Int", FloodFillOpacity, "Int", FloodFillDynamicOpacity, "Int", FloodFillAltToler, "Int", Stride, "Int", 32, "UPtr", mScan, "Int", mStride, "Int", maskLevel, "Int")
+     r := DllCall("qpvmain.dll\FloodFillAlphaMask", "UPtr", iScan, "Int", FloodFillModus, "Int", w, "Int", h, "Int", x, "Int", y, "Int", calcFloodFillTolerance(), "Int", fillOpacity, "Int", FloodFillDynamicOpacity, "Int", FloodFillAltToler, "Int", Stride, "Int", 32, "UPtr", mScan, "Int", mStride, "Int", maskLevel, "Int")
 
   If !E1
      Gdip_UnlockBits(pBitmap, iData)
@@ -15833,7 +15833,8 @@ OpenCV_GdipResizeBitmap(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, Inte
 }
 
 OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, smooth:=0) {
-; the given rect resized by nearest neighbour, or bilinear when smooth=1, on pixel centres into a new 32-ARGB bitmap, its alpha left straight
+; the given rect resized on pixel centres into a new 32-ARGB bitmap, its alpha left straight
+; smooth: 0 = nearest neighbour, 1 = bilinear, 2 = the average of the pixels covered
     initQPVmainDLL()
     If (!qpvMainDll || !validBMP(pBitmap) || rw<1 || rh<1 || resizedW<1 || resizedH<1)
        Return
@@ -15842,7 +15843,7 @@ OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, 
     If !validBMP(newBitmap)
        Return
 
-    interpolation := (smooth=1) ? 1 : 6 ; cv::INTER_LINEAR : cv::INTER_NEAREST_EXACT
+    interpolation := (smooth=2) ? 3 : (smooth=1) ? 1 : 6 ; cv::INTER_AREA : cv::INTER_LINEAR : cv::INTER_NEAREST_EXACT
     E1 := trGdip_LockBits(pBitmap, rx, ry, rw, rh, stride, iScan, iData, 1) ; ImageLockModeRead
     E2 := trGdip_LockBits(newBitmap, 0, 0, resizedW, resizedH, mStride, mScan, mData, 2) ; ImageLockModeWrite
     If (!E1 && !E2 && stride>0 && mStride>0)
@@ -15904,7 +15905,7 @@ OpenCV_FimToneMapping(hFIFimgA, algo, paramA, paramB, paramC, paramD, altExpo) {
 }
 
 QPV_ExtendBitmapEdges(pBitmap, imgX, imgY, imgW, imgH) {
-  ; function used by BTNimgResizeEditor() [resize image in editor mode, CTRL+R]
+  ; function used by BTNimgResizeEditor() [resize image in editor mode, CTRL+R] and ActAlphaMaskWandNow()
   initQPVmainDLL()
   If !qpvMainDll
   {
@@ -17779,13 +17780,9 @@ isNowAlphaPainting() {
    Return (isAlphaMaskWindow()=1 && liveDrawingBrushTool=1 && isImgEditingNow()=1) ? 1 : 0
 }
 
-alphaMaskWandMode(newMode:="") {
-; the «Magic wand» button in use: 1 = add, 2 = subtract, 3 = replace; 0 = the brush paints
-   Static mode := 0
-   If (newMode!="")
-      mode := newMode
-
-   Return (mode>0 && AnyWindowOpen=70 && CurrentPanelTab=3 && isNowAlphaPainting()=1) ? mode : 0
+alphaMaskWandMode() {
+; the magic wand paints the alpha mask: 1 = add, 2 = subtract, 3 = replace; 0 = a brush paints
+   Return (BrushToolType=3 && isNowAlphaPainting()=1) ? BrushToolWandMode : 0
 }
 
 performUndoAlphaPainting() {
@@ -18609,6 +18606,56 @@ AdjustColorsSimpleSelectedArea() {
     Return r1
 }
 
+renderTextAreaBox(ByRef imgSelPx, ByRef imgSelPy, imgSelW, imgSelH, ByRef zImgW, ByRef zImgH) {
+; the text at its final size in a new bitmap; from the selection area given, the ByRef parameters return the image area it covers
+    obju := coreInsertTextInAreaBox(UserTextArea, imgSelW, imgSelH, 0)
+    If validBMP(obju[1])
+    {
+       textBoxu := Gdip_CloneBmpCoreArea(A_ThisFunc, obju[1], obju[2], obju[3], obju[4], obju[5],,, 1)
+       trGdip_DisposeImage(obju[1], 1)
+    }
+
+    zz := 0
+    trGdip_GetImageDimensions(textBoxu, nImgW, nImgH)
+    thisRotation := (TextInAreaVerticalia=1) ? VPselRotation + 90 : VPselRotation
+    If (thisRotation>0)
+    {
+       xBitmap := trGdip_RotateBitmapAtCenter(A_ThisFunc, textBoxu, thisRotation, "-", 7, 0, 1)
+       If (validBMP(xBitmap) || (xBitmap="ok"))
+       {
+          pkpl := (xbitmap="ok") ? textBoxu : xBitmap
+          trGdip_GetImageDimensions(pkpl, kW, kH)
+          zz := (kW>imgSelW || kH>imgSelH) ? 1 : 0
+          bW := (kW>imgSelW) ? imgSelW : max(kW, kH)
+          bH := (kH>imgSelH) ? imgSelH : max(kW, kH)
+          bW := (bW>imgSelW) ? imgSelW : bW
+          bH := (bH>imgSelH) ? imgSelH : bH
+          calcIMGdimensions(kW, kH, bW, bH, zbw, zbh)
+          If (xBitmap!="ok")
+          {
+             trGdip_DisposeImage(textBoxu, 1)
+             textBoxu := xBitmap
+          }
+       } Else
+          addJournalEntry(A_ThisFunc "(). ERROR. Unable to rotate the text bitmap. It exceeds 536 megapixels or another error occurred.")
+    }
+
+    trGdip_GetImageDimensions(textBoxu, nImgW, nImgH)
+    zImgW := (zz=1) ? zbw : nImgW
+    zImgH := (zz=1) ? zbh : nImgH
+    If (TextInAreaAlign=3)
+       imgSelPx := imgSelPx + imgSelW - zImgW
+    Else If (TextInAreaAlign=2)
+       imgSelPx := imgSelPx + Round(imgSelW/2 - zImgW/2)
+
+    If (TextInAreaValign=3)
+       imgSelPy := imgSelPy + imgSelH - zImgH
+    Else If (TextInAreaValign=2)
+       imgSelPy := imgSelPy + Round(imgSelH/2 - zImgH/2)
+
+    Return textBoxu
+}
+
 InsertTextSelectedArea() {
     allowOutside := 0
     whichBitmap := useGdiBitmap()
@@ -18663,53 +18710,7 @@ InsertTextSelectedArea() {
     o_imgSelW := imgSelW, o_imgSelH := imgSelH
     bgrColor := makeRGBAcolor(TextInAreaBgrColor, TextInAreaBgrOpacity)
     zBrush := Gdip_BrushCreateSolid(bgrColor)
-    obju := coreInsertTextInAreaBox(UserTextArea, imgSelW, imgSelH, 0)
-    If validBMP(obju[1])
-    {
-       textBoxu := Gdip_CloneBmpCoreArea(A_ThisFunc, obju[1], obju[2], obju[3], obju[4], obju[5],,, 1)
-       trGdip_DisposeImage(obju[1], 1)
-    }
- 
-    zz := 0
-    trGdip_GetImageDimensions(textBoxu, nImgW, nImgH)
-    thisRotation := (TextInAreaVerticalia=1) ? VPselRotation + 90 : VPselRotation
-    Gdip_GetRotatedDimensions(nImgW, nImgH, thisRotation, rrImgW, rrImgH)
-    mpx := Round((rrImgW * rrImgH)/1000000, 1)
-    If (thisRotation>0)
-    {
-       xBitmap := trGdip_RotateBitmapAtCenter(A_ThisFunc, textBoxu, thisRotation, "-", 7, 0, 1)
-       If (validBMP(xBitmap) || (xBitmap="ok"))
-       {
-          pkpl := (xbitmap="ok") ? textBoxu : xBitmap
-          trGdip_GetImageDimensions(pkpl, kW, kH)
-          zz := (kW>imgSelW || kH>imgSelH) ? 1 : 0
-          bW := (kW>imgSelW) ? imgSelW : max(kW, kH)
-          bH := (kH>imgSelH) ? imgSelH : max(kW, kH)
-          bW := (bW>imgSelW) ? imgSelW : bW
-          bH := (bH>imgSelH) ? imgSelH : bH
-          calcIMGdimensions(kW, kH, bW, bH, zbw, zbh)
-          If (xBitmap!="ok")
-          {
-             trGdip_DisposeImage(textBoxu, 1)
-             textBoxu := xBitmap
-          }
-       } Else
-          addJournalEntry(A_ThisFunc "(). ERROR. Unable to rotate the text bitmap. It exceeds 536 megapixels or another error occurred.")
-    }
-
-    trGdip_GetImageDimensions(textBoxu, nImgW, nImgH)
-    zImgW := (zz=1) ? zbw : nImgW
-    zImgH := (zz=1) ? zbh : nImgH
-    If (TextInAreaAlign=3)
-       imgSelPx := imgSelPx + imgSelW - zImgW
-    Else If (TextInAreaAlign=2)
-       imgSelPx := imgSelPx + Round(imgSelW/2 - zImgW/2)
-
-    If (TextInAreaValign=3)
-       imgSelPy := imgSelPy + imgSelH - zImgH
-    Else If (TextInAreaValign=2)
-       imgSelPy := imgSelPy + Round(imgSelH/2 - zImgH/2)
-
+    textBoxu := renderTextAreaBox(imgSelPx, imgSelPy, imgSelW, imgSelH, zImgW, zImgH)
     tX := imgSelPx,    tY := imgSelPy
     tW := zImgW,       tH := zImgH
     ; fnOutputDebug(A_ThisFunc "(): " tX "," tY "," wX "," hY "," tW "," tH)
@@ -49264,6 +49265,9 @@ readableColorFromHEX(given) {
 }
 
 BtnToggleBrushColors(dummy:=0, kk:=0) {
+   If preventBrushChange()
+      Return
+
    ; If (BrushToolType!=1 && BrushToolType!=2)
    ;    Return
 
@@ -49490,6 +49494,9 @@ APIatan2(y,x) {
 }
 
 ResetColorsToBW() {
+   If preventBrushChange()
+      Return
+
    If (isNowAlphaPainting()=1 || BrushToolType!=3 && AnyWindowOpen=64)
    {
       msgBeepTimer("Colours set to black and white", 0, msgDisplayTime//1.5)
@@ -51671,17 +51678,50 @@ updateUIalphaMaskStuff(tabu) {
           GuiControl, SettingsGUIA: Disable, alphaMaskingMode
     } Else If (tabu=2)
     {
+       Static wandWasOn := 0
+       isWand := (BrushToolType=3) ? 1 : 0
+       wandOn := (isWand=1 && liveDrawingBrushTool=1) ? 1 : 0
+       If (wandOn>wandWasOn && !toolTipGuiCreated)
+          MouseMoveResponder("rem")
+       wandWasOn := wandOn
+
        actu := (liveDrawingBrushTool=1) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
+       GuiControl, % actu, UItglMaskView
+
+       actu := (liveDrawingBrushTool=1 && isWand=0) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
        GuiControl, % actu, BrushToolBcolor
        GuiControl, % actu, BrushToolAcolor
        GuiControl, % actu, BrushToolDoubleSize
        GuiControl, % actu, BrushToolOverDraw
-       GuiControl, % actu, UItglMaskView
 
-       actu := (liveDrawingBrushTool=1 && BrushToolAspectRatio!=0) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
+       actu := (liveDrawingBrushTool=1 && isWand=0 && BrushToolAspectRatio!=0) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
        GuiControl, % actu, BrushToolAutoAngle
 
+       actu := (isWand=0) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
+       GuiControl, % actu, PickuBrushToolAcolor
+       GuiControl, % actu, PickuBrushToolBcolor
+       GuiControl, % actu, UIbtnBrushColorA
+       GuiControl, % actu, UIbtnBrushColorB
+       Loop, Parse, % "Aopacity|Bopacity|Size|Stepping|AspectRatio|Angle|Softness|DryingRate", |
+          GuiUpdateVisibilitySliders(actu, "BrushTool" A_LoopField)
+
+       actu := (isWand=1) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
+       GuiControl, % actu, BrushToolWandMode
+       GuiControl, % actu, FloodFillDynamicOpacity
+       GuiControl, % actu, FloodFillAltToler
+       GuiControl, % actu, FloodFillModus
+       GuiControl, % actu, BrushToolWandObject
+       GuiUpdateVisibilitySliders(actu, "FloodFillOpacity")
+       GuiUpdateVisibilitySliders(actu, "FloodFillTolerance")
+
+       actu := (liveDrawingBrushTool=1 && FloodFillTolerance>2) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
+       GuiControl, % actu, FloodFillDynamicOpacity
+       GuiControl, % actu, FloodFillAltToler
+
        actu := (liveDrawingBrushTool=1) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
+       GuiControl, % actu, BrushToolWandMode
+       GuiControl, % actu, FloodFillModus
+       GuiControl, % actu, BrushToolWandObject
        GuiControl, % actu, BrushToolType
        GuiControl, % actu, PickuBrushToolAcolor
        GuiControl, % actu, PickuBrushToolBcolor
@@ -51696,6 +51736,8 @@ updateUIalphaMaskStuff(tabu) {
        uiSlidersArray["BrushToolDryingRate", 10] := actu
        uiSlidersArray["BrushToolSize", 10] := actu
        uiSlidersArray["BrushToolStepping", 10] := actu
+       uiSlidersArray["FloodFillOpacity", 10] := actu
+       uiSlidersArray["FloodFillTolerance", 10] := actu
 
        If (BrushToolType=1)
           uiSlidersArray["BrushToolSoftness", 10] := 0
@@ -52082,31 +52124,6 @@ BTNtoggleAlphaPainting() {
    RemoveTooltip()
    Global lastOtherWinClose := A_TickCount
    uiPanelOpenCloseEvent()
-}
-
-BTNalphaMaskWand() {
-; the last character of the control name is the mode of the wand
-   Static labels := ["ADD", "SUBTRACT", "REPLACE"]
-   wandMode := SubStr(A_GuiControl, 0)
-   prevMode := alphaMaskWandMode()
-   If (isNowAlphaPainting()=1 && prevMode!=wandMode)
-   {
-      alphaMaskWandMode(wandMode)
-   } Else
-   {
-      toggleAlphaPaintingMode(prevMode ? 0 : wandMode)
-      lastOtherWinClose := A_TickCount
-      uiPanelOpenCloseEvent()
-   }
-
-   updateUIalphaMaskerPanel("noPreview")
-   If !alphaMaskWandMode()
-      Return
-
-   verb := ((wandMode=2)=(alphaMaskColorReversed=1)) ? "show" : "hide"
-   If (wandMode=3 || wandMode=1 && isAlphaMaskSameAs())
-      verb .= " only"
-   msgBeepTimer("Magic wand: " labels[wandMode] "`nClick on the image to " verb " similar colours", 0)
 }
 
 MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
@@ -52664,6 +52681,9 @@ ReadSettingsAlphaMaskPanel(act:=0) {
     RegAction(act, "brushBclrAlpha",, 3)
     RegAction(act, "brushAopacityAlpha",, 2, 1, 255)
     RegAction(act, "brushBopacityAlpha",, 2, 1, 255)
+    RegAction(act, "brushTypeAlpha",, 2, 1, 3)
+    RegAction(act, "BrushToolWandMode",, 2, 1, 3)
+    RegAction(act, "BrushToolWandObject",, 1)
     If (alphaMaskingMode=1 && alphaMaskGradientScale<3)
        alphaMaskGradientScale := 100
 }
@@ -52678,7 +52698,8 @@ ReadSettingsBrushPanel(act:=0) {
    RegAction(act, "BrushToolDoubleSize",, 1)
    RegAction(act, "BrushToolSoftness",, 2, 1, 100)
    RegAction(act, "BrushToolStepping",, 2, 0, 251)
-   RegAction(act, "BrushToolType",, 2, 1, 8)
+   If (act!=1 || !isAlphaMaskWindow(AnyWindowOpen ? 0 : 1))   ; the alpha mask panels have their own brush type
+      RegAction(act, "BrushToolType",, 2, 1, 8)
    RegAction(act, "BrushToolAngle",, 2, -180, 180)
    RegAction(act, "BrushToolAspectRatio",, 2, -100, 100)
    RegAction(act, "BrushToolDryingRate",, 2, 0, 20)
@@ -54066,7 +54087,7 @@ BtnTabsInfoUpdate(modus:=0,b:=0) {
    labelu := TabCtrl_GetItemText(hCurrTab, CurrentPanelTab)
    If (InStr(labelu, "alpha") && isNowAlphaPainting()=1)
    {
-      CurrentPanelTab := (AnyWindowOpen=70 && TabsPerWindow[70]=3) ? 3 : CurrentPanelTab + 1
+      CurrentPanelTab++
       GuiControl, SettingsGUIA: Choose, CurrentPanelTab, % CurrentPanelTab
    }
 
@@ -55324,7 +55345,6 @@ PanelSoloAlphaMasker() {
 
     ReadSettingsBrushPanel()
     ReadSettingsAlphaMaskPanel()
-    ReadSettingsFloodFillPanel()
     btnWid := 100, btnHeight := 25
     txtWid := 285, slideWid := 155
     EditWid := 60, EllipseSelectMode := 0
@@ -55340,26 +55360,10 @@ PanelSoloAlphaMasker() {
 
     minislideWid := slideWid//2
     Global PickuFillAreaColor, PickuFillArea2ndColor, txtLine4, uiPasteInPlaceAlphaDrawMode
-         , uiAlphaWandBtn1, uiAlphaWandBtn2, uiAlphaWandBtn3
 
-    Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Alpha mask|Painting mode|Magic wand
+    Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Alpha mask|Painting mode
     Gui, Tab, 1
     uiADDalphaMaskTabs(1, 2, "updateUIalphaMaskerPanel")
-
-    Gui, Tab, 3 ; magic wand
-    ha := (PrefsLargeFonts=1) ? 27 : 18
-    colWid := (PrefsLargeFonts=1) ? 230 : 160
-    GuiAddSlider("FloodFillOpacity", 3,255, 255, "Wand fill opacity", "updateUImagicWandTab", 1, "x+15 y+15 Section w" slideWid " h" ha)
-    Gui, Add, Checkbox, x+5 h%ha% gupdateUImagicWandTab Checked%FloodFillDynamicOpacity% vFloodFillDynamicOpacity, Dynamic opacity
-    GuiAddSlider("FloodFillTolerance", 0,255, 10, "Colour similarity tolerance", "updateUImagicWandTab", 1, "xs y+15 w" slideWid*2 " h" ha)
-    GuiAddDropDownList("xs y+8 w" colWid " gupdateUImagicWandTab AltSubmit Choose" FloodFillAltToler " vFloodFillAltToler", "Greyscale [fast]|L*a*b*-based greyscale|CIE 2000 Delta E [accurate]", "Colour similarity algorithm", "The selected algorithm is used to determine the degree of similarity between the colours")
-    Gui, Add, Checkbox, xs y+8 h%ha% gupdateUImagicWandTab Checked%FloodFillModus% vFloodFillModus, Similar colours anywhere
-    keysInfo := "`nShift + click adds, Alt + click subtracts, whichever button is pressed.`n«Invert mask» swaps visible and hidden."
-    btnWid := (slideWid*2 - 10)//4
-    Gui, Add, Text, xs y+15 hp, Tool mode:
-    Gui, Add, Checkbox, xp+15 y+10 w%btnWid% +0x1000 hp gBTNalphaMaskWand vuiAlphaWandBtn1 +hwndhTemp, &Add
-    Gui, Add, Checkbox, x+5 wp hp +0x1000 gBTNalphaMaskWand vuiAlphaWandBtn2 +hwndhTemp, &Subtract
-    Gui, Add, Checkbox, x+5 wp hp +0x1000 gBTNalphaMaskWand vuiAlphaWandBtn3 +hwndhTemp, &Replace
 
     Gui, Tab
     thisW := (PrefsLargeFonts=1) ? 85 : 65
@@ -60506,7 +60510,7 @@ setFillAreaPatternSliders(keepValues:=0) {
 }
 
 updateUIalphaMaskerPanel(actionu:=0) {
-    Static lastInvoked := 1, wandWasOn := 0
+    Static lastInvoked := 1
     If (AnyWindowOpen!=70)
        Return
 
@@ -60516,46 +60520,16 @@ updateUIalphaMaskerPanel(actionu:=0) {
        updateUIalphaMaskStuff(1)
     Else If (CurrentPanelTab=2)
        updateUIalphaMaskStuff(2)
-    Else
-       updateUImagicWandTab()
 
     EllipseSelectMode := 0
     GuiRefreshSliders()
-    wandOn := alphaMaskWandMode() ? 1 : 0
-    If (wandOn!=wandWasOn)
-       MouseMoveResponder("rem")
     ; ToggleEditImgSelection("show-edit")
-    If (actionu!="noPreview" && (A_TickCount - lastInvoked > 55) || wandOn!=wandWasOn)
+    If (actionu!="noPreview") && (A_TickCount - lastInvoked > 55)
        livePreviewsImageEditing()
 
-    wandWasOn := wandOn
     lastInvoked := A_TickCount
     SetTimer, WriteSettingsBrushPanel, -350
     SetTimer, WriteSettingsAlphaMaskPanel, -250
-}
-
-updateUImagicWandTab() {
-    If (AnyWindowOpen!=70)
-       Return
-
-    Gui, SettingsGUIA: Default
-    Gui, SettingsGUIA: Submit, NoHide
-    isLarge := viewportQPVimage.imgHandle ? 1 : 0
-    uiSlidersArray["FloodFillOpacity", 10] := !isLarge
-    uiSlidersArray["FloodFillTolerance", 10] := !isLarge
-    actu := (isLarge=1 || FloodFillTolerance<3) ? "SettingsGUIA: Disable" : "SettingsGUIA: Enable"
-    GuiControl, % actu, FloodFillDynamicOpacity
-    GuiControl, % actu, FloodFillAltToler
-    actu := (isLarge=1) ? "SettingsGUIA: Disable" : "SettingsGUIA: Enable"
-    GuiControl, % actu, FloodFillModus
-    Loop, 3
-    {
-       GuiControl, % actu, uiAlphaWandBtn%A_Index%
-       GuiControl, SettingsGUIA:, uiAlphaWandBtn%A_Index%, % (alphaMaskWandMode()=A_Index) ? 1 : 0
-    }
-
-    GuiRefreshSliders()
-    SetTimer, WriteSettingsFloodFillPanel, -200
 }
 
 WriteSettingsFillAreaPanel() {
@@ -61977,12 +61951,15 @@ uiADDalphaMaskTabs(t1, t2, labelu) {
        Gui, Add, Checkbox, xp y+5 wp Checked%alphaMaskColorReversed% valphaMaskColorReversed g%labelu%, Invert mas&k
 
     Gui, Tab, %t2% ; paint alpha
-    BrushToolType := clampInRange(BrushToolType, 1, 2)
+    ReadSettingsFloodFillPanel()
+    BrushToolType := brushTypeAlpha ? brushTypeAlpha : (BrushToolType=1) ? 1 : 2
     Gui, Add, Checkbox, x+15 y+15 Section gBTNtoggleAlphaPainting Choose%uiPasteInPlaceAlphaDrawMode% vuiPasteInPlaceAlphaDrawMode, Enable alpha mask painting mode
-    GuiAddDropDownList("xs y+10 Section AltSubmit w" txtWid2 " g" labelu " Choose" BrushToolType " vBrushToolType", "Simple solid colour|Soft edges brush", "Brush type")
+    typeWid := (PrefsLargeFonts=1) ? txtWid2 - 25 : txtWid2
+    GuiAddDropDownList("xs y+10 Section AltSubmit w" typeWid " g" labelu " Choose" BrushToolType " vBrushToolType", "Simple solid colour|Soft edges brush|Magic wand", "Brush type")
     GuiAddButton("x+2 w" sml " vUItglMaskView hp gViewAlphaMaskNow", "P", "Show mask bitmap", "Display the mask bitmap in the viewport")
     Gui, Add, Checkbox, x+10 hp gUIalphaToggleAirBrush Checked%BrushToolOverDraw% vBrushToolOverDraw , &Airbrush mode
-    Gui, Add, Text, xs y+10 hp w%sml% +0x200 Center gBtnToggleBrushColors vUIbtnBrushColorA +TabStop +hwndhBtnTglClrA, [X]
+    GuiAddDropDownList("xp yp w" txtWid - typeWid - sml - 12 " gupdateUIalphaMaskWand AltSubmit Choose" BrushToolWandMode " vBrushToolWandMode", "Add to mask|Subtract from mask|Replace mask", "Magic wand mode", "Magic wand mode`nShift + click adds, Alt + click subtracts")
+    Gui, Add, Text, xs y+10 Section hp w%sml% +0x200 Center gBtnToggleBrushColors vUIbtnBrushColorA +TabStop +hwndhBtnTglClrA, [X]
     GuiAddPickerColor("x+5 hp w" sml, "BrushToolAcolor")
     GuiAddColor("x+5 hp w60", "BrushToolAcolor")
 
@@ -62003,6 +61980,31 @@ uiADDalphaMaskTabs(t1, t2, labelu) {
     GuiAddSlider("BrushToolAngle", -180,180, 0, "Angle: $€°", labelu, 2, "x+10 wp hp")
     GuiAddSlider("BrushToolSoftness", 1,100, 3, "Softness", labelu, 1, "xs y+10 wp hp")
     GuiAddSlider("BrushToolDryingRate", 0,20, 0, "Dry-out rate", labelu, 1, "x+10 wp hp")
+
+    ; the options of the magic wand, in place of those of the brushes
+    colWid := (PrefsLargeFonts=1) ? 230 : 160
+    GuiAddSlider("FloodFillOpacity", 3,255, 255, "Wand fill opacity", "updateUIalphaMaskWand", 1, "xs ys w" slideWid " hp")
+    Gui, Add, Checkbox, x+10 hp gupdateUIalphaMaskWand Checked%FloodFillDynamicOpacity% vFloodFillDynamicOpacity, Dynamic opacity
+    GuiAddSlider("FloodFillTolerance", 0,255, 10, "Colour similarity tolerance", "updateUIalphaMaskWand", 1, "xs y+10 w" slideWid*2 + 10 " hp")
+    GuiAddDropDownList("xs y+10 w" colWid " gupdateUIalphaMaskWand AltSubmit Choose" FloodFillAltToler " vFloodFillAltToler", "Greyscale [fast]|L*a*b*-based greyscale|CIE 2000 Delta E [accurate]", "Colour similarity algorithm", "The selected algorithm is used to determine the degree of similarity between the colours")
+    Gui, Add, Checkbox, xs y+10 hp gupdateUIalphaMaskWand Checked%FloodFillModus% vFloodFillModus, Similar colours anywhere
+    If (transformTool=1)
+       Gui, Add, Checkbox, xs y+10 hp gupdateUIalphaMaskWand Checked%BrushToolWandObject% vBrushToolWandObject, Pick colours from transformed object
+}
+
+updateUIalphaMaskWand() {
+    Gui, SettingsGUIA: Default
+    GuiControlGet, BrushToolWandMode
+    GuiControlGet, FloodFillDynamicOpacity
+    GuiControlGet, FloodFillAltToler
+    GuiControlGet, FloodFillModus
+    If (AnyWindowOpen=24 || AnyWindowOpen=31)
+       GuiControlGet, BrushToolWandObject
+
+    updateUIalphaMaskStuff(2)
+    GuiRefreshSliders()
+    SetTimer, WriteSettingsFloodFillPanel, -200
+    SetTimer, WriteSettingsAlphaMaskPanel, -250
 }
 
 UIalphaToggleAirBrush() {
@@ -74794,7 +74796,7 @@ addMenuBonusesBrushTools() {
       kMenu("PVmenu", "Add", "Decrease brush wetness`tShift+,", "MenuDecBrushWetness",,, 1)
       kMenu("PVmenu", "Add", "Increase brush opacity`t.", "MenuIncBrushOpacity",,, 1)
       kMenu("PVmenu", "Add", "Decrease brush opacity`t,", "MenuDecBrushOpacity",,, 1)
-      kMenu("PVmenu", "Add", "Toggle simple/soft brush types`tB", "toggleBrushTypes")
+      kMenu("PVmenu", "Add", isNowAlphaPainting() ? "Cycle brush types and magic wand`tB" : "Toggle simple/soft brush types`tB", "toggleBrushTypes")
       kMenu("PVmenu", "Add", "Toggle brush double size`tShift+S", "toggleBrushDoubleSize")
       kMenu("PVmenu", "Add", "Toggle airbrush mode`tT", "toggleBrushAirMode")
       kMenu("PVmenu", "Add", "Reset colours to black and white`tD", "ResetColorsToBW", "colors")
@@ -83859,6 +83861,9 @@ wrapResizeImageGDIwin() {
 }
 
 toggleBrushDoubleSize() {
+   If preventBrushChange()
+      Return
+
    BrushToolDoubleSize := !BrushToolDoubleSize
    friendly := (BrushToolDoubleSize=1) ? "RADIUS" : "DIAMETER"
    showTOOLtip("Brush " friendly " size: " BrushToolSize " px", A_ThisFunc, 1, BrushToolSize/990, 1)
@@ -83875,6 +83880,9 @@ toggleBrushDoubleSize() {
 }
 
 toggleBrushAirMode() {
+   If preventBrushChange()
+      Return
+
    If (BrushToolType>=6)
       Return msgBeepTimer("WARNING: Airbrush mode is not available for the current brush type.")
 
@@ -83980,6 +83988,9 @@ toggleBrushSymmetryModes() {
       Return
    }
 
+   If preventBrushChange()
+      Return
+
    If (BrushToolType>5)
       Return msgBeepTimer("WARNING: Symmetry painting is not available for the current brush type")
 
@@ -84075,12 +84086,10 @@ toggleInvertAlphaMask() {
    SetTimer, RemoveTooltip, % -msgDisplayTime
 }
 
-toggleAlphaPaintingMode(wandMode:=0) {
+toggleAlphaPaintingMode() {
    Critical, on
    Static prevBrushToolClrs := []
    ; alpha mask painting, transform tool
-   wandMode := isVarEqualTo(wandMode, 1, 2, 3) ? wandMode : 0   ; menus pass the name of their item
-   alphaMaskWandMode(wandMode)
    If !isImgEditingNow()
       Return
 
@@ -84161,7 +84170,6 @@ toggleAlphaPaintingMode(wandMode:=0) {
       liveDrawingBrushTool := 1
       imgSelW := Round( max(ImgSelX1, ImgSelX2) - min(ImgSelX1, ImgSelX2) )
       imgSelH := Round( max(ImgSelY1, ImgSelY2) - min(ImgSelY1, ImgSelY2) )
-      maskDiv := wandMode ? 1 : 2   ; the wand needs a mask pixel for each image pixel
       showTOOLtip("Please wait, activating painting mode")
       If !validBMP(userAlphaMaskBmpPainted)
       {
@@ -84169,7 +84177,7 @@ toggleAlphaPaintingMode(wandMode:=0) {
          If (isVarEqualTo(AnyWindowOpen, 89, 74, 70, 32, 23) && alphaMaskingMode>1)
          {
             ; tools with no object as reference
-            alphaMaskGray := generateAlphaMaskBitmap(0, 0, imgSelW//maskDiv, imgSelH//maskDiv, 0, 0, 0, 1)
+            alphaMaskGray := generateAlphaMaskBitmap(0, 0, imgSelW//2, imgSelH//2, 0, 0, 0, 1)
          } Else If (alphaMaskingMode>1)
          {
             transformTool := (AnyWindowOpen=31 || AnyWindowOpen=24) ? 1 : 0
@@ -84181,7 +84189,7 @@ toggleAlphaPaintingMode(wandMode:=0) {
             generated := 1
       }
 
-      BrushToolType := (BrushToolType=1) ? 1 : 2
+      BrushToolType := clampInRange(BrushToolType, 1, 3)
       alphaMaskingMode := 5
       GuiControl, SettingsGUIA: Choose, alphaMaskingMode, 5
       GuiControl, SettingsGUIA: Choose, alphaMaskRefBMP, 1
@@ -84230,7 +84238,7 @@ toggleAlphaPaintingMode(wandMode:=0) {
                trGdip_GetImageDimensions(userClipBMPpaste, rImgW, rImgH)
    
             If isVarEqualTo(AnyWindowOpen, 89, 74, 70, 32, 23) ; create new bitmap for these tools
-               userAlphaMaskBmpPainted := trGdip_CreateBitmap(A_ThisFunc, ImgSelW//maskDiv, imgSelH//maskDiv)
+               userAlphaMaskBmpPainted := trGdip_CreateBitmap(A_ThisFunc, ImgSelW//2, imgSelH//2)
             Else
                userAlphaMaskBmpPainted := trGdip_CreateBitmap(A_ThisFunc, rImgW, rimgH)
 
@@ -84277,6 +84285,8 @@ toggleAlphaPaintingMode(wandMode:=0) {
       brushBclrAlpha := convertColorToGrayscale(BrushToolBcolor)
       brushAopacityAlpha := BrushToolAopacity
       brushBopacityAlpha := BrushToolBopacity
+      brushTypeAlpha := BrushToolType
+      RegAction(1, "brushTypeAlpha",, 2, 1, 3)
       RegAction(1, "brushAclrAlpha",, 3)
       RegAction(1, "brushBclrAlpha",, 3)
       RegAction(1, "brushAopacityAlpha",, 2, 1, 255)
@@ -84311,14 +84321,21 @@ toggleAlphaPaintingMode(wandMode:=0) {
 }
 
 toggleBrushTypes(modus:=0) {
-   If (liveDrawingBrushTool=1)
+   Static wandModes := {1:"Add to mask", 2:"Subtract from mask", 3:"Replace mask"}
+   If isNowAlphaPainting()
+      BrushToolType := clampInRange(BrushToolType + 1, 1, 3, 1)
+   Else If (liveDrawingBrushTool=1)
       BrushToolType := (BrushToolType=1) ? 2 : 1
 
    endCaptureCloneBrush()
    liveDrawingBrushTool := 1
-   friendly := (BrushToolType=1) ? "Simple colour brush" : "Soft edges colour brush"
-   thisOpacity := (BrushToolUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity
+   wandMode := alphaMaskWandMode()
+   friendly := wandMode ? "Magic wand" : (BrushToolType=1) ? "Simple colour brush" : "Soft edges colour brush"
+   thisOpacity := wandMode ? FloodFillOpacity : (BrushToolUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity
    moreInfos := "`nOpacity: " Round(thisOpacity/255*100) "%"
+   If wandMode
+      moreInfos .= "`nMode: " wandModes[wandMode]
+
    If (BrushToolSoftness<5)
       BrushToolSoftness := 6
 
@@ -84331,10 +84348,13 @@ toggleBrushTypes(modus:=0) {
       GuiUpdateSliders("BrushToolWetness")
    }
 
-   If (AnyWindowOpen=64 || AnyWindowOpen=24 || AnyWindowOpen=31)
+   If (AnyWindowOpen=64 || isAlphaMaskWindow()=1)
    {
       GuiControl, SettingsGUIA: Choose, BrushToolType, % BrushToolType
-      updateUIbrushTool()
+      If (AnyWindowOpen=64)
+         updateUIbrushTool()
+      Else
+         UItriggerBrushUpdate()
    }
 
    showTOOLtip(friendly ":" moreinfos, A_ThisFunc, 1)
@@ -84572,41 +84592,37 @@ dummyChangeBrushOpacity(dir) {
 }
 
 changeBrushOpacity(keyu, isKeyu:=0) {
+    isWand := alphaMaskWandMode() ? 1 : 0
+    whichVar := (isWand=1) ? "FloodFillOpacity" : (BrushToolUseSecondaryColor=1) ? "BrushToolBopacity" : "BrushToolAopacity"
+    friendly := (isWand=1) ? "Wand fill opacity: " : "Brush opacity: "
+    minu := (isWand=1) ? 3 : 1
     If (isKeyu=1)
     {
-       thisOpacity := (BrushToolUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity
        keyu := StrReplace(keyu, "+")
        factoru := (keyu>0.2) ? "0." keyu : 1
-       If (keyu=1 && isInRange(thisOpacity, 22, 27))
+       If (keyu=1 && isInRange(%whichVar%, 22, 27))
           factoru := 0.05
 
-       newOpacity := clampInRange(Round(255 * factoru), 1, 255)
-       If (BrushToolUseSecondaryColor=1)
-          BrushToolBopacity := newOpacity 
-       Else
-          BrushToolAopacity := newOpacity
-
-       showTOOLtip("Brush opacity: " Round(factoru*100) "%", "dummyChangeBrushOpacity", 2, newOpacity/255)
+       newOpacity := clampInRange(Round(255 * factoru), minu, 255)
+       showTOOLtip(friendly Round(factoru*100) "%", "dummyChangeBrushOpacity", 2, newOpacity/255)
     } Else
     {
-       newOpacity := (BrushToolUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity
+       newOpacity := %whichVar%
        If (keyu=-1)
           newOpacity += 10
        Else
           newOpacity -= 10
 
-       newOpacity := clampInRange(newOpacity, 1, 255)
-       If (BrushToolUseSecondaryColor=1)
-          BrushToolBopacity := newOpacity 
-       Else
-          BrushToolAopacity := newOpacity
-
-       showTOOLtip("Brush opacity: " Round((newOpacity / 255) * 100) "%", "dummyChangeBrushOpacity", 2, newOpacity/255)
+       newOpacity := clampInRange(newOpacity, minu, 255)
+       showTOOLtip(friendly Round((newOpacity / 255) * 100) "%", "dummyChangeBrushOpacity", 2, newOpacity/255)
     }
 
-    RegAction(1, "BrushToolAopacity",, 2, 1, 255)
-    RegAction(1, "BrushToolBopacity",, 2, 1, 255)
-    If (AnyWindowOpen=64 || isAlphaMaskWindow()=1)
+    %whichVar% := newOpacity
+    RegAction(1, whichVar,, 2, minu, 255)
+    If (isWand=1)
+    {
+       GuiUpdateSliders("FloodFillOpacity")
+    } Else If (AnyWindowOpen=64 || isAlphaMaskWindow()=1)
     {
        If (isKeyu=1)
           showLEDprimaryColor()
@@ -84620,7 +84636,18 @@ changeBrushOpacity(keyu, isKeyu:=0) {
     SetTimer, MouseMoveResponder, -25
 }
 
+preventBrushChange() {
+    If !alphaMaskWandMode()
+       Return 0
+
+    msgBeepTimer("The magic wand is selected.`nThis option applies only to brushes.", 0)
+    Return 1
+}
+
 preventColorChange() {
+    If preventBrushChange()
+       Return 1
+
     If (AnyWindowOpen=64 && BrushToolType>2)
     {
        If (mustCaptureCloneBrush=1)
@@ -84656,6 +84683,9 @@ changeBrushColorPicker(reopenPanel:=0) {
 }
 
 changeBrushSize(dir) {
+   If preventBrushChange()
+      Return
+
    liveDrawingBrushTool := 1
    factoru := (BrushToolSize>50) ? 10 : 5
    If (BrushToolSize<15)
@@ -84682,6 +84712,9 @@ changeBrushSize(dir) {
 }
 
 changeBrushRatioAngle(dir, what) {
+   If preventBrushChange()
+      Return
+
    liveDrawingBrushTool := 1
    endCaptureCloneBrush()
    If (what=1)
@@ -84707,6 +84740,9 @@ changeBrushRatioAngle(dir, what) {
 }
 
 MenuResetBrushAsRatio() {
+   If preventBrushChange()
+      Return
+
    liveDrawingBrushTool := 1
    endCaptureCloneBrush()
    BrushToolAspectRatio := BrushToolAngle := 0
@@ -84723,6 +84759,9 @@ MenuResetBrushAsRatio() {
 }
 
 toggleBrushMouseAngle() {
+   If preventBrushChange()
+      Return
+
    endCaptureCloneBrush()
    liveDrawingBrushTool := 1
    BrushToolAutoAngle  := !BrushToolAutoAngle
@@ -84760,6 +84799,9 @@ changeBrushSoftness(dir) {
 }
 
 changeBrushWetness(dir) {
+   If preventBrushChange()
+      Return
+
    isOkay := (BrushToolType=2 || BrushToolType=7 || BrushToolType=8) ? 1 :0
    If (isOkay!=1)
       Return
@@ -85317,8 +85359,50 @@ isAlphaMaskSameAs(pBitmap:=0) {
    Return (size>0 && same=size) ? 1 : 0
 }
 
+getAlphaMaskImageBox(imgW, imgH, ByRef x, ByRef y, ByRef w, ByRef h) {
+; the image area beneath the alpha mask when the tool of the opened panel is applied
+   If (AnyWindowOpen=23 && FillAreaInverted=1 || AnyWindowOpen=74 && EraseAreaInvert=1 || AnyWindowOpen=89 && userImgAdjustInvertArea=1)
+   {
+      x := y := 0
+      w := imgW
+      h := imgH
+      Return
+   }
+
+   hasObject := isVarEqualTo(AnyWindowOpen, 24, 31, 32)
+   calcImgSelection2bmp((hasObject=1) ? 1 : !LimitSelectBoundsImg, imgW, imgH, imgW, imgH, x, y, w, h, zX, zY, zW, zH, nX1, nY1, nX2, nY2)
+   If (hasObject!=1)
+      Return
+
+   If (AnyWindowOpen=32)
+   {
+      textBoxu := renderTextAreaBox(x, y, w, h, boxW, boxH)
+      trGdip_DisposeImage(textBoxu, 1)
+   } Else
+   {
+      trGdip_GetImageDimensions(userClipBMPpaste, objW, objH)
+      If (PasteInPlaceOrientation=2 || PasteInPlaceOrientation=4)
+         flipVars(objW, objH)
+
+      If (VPselRotation>0 || shearImgX!=0 || shearImgY!=0)
+      {
+         ellipseModus := (prevEllipseSelectMode=1 && PasteInPlaceToolMode=1) ? 1 : 0
+         pb := determineSizeRotateSkew([objW, objH], VPselRotation, shearImgX, shearImgY, ellipseModus, PasteInPlaceRevealOriginal)
+         Gdip_DeleteMatrix(pb.obj)
+         objW := Floor(pb.w)
+         objH := Floor(pb.h)
+      }
+
+      PasteInPlaceCalcObjSize(0, 0, objW, objH, w, h, VPselRotation, 1, boxW, boxH)
+      PasteInPlaceCalcObjCoords(w, h, boxW, boxH, x, y)
+   }
+
+   w := boxW
+   h := boxH
+}
+
 ActAlphaMaskWandNow(shiftState, altState) {
-; a click of the magic wand: the flood fill of the image beneath the selection area goes to the alpha mask
+; a click of the magic wand: the flood fill of the image beneath the alpha mask, or of the transformed object, goes to the mask
    Critical, on
    Static lastInvoked := 1
    If (A_TickCount - lastOtherWinClose<450) || (A_TickCount - lastInvoked<250)
@@ -85332,42 +85416,86 @@ ActAlphaMaskWandNow(shiftState, altState) {
 
    whichBitmap := useGdiBitmap()
    trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
-   If (!imgW || !imgH || !validBMP(userAlphaMaskBmpPainted))
+   trGdip_GetImageDimensions(userAlphaMaskBmpPainted, maskW, maskH)
+   If (!imgW || !imgH || !maskW || !maskH)
       Return msgBeepTimer("ERROR: The image or the alpha mask is missing. Failure occurred in " A_ThisFunc "()")
 
    getClickedImagePixel(kX, kY)
-   calcImgSelection2bmp(!LimitSelectBoundsImg, imgW, imgH, imgW, imgH, selX, selY, selW, selH, zX, zY, zW, zH, nX1, nY1, nX2, nY2)
-   boxX := max(selX, 0)
-   boxY := max(selY, 0)
-   boxW := min(selX + selW, imgW) - boxX
-   boxH := min(selY + selH, imgH) - boxY
-   If (kX<boxX || kY<boxY || kX>=boxX + boxW || kY>=boxY + boxH)
-      Return msgBeepTimer("Please click on the image, inside the selection area", 0)
+   getAlphaMaskImageBox(imgW, imgH, boxX, boxY, boxW, boxH)
+   useObject := (BrushToolWandObject=1 && (AnyWindowOpen=24 || AnyWindowOpen=31)) ? 1 : 0
+   If (useObject=1)
+   {
+      whichBitmap := orientRotateSkewPasteObject(userClipBMPpaste, hasRotated, (PasteInPlaceToolMode!=1))
+      setWindowTitle(pVwinTitle, 1)
+      trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
+      kX := Floor((kX + 0.5 - boxX)*imgW/boxW)
+      kY := Floor((kY + 0.5 - boxY)*imgH/boxH)
+      boxX := boxY := 0
+      boxW := imgW
+      boxH := imgH
+   }
+
+   x := max(boxX, 0)
+   y := max(boxY, 0)
+   w := min(boxX + boxW, imgW) - x
+   h := min(boxY + boxH, imgH) - y
+   If (kX<x || kY<y || kX>=x + w || kY>=y + h)
+   {
+      If (useObject=1)
+         trGdip_DisposeImage(whichBitmap, 1)
+      labelu := (AnyWindowOpen=32) ? "inside the text box" : (AnyWindowOpen=24 || AnyWindowOpen=31) ? "inside the area of the object" : "inside the selection area"
+      Return msgBeepTimer("Please click on the " ((useObject=1) ? "object" : "image, " labelu), 0)
+   }
 
    wandMode := (shiftState=altState) ? alphaMaskWandMode() : (shiftState=1) ? 1 : 2
    If (wandMode=1 && isAlphaMaskSameAs())   ; nothing can be added to an all-white mask
       wandMode := 3
 
-   If (wandMode=3)
-   {
-      newMask := trGdip_CreateBitmap(A_ThisFunc, selW, selH)
-      G := Gdip_GraphicsFromImage(newMask)
-      Gdip_GraphicsClear(G, "0xFF000000")
-      Gdip_DeleteGraphics(G)
-   } Else
-      newMask := trGdip_ResizeBitmap(A_ThisFunc, userAlphaMaskBmpPainted, selW, selH, 0, 7, -1) ; InterpolationModeHighQualityBicubic
-
+   ; the fill is made at full size and only its outcome is scaled to the size of the mask
+   newMask := trGdip_CreateBitmap(A_ThisFunc, boxW, boxH)
+   G := Gdip_GraphicsFromImage(newMask)
+   Gdip_GraphicsClear(G, (wandMode=2) ? "0xFFffFFff" : "0xFF000000")
+   Gdip_DeleteGraphics(G)
    maskLevel := (wandMode=2) ? 0 : 255
-   If (imgFxMode>1)
+   wholeArea := (wandMode!=3 && FloodFillDynamicOpacity!=1) ? 1 : 0   ; the blend applies the opacity
+   fillOpacity := wholeArea ? 255 : FloodFillOpacity
+   If (imgFxMode>1 && useObject!=1 && AnyWindowOpen!=74)   ; in panel 74, imgFxMode belongs to the tool
    {
       ; the colours to compare are the displayed ones
-      fxBitmap := applyVPeffectsOnBMP(Gdip_CloneBmpCoreArea(A_ThisFunc, whichBitmap, boxX, boxY, boxW, boxH, 0, 0, 1, 0))
-      r := QPV_FloodFillAlphaMask(fxBitmap, 0, 0, newMask, boxX - selX, boxY - selY, boxW, boxH, kX - boxX, kY - boxY, maskLevel)
+      fxBitmap := applyVPeffectsOnBMP(Gdip_CloneBmpCoreArea(A_ThisFunc, whichBitmap, x, y, w, h, 0, 0, 1, 0))
+      r := QPV_FloodFillAlphaMask(fxBitmap, 0, 0, newMask, x - boxX, y - boxY, w, h, kX - x, kY - y, maskLevel, fillOpacity)
       trGdip_DisposeImage(fxBitmap, 1)
    } Else
-      r := QPV_FloodFillAlphaMask(whichBitmap, boxX, boxY, newMask, boxX - selX, boxY - selY, boxW, boxH, kX - boxX, kY - boxY, maskLevel)
+      r := QPV_FloodFillAlphaMask(whichBitmap, x, y, newMask, x - boxX, y - boxY, w, h, kX - x, kY - y, maskLevel, fillOpacity)
 
-   If (r>0 && wandMode=3 && isAlphaMaskSameAs(newMask))
+   If (useObject=1)
+      trGdip_DisposeImage(whichBitmap, 1)
+
+   If (r>0 && (w<boxW || h<boxH))   ; outside the image, the mask goes on as it is at the edges of the image
+      QPV_ExtendBitmapEdges(newMask, x - boxX, y - boxY, w, h)
+
+   If (r>0 && (boxW!=maskW || boxH!=maskH))
+   {
+      zBitmap := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, newMask, maskW, maskH, 0, 0, boxW, boxH, 2)
+      trGdip_DisposeImage(newMask, 1)
+      newMask := zBitmap
+      r := validBMP(newMask)
+   }
+
+   If (r>0 && wandMode!=3)
+   {
+      If wholeArea   ; a plain sum leaves no faint line where two areas meet
+         blendMode := (wandMode=1) ? 7 : 3   ; linear dodge : linear burn
+      Else
+         blendMode := (wandMode=1) ? 6 : 2   ; screen : multiply
+
+      zBitmap := trGdip_CloneBitmap(A_ThisFunc, userAlphaMaskBmpPainted)
+      r := QPV_BlendBitmaps(zBitmap, newMask, blendMode, 0, 0, 0, 0, fillOpacity - FloodFillOpacity) ? 1 : -1
+      trGdip_DisposeImage(newMask, 1)
+      newMask := zBitmap
+   }
+
+   If (r>0 && isAlphaMaskSameAs(newMask))
       r := 0
 
    lastInvoked := A_TickCount
@@ -111176,12 +111304,21 @@ updateUIbrushSoloSlidersTool(ctrlu:=0,m:=0) {
 
 tlbrFloodFillSlidersInvoker(m) {
     If (m=2)
-       CreateSoloSliderWidgetWin(lastTlbrClicked, "@FloodFillOpacity", 3,255, 255, "Flood fill opacity", "dummy", 1)
+       CreateSoloSliderWidgetWin(lastTlbrClicked, "@FloodFillOpacity", 3,255, 255, alphaMaskWandMode() ? "Wand fill opacity" : "Flood fill opacity", "dummy", 1)
     Else
        CreateSoloSliderWidgetWin(lastTlbrClicked, "@FloodFillTolerance", 0,255, 10, "Similarity", "dummy", 1)
 }
 
 tlbrBrushSlidersInvoker(m) {
+   If (m=5 && alphaMaskWandMode())
+   {
+      tlbrFloodFillSlidersInvoker(2)
+      Return
+   }
+
+   If preventBrushChange()
+      Return
+
    x := (BrushToolUseSecondaryColor=1) ? "B" : "A"
    If (m=1)
       CreateSoloSliderWidgetWin(lastTlbrClicked, "@BrushToolSoftness", 1,100, 3, "Softness", "updateUIbrushSoloSlidersTool", 1)
@@ -111209,6 +111346,9 @@ tlbrBrushSlidersInvoker(m) {
 }
 
 userChangeBrushSoft(modus, dir) {
+   If preventBrushChange()
+      Return
+
    If (isImgEditingNow()=1 && (AnyWindowOpen=64 || isNowAlphaPainting()))
    {
       If (BrushToolType>1 && BrushToolTexture=1)
@@ -111229,6 +111369,9 @@ userChangeBrushSoft(modus, dir) {
 }
 
 userChangeBrushRatio(modus, dir) {
+   If preventBrushChange()
+      Return
+
    If (isImgEditingNow()=1 && (AnyWindowOpen=64 || isNowAlphaPainting()) && (BrushToolTexture=1 || BrushToolType=1))
    {
       If (modus="tlbr")
@@ -112063,7 +112206,7 @@ processToolbarFunctions(btnID, actu, simulacrum:=0) {
       {
          If isImgEditingNow()
          {
-            If (AnyWindowOpen!=64)
+            If (AnyWindowOpen!=64 && !isNowAlphaPainting())
                func2Call := ["PanelBrushTool", 2, "e"]
             Else
                func2Call := ["toggleBrushTypes", "tlbr"]
@@ -113863,7 +114006,7 @@ tlbrDecideTooltips(hwnd) {
    } Else If InStr(icoFile, "brush-main")
    {
       keyu := (AnyWindowOpen=64) ? " «B»" : " «P»"
-      msgu := "Soft/Hard paint brush" keyu
+      msgu := isNowAlphaPainting() ? "Hard brush / soft brush / magic wand «B»" : "Soft/Hard paint brush" keyu
    } Else If InStr(icoFile, "brush-fx")
    {
       keyu := (AnyWindowOpen=64) ? " «Q»" : ""
@@ -114099,6 +114242,9 @@ tlbrDecideTooltips(hwnd) {
       If (AnyWindowOpen=66 && !isNowAlphaPainting())
       {
          msgu := "Flood fill opacity: " Round((FloodFillOpacity / 255) * 100) "%"
+      } Else If alphaMaskWandMode()
+      {
+         msgu := "Wand fill opacity: " Round((FloodFillOpacity / 255) * 100) "% «0»"
       } Else
       {
          thisOpacity := (BrushToolUseSecondaryColor=1) ? BrushToolBopacity : BrushToolAopacity

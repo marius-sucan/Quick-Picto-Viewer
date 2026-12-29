@@ -950,9 +950,9 @@ i) Image live editing
    is called. The live brush response during painting is handled by
    ActDrawAlphaMaskBrushNow() together with the specific live preview
    function of the active tool. In this mode, one undo level is recorded.
-   The "Magic wand" tab of PanelSoloAlphaMasker() relies on the same mode:
-   BTNalphaMaskWand() activates it and ActAlphaMaskWandNow() handles the
-   clicks, using FloodFillAlphaMask() from qpvmain.dll.
+   The magic wand is the third brush type of this mode. Its clicks are
+   handled by ActAlphaMaskWandNow(), using FloodFillAlphaMask() from
+   qpvmain.dll.
 
    When drawing tools are used, "liveDrawingBrushTool" is set to 1.
 
@@ -1099,6 +1099,9 @@ j) How to enable alpha masking for an image editing live tool
    tools». Add the AnyWindowOpen ID of the tool to the isVarEqualTo()
    if condition. The user alpha mask bitmap must be created based on
    the selection area dimensions.
+ 
+   8. If the tool alters another image area than the selection, define it
+   in getAlphaMaskImageBox(). The magic wand relies on this function.
 
 
 k) Vector shapes drawing mode
