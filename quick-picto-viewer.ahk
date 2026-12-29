@@ -15831,9 +15831,9 @@ OpenCV_GdipResizeBitmap(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, Inte
     Return r
 }
 
-OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, smooth:=0) {
+OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, averaged:=0) {
 ; the given rect resized on pixel centres into a new 32-ARGB bitmap, its alpha left straight
-; smooth: 0 = nearest neighbour, 1 = bilinear, 2 = the average of the pixels covered
+; averaged: 0 = nearest neighbour, 1 = the average of the pixels covered
     initQPVmainDLL()
     If (!qpvMainDll || !validBMP(pBitmap) || rw<1 || rh<1 || resizedW<1 || resizedH<1)
        Return
@@ -15842,8 +15842,7 @@ OpenCV_GdipResizeBitmapARGB(funcu, pBitmap, resizedW, resizedH, rx, ry, rw, rh, 
     If !validBMP(newBitmap)
        Return
 
-    ; interpolation := (smooth=2) ? 3 : (smooth=1) ? 1 : 6 ; cv::INTER_AREA : cv::INTER_LINEAR : cv::INTER_NEAREST_EXACT
-    interpolation := 6
+    interpolation := (averaged=1) ? 3 : 6 ; cv::INTER_AREA : cv::INTER_NEAREST_EXACT
     E1 := trGdip_LockBits(pBitmap, rx, ry, rw, rh, stride, iScan, iData, 1) ; ImageLockModeRead
     E2 := trGdip_LockBits(newBitmap, 0, 0, resizedW, resizedH, mStride, mScan, mData, 2) ; ImageLockModeWrite
     If (!E1 && !E2 && stride>0 && mStride>0)
@@ -56495,10 +56494,8 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
    If isNowAlphaPainting()
    {
       trGdip_GetImageDimensions(userAlphaMaskBmpPainted, oImgW, oImgH)
-      ; the brush makes masks coarser than the image
-      smooth := (userimgQuality=1 && oImgW<imgSelW) ? 1 : 0
       If (dummy="live" && visiblePartOfScaledBitmap(objSel.sx, objSel.sy, objSel.sw, objSel.sh, oImgW, oImgH, mainWidth, mainHeight, sX, sY, sW, sH, dX, dY, dW, dH))
-         wBitmap := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, userAlphaMaskBmpPainted, dW, dH, sX, sY, sW, sH, smooth)
+         wBitmap := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, userAlphaMaskBmpPainted, dW, dH, sX, sY, sW, sH)
 
       If validBMP(wBitmap)
       {
@@ -85494,7 +85491,7 @@ ActAlphaMaskWandNow(shiftState, altState) {
 
    If (r>0 && (boxW!=maskW || boxH!=maskH))
    {
-      zBitmap := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, newMask, maskW, maskH, 0, 0, boxW, boxH, 2)
+      zBitmap := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, newMask, maskW, maskH, 0, 0, boxW, boxH, 1)
       trGdip_DisposeImage(newMask, 1)
       newMask := zBitmap
       r := validBMP(newMask)
