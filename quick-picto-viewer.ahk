@@ -74796,7 +74796,7 @@ addMenuBonusesBrushTools() {
       kMenu("PVmenu", "Add", "Decrease brush wetness`tShift+,", "MenuDecBrushWetness",,, 1)
       kMenu("PVmenu", "Add", "Increase brush opacity`t.", "MenuIncBrushOpacity",,, 1)
       kMenu("PVmenu", "Add", "Decrease brush opacity`t,", "MenuDecBrushOpacity",,, 1)
-      kMenu("PVmenu", "Add", isNowAlphaPainting() ? "Cycle brush types and magic wand`tB" : "Toggle simple/soft brush types`tB", "toggleBrushTypes")
+      kMenu("PVmenu", "Add", isNowAlphaPainting() ? "Cycle brush types`tB" : "Toggle solid/soft brush types`tB", "toggleBrushTypes")
       kMenu("PVmenu", "Add", "Toggle brush double size`tShift+S", "toggleBrushDoubleSize")
       kMenu("PVmenu", "Add", "Toggle airbrush mode`tT", "toggleBrushAirMode")
       kMenu("PVmenu", "Add", "Reset colours to black and white`tD", "ResetColorsToBW", "colors")
