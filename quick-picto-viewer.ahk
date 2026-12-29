@@ -4016,6 +4016,12 @@ CopyAlphaMask2clippy(modus:=0, allowAsk:=0) {
 
      vPimgSelW := max(selDotX, selDotAx) - min(selDotX, selDotAx)
      vPimgSelH := max(selDotY, selDotAy) - min(selDotY, selDotAy)
+     If (modus="rasterize" && isAlphaMaskAreaInverted())
+     {
+        trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
+        vPimgSelW := imgW//2
+        vPimgSelH := imgH//2
+     }
   }
 
   transformTool := (AnyWindowOpen=31 || AnyWindowOpen=24) ? 1 : 0
