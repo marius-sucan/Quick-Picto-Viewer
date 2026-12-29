@@ -51742,6 +51742,9 @@ updateUIalphaMaskStuff(tabu) {
        Loop, Parse, % "Aopacity|Bopacity|Size|Stepping|AspectRatio|Angle|Softness|DryingRate", |
           GuiUpdateVisibilitySliders(actu, "BrushTool" A_LoopField)
 
+       actu := (isWand=1 && liveDrawingBrushTool=1) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
+       GuiControl, % actu, btnResizeAlpha
+
        actu := (isWand=1) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
        GuiControl, % actu, BrushToolWandMode
        GuiControl, % actu, FloodFillDynamicOpacity
@@ -61929,7 +61932,7 @@ BTNuiToggleLiveInsertTextPreview() {
 
 uiADDalphaMaskTabs(t1, t2, labelu) {
     Gui, SettingsGUIA: Default ; sub-builder invoked mid-panel-build; make the target explicit
-    Global uiPasteInPlaceAlphaDrawMode, UIviewAlpha, infoAlphaMaskGradientView, UIresetAlphaCenter, UItglMaskView
+    Global uiPasteInPlaceAlphaDrawMode, UIviewAlpha, infoAlphaMaskGradientView, UIresetAlphaCenter, UItglMaskView, btnResizeAlpha
     btnWid := 90,  txtWid := 310
     EditWid := 60, slideWid := 150
     If (PrefsLargeFonts=1)
@@ -62011,11 +62014,12 @@ uiADDalphaMaskTabs(t1, t2, labelu) {
 
     ; the options of the magic wand, in place of those of the brushes
     colWid := (PrefsLargeFonts=1) ? 230 : 160
-    GuiAddSlider("FloodFillOpacity", 3,255, 255, "Wand fill opacity", "updateUIalphaMaskWand", 1, "xs ys w" slideWid " hp")
+    GuiAddSlider("FloodFillOpacity", 3,255, 255, "Wand fill opacity", "updateUIalphaMaskWand", 1, "xs ys w" colWid " hp")
     Gui, Add, Checkbox, x+10 hp gupdateUIalphaMaskWand Checked%FloodFillDynamicOpacity% vFloodFillDynamicOpacity, Dynamic opacity
     GuiAddSlider("FloodFillTolerance", 0,255, 10, "Colour similarity tolerance", "updateUIalphaMaskWand", 1, "xs y+10 w" slideWid*2 + 10 " hp")
     GuiAddDropDownList("xs y+10 w" colWid " gupdateUIalphaMaskWand AltSubmit Choose" FloodFillAltToler " vFloodFillAltToler", "Greyscale [fast]|L*a*b*-based greyscale|CIE 2000 Delta E [accurate]", "Colour similarity algorithm", "The selected algorithm is used to determine the degree of similarity between the colours")
     Gui, Add, Checkbox, xs y+10 hp gupdateUIalphaMaskWand Checked%FloodFillModus% vFloodFillModus, Similar colours anywhere
+    Gui, Add, Button, xs y+10 hp gResizeAlphaMask2sel vbtnResizeAlpha, Resize bitmap to selection
     If (transformTool=1)
        Gui, Add, Checkbox, xs y+10 hp gupdateUIalphaMaskWand Checked%BrushToolWandObject% vBrushToolWandObject, Pick colours from transformed object
 }
