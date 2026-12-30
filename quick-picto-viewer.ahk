@@ -3948,6 +3948,7 @@ coreFlipuAlphaMask(modus) {
       Return msgBeepTimer("WARNING: There is no user painted alpha mask available")
 
    Gdip_ImageRotateFlip(userAlphaMaskBmpPainted, modus)
+   brushZeitung := A_TickCount
    UItriggerBrushUpdate(1, 5)
    msgBeepTimer("Alpha mask bitmap flipped", 0)
 }
