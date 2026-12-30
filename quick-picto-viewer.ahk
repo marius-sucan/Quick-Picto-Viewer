@@ -56754,11 +56754,15 @@ livePreviewFillBehindArea(modus:=0) {
       thisOpacity := FillBehindOpacity/255
       If (decideAlphaMaskingFeaseable(FillBehindUseAlpha)=1)
       {
-         objSel.dw := imgSelW,    objSel.dh := imgSelH
-         objSel.dx := imgSelPx,   objSel.dy := imgSelPy
-         objSel.nw := imgSelW,    objSel.nh := imgSelH
+         objSel.dx := imgSelPx
+         objSel.dy := imgSelPy
+         objSel.dw := imgSelW
+         objSel.dh := imgSelH
+         objSel.nw := imgSelW
+         objSel.nh := imgSelH
          getVPselSize(zW, zH, 1, FillBehindInvert)
-         objSel.zw := zW,         objSel.zh := zH
+         objSel.zw := zW
+         objSel.zh := zH
          objSel.invertArea := FillBehindInvert
 
          zBitmap := trGdip_CreateBitmap(A_ThisFunc, imgSelW, imgSelH, "0xE200B")   ; PixelFormat32bppPARGB
