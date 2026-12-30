@@ -954,6 +954,39 @@ DLL_API int DLL_CALLCONV openCVresizeBitmapExtended(unsigned char *imageData, un
   return 1;
 }
 
+// gives a fixed core, along their middle, to the parts nowhere wider than the reach, or else they could vanish; the small ones are left out;
+// inner is the distance to the border of the parts, zero outside
+static void maskKeepThinParts(const cv::Mat &inner, cv::Mat &labels, const double reach, const int coreLabel) {
+    cv::Mat parts, stats, centres, widest;
+    const int count = cv::connectedComponentsWithStats(inner>0, parts, stats, centres, 8, CV_32S);
+    const double least = cv::countNonZero(inner)/20.0;
+    std::vector<unsigned char> isThin(count, 0);
+    for (int i = 1; i < count; i++)
+        isThin[i] = (stats.at<int>(i, cv::CC_STAT_AREA)>=least) ? 1 : 0;
+
+    for (int pass = 0; pass < 2; pass++)
+    {
+        for (int y = 0; y < inner.rows; y++)
+        {
+            const int *part = parts.ptr<int>(y);
+            const float *depth = inner.ptr<float>(y);
+            const float *local = pass ? widest.ptr<float>(y) : NULL;
+            unsigned char *label = labels.ptr<unsigned char>(y);
+            for (int x = 0; x < inner.cols; x++)
+            {
+                if (pass==0 && depth[x]>reach)
+                   isThin[part[x]] = 0;
+                else if (pass==1 && isThin[part[x]] && depth[x]>local[x]*0.6f)
+                   label[x] = (unsigned char)coreLabel;
+            }
+        }
+
+        const int side = 2*cvCeil(reach) + 1;
+        if (pass==0)
+           cv::dilate(inner, widest, cv::getStructuringElement(cv::MORPH_RECT, cv::Size(side, side)));
+    }
+}
+
 // moves the borders of the white areas to the edges of the image, within reach pixels, by grab cut on a copy of 0.4 megapixels
 // at most; returns the scale of the copy
 static double maskGrabCut(const cv::Mat &image, cv::Mat &white, const double reach) {
@@ -973,6 +1006,8 @@ static double maskGrabCut(const cv::Mat &image, cv::Mat &white, const double rea
     labels.setTo(cv::GC_PR_BGD, outer<=r);
     labels.setTo(cv::GC_PR_FGD, bin);
     labels.setTo(cv::GC_FGD, inner>r);
+    maskKeepThinParts(inner, labels, r, cv::GC_FGD);
+    maskKeepThinParts(outer, labels, r, cv::GC_BGD);
 
     // the colours outside are learned from a frame of the same width around the area searched
     const int m = cvCeil(r);
@@ -1027,47 +1062,113 @@ static void maskWatershed(const cv::Mat &image, cv::Mat &white, const int reach)
     found.copyTo(white(box));
 }
 
+// the opacities painted on a grey mask, in ascending order: the darkest, the brightest and every other one that fills areas of its own;
+// uniform receives the pixels found inside such areas
+static std::vector<int> maskLevels(const cv::Mat &grey, cv::Mat &uniform) {
+    double darkest, brightest;
+    cv::minMaxLoc(grey, &darkest, &brightest);
+    cv::Mat lowest, highest;
+    cv::erode(grey, lowest, cv::Mat());
+    cv::dilate(grey, highest, cv::Mat());
+    uniform = (highest - lowest)<=2;
+
+    int counts[256] = {0};
+    for (int y = 0; y < grey.rows; y++)
+    {
+        const unsigned char *row = grey.ptr<unsigned char>(y), *inside = uniform.ptr<unsigned char>(y);
+        for (int x = 0; x < grey.cols; x++)
+            counts[row[x]] += inside[x] & 1;
+    }
+
+    std::vector<int> levels(1, (int)darkest);
+    const double least = max(9.0, grey.total()/2000.0);
+    for (int i = (int)darkest + 10; i < (int)brightest - 9; i++)
+    {
+        int around = 0, highestCount = 0;
+        for (int k = -6; k <= 6; k++)
+        {
+            around += counts[i + k];
+            highestCount = max(highestCount, counts[i + k]);
+        }
+
+        // a level stands out from its neighbours; the shades of a soft border do not
+        const int own = counts[i - 1] + counts[i] + counts[i + 1];
+        if (counts[i]==highestCount && own>=least && own>=0.6*around && i - levels.back()>6)
+           levels.push_back(i);
+    }
+
+    if (brightest>darkest)
+       levels.push_back((int)brightest);
+    return levels;
+}
+
 // moves the borders of the areas painted on a grey mask to the nearest edges of the image, within reach pixels; both bitmaps
-// have the size w x h and 32 bits; uniform half-opaque areas stay as they are; returns 1, 0 when the mask has no borders, -1 on failure
+// have the size w x h and 32 bits; the areas keep their opacities; returns 1, 0 when the mask has no borders, -1 on failure
 DLL_API int DLL_CALLCONV SnapMaskToEdges(unsigned char *imageData, int Stride, unsigned char *maskData, int mStride, int w, int h, int reach) {
     try
     {
        cv::Mat mask(h, w, CV_8UC4, maskData, mStride);
-       cv::Mat image, grey;
+       cv::Mat image, grey, uniform;
        cv::cvtColor(cv::Mat(h, w, CV_8UC4, imageData, Stride), image, cv::COLOR_BGRA2BGR);
        cv::extractChannel(mask, grey, 0);
-       double darkest, brightest;
-       cv::minMaxLoc(grey, &darkest, &brightest);
+       const std::vector<int> levels = maskLevels(grey, uniform);
+       const int darkest = levels.front(), brightest = levels.back();
        if (brightest - darkest<20)
           return 0;
 
-       cv::Mat white = grey > (darkest + brightest)/2;
+       const cv::Mat before = grey > (darkest + brightest)/2;
+       cv::Mat white = before.clone();
        const double k = maskGrabCut(image, white, reach);
        if (k<1)       // the copy hides the edges within a few pixels of the full size
           maskWatershed(image, white, cvCeil(2.5/k));
 
-       // a half-opaque area has a uniform part; the soft border of a stroke has none
-       cv::Mat halfOpaque = (grey>darkest + 9) & (grey<brightest - 9), lowest, highest;
-       const int side = max(7, max(w, h)/100 | 1);
-       const cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(side, side));
-       cv::erode(grey, lowest, kernel);
-       cv::dilate(grey, highest, kernel);
-       const cv::Mat uniform = halfOpaque & (highest - lowest<=3);
-       if (cv::countNonZero(uniform)>0)
-       {
-          cv::Mat level, difference, toUniform, toBrightest;
-          cv::dilate(grey & uniform, level, kernel);
-          cv::absdiff(grey, level, difference);
-          cv::distanceTransform(~uniform, toUniform, cv::DIST_L2, 3);
-          cv::distanceTransform(grey<brightest - 9, toBrightest, cv::DIST_L2, 3);
-          halfOpaque &= (difference<=3) | (toUniform<toBrightest);
-       } else
-          halfOpaque.setTo(0);
-
        cv::Mat snapped(h, w, CV_8UC1, cv::Scalar(darkest));
        snapped.setTo(brightest, white);
+       if (levels.size()>2)
+       {
+          // every pixel receives the opacity of the nearest area found on its side of the border
+          cv::Mat known = (grey<=darkest + 9) | (grey>=brightest - 9), inside, distances, labels;
+          cv::dilate(uniform, inside, cv::Mat());
+          for (size_t i = 1; i + 1 < levels.size(); i++)
+              known |= inside & (grey>=levels[i] - 2) & (grey<=levels[i] + 2);
+
+          for (int side = 0; side < 2; side++)
+          {
+              const cv::Mat others = ~(known & (side ? before : ~before)), &target = side ? white : cv::Mat(~white);
+              if (cv::countNonZero(others)==(int)others.total())
+                 continue;
+
+              cv::distanceTransform(others, distances, labels, cv::DIST_L2, 5, cv::DIST_LABEL_PIXEL);
+              std::vector<unsigned char> opacities(1, 0);
+              for (int y = 0; y < h; y++)
+              {
+                  const unsigned char *other = others.ptr<unsigned char>(y), *row = grey.ptr<unsigned char>(y);
+                  const int *label = labels.ptr<int>(y);
+                  for (int x = 0; x < w; x++)
+                  {
+                      if (other[x])
+                         continue;
+                      if (label[x]>=(int)opacities.size())
+                         opacities.resize(label[x] + 1, 0);
+                      opacities[label[x]] = row[x];
+                  }
+              }
+
+              for (int y = 0; y < h; y++)
+              {
+                  const unsigned char *wanted = target.ptr<unsigned char>(y);
+                  const int *label = labels.ptr<int>(y);
+                  unsigned char *row = snapped.ptr<unsigned char>(y);
+                  for (int x = 0; x < w; x++)
+                  {
+                      if (wanted[x])
+                         row[x] = opacities[label[x]];
+                  }
+              }
+          }
+       }
+
        cv::GaussianBlur(snapped, snapped, cv::Size(3, 3), 0);
-       grey.copyTo(snapped, halfOpaque);
        cv::Mat alpha;
        cv::extractChannel(mask, alpha, 3);
        cv::merge(std::vector<cv::Mat>{snapped, snapped, snapped, alpha}, mask);
@@ -1079,25 +1180,29 @@ DLL_API int DLL_CALLCONV SnapMaskToEdges(unsigned char *imageData, int Stride, u
     }
 }
 
-// removes from a grey mask of 32 bits the islands and the holes of less than minArea pixels; returns how many were removed, -1 on failure
+// removes from a grey mask of 32 bits the islands and the holes of less than minArea pixels, among the areas of every opacity;
+// returns how many were removed, -1 on failure
 DLL_API int DLL_CALLCONV RemoveMaskSpecks(unsigned char *maskData, int mStride, int w, int h, int minArea) {
     try
     {
        cv::Mat mask(h, w, CV_8UC4, maskData, mStride);
-       cv::Mat grey, labels, stats, centres;
+       cv::Mat grey, uniform, labels, stats, centres;
        cv::extractChannel(mask, grey, 0);
-       double darkest, brightest;
-       cv::minMaxLoc(grey, &darkest, &brightest);
+       const std::vector<int> levels = maskLevels(grey, uniform);
+       const int steps = (int)levels.size() - 1;
        int removed = 0;
-       for (int holes = 0; holes < 2; holes++)
+       for (int i = 0; i < 2*steps; i++)
        {
-           const int level = (int)(holes ? brightest : darkest);
-           const int count = cv::connectedComponentsWithStats(grey!=level, labels, stats, centres, holes ? 4 : 8, CV_32S);
-           std::vector<unsigned char> small(count, 0);
-           for (int i = 1; i < count; i++)
+           // islands brighter than each level first, from the darkest one, then the holes, from the brightest
+           const bool holes = (i>=steps);
+           const int level = levels[holes ? 2*steps - i : i];
+           const cv::Mat found = holes ? cv::Mat(grey<level - 2) : cv::Mat(grey>level + 2);
+           const int count = cv::connectedComponentsWithStats(found, labels, stats, centres, holes ? 4 : 8, CV_32S);
+           std::vector<unsigned char> isSpeck(count, 0);
+           for (int k = 1; k < count; k++)
            {
-               small[i] = (stats.at<int>(i, cv::CC_STAT_AREA)<minArea) ? 1 : 0;
-               removed += small[i];
+               isSpeck[k] = (stats.at<int>(k, cv::CC_STAT_AREA)<minArea) ? 1 : 0;
+               removed += isSpeck[k];
            }
 
            for (int y = 0; y < h; y++)
@@ -1106,7 +1211,7 @@ DLL_API int DLL_CALLCONV RemoveMaskSpecks(unsigned char *maskData, int mStride, 
                unsigned char *row = grey.ptr<unsigned char>(y);
                for (int x = 0; x < w; x++)
                {
-                   if (small[label[x]])
+                   if (isSpeck[label[x]])
                       row[x] = (unsigned char)level;
                }
            }
