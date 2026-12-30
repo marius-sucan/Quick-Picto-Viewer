@@ -47498,6 +47498,7 @@ PanelExtractFrames() {
 
     RegAction(0, "ResizeDestFolder",, 6)
     RegAction(0, "userExtractFramesFmt",, 2, 1, 13)
+    RegAction(0, "userSaveImgLossless",, 1)
     RegAction(0, "userJpegQuality",, 2, 1, 100)
     RegAction(0, "userPDFdpi",, 2, 72, 3500)
     btnWid := 100
@@ -47533,6 +47534,7 @@ PanelExtractFrames() {
     Gui, Add, Text, xs+15 y+7 w%ml% +0x200 +hwndhTemp -wrap, File format on save:
     thisWid := (PrefsLargeFonts=1) ? 110 : 80
     GuiAddDropDownList("x+10 w" thisWid " gupdateUIextractFramesPanel AltSubmit Choose" userExtractFramesFmt " vuserExtractFramesFmt", userPossibleWriteFMTs, [hTemp])
+    GuiAddSaveLossless("x+5 hp", "Lossless")
     Gui, Add, Text, xs y+10 hp w%ml% +0x200, Destination folder:
     thisWid := (PrefsLargeFonts=1) ? 105 : 65
     ml := (PrefsLargeFonts=1) ? 250 : 205
@@ -47558,7 +47560,9 @@ PanelExtractFrames() {
 
 updateUIextractFramesPanel() {
    GuiControlGet, fmtIndex, SettingsGUIA:, userExtractFramesFmt
-   hasQuality := formatUsesSaveQuality(saveImgFormatsList[fmtIndex])
+   fmt := saveImgFormatsList[fmtIndex]
+   GuiControl, % formatHasLossless(fmt) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide", userSaveImgLossless
+   hasQuality := formatUsesSaveQuality(fmt)
    GuiControl, % hasQuality ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable", txtLine5
    uiSlidersArray["userJpegQuality", 10] := hasQuality
    GuiUpdateSliders("userJpegQuality")
@@ -48807,8 +48811,8 @@ PanelSaveImg(dummy:=0) {
 }
 
 ; the file format option controls, each placed at pos [Gui option string] by the «Save image» panel and by the format converter
-GuiAddSaveLossless(pos) {
-    Gui, Add, Checkbox, % pos " gUIsaveFormatOptionsChanged Checked" userSaveImgLossless " vuserSaveImgLossless +hwndhTemp", Lossless save
+GuiAddSaveLossless(pos, label:="Lossless save") {
+    Gui, Add, Checkbox, % pos " gUIsaveFormatOptionsChanged Checked" userSaveImgLossless " vuserSaveImgLossless +hwndhTemp", % label
     ToolTip2ctrl(hTemp, "Screenshots and graphics often yield smaller files when saved with «Lossless» activated.")
 }
 
@@ -48853,10 +48857,13 @@ updateSaveFormatOptions(fmt) {
    ReadSettingsSaveFormatOptions(1)
 }
 
+formatHasLossless(fmt) {
+   Return isVarEqualTo(fmt, "webp", "jxl", "jxr", "jp2")
+}
+
 formatUsesSaveQuality(fmt) {
-   hasLossless := isVarEqualTo(fmt, "webp", "jxl", "jxr", "jp2")
    ; the converter's PDF pages are stored as JPEG files
-   Return (isVarEqualTo(fmt, "jpg", "jng", "pdf") || hasLossless && userSaveImgLossless!=1) ? 1 : 0
+   Return (isVarEqualTo(fmt, "jpg", "jng", "pdf") || formatHasLossless(fmt) && userSaveImgLossless!=1) ? 1 : 0
 }
 
 UIsaveFormatOptionsChanged() {
@@ -48870,6 +48877,11 @@ UIsaveFormatOptionsChanged() {
       RegAction(1, "userDesireWriteFMT")
       updateConverterFormatOptions(getConverterWriteFmt(userDesireWriteFMT))
       GuiRefreshSliders()
+   } Else If (AnyWindowOpen=84)
+   {
+      GuiControlGet, userSaveImgLossless, SettingsGUIA:, userSaveImgLossless
+      RegAction(1, "userSaveImgLossless")
+      updateUIextractFramesPanel()
    }
 }
 
