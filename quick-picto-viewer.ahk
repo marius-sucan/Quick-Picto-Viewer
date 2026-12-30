@@ -334,7 +334,7 @@ Global PasteInPlaceGamma := 0, PasteInPlaceSaturation := 0, PasteInPlaceHue := 0
    , FillBehindClrOpacity  := 200, FillBehindOpacity := 255, FillBehindColor := "ff4400", allowCustomKeys := 0
    , alphaMaskGradientAngle := 0, DesaturateAreaChannel := 1, FloodFillOpacity := 205, FloodFillBlendMode := 1
    , TextInAreaBlendMode := 1, BlurAreaAlphaMask := 0, EraseAreaUseAlpha := 0
-   , UserAddNoiseBlurAmount := 0, UserAddNoisePixelizeAmount := 2, FillBehindInvert := 0
+   , UserAddNoiseBlurAmount := 0, UserAddNoisePixelizeAmount := 2, FillBehindInvert := 0, FillBehindUseAlpha := 0
    , innerSelectionCavityX := 0, innerSelectionCavityY := 0, ResizeEnforceCanvas := 0
    , ResizeFillCanvasMode := 1, ShowToolTipsToolbar := 1, userPrivateMode := 0, thresholdKeywords := 1
    , FillAreaBlurAmount := 0, BrushToolBlendMode := 1, minKeywordLength := 2, LangKeywordsFilter := 0
@@ -15527,7 +15527,8 @@ resizeBitmapToGivenRef(pBitmap, refBMP, nW:=0, nH:=0, thisImgQuality:=5, keepRat
     Return pBitmap
 }
 
-QPV_MergeBitmapsWithMask(initialBitmap, newBitmap, alphaBitmap, invert, maskOpacity:=0, invertOpacity:=0, previewMode:=0, whichChannel:=0) {
+QPV_MergeBitmapsWithMask(initialBitmap, newBitmap, alphaBitmap, invert, maskOpacity:=0, invertOpacity:=0, previewMode:=0, whichChannel:=0, premultiplied:=0) {
+; premultiplied=1 is for bitmaps with different alpha channels: the hidden colours of transparent pixels do not show up
   ; thisStartZeit := A_TickCount
   initQPVmainDLL()
   If !qpvMainDll
@@ -15560,8 +15561,9 @@ QPV_MergeBitmapsWithMask(initialBitmap, newBitmap, alphaBitmap, invert, maskOpac
   } ; Else
      ; addJournalEntry(A_ThisFunc "(): Bitmaps dimensions. " w3 "/" h3 " | " w2 "/" h2 " | " w "/" h)
 
-  E1 := trGdip_LockBits(initialBitmap, 0, 0, w, h, stride, iScan, iData, 3)
-  E2 := trGdip_LockBits(newBitmap, 0, 0, w, h, nstride, nScan, nData, 1)
+  pixFmt := (premultiplied=1) ? "0xE200B" : "0x26200A"   ; PixelFormat32bppPARGB or PixelFormat32bppARGB
+  E1 := trGdip_LockBits(initialBitmap, 0, 0, w, h, stride, iScan, iData, 3, pixFmt)
+  E2 := trGdip_LockBits(newBitmap, 0, 0, w, h, nstride, nScan, nData, 1, pixFmt)
   If validBMP(alphaBitmap)
   {
      E3 := trGdip_LockBits(alphaBitmap, 0, 0, w, h, mstride, mScan, mData, 1)
@@ -15570,7 +15572,7 @@ QPV_MergeBitmapsWithMask(initialBitmap, newBitmap, alphaBitmap, invert, maskOpac
   } Else alphaBitmap := 0
 
   If (!E1 && !E2)
-     r := DllCall("qpvmain.dll\MergeBitmapsWithMask", "UPtr", iScan, "UPtr", nScan, "UPtr", mScan, "int", invert, "Int", w, "Int", h, "int", maskOpacity, "int", invertOpacity, "int", stride, "int", 32, "int", userimgGammaCorrect, "int", whichChannel)
+     r := DllCall("qpvmain.dll\MergeBitmapsWithMask", "UPtr", iScan, "UPtr", nScan, "UPtr", mScan, "int", invert, "Int", w, "Int", h, "int", maskOpacity, "int", invertOpacity, "int", stride, "int", 32, "int", premultiplied ? 0 : userimgGammaCorrect, "int", whichChannel)
 
   ; ToolTip, % A_PtrSize "=" A_LastError "==" r "=" func2exec "=" SecToHHMMSS(Round(zeitOperation/1000, 3)) , , , 2
   If !E1
@@ -16344,7 +16346,7 @@ generateAlphaMaskForArea(maskBox, areaBox) {
     Return newBitmap
 }
 
-realtimePasteInPlaceAlphaMasker(previewMode, clipBMP, givenID, ByRef newBitmap, offX:=0, offY:=0, offW:=0, offH:=0, transformTool:=0, initialBitmap:=0, maskOpacity:=0) {
+realtimePasteInPlaceAlphaMasker(previewMode, clipBMP, givenID, ByRef newBitmap, offX:=0, offY:=0, offW:=0, offH:=0, transformTool:=0, initialBitmap:=0, maskOpacity:=0, premultiplied:=0) {
     Static prevBMPu, prevState
     If (previewMode="kill")
     {
@@ -16407,7 +16409,7 @@ realtimePasteInPlaceAlphaMasker(previewMode, clipBMP, givenID, ByRef newBitmap, 
     }
 
     If (doMerger=1)
-       r := QPV_MergeBitmapsWithMask(newBitmap, clipBMP, alphaMaskGray, alphaMaskColorReversed, maskOpacity, 0, previewMode)
+       r := QPV_MergeBitmapsWithMask(newBitmap, clipBMP, alphaMaskGray, alphaMaskColorReversed, maskOpacity, 0, previewMode, 0, premultiplied)
     Else
        r := QPV_SetBitmapAsAlphaChannel(newBitmap, alphaMaskGray, alphaMaskColorReversed, alphaMaskReplaceMode)
 
@@ -17849,13 +17851,15 @@ terminateIMGediting(modus:=0) {
 
 isAlphaMaskPartialWin(m:=0) {
    k := (m=1) ? prevOpenedWindow[1] : AnyWindowOpen
-   Return isVarEqualTo(k, 81, 66, 55, 25)
+   Return isVarEqualTo(k, 81, 68, 66, 55, 25)
 }
 
 isAlphaMaskAreaInverted() {
 ; 1 = the tool of the opened panel stretches the alpha mask over the entire image
    If (AnyWindowOpen=23)
       Return FillAreaInverted
+   Else If (AnyWindowOpen=68)
+      Return FillBehindInvert
    Else If (AnyWindowOpen=81)
       Return UserSymmetricaInvertArea
    Else If (AnyWindowOpen=89)
@@ -20923,7 +20927,7 @@ EraseOrInvertOrGraySelectedArea(actionu, funcu) {
        }
     }
 
-    allowAlphaMasking := decideAlphaMaskingFeaseable(EraseAreaUseAlpha)
+    allowAlphaMasking := decideAlphaMaskingFeaseable((actionu="behind") ? FillBehindUseAlpha : EraseAreaUseAlpha)
     If (actionu="desaturate")
     {
        gBitmap := (EraseAreaInvert=1) ? trGdip_CloneBitmap(funcu, zBitmap) : Gdip_CloneBmpCoreArea(funcu, zBitmap, imgSelPx, imgSelPy, imgSelW, imgSelH, 0, 0, 1, 0)
@@ -20999,6 +21003,27 @@ EraseOrInvertOrGraySelectedArea(actionu, funcu) {
     If !done
        r1 := dummyDrawImage(pEffect, clrMatrix, zBitmap, G2, funcu)
     
+    If (allowAlphaMasking=1 && actionu="behind" && r1!="fail")
+    {
+       If (FillBehindInvert=1)
+       {
+          ; the alpha mask covers the entire image
+          imgSelPx := imgSelPy := 0
+          imgSelW := imgW
+          imgSelH := imgH
+       }
+
+       pixFmt := "0xE200B"   ; PixelFormat32bppPARGB
+       xBitmap := Gdip_CloneBmpCoreArea(funcu, zBitmap, imgSelPx, imgSelPy, imgSelW, imgSelH, pixFmt, 0, 1)
+       gBitmap := Gdip_CloneBmpCoreArea(funcu, metaBitmap, imgSelPx, imgSelPy, imgSelW, imgSelH, pixFmt, 0, 1)
+       realtimePasteInPlaceAlphaMasker(0, gBitmap, "lol", newBitmap, 0, 0, 0, 0, 0, xBitmap, 0, 1)
+       r0 := trGdip_GraphicsClear(funcu, G2)
+       r1 := trGdip_DrawImage(funcu, G2, newBitmap, imgSelPx, imgSelPy, imgSelW, imgSelH)
+       trGdip_DisposeImage(xBitmap, 1)
+       trGdip_DisposeImage(gBitmap, 1)
+       trGdip_DisposeImage(newBitmap, 1)
+    }
+
     realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
     isWhole := (modus=4 || actionu="behind" && (FillBehindInvert=1 || FillBehindOpacity<=1)) ? 1 : 0
     undoBoxes := (isWhole=1) ? 0 : [getPathBox(pPath)]
@@ -50204,6 +50229,9 @@ UItriggerBrushUpdate(actu:="noPreview", delayu:=100) {
    } Else If (AnyWindowOpen=64)
    {
       SetTimer, updateUIbrushTool, % -delayu
+   } Else If (AnyWindowOpen=68)
+   {
+      SetTimer, updateUIfillBehindPanel, % -delayu
    } Else If (AnyWindowOpen=81)
    {
       SetTimer, updateUIsymmetricaPanel, % -delayu
@@ -52676,6 +52704,7 @@ ReadSettingsFillBehindAreaPanel(act:=0) {
     RegAction(act, "FillBehindOpacity",, 2, 1, 512)
     RegAction(act, "FillBehindClrOpacity",, 2, 2, 255)
     RegAction(act, "FillBehindInvert",, 1)
+    RegAction(act, "FillBehindUseAlpha",, 1)
     RegAction(act, "freeHandSelectionMode",, 1)
     RegAction(act, "FillBehindColor",, 3)
     RegAction(act, "FillAreaRectRoundness",, 2, 4, 98)
@@ -56336,6 +56365,7 @@ PanelFillBehindBgrImage() {
 
     GuiAddSlider("FillBehindClrOpacity", 2,255, 255, "Opacity", "updateUIfillBehindPanel", 1, "x+5 w" slideWid - 20 " hp")
     Gui, Add, Checkbox, xs y+10 hp Checked%FillBehindInvert% gupdateUIfillBehindPanel vFillBehindInvert, &Invert selection area
+    Gui, Add, Checkbox, x+15 hp Checked%FillBehindUseAlpha% gupdateUIfillBehindPanel vFillBehindUseAlpha, Apply alpha mas&k
 
     GuiAddCollapseBtn("xm+0 y+25 h" thisBtnHeight " w" ml)
     GuiAddCloseOnApply("x+5 yp hp wp")
@@ -56667,6 +56697,7 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
 }
 
 livePreviewFillBehindArea(modus:=0) {
+   Static redraws := 0
    If (modus="kill")
    {
       getImgOriginalSelectedAreaEdit("kill", 0, 0, 0, 0, 0, 0, 0)
@@ -56721,7 +56752,31 @@ livePreviewFillBehindArea(modus:=0) {
          Gdip_SetCompositingQuality(2NDglPG, 2)
 
       thisOpacity := FillBehindOpacity/255
-      Gdip_FillPath(2NDglPG, thisBrush, whichPath)
+      If (decideAlphaMaskingFeaseable(FillBehindUseAlpha)=1)
+      {
+         objSel.dw := imgSelW,    objSel.dh := imgSelH
+         objSel.dx := imgSelPx,   objSel.dy := imgSelPy
+         objSel.nw := imgSelW,    objSel.nh := imgSelH
+         getVPselSize(zW, zH, 1, FillBehindInvert)
+         objSel.zw := zW,         objSel.zh := zH
+         objSel.invertArea := FillBehindInvert
+
+         zBitmap := trGdip_CreateBitmap(A_ThisFunc, imgSelW, imgSelH, "0xE200B")   ; PixelFormat32bppPARGB
+         G3 := trGdip_GraphicsFromImage(A_ThisFunc, zBitmap, 5, (userimgQuality=1) ? 4 : 1,, (userimgGammaCorrect=1) ? 2 : 1)
+         Gdip_SetPixelOffsetMode(G3, 2)   ; PixelOffsetModeHighQuality
+         Gdip_TranslateWorldTransform(G3, -imgSelPx, -imgSelPy)
+         Gdip_FillPath(G3, thisBrush, whichPath)
+         trGdip_DrawImage(A_ThisFunc, G3, pBitmap, imgSelPx, imgSelPy, , , , , , , thisOpacity)
+         Gdip_DeleteGraphics(G3)
+         redraws++
+         realtimePasteInPlaceAlphaMasker(1, zBitmap, "behind" redraws, newBitmap, objSel, 0, 0, 0, 0, pBitmap, 0, 1)
+         trGdip_DisposeImage(zBitmap, 1)
+         trGdip_DisposeImage(pBitmap, 1)
+         pBitmap := newBitmap
+         thisOpacity := 1
+      } Else
+         Gdip_FillPath(2NDglPG, thisBrush, whichPath)
+
       modus := (FillBehindInvert=1) ? 4 : 0
       ; Gdip_SetClipPath(2NDglPG, pPath, modus)
       ; trGdip_GetImageDimensions(pBitmap, w, h)
