@@ -141,7 +141,6 @@ Global PVhwnd := 1, hGDIwin := 1, hGDIthumbsWin := 1, pPen4 := "", pPen5 := "", 
    , userActionConflictingFile := 1, LastWasFastDisplay := 0, FontList := [], prevFileSavePath := ""
    , imgHUDbaseUnit := Round(OSDfontSize*2.5), lastLongOperationAbort := 1, brushBclrAlpha := "010101"
    , brushAopacityAlpha := "", brushBopacityAlpha := "", brushTypeAlpha := "", BrushToolWandMode := 1, BrushToolWandObject := 1
-   , alphaMaskSnapReach := 20, alphaMaskSpeckSize := 16
    , lastOtherWinClose := 1, editingSelectionNow := 0, EntryMarkedMoveIndex := 0, imgEditPanelOpened := 0, alphaMaskCoffsetY := 0
    , ForceNoColorMatrix := 0, prevFastDisplay := 1, hSNDmediaDuration, lastMenuBarUpdated := 1
    , imgSelX1 := 0, imgSelY1 := 0, imgSelX2 := -1, imgSelY2 := -1, adjustNowSel := 0, hasHamDistCached := 0
@@ -49953,20 +49952,6 @@ updateLabelMaskCurvePath() {
    Return contrLvl
 }
 
-updateLabelMaskSnapReach() {
-   Return "Snap distance: " Round(alphaMaskSnapReach/10, 1) " %"
-}
-
-alphaMaskSpeckPercent() {
-; of the area of the mask; squared, for fine steps among the small sizes
-   Return (alphaMaskSpeckSize**2)/5120
-}
-
-updateLabelMaskSpeckSize() {
-   p := alphaMaskSpeckPercent()
-   Return "Speck size: " Round(p, (p<0.1) ? 3 : 2) " %"
-}
-
 smudgeIntensitySeed(brushType) {
 ; A smudge of deform intensity 0 does nothing: picking it seeds 11. The paint brushes read the same setting as
 ; their wetness, so arriving at one takes the seed back, if it is still 11. Returns 1 when it changed the setting.
@@ -51814,9 +51799,6 @@ updateUIalphaMaskStuff(tabu) {
        Loop, Parse, % "Aopacity|Bopacity|Size|Stepping|AspectRatio|Angle|Softness|DryingRate", |
           GuiUpdateVisibilitySliders(actu, "BrushTool" A_LoopField)
 
-       actu := (isWand=1 && liveDrawingBrushTool=1) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
-       GuiControl, % actu, btnResizeAlpha
-
        actu := (isWand=1) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
        GuiControl, % actu, BrushToolWandMode
        GuiControl, % actu, FloodFillDynamicOpacity
@@ -51824,10 +51806,8 @@ updateUIalphaMaskStuff(tabu) {
        GuiControl, % actu, FloodFillModus
        GuiControl, % actu, BrushToolWandObject
        GuiUpdateVisibilitySliders(actu, "FloodFillOpacity")
-       GuiControl, % actu, btnSnapAlpha
-       GuiControl, % actu, btnSpecksAlpha
-       Loop, Parse, % "FloodFillTolerance|alphaMaskSnapReach|alphaMaskSpeckSize", |
-          GuiUpdateVisibilitySliders(actu, A_LoopField)
+       GuiUpdateVisibilitySliders(actu, "FloodFillTolerance")
+       GuiControl, % actu, btnMoreAlpha
 
        actu := (liveDrawingBrushTool=1 && FloodFillTolerance>2) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
        GuiControl, % actu, FloodFillDynamicOpacity
@@ -51837,8 +51817,7 @@ updateUIalphaMaskStuff(tabu) {
        GuiControl, % actu, BrushToolWandMode
        GuiControl, % actu, FloodFillModus
        GuiControl, % actu, BrushToolWandObject
-       GuiControl, % actu, btnSnapAlpha
-       GuiControl, % actu, btnSpecksAlpha
+       GuiControl, % actu, btnMoreAlpha
        GuiControl, % actu, BrushToolType
        GuiControl, % actu, PickuBrushToolAcolor
        GuiControl, % actu, PickuBrushToolBcolor
@@ -51855,8 +51834,6 @@ updateUIalphaMaskStuff(tabu) {
        uiSlidersArray["BrushToolStepping", 10] := actu
        uiSlidersArray["FloodFillOpacity", 10] := actu
        uiSlidersArray["FloodFillTolerance", 10] := actu
-       uiSlidersArray["alphaMaskSnapReach", 10] := actu
-       uiSlidersArray["alphaMaskSpeckSize", 10] := actu
 
        If (BrushToolType=1)
           uiSlidersArray["BrushToolSoftness", 10] := 0
@@ -52804,8 +52781,6 @@ ReadSettingsAlphaMaskPanel(act:=0) {
     RegAction(act, "brushTypeAlpha",, 2, 1, 3)
     RegAction(act, "BrushToolWandMode",, 2, 1, 3)
     RegAction(act, "BrushToolWandObject",, 1)
-    RegAction(act, "alphaMaskSnapReach",, 2, 5, 50)
-    RegAction(act, "alphaMaskSpeckSize",, 2, 3, 100)
     If (alphaMaskingMode=1 && alphaMaskGradientScale<3)
        alphaMaskGradientScale := 100
 }
@@ -62014,7 +61989,7 @@ BTNuiToggleLiveInsertTextPreview() {
 
 uiADDalphaMaskTabs(t1, t2, labelu) {
     Gui, SettingsGUIA: Default ; sub-builder invoked mid-panel-build; make the target explicit
-    Global uiPasteInPlaceAlphaDrawMode, UIviewAlpha, infoAlphaMaskGradientView, UIresetAlphaCenter, UItglMaskView, btnResizeAlpha, btnSnapAlpha, btnSpecksAlpha
+    Global uiPasteInPlaceAlphaDrawMode, UIviewAlpha, infoAlphaMaskGradientView, UIresetAlphaCenter, UItglMaskView, btnMoreAlpha
     btnWid := 90,  txtWid := 310
     EditWid := 60, slideWid := 150
     If (PrefsLargeFonts=1)
@@ -62101,13 +62076,7 @@ uiADDalphaMaskTabs(t1, t2, labelu) {
     GuiAddSlider("FloodFillTolerance", 0,255, 10, "Colour similarity tolerance", "updateUIalphaMaskWand", 1, "xs y+10 w" slideWid*2 + 10 " hp")
     GuiAddDropDownList("xs y+10 w" colWid " gupdateUIalphaMaskWand AltSubmit Choose" FloodFillAltToler " vFloodFillAltToler", "Greyscale [fast]|L*a*b*-based greyscale|CIE 2000 Delta E [accurate]", "Colour similarity algorithm", "The selected algorithm is used to determine the degree of similarity between the colours")
     Gui, Add, Checkbox, x+10 hp gupdateUIalphaMaskWand Checked%FloodFillModus% vFloodFillModus, Similar colours anywhere
-    If (PrefsLargeFonts=1)
-       colWid := 265
-    Gui, Add, Button, xs y+10 w%colWid% hp gBtnSnapAlphaMask vbtnSnapAlpha, Snap mask to edges
-    GuiAddSlider("alphaMaskSnapReach", 5,50, 20, ".updateLabelMaskSnapReach", "updateUIalphaMaskWand", 1, "x+10 w" slideWid*2 - colWid " hp")
-    Gui, Add, Button, xs y+10 w%colWid% hp gBtnRemoveAlphaMaskSpecks vbtnSpecksAlpha, Remove specks and holes
-    GuiAddSlider("alphaMaskSpeckSize", 3,100, 16, ".updateLabelMaskSpeckSize", "updateUIalphaMaskWand", 1, "x+10 w" slideWid*2 - colWid " hp")
-    Gui, Add, Button, xs y+10 hp gResizeAlphaMask2sel vbtnResizeAlpha, Resize bitmap to selection
+    Gui, Add, Button, xs y+10 hp gBtnAlphaMaskMoreOptions vbtnMoreAlpha, &More options
     If (transformTool=1)
        Gui, Add, Checkbox, xs y+10 hp gupdateUIalphaMaskWand Checked%BrushToolWandObject% vBrushToolWandObject, Pick colours from transformed object
 }
@@ -75612,7 +75581,7 @@ kMenu(mena, actu, labelu, funcu:=0, keywords:="", altLabel:="", keepUp:=0, ownKe
         , objuB := new hashtable()
         , objuC := [], funcListu := []
         , separators := []
-        , ownKeysMenus := "|PVfdTree|PVfomni|ContextMenu|PanelStaticMenu|PanelDynaMenu|MenuRevSelFiles|"
+        , ownKeysMenus := "|PVfdTree|PVfomni|ContextMenu|PanelStaticMenu|PanelDynaMenu|MenuRevSelFiles|PanelAlphaMenu|"
 
    If (actu="AddSeparator")
    {
@@ -85610,33 +85579,82 @@ getAlphaMaskBackdrop(maskW, maskH) {
    Return newBitmap
 }
 
+BtnAlphaMaskMoreOptions(hwnd:=0) {
+   Try Menu, PanelAlphaMenu, Delete
+   kMenu("PanelAlphaMenu", "Add", "&Resize bitmap to selection", "ResizeAlphaMask2sel")
+   kMenu("PanelAlphaMenu", "Add", "&Snap mask to edges...", "BtnSnapAlphaMask")
+   kMenu("PanelAlphaMenu", "Add", "Remove specks and &holes...", "BtnRemoveAlphaMaskSpecks")
+   kMenu("PanelAlphaMenu", "Add", "&Clear alpha mask", "BtnClearAlphaMask")
+   showThisMenu("PanelAlphaMenu", 0, "hwnd", hwnd)
+}
+
+BtnClearAlphaMask() {
+   Critical, on
+   If !isNowAlphaPainting()
+      Return
+
+   trGdip_GetImageDimensions(userAlphaMaskBmpPainted, maskW, maskH)
+   newMask := trGdip_CreateBitmap(A_ThisFunc, maskW, maskH)
+   G := Gdip_GraphicsFromImage(newMask)
+   Gdip_GraphicsClear(G, "0xFF000000")
+   Gdip_DeleteGraphics(G)
+   applyRefinedAlphaMask(newMask, validBMP(newMask), "The alpha mask is cleared", "The alpha mask is already black", "ERROR: Failed to clear the alpha mask")
+}
+
 BtnSnapAlphaMask() {
 ; the borders painted on the alpha mask move to the nearest edges of the image
    Critical, on
-   Static lastInvoked := 1
-   If (!alphaMaskWandMode() || A_TickCount - lastInvoked<250)   ; a click made meanwhile would use up the undo level
+   Static snapDistance := 2
+   If !alphaMaskWandMode()
       Return
 
-   showTOOLtip("Snapping the alpha mask to the edges of the image, please wait")
    trGdip_GetImageDimensions(userAlphaMaskBmpPainted, maskW, maskH)
-   backdrop := getAlphaMaskBackdrop(maskW, maskH)
-   newMask := trGdip_CloneBitmap(A_ThisFunc, userAlphaMaskBmpPainted)
-   r := QPV_SnapMaskToEdges(backdrop, newMask, max(2, Round(max(maskW, maskH)*alphaMaskSnapReach/1000)))
-   trGdip_DisposeImage(backdrop, 1)
-   applyRefinedAlphaMask(newMask, r, "The alpha mask is snapped to the edges", "The alpha mask has no borders to snap", "ERROR: Failed to snap the alpha mask to the edges")
-   lastInvoked := A_TickCount
+   longSide := max(maskW, maskH)
+   minReach := max(2, Round(longSide*0.005))
+   maxReach := max(2, Round(longSide*0.05))
+   whileLoopExec := 1   ; a double click on «Apply» also falls on the image and would use up the undo level
+   msgResult := msgBoxWrapper("Snap mask to edges: " appTitle, "Please type how far the borders of the alpha mask may move to reach the edges of the image.`n`nAllowed range: 0.5 to 5 % of the longer side of the mask (" groupDigits(minReach) " to " groupDigits(maxReach) " pixels).`nThe default is 2 %.", "&Apply|&Cancel", 1, "settings", 0, 0, 0, "limit9", snapDistance)
+   newValue := Trimmer(StrReplace(StrReplace(msgResult.edit, "%"), ",", "."))
+   If (InStr(msgResult.btn, "apply") && isNumber(newValue))
+   {
+      snapDistance := clampInRange(newValue, 0.5, 5)
+      showTOOLtip("Snapping the alpha mask to the edges of the image, please wait")
+      backdrop := getAlphaMaskBackdrop(maskW, maskH)
+      newMask := trGdip_CloneBitmap(A_ThisFunc, userAlphaMaskBmpPainted)
+      r := QPV_SnapMaskToEdges(backdrop, newMask, max(2, Round(longSide*snapDistance/100)))
+      trGdip_DisposeImage(backdrop, 1)
+      applyRefinedAlphaMask(newMask, r, "The alpha mask is snapped to the edges", "The alpha mask has no borders to snap", "ERROR: Failed to snap the alpha mask to the edges")
+   } Else If InStr(msgResult.btn, "apply")
+      msgBeepTimer("WARNING: Incorrect snap distance provided")
+
+   whileLoopExec := 0
+   lastOtherWinClose := A_TickCount
 }
 
 BtnRemoveAlphaMaskSpecks() {
 ; the smallest islands and holes of the alpha mask disappear
    Critical, on
+   Static speckSize := 0.05
    If !alphaMaskWandMode()
       Return
 
    trGdip_GetImageDimensions(userAlphaMaskBmpPainted, maskW, maskH)
-   newMask := trGdip_CloneBitmap(A_ThisFunc, userAlphaMaskBmpPainted)
-   r := QPV_RemoveMaskSpecks(newMask, max(2, Round(maskW*maskH*alphaMaskSpeckPercent()/100)))
-   applyRefinedAlphaMask(newMask, r, "Specks and holes removed: " groupDigits(r), "The alpha mask has no specks or holes of this size", "ERROR: Failed to remove the specks of the alpha mask")
+   minArea := max(2, Round(maskW*maskH*0.00002))
+   maxArea := max(2, Round(maskW*maskH*0.02))
+   whileLoopExec := 1   ; as in BtnSnapAlphaMask()
+   msgResult := msgBoxWrapper("Remove specks and holes: " appTitle, "Please type the maximum size of the specks and holes to remove from the alpha mask.`n`nAllowed range: 0.002 to 2 % of the area of the mask (" groupDigits(minArea) " to " groupDigits(maxArea) " pixels).`nThe default is 0.05 %.", "&Apply|&Cancel", 1, "settings", 0, 0, 0, "limit9", speckSize)
+   newValue := Trimmer(StrReplace(StrReplace(msgResult.edit, "%"), ",", "."))
+   If (InStr(msgResult.btn, "apply") && isNumber(newValue))
+   {
+      speckSize := clampInRange(newValue, 0.002, 2)
+      newMask := trGdip_CloneBitmap(A_ThisFunc, userAlphaMaskBmpPainted)
+      r := QPV_RemoveMaskSpecks(newMask, max(2, Round(maskW*maskH*speckSize/100)))
+      applyRefinedAlphaMask(newMask, r, "Specks and holes removed: " groupDigits(r), "The alpha mask has no specks or holes of this size", "ERROR: Failed to remove the specks of the alpha mask")
+   } Else If InStr(msgResult.btn, "apply")
+      msgBeepTimer("WARNING: Incorrect speck size provided")
+
+   whileLoopExec := 0
+   lastOtherWinClose := A_TickCount
 }
 
 applyRefinedAlphaMask(newMask, r, doneMsg, noneMsg, errorMsg) {

@@ -113,7 +113,7 @@ Pictures: five sheets on a private page; you have the link. They are not in the 
 
 ### A. «Snap mask to edges»
 - Works on any painted mask: from the brush, the wand, or a gradient or shape after «Rasterize».
-- One slider, the reach. For a mask about 6 px off, 10 px was best. 16 px was worse on three of the four photos.
+- One setting, the reach. For a mask about 6 px off, 10 px was best. 16 px was worse on three of the four photos.
 - Memory: 71 MB at 6 MP, 284 MB at 24 MP.
 - **Grab cut in the same strip is better but slower.** On the 60 photos I made careless masks by the same recipe:
 
@@ -391,7 +391,7 @@ The gain is largest on the hardest photo. Pieces of 16 px cannot match better th
 ## 10. Decisions owed
 
 1. ✅ **What to build first?** Decided: A and C. The smart wand is still open.
-2. ✅ **Where do the buttons go?** Decided: on the painting tab, visible only with the magic wand, no menu entries.
+2. ✅ **Where do the buttons go?** Decided: in the menu of the «More options» button, on the painting tab, visible only with the magic wand.
 3. ✅ **Half-opaque areas of a mask:** they keep their opacity. Soft transitions become sharp (section 11).
 4. ✅ **Snap: fast or better?** Both, one after the other: grab cut on a reduced copy, then watershed at full size (section 11).
 5. **Smart wand: which engine and model?** Averages with a box, on the four photos and on the 60. Times are from Linux:
@@ -412,7 +412,7 @@ If you choose B after all, two more questions follow: whether it obeys the «Add
 
 ## 11. Built: «Snap mask to edges» and «Remove specks and holes»
 
-✅ Both are on the alpha mask painting tab, in all seven panels, while the magic wand is selected. Each has a slider beside it, and both work with masks of any size, half or full. `qpvmain.dll` must be rebuilt; `opencv_world4140.dll` stays as it is.
+✅ Both are in the menu of the «More options» button, on the alpha mask painting tab of all seven panels, while the magic wand is selected. Each asks for its value in a message box, and both work with masks of any size, half or full. `qpvmain.dll` must be rebuilt; `opencv_world4140.dll` stays as it is.
 
 ### Is grab cut plus watershed worth it?
 
@@ -431,7 +431,7 @@ If you choose B after all, two more questions follow: whether it obeys the «Add
 - **The reduced copy costs almost nothing.** Grab cut at full size was only 0.002 better on painted masks and 0.008 on wand masks (57 photos), and takes several times longer.
 - **Where it fails:** nets, glass, smoke and furniture with thin legs.
 
-### The sliders
+### The two values
 
 - **Snap distance**, 0.5 to 5 % of the mask's longer side, preset to 2 %. Three settings on the 500 photos:
 
@@ -442,7 +442,7 @@ If you choose B after all, two more questions follow: whether it obeys the «Add
   | 3.1 % | 0.918 | 0.925 | 66 |
 
   A mask that is already good wants a short distance, a rough one a long distance.
-- **Speck size**, 0.002 to 1.95 % of the mask's area, preset to 0.05 %. From 0.01 to 0.5 % the average hardly changes, but larger sizes delete real parts of some objects.
+- **Speck size**, 0.002 to 2 % of the mask's area, preset to 0.05 %. From 0.01 to 0.5 % the average hardly changes, but larger sizes delete real parts of some objects.
 
 ### Time and memory of the DLL's code, on Linux
 
