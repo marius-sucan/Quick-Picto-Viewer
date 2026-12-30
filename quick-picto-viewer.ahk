@@ -47522,10 +47522,9 @@ PanelExtractFrames() {
     hTemp := GuiAddEdit("x+10 w" thisWid " number -multi limit4 veditF6", userPDFdpi)
     Gui, Add, UpDown, vuserPDFdpi Range72-3500, % userPDFdpi
     AddTooltip2Ctrl(hTemp, "When PDF pages are rendered as bitmaps,`nthe DPI designates the quality of the output.`nRecommended: 450 dpi.")
-    Gui, Add, Text, xs+15 y+7 w%ml% hp +0x200, Image quality `%:
-    GuiAddEdit("x+10 w" thisWid " number -multi limit3 veditF5", userJpegQuality)
-    Gui, Add, UpDown, vuserJpegQuality Range1-100, % userJpegQuality
     thisWid := (PrefsLargeFonts=1) ? 145 : 115
+    Gui, Add, Text, xs+15 y+7 w%ml% hp +0x200, Image quality:
+    GuiAddSlider("userJpegQuality", 1, 100, 90, "Quality: $€%", "dummy", 1, "x+10 w" thisWid " hp")
     Gui, Add, Text, xs+15 y+7 w%ml% hp +0x200 +hwndhTemp, Fallback colour depth:
     hTemp := GuiAddDropDownList("x+10 w" thisWid " AltSubmit Choose" depthChoice " vuserSaveBitsDepth", "32 bits RGBA|24 bits RGB|16 bits RGB [32768 colours]|8 bits RGB [256 colours]", [hTemp])
     ToolTip2ctrl(hTemp, "PDF pages are saved at the selected colour depth.`nOther frames and pages keep their own depth when the file format can store it;`nthe selected colour depth applies when it cannot.")
@@ -48129,12 +48128,10 @@ copyFileTimes(fromPath, toPath) {
 BTNperformExtractFrames(a) {
    Gui, SettingsGUIA: Default
    GuiControlGet, ResizeDestFolder
-   GuiControlGet, userJpegQuality
    GuiControlGet, userSaveBitsDepth
    GuiControlGet, OnExtractConflictOverwrite
    GuiControlGet, userExtractFramesFmt
    GuiControlGet, userPDFdpi
-   userJpegQuality := clampInRange(userJpegQuality, 1, 100)
    RegAction(1, "ResizeDestFolder")
    RegAction(1, "userJpegQuality")
    RegAction(1, "userPDFdpi")
