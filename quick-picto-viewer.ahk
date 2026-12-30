@@ -47595,11 +47595,11 @@ BtnChangeMultiPageFmt() {
    GuiControl, % actu, txtLine7
    GuiControl, % actu, UserCombinePDFpageSize
    GuiControl, % actu, ResizeApplyEffects
-   GuiControl, % actu, editF6
    GuiControl, % actu, editF9
-   GuiControl, % actu, userJpegQuality
    GuiControl, % actu, userCombinePDFdpi
    GuiControl, % actu, userCombinePDFkeepJpegs
+   uiSlidersArray["userJpegQuality", 10] := (userCombineFramesFmt=2) ? 1 : 0
+   GuiUpdateSliders("userJpegQuality")
 
    ; a page the size of the image leaves nothing to turn, align or enlarge
    actu := (userCombineFramesFmt=2 && UserCombinePDFpageSize!=9) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
@@ -47687,10 +47687,9 @@ PanelCombineImagesMultipage() {
     Gui, Add, UpDown, +0x80 vuserCombinePDFdpi Range50-1200, % userCombinePDFdpi   ; UDS_NOTHOUSANDS
     Gui, Add, Checkbox, xs y+7 Checked%userCombinePDFkeepJpegs% vuserCombinePDFkeepJpegs, Keep JPEG files as they are, when suitable
     Gui, Add, Checkbox, xs y+10 gTglRszApplyEffects Checked%ResizeApplyEffects% vResizeApplyEffects, Apply viewport colour adjustments and effects
-    Gui, Add, Text, xs y+7 w%ml% hp+5 +0x200 vtxtLine5, Image quality `%:
-    GuiAddEdit("x+1 w" thisWid " number -multi limit3 veditF6", userJpegQuality)
-    Gui, Add, UpDown, vuserJpegQuality Range3-97, % userJpegQuality
-    thisWid := (PrefsLargeFonts=1) ? 145 : 115
+    thisWid := (PrefsLargeFonts=1) ? 185 : 135
+    Gui, Add, Text, xs y+7 w%ml% hp+5 +0x200 vtxtLine5, Image quality:
+    GuiAddSlider("userJpegQuality", 1, 100, 90, "Quality: $€%", "dummy", 1, "x+1 w" thisWid " hp")
 
     Gui, Tab
     Gui, Font, Bold
@@ -47725,7 +47724,6 @@ BTNperformCombineIMGs() {
 
    Gui, SettingsGUIA: Default
    Gui, SettingsGUIA: Submit, NoHide
-   GuiControlGet, userJpegQuality
    BtnCloseWindow()
    f := fmtz[userCombineFramesFmt]
    IniAction(1, "prevFileSavePath", "General", 6)
