@@ -5,10 +5,11 @@
 // Related: general-code-overview.txt
 
 - v6.4.00 (2027-01-**)
-  - [new] magic wand tool for defining alpha masks
+  - [new] magic wand tool for creating alpha masks
   - [new] HSL/RGB color wheel picker for the brush tool
   - [new] brush tool toolbar accessible by collapsing the brush tool panel; it is easy to use and compact
-  - [improvement] image undo levels use considerably less memory; undo levels are stored more efficiently
+  - [improvement] image undo levels use considerably less memory; undo levels are stored more efficiently for images below 536 megapixels
+  - minor user interface improvements
   - bug fixes
 
 - v6.3.50 (2026-12-20)
