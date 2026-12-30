@@ -4075,6 +4075,10 @@ CopyAlphaMask2clippy(modus:=0, allowAsk:=0) {
               realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
               generateAlphaMaskBitmap("kill", 0)
               UItriggerBrushUpdate(1)
+           } Else If (isAlphaMaskPartialWin()=1)
+           {
+              realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
+              livePreviewsImageEditing()
            }
         }
      } Else
