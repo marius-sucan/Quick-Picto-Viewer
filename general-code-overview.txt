@@ -952,11 +952,8 @@ i) Image live editing
    function of the active tool. In this mode, one undo level is recorded.
    The magic wand is the third brush type of this mode. Its clicks are
    handled by ActAlphaMaskWandNow(), using FloodFillAlphaMask() from
-   qpvmain.dll. BtnAlphaMaskMoreOptions() opens the menu that leads to
-   ResizeAlphaMask2sel(), BtnClearAlphaMask(), BtnSnapAlphaMask() and
-   BtnRemoveAlphaMaskSpecks(). The last two refine the painted mask,
-   using SnapMaskToEdges() and RemoveMaskSpecks(). getAlphaMaskSource()
-   provides the bitmap found beneath the mask.
+   qpvmain.dll. getAlphaMaskSource() provides the bitmap found
+   beneath the mask.
 
    When drawing tools are used, "liveDrawingBrushTool" is set to 1.
 
