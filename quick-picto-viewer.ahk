@@ -52107,6 +52107,7 @@ togglePasteInPlaceCropShapes() {
    If (AnyWindowOpen=31 || AnyWindowOpen=24)
    {
       PasteInPlaceCropSel := clampInRange(PasteInPlaceCropSel + 1, 1, 7, 1)
+      GuiControl, SettingsGUIA: , PasteInPlaceCropDo, 1
       GuiControl, SettingsGUIA: Choose, PasteInPlaceCropSel, % PasteInPlaceCropSel
       updateUIpastePanel()
    }
@@ -114133,7 +114134,7 @@ tlbrDecideTooltips(hwnd) {
    } Else If InStr(icoFile, "crop")
    {
       If (isImgEditingNow()=1 && editingSelectionNow=1 && (AnyWindowOpen=31 || AnyWindowOpen=24))
-         msgu := "Cycle through shapes to clip the image object «Shift + C»"
+         msgu := "Cycle shapes to clip the image object «Shift + C»"
       Else If (isImgEditingNow()=1 && editingSelectionNow=1)
          msgu := AnyWindowOpen ? "Crop image to selection area «Shift + Enter»" : "L: Crop image to selection area «Shift + Enter»`nR: Resize image to selection area «Alt + R»"
       Else If (isImgEditingNow()=1 && AnyWindowOpen)
@@ -114186,7 +114187,7 @@ tlbrDecideTooltips(hwnd) {
       If (isImgEditingNow()=1 && editingSelectionNow=0)
          msgu := "L: Resize image «Ctrl + R»"
       Else If (isImgEditingNow()=1 && (AnyWindowOpen=31 || AnyWindowOpen=24))
-         msgu := "L: Cycle through image object dimensions adapt modes «S»"
+         msgu := "L: Cycle image object dimensions adaptation modes «S»"
       If (isImgEditingNow()=1 && !AnyWindowOpen && editingSelectionNow=1)
          msgu .= "`nR: Resize image «Ctrl + R»"
    } Else If InStr(icoFile, "flip-h")
@@ -114254,11 +114255,11 @@ tlbrDecideTooltips(hwnd) {
          msgu := "L: Rotate viewport image by 45° «0»`nR: Reset viewport rotation «\»"
    } Else If InStr(icoFile, "fill-shape")
    {
-      msgu := (AnyWindowOpen=23) ? "L: Cycle through fill shapes «Alt + BackSpace»" : "L: Fill selection area «Alt + Backspace»"
+      msgu := (AnyWindowOpen=23) ? "L: Cycle fill shapes «Alt + BackSpace»" : "L: Fill selection area «Alt + Backspace»"
       msgu .= "`nR: Fill behind image"
    } Else If InStr(icoFile, "outline-shape")
    {
-      msgu := (AnyWindowOpen=65) ? "Cycle through shape contours" : "L: Draw shape contours «Ctrl + L»`nR: Draw parametric lines"
+      msgu := (AnyWindowOpen=65) ? "Cycle shape contours" : "L: Draw shape contours «Ctrl + L»`nR: Draw parametric lines"
    } Else If (btnID="BTNselectShape")
    {
       friendly := (editingSelectionNow=1) ? "Cycle selection area types «Shift + E»" : "Create image selection area «E»"
@@ -114337,7 +114338,7 @@ tlbrDecideTooltips(hwnd) {
          msgu .= "`nHold Ctrl and L-click to toggle the grid"
    } Else If (btnID="BTNthumbsList")
    {
-      msgu := "Cycle through list view modes «L»"
+      msgu := "Cycle list view modes «L»"
       If (thumbsListViewMode=1)
          msgu := "L: " msgu "`nR: Toggle centred alignment for thumbnails «A»"
    } Else If InStr(icoFile, "view") 
