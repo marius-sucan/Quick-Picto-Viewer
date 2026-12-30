@@ -18229,11 +18229,11 @@ alertReduceSaveColorDepth() {
       Return 1
 }
 
-downscaleHugeImagesForEditing() {
+downscaleHugeImagesForEditing(modus:=0) {
     If !(viewportQPVimage.imgHandle)
        Return 0
 
-    If (AnyWindowOpen=64 || liveDrawingBrushTool=1)
+    If (AnyWindowOpen=64 && modus!="forced" || liveDrawingBrushTool=1)
        Return 0
 
    trGdip_GetImageDimensions(useGdiBitmap(), ow, oh)
@@ -18242,7 +18242,7 @@ downscaleHugeImagesForEditing() {
    mgpx := Round((w * h)/1000000, 1)
    capIMGdimensionsGDIPlimits(w, h)
    nmgpx := Round((w * h)/1000000, 1)
-   If (w!=ow || h!=oh)
+   If ((w!=ow || h!=oh) && modus!="forced")
    {
       msgResult := msgBoxWrapper(appTitle ": WARNING", "The open image is " ow " x " oh " pixels, " mgpx " megapixels. The image editing tool you intend to use is not currently implemented for images above 536 MPx or 199000 pixels on either side. Do you want to down-scale the image?`n`nThe image will be down-scaled to:`n" w " x " h " pixels`n" nmgpx " megapixels.", "&Yes|&No", 1, "exclamation")
       If (msgResult!="yes")
@@ -22236,6 +22236,11 @@ warnHugeImageNotFIM() {
          totalFramesIndex := 0
       }
    }
+}
+
+MenuPerformTeleportToGDIP() {
+   If isImgEditingNow()
+      downscaleHugeImagesForEditing("forced")
 }
 
 MenuPerformTeleportToFIM() {
@@ -73366,8 +73371,10 @@ createMenuBonusNoImageOpened() {
    If (allowFIMloader=1)
       kMenu("PVmenu", "Check", "Allow FreeImage loader")
 
-   If (isImgEditingNow()=1)
+   If (isImgEditingNow()=1 && !viewportQPVimage.imgHandle)
       kMenu("PVmenu", "Add", "Convert / teleport viewport image to FreeImage", "MenuPerformTeleportToFIM")
+   Else If (isImgEditingNow()=1)
+      kMenu("PVmenu", "Add", "Convert / teleport viewport image to GDI+", "MenuPerformTeleportToGDIP")
 
    If (isImgEditingNow()=1 && animGIFsSupport=1)
    {
