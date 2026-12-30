@@ -85612,23 +85612,23 @@ BtnSnapAlphaMask() {
    longSide := max(maskW, maskH)
    minReach := max(2, Round(longSide*0.005))
    maxReach := max(2, Round(longSide*0.05))
-   whileLoopExec := 1   ; a double click on «Apply» also falls on the image and would use up the undo level
    msgResult := msgBoxWrapper("Snap mask to edges: " appTitle, "Please type how far the borders of the alpha mask may move to reach the edges of the image.`n`nAllowed range: 0.5 to 5 % of the longer side of the mask (" groupDigits(minReach) " to " groupDigits(maxReach) " pixels).`nThe default is 2 %.", "&Apply|&Cancel", 1, "settings", 0, 0, 0, "limit9", snapDistance)
-   newValue := Trimmer(StrReplace(StrReplace(msgResult.edit, "%"), ",", "."))
-   If (InStr(msgResult.btn, "apply") && isNumber(newValue))
-   {
-      snapDistance := clampInRange(newValue, 0.5, 5)
-      showTOOLtip("Snapping the alpha mask to the edges of the image, please wait")
-      backdrop := getAlphaMaskBackdrop(maskW, maskH)
-      newMask := trGdip_CloneBitmap(A_ThisFunc, userAlphaMaskBmpPainted)
-      r := QPV_SnapMaskToEdges(backdrop, newMask, max(2, Round(longSide*snapDistance/100)))
-      trGdip_DisposeImage(backdrop, 1)
-      applyRefinedAlphaMask(newMask, r, "The alpha mask is snapped to the edges", "The alpha mask has no borders to snap", "ERROR: Failed to snap the alpha mask to the edges")
-   } Else If InStr(msgResult.btn, "apply")
-      msgBeepTimer("WARNING: Incorrect snap distance provided")
+   If !InStr(msgResult.btn, "apply")
+      Return
 
+   newValue := Trimmer(StrReplace(StrReplace(msgResult.edit, "%"), ",", "."))
+   If !isNumber(newValue)
+      Return msgBeepTimer("WARNING: Incorrect snap distance provided")
+
+   snapDistance := clampInRange(newValue, 0.5, 5)
+   showTOOLtip("Snapping the alpha mask to the edges of the image, please wait")
+   whileLoopExec := 1   ; clicks made meanwhile on the image would use up the undo level
+   backdrop := getAlphaMaskBackdrop(maskW, maskH)
+   newMask := trGdip_CloneBitmap(A_ThisFunc, userAlphaMaskBmpPainted)
+   r := QPV_SnapMaskToEdges(backdrop, newMask, max(2, Round(longSide*snapDistance/100)))
+   trGdip_DisposeImage(backdrop, 1)
+   applyRefinedAlphaMask(newMask, r, "The alpha mask is snapped to the edges", "The alpha mask has no borders to snap", "ERROR: Failed to snap the alpha mask to the edges")
    whileLoopExec := 0
-   lastOtherWinClose := A_TickCount
 }
 
 BtnRemoveAlphaMaskSpecks() {
@@ -85641,20 +85641,20 @@ BtnRemoveAlphaMaskSpecks() {
    trGdip_GetImageDimensions(userAlphaMaskBmpPainted, maskW, maskH)
    minArea := max(2, Round(maskW*maskH*0.00002))
    maxArea := max(2, Round(maskW*maskH*0.02))
-   whileLoopExec := 1   ; as in BtnSnapAlphaMask()
    msgResult := msgBoxWrapper("Remove specks and holes: " appTitle, "Please type the maximum size of the specks and holes to remove from the alpha mask.`n`nAllowed range: 0.002 to 2 % of the area of the mask (" groupDigits(minArea) " to " groupDigits(maxArea) " pixels).`nThe default is 0.05 %.", "&Apply|&Cancel", 1, "settings", 0, 0, 0, "limit9", speckSize)
-   newValue := Trimmer(StrReplace(StrReplace(msgResult.edit, "%"), ",", "."))
-   If (InStr(msgResult.btn, "apply") && isNumber(newValue))
-   {
-      speckSize := clampInRange(newValue, 0.002, 2)
-      newMask := trGdip_CloneBitmap(A_ThisFunc, userAlphaMaskBmpPainted)
-      r := QPV_RemoveMaskSpecks(newMask, max(2, Round(maskW*maskH*speckSize/100)))
-      applyRefinedAlphaMask(newMask, r, "Specks and holes removed: " groupDigits(r), "The alpha mask has no specks or holes of this size", "ERROR: Failed to remove the specks of the alpha mask")
-   } Else If InStr(msgResult.btn, "apply")
-      msgBeepTimer("WARNING: Incorrect speck size provided")
+   If !InStr(msgResult.btn, "apply")
+      Return
 
+   newValue := Trimmer(StrReplace(StrReplace(msgResult.edit, "%"), ",", "."))
+   If !isNumber(newValue)
+      Return msgBeepTimer("WARNING: Incorrect speck size provided")
+
+   speckSize := clampInRange(newValue, 0.002, 2)
+   whileLoopExec := 1   ; as in BtnSnapAlphaMask()
+   newMask := trGdip_CloneBitmap(A_ThisFunc, userAlphaMaskBmpPainted)
+   r := QPV_RemoveMaskSpecks(newMask, max(2, Round(maskW*maskH*speckSize/100)))
+   applyRefinedAlphaMask(newMask, r, "Specks and holes removed: " groupDigits(r), "The alpha mask has no specks or holes of this size", "ERROR: Failed to remove the specks of the alpha mask")
    whileLoopExec := 0
-   lastOtherWinClose := A_TickCount
 }
 
 applyRefinedAlphaMask(newMask, r, doneMsg, noneMsg, errorMsg) {
