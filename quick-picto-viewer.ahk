@@ -18388,7 +18388,7 @@ ApplyVPcolorAdjustSelectedArea(modus:=0) {
 
     If (imgFxMode=1)
     {
-       msgBeepTimer("No viewport colour adjustments to apply to the image`n`nPress F to cycle through modes`nor press Shift + U to open the viewport colour adjustments panel")
+       msgBeepTimer("No viewport colour adjustments to apply to the image`n`nPress F to cycle modes`nor press Shift + U to open the viewport colour adjustments panel")
        CreateTempGuiButton("Cycle colour modes,,quickBarNextColorMode||Adjust colours,,PanelColorsAdjusterVPwindow", 0)
        Return
     }
@@ -99151,7 +99151,7 @@ filesListApplyColors() {
        imgFxMode := prevFXmode
 
     If (imgFxMode=1)
-       Return msgBeepTimer("No viewport colour adjustments to apply to the image`n`nPress F to cycle through the modes")
+       Return msgBeepTimer("No viewport colour adjustments to apply to the image`n`nPress F to cycle the modes")
 
    filesElected := getSelectedFiles(0, 1)
    If (filesElected>1 && imgFxMode>1)
@@ -114187,7 +114187,7 @@ tlbrDecideTooltips(hwnd) {
       If (isImgEditingNow()=1 && editingSelectionNow=0)
          msgu := "L: Resize image «Ctrl + R»"
       Else If (isImgEditingNow()=1 && (AnyWindowOpen=31 || AnyWindowOpen=24))
-         msgu := "L: Cycle image object dimensions adaptation modes «S»"
+         msgu := "L: Cycle image object fitting modes «S»"
       If (isImgEditingNow()=1 && !AnyWindowOpen && editingSelectionNow=1)
          msgu .= "`nR: Resize image «Ctrl + R»"
    } Else If InStr(icoFile, "flip-h")
@@ -114255,7 +114255,7 @@ tlbrDecideTooltips(hwnd) {
          msgu := "L: Rotate viewport image by 45° «0»`nR: Reset viewport rotation «\»"
    } Else If InStr(icoFile, "fill-shape")
    {
-      msgu := (AnyWindowOpen=23) ? "L: Cycle fill shapes «Alt + BackSpace»" : "L: Fill selection area «Alt + Backspace»"
+      msgu := (AnyWindowOpen=23) ? "L: Cycle fill shapes «Alt + Backspace»" : "L: Fill selection area «Alt + Backspace»"
       msgu .= "`nR: Fill behind image"
    } Else If InStr(icoFile, "outline-shape")
    {
@@ -114327,7 +114327,7 @@ tlbrDecideTooltips(hwnd) {
          friendly := "OUTSIDE"
       If (varuz=4 && alphaMaskingMode>1)
          pko := "`nAn alpha mask will be applied"
-      msgu := "Paint " Friendly " image selection area`nCycle through options «Shift + K»" pko
+      msgu := "Paint " Friendly " image selection area`nCycle options «Shift + K»" pko
    } Else If InStr(icoFile, "vp-grid")
    {
       b := (drawingShapeNow=1) ? "Toggle" : "Configure"
