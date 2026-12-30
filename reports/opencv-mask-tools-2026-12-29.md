@@ -1,17 +1,19 @@
 # Isolating objects with the alpha mask: the options compared
 
-2026-12-29. Tests and online research; no application code was changed. This replaces the first version of the same day, which covered OpenCV only and had wrong figures for the wand (see «Corrections»).
+2026-12-29, extended on 2026-12-30 with tests of OpenCV's `dnn` and `ximgproc` modules (sections 5 and 6) and with 60 more photos. Tests and online research; no application code was changed.
 
-**Asked:** does OpenCV offer something better suited than the magic wand, or something that refines the mask to match the visual elements the user wants to isolate? Then: research the options online, compare them, and say what each would entail.
+**Asked:** does OpenCV offer something better suited than the magic wand, or something that refines the mask to match the visual elements the user wants to isolate? Then: research the options online, compare them, and say what each would entail. Then: investigate and test `dnn`, and `ximgproc` with its guided filters and superpixels.
 
 ## In short
 
 - **The wand is right for areas of one colour, and wrong for whole objects.** It compares colours with the clicked pixel and knows nothing about edges.
 - **OpenCV can do better with what you already ship.** Two of its functions isolate an object from the selection box and snap a rough mask to the edges in the image. Only `qpvmain.dll` needs a rebuild.
 - **Small AI models are better at finding whole objects.** With a box around the object, two such models, SAM 2.1 tiny and MobileSAM, reached 0.92 to 0.96 on average, OpenCV 0.88. The gap is largest on the hardest photo: 0.95 against 0.65. They also got a leaf among other leaves right, where OpenCV failed.
+- **`dnn`, OpenCV's own AI engine, works in your present version, 4.14.** It gives the same masks as ONNX Runtime and makes `opencv_world4140.dll` 9 MB larger, with no second DLL. It is two to five times slower at reading the picture. Details in section 5.
+- **`ximgproc` is not needed for the mask.** Its guided filter snaps no better than what you already ship, and its soft borders are only a little better than a 1 px blur. The one thing worth having is a brush that fills superpixels: about 40 % fewer dabs. Details in section 6.
 - **My suggestion:**
-  1. First OpenCV's «Snap mask to edges» and «Remove specks and holes». The first repairs a mask that is roughly right but some pixels off, typically a painted one. The second cleans up after the wand, and after SAM 2.1 as well.
-  2. Then a «Smart wand» with one of these two models through ONNX Runtime, as an optional download of 66 to 176 MB. Which of the two is a close call (question 4).
+  1. First OpenCV's «Snap mask to edges» and «Remove specks and holes». The first repairs a mask that is roughly right but some pixels off, typically a painted one. The second cleans up after the wand.
+  2. Then a «Smart wand» with SAM 2.1 tiny or MobileSAM. ONNX Runtime is the faster engine, `dnn` the simpler one to ship (question 5).
   3. «Isolate object in selection» with OpenCV only if you do not want AI. The smart wand does the same job, and does it better on hard photos.
 
 ## Words used here
@@ -25,6 +27,9 @@
 | reach | how far from the mask's present border the new one is searched, in image pixels |
 | model | a file with a trained neural network |
 | engine | the library that runs a model |
+| dab | one touch of the brush |
+| superpixels | small pieces of an image that follow its edges; each piece has about one colour |
+| guided filter | a blur of the mask that follows the edges of the image |
 | match | the area shared by the mask and the true outline, divided by the area of both together; 1.00 is perfect |
 
 ## 1. The options at a glance
@@ -32,15 +37,16 @@
 | Option | What the user does | Average match | Time | What you must add |
 |---|---|---|---|---|
 | Today's wand, 3 best clicks | clicks, sets the tolerance | 0.76 | 0.04 s a click | nothing |
-| **A. Snap to edges** (OpenCV) | paints roughly, presses a button | 0.94, from 0.90 | 0.1 s at 6 MP, 0.5 s at 24 MP | code in `qpvmain.dll` |
+| **A. Snap to edges** (OpenCV) | paints roughly, presses a button | 0.94, from 0.88 to 0.90 | 0.1 s at 6 MP, 0.5 s at 24 MP | code in `qpvmain.dll` |
 | B. Isolate the selection (OpenCV) | selects the object | 0.88 | 0.5 s at 6 MP, 0.9 s at 24 MP | code in `qpvmain.dll` |
 | **C. Remove specks and holes** (OpenCV) | presses a button after the wand | 0.82, from 0.76 | 0.07 s at 6 MP, 0.25 s at 24 MP | code in `qpvmain.dll` |
 | D. Strokes (OpenCV) | paints a few lines | 0.93 to 0.94 | under 0.5 s | A or B, and a new kind of mask layer |
-| **E1. SAM 2.1 tiny** (AI) | a box, or a click | 0.96 box; click 0.51, or 0.95 after choosing among three masks | 1.5 s for the image, then 0.04 s a click | an engine of 21 MB, a model of 62 to 155 MB |
-| E2. MobileSAM (AI) | the same | 0.92 box; click 0.75, or 0.94 after choosing | 0.55 s for the image, then 0.04 s a click | an engine of 2 to 21 MB, a model of 27 to 45 MB |
-| F. EfficientSAM through OpenCV (AI) | a box | 0.96 on three photos, failed on the fourth | 1.1 s each time | OpenCV rebuilt, a model of 48 MB |
+| **E1. SAM 2.1 tiny** (AI) | a box, or a click | 0.96 box; click 0.51, or 0.95 after choosing among three masks | 1.5 s for the image, then 0.04 s a click; with `dnn` 4 s, then 0.1 s | an engine of 21 MB (`dnn`: 9 MB), a model of 62 to 155 MB |
+| E2. MobileSAM (AI) | the same | 0.92 box; click 0.75, or 0.94 after choosing | 0.55 s for the image, then 0.04 s a click; with `dnn` 2.6 s, then 0.1 s | an engine of 2 to 21 MB (`dnn`: 9 MB), a model of 27 to 49 MB |
+| F. EfficientSAM through OpenCV (AI) | a box | 0.96 on three photos, failed on the fourth | 3.4 s each time | OpenCV rebuilt, a model of 48 MB |
 | G. ISNet (AI) | nothing, or selects the object | 0.95 with the box | 1.6 s | an engine of 21 MB, a model of 88 to 176 MB |
 | H. BiRefNet lite (AI) | the same | 0.92 with the box | 9 to 21 s here | an engine, a model of 89 to 224 MB |
+| **I. Superpixel brush** (`ximgproc`) | paints; each dab fills whole pieces | not comparable: 56 dabs instead of 89 to reach 0.90 | 0.03 s at 1 MP, 0.3 s at 8 MP, once per image | OpenCV rebuilt with a trimmed module, 2 MB |
 
 Averages hide the failures. The next table shows them.
 
@@ -85,7 +91,21 @@ Four photos: a football player, a butterfly, an orange wedge, an apple. I traced
 - The box around the butterfly was nearly as large as the photo. MobileSAM lets in a part of the leaf behind it; SAM 2.1 leaves small holes and specks, and C removes most of them (0.92 to 0.96). C does nothing for MobileSAM's error, which is one large piece. EfficientSAM picks the wrong one of its three candidates; the best of them scores 0.81. I prepared the image in two ways and it failed with both.
 - Antennae and stems get lost with most methods. ISNet keeps the antennae, SAM 2.1 the stem of the apple.
 
-Pictures: four sheets on a private page; you have the link. They are not in the repository because the photos belong to others.
+### 60 more photos
+Four photos are few, so I repeated the box methods on 60 photos of animals, people, plants, toys and furniture from [AIM-500](https://huggingface.co/datasets/nobg/AIM-500), a public test set with hand-made outlines and transparency. I used its preview version, 1024 px long, and took the first 60 with an opaque main object. The box is exact, taken from the outline.
+
+| Method | Average match | Median | Photos below 0.80 |
+|---|---|---|---|
+| Grab cut from the box (B) | 0.84 | 0.91 | 20 |
+| ISNet | 0.91 | 0.97 | 9 |
+| MobileSAM | 0.94 | 0.98 | 5 |
+| SAM 2.1 tiny, 62 MB | 0.95 | 0.98 | 4 |
+| SAM 2.1 tiny, 78 MB (half precision) and 155 MB | 0.95 | 0.98 | 2 |
+
+- This confirms the order: AI well ahead of grab cut, SAM 2.1 a little ahead of MobileSAM. The two differ in how often they fail, not on the usual photo.
+- C changed nothing measurable here for the AI masks. Its gain on the butterfly was that photo's.
+
+Pictures: five sheets on a private page; you have the link. They are not in the repository because the photos belong to others.
 
 ## 3. OpenCV, with the DLL you ship
 
@@ -95,7 +115,16 @@ Pictures: four sheets on a private page; you have the link. They are not in the 
 - Works on any painted mask: from the brush, the wand, or a gradient or shape after «Rasterize».
 - One slider, the reach. For a mask about 6 px off, 10 px was best. 16 px was worse on three of the four photos.
 - Memory: 71 MB at 6 MP, 284 MB at 24 MP.
-- Grab cut instead of watershed did better on the player (0.88 against 0.85) and the same elsewhere, but it was over ten times slower on the small photos.
+- **Grab cut in the same strip is better but slower.** On the 60 photos I made careless masks by the same recipe:
+
+| Snapping by | Average match | Time at 1 MP | at 8 MP |
+|---|---|---|---|
+| nothing, the careless mask | 0.878 | | |
+| watershed | 0.937 | 0.03 s | 0.14 s |
+| watershed, then guided filter | 0.941 | | |
+| grab cut in the strip | **0.957** | 0.3 s | 2.0 s |
+
+  Both improved all 60. Memory for grab cut: 367 MB at 8 MP. See question 4.
 
 ### B. «Isolate object in selection»
 - **At full size grab cut is unusable**: 12.6 s for one pass of five and 1.2 GB at 6 MP. On a copy reduced to 0.25 MP, followed by A at full size, it takes under a second, and the match changed by 0.01 at most. Memory with a soft border: 142 MB at 6 MP, 407 MB at 24 MP.
@@ -111,10 +140,20 @@ Pictures: four sheets on a private page; you have the link. They are not in the 
 - Good on all four photos, with no AI. But a mask only knows «visible» and «hidden», and strokes need «undecided» as well. That means a second bitmap, its own undo, its own display and new brush colours.
 
 ### Soft borders
-- The usual method, a guided filter (a blur of the mask that follows the edges of the image), works, but only within about 3 px of the border. Applied more widely, it made dark hair in front of a dark background transparent. Over the whole image it also took 4 s and 2.7 GB at 24 MP. The version limited to the border strip is not written yet.
+- A guided filter must stay within about 3 px of the border. Applied more widely, it made dark hair in front of a dark background transparent.
+- **Measured on the 60 photos**, whose true transparency is known: average error of the opacity near the border. The second column leaves out the four photos where SAM 2.1 missed the object.
+
+| Border | From a perfect hard mask | From SAM 2.1's mask |
+|---|---|---|
+| hard | 6.6 % | 11.0 % |
+| plain blur of 1 px (`GaussianBlur()`, in the DLL you ship) | 4.2 % | 9.9 % |
+| guided filter, radius 4 to 8, within 3 px | 3.9 % | 8.9 % |
+
+- **Neither brings back single hairs.** They only soften the edge; the fifth picture sheet shows it on fur.
+- So a plain 1 px blur of the border is the cheap first step, and the guided filter an improvement for later. It needs no `ximgproc`: my 25 lines give the same result (section 6).
 
 ### What A, B and C entail in the code
-- **DLL:** one new export for each of the three, in `lib/open-cv-func.h`, where the other OpenCV functions are. My test versions are about 60 lines; with checks, error handling and the limited soft border I expect 150 to 200. Every call needs `try`/`catch`, as in `openCVresizeBitmap()`. The image is handed over with three channels, so transparency is ignored.
+- **DLL:** one new export for each of the three, in `lib/open-cv-func.h`, where the other OpenCV functions are. My test versions are about 60 lines; with checks, error handling and the soft border I expect 150 to 200. Every call needs `try`/`catch`, as in `openCVresizeBitmap()`. The image is handed over with three channels, so transparency is ignored.
 - **Script:** `ActAlphaMaskWandNow()` already does what the buttons need. It picks the bitmap or the transformed object, finds the area with `getAlphaMaskImageBox()`, applies viewport effects on a copy, scales to the mask's size, and hands over to `replaceUserPaintedAlpha()` for the undo step. Those parts become a shared function, not a second copy.
 - **Controls:** in `uiADDalphaMaskTabs()`, so all seven panels get them.
 - **Files:** the script, `open-cv-func.h` and `general-code-overview.txt`. No new branch.
@@ -143,7 +182,7 @@ Models without input decide by themselves what the main object is. They suit a �
 
 **SAM 2.1 in smaller files:** the 62 MB version had the same box results except on the butterfly (0.83 instead of 0.92), which makes its average 0.94. With C afterwards it reaches 0.95. Where nothing else is said, the tables show the 155 MB version. A 33 MB version fell to 0.68 there and was slower.
 
-**SAM 2.1 or MobileSAM?** With a box they are equal on three of the four photos; the difference in the averages comes from the butterfly alone. SAM 2.1 also followed the teeth of the leaf and kept the apple's stem. MobileSAM reads the image in under half the time and needs a third of the memory. Four photos cannot settle this.
+**SAM 2.1 or MobileSAM?** On the usual photo they are equal; SAM 2.1 fails less often: 2 to 4 of the 60 photos against 5. It also followed the teeth of the leaf and kept the apple's stem. MobileSAM reads the image in under half the time and needs a third of the memory.
 
 ### Which engine
 
@@ -154,7 +193,8 @@ Models without input decide by themselves what the main object is. They suit a �
 | [Windows ML](https://learn.microsoft.com/en-us/windows/ai/new-windows-ml/overview) | small when shared | the same functions, through the Windows App SDK | Windows keeps the engine up to date; graphics cards and AI chips | brings in the Windows App SDK, which QPV does not use; I did not check how an AHK program loads it |
 | The engine built into Windows 10 and 11 | none | WinRT, as for text recognition | nothing to download but the model | [reads model formats up to 12](https://learn.microsoft.com/en-us/windows/ai/windows-ml/onnx-versions); the tested models use 15 to 18 and would need converting |
 | [vision.cpp](https://github.com/Acly/vision.cpp) 0.3.0 | 2.2 MB in four DLLs; 49 MB more for graphics cards | C++20, while `qpvmain.dll` is C++17: needs a small wrapper DLL | MIT, smallest; does the scaling and preparing itself; used by [Krita's selection plugin](https://github.com/Acly/krita-ai-tools) | 66 stars, last change in April 2026; MobileSAM, not SAM 2.1; one click or one box at a time |
-| OpenCV's own `dnn` module | not measured | already linked | no second engine | `dnn` must be added to `BUILD_LIST`; its [ready example](https://huggingface.co/opencv/image_segmentation_efficientsam) is EfficientSAM, which reads the image again at every click. I did not check whether it runs the other models |
+| **OpenCV's own `dnn` module**, 4.14 | 9 MB more in `opencv_world4140.dll` | already linked | Apache 2.0; no second DLL, no loading by hand; same masks as ONNX Runtime | reads the picture 2 to 5 times slower; model files must be converted. See section 5 |
+| The same in OpenCV 5.1 | the DLL grows from 46 to 72 MB | already linked, after an upgrade of OpenCV | reads the published model files; as fast as ONNX Runtime on Linux | an upgrade of everything that uses OpenCV; speed on Windows unproven. See section 5 |
 | [ncnn](https://github.com/Tencent/ncnn) | 14 MB | C++ and C | BSD, active | its own model format; I found no ready SAM model |
 | [Windows' object extractor](https://learn.microsoft.com/en-us/windows/ai/apis/image-object-extractor) | none | WinRT | the model comes with Windows | the app must be an MSIX package, which QPV is not |
 
@@ -188,41 +228,172 @@ Graphics cards were not tested. vision.cpp's authors report 19 ms instead of 669
 - **Download:** on first use, or an optional file on the release page. Your DLLs are 74 MB together today. The engine and the model add 66 MB (MobileSAM), 83 MB or 176 MB (SAM 2.1).
 - **Files changed:** at least six with the new header and the project files, so by your rule this work gets its own branch.
 
-## 5. Looked at and dropped
+## 5. OpenCV's `dnn` module, tested
+
+`dnn` is OpenCV's engine for AI models. I built your 4.14.0 for Windows with it, using the options of your own build script, and ran it under Wine. I also tested OpenCV 5.1, released in November 2026, because its `dnn` was rewritten.
+
+### Does it run the models?
+
+| Model | 4.14, file as published | 4.14, file with fixed input sizes | 5.1, file as published |
+|---|---|---|---|
+| MobileSAM | does not load | **works** | **works** |
+| SAM 2.1 tiny | does not load | **works**, also the 78 MB version | reader works; the full decoder fails, the 8-bit one works |
+| EfficientSAM | works | | works |
+| ISNet | works | | works |
+| BiRefNet lite | does not load | not tried | loads in about 37 s; not run, for lack of memory |
+
+- **The masks are the same.** I gave both engines identical input in 26 cases: the largest difference was 0.000. Your Windows build and the Linux build gave the same masks to the pixel.
+- **«Fixed input sizes»** means that I rewrote the model file once, with a free tool (`onnxslim`), so that every size in it is a number. QPV would ship the converted files.
+- **The number of clicks is part of the size.** A decoder made for two points handles a box or a single click. More clicks need one more file each, about 20 to 25 MB. Filling unused places with «no point» does not work: the box on the butterfly fell from 0.93 to 0.04, in both engines. OpenCV 5.1 and ONNX Runtime take any number.
+- **Small photos must be enlarged with `INTER_LINEAR`.** With `INTER_AREA` the butterfly fell from 0.92 to 0.73.
+
+### Speed and memory
+
+Linux, i7-7700T, the best of several runs:
+
+| | ONNX Runtime 1.32 | OpenCV 4.14 | OpenCV 5.1 |
+|---|---|---|---|
+| MobileSAM, reading the picture | 0.55 s | 2.6 s | 0.53 s |
+| SAM 2.1 tiny, reading the picture | 1.5 to 2.1 s | 4.2 s | 1.6 s |
+| One click or box | 0.04 to 0.05 s | 0.1 s | 0.1 s |
+| EfficientSAM, per click | 1.2 s | 3.4 s | 1.2 s |
+| ISNet | 1.0 s | 1.3 s | 1.4 s |
+| Memory, MobileSAM | 0.6 GB | 0.9 GB | 0.4 GB |
+| Memory, SAM 2.1 tiny | 1.3 GB | 2.7 GB | 1.9 GB |
+
+The memory is that of the picture reader alone.
+
+The Windows builds under Wine: 4.14 needs 2.7 s for MobileSAM and 6.5 s for SAM 2.1; 5.1 needs 1.8 to 2.2 s and 6.6 s. A click takes 0.15 to 0.4 s in both. Wine hardly gains from several threads there, while Linux gains a factor of 2.7 in 5.1. **So the speed of 5.1 on real Windows is open**; only your PC can tell.
+
+### What it would entail
+
+**With 4.14:**
+- In your build script: add `dnn` to `BUILD_LIST` and set `WITH_PROTOBUF=ON`. The DLL grows from 45.6 to 54.2 MB. The first build with both changes went through.
+- In `qpvmain.dll`: the same four functions as in section 4, but shorter. No loading by hand, no second interface; `cv::Mat` goes in and comes out.
+- Model files: 49 MB for MobileSAM; about 92 MB for SAM 2.1 in the version tested.
+- `readNetFromONNX()` and `forward()` throw exceptions, so every call needs `try`/`catch`.
+- It suits MobileSAM better than SAM 2.1: 2.6 s once per picture is bearable in a background thread; 4 to 6 s and close to 3 GB are not nice.
+
+**With 5.1:**
+- The DLL's source compiles against 5.1 with no new errors: the list of errors from my compiler, which is stricter than Visual Studio, is the same for both versions.
+- But every blur, resize and tone mapping in QPV would then run on new code. All of it needs testing again. I would not do that for one tool.
+
+## 6. OpenCV's `ximgproc` module, tested
+
+`ximgproc` belongs to OpenCV's extra modules. It holds filters that follow edges, and superpixels.
+
+### Getting it into the DLL
+- As published it pulls in five more modules, and the DLL grows from 45.6 to 54.4 MB.
+- Without its two files for stereo images it needs only core and imgproc, and the DLL grows to 47.5 MB. That trimmed copy is yours to maintain at every OpenCV update: two source files, two headers and three lines.
+- `dnn` and the trimmed `ximgproc` together: 56.1 MB.
+- Licence: BSD and Apache 2.0.
+
+### Guided filter and its relatives
+
+**As a snap** (question: does it beat the watershed of A?). The settings were the best on the first four photos; the 60 photos are the test.
+
+| Filter | Four photos | 60 photos |
+|---|---|---|
+| Watershed, for comparison | 0.936 | 0.937 |
+| **Guided filter**, radius 20 | 0.931 | 0.936 |
+| Fast global smoother | 0.939 | 0.911, and worse than before on 9 photos |
+| Domain transform | 0.930 | not run |
+| Weighted median | 0.928 | not run |
+| Adaptive manifold | 0.926 | not run |
+| Joint bilateral | 0.925 | not run |
+
+The guided filter ties with the watershed. It is slower: 0.7 s against 0.14 s at 8 MP.
+
+**As a soft border:** the best of all filters tested, by a small margin; see «Soft borders» in section 3.
+
+**Against my own 25 lines:** the same result, with a largest difference of 0.004 in the opacity. OpenCV's is three times faster:
+
+| Whole image, Windows build | 8 MP | 24 MP | Memory at 24 MP |
+|---|---|---|---|
+| My version | 2.2 s | 6.0 s | 3.4 GB |
+| `ximgproc` | 0.7 s | 1.9 to 2.5 s | 2.5 GB |
+| `ximgproc`, worked out at a quarter of the size | 0.2 s | 0.6 s | 1.2 GB |
+| `ximgproc`, only the box around the object | 0.2 s | 0.5 s | 0.6 GB |
+
+A border needs only its own strip, so my version is fast enough there. **The guided filter alone does not justify the module.**
+
+### Superpixels
+
+**Can they replace the snap or the strokes? No.**
+
+| Use | Superpixels | What OpenCV already does |
+|---|---|---|
+| Careless mask, each piece decided by majority, 60 photos | 0.90, and worse than before on 10 photos | 0.94 (watershed) |
+| Whole pieces under the strokes, four photos | 0.78 at best | 0.93 to 0.94 (D) |
+
+**As a brush they help.** Each dab fills the pieces that it covers by more than half, so the paint stops at the edges. A program that knew the right answer placed the dabs, choosing among four brush sizes:
+
+| Dabs needed for a match of 0.90 | Player | Butterfly | Orange | Apple | Together |
+|---|---|---|---|---|---|
+| Ordinary round brush | 44 | 12 | 12 | 21 | 89 |
+| Superpixel brush, pieces of 16 px | 15 | 9 | 12 | 20 | **56** |
+
+The gain is largest on the hardest photo. Pieces of 16 px cannot match better than 0.96, so the last details still need the ordinary brush. Larger pieces need fewer dabs but failed on the player.
+
+**Which kind?** Time in the Windows build under Wine, for about 800 pieces at 1 and 8 MP:
+
+| | 1 MP | 8 MP | Remarks |
+|---|---|---|---|
+| **ScanSegment** | 0.03 s | 0.33 s | the only one fast enough at full size; 0.8 s at 24 MP |
+| SEEDS | 0.15 s | 1.1 s | |
+| SLIC, one thread | 0.6 s | 8.7 s | the neatest pieces |
+| SLIC, all threads | 13.8 s | 41 s | it starts a parallel loop for every single piece; on Windows it needs `setNumThreads(1)` |
+| LSC | 4.1 s | over 40 s | |
+
+### Faults found on the way
+- `weightedMedianFilter()` corrupts memory when two calls run at the same time. It keeps its tables in shared static variables. One call at a time was fine.
+- ScanSegment leaves a few pixels without a piece (35 on the player), and two runs on the same image differ slightly. A brush must fill those pixels and keep one result for the whole session.
+- The fast bilateral solver refuses to run without the Eigen library. Not tested.
+
+### What a superpixel brush would entail
+- **OpenCV:** a rebuild with the trimmed module.
+- **DLL:** two functions: cut the image into pieces and keep the map; fill the pieces under a dab. I guess 100 to 150 lines.
+- **Memory:** the map takes 4 bytes per pixel of the mask. That is 24 MB for a 24 MP image, because painted masks have half its size in each direction.
+- **Script:** a checkbox «Follow the edges» for the brush on the painting tab, and a slider for the size of the pieces. The map becomes stale with the picture, its effects and the selection, as with the smart wand.
+- **My view:** worth it only if you decide against AI. A box with SAM needs one drag where this needs a dozen dabs, and «Snap mask to edges» repairs an ordinary brush's mask in one press.
+
+## 7. Looked at and dropped
 - **`cv::floodFill()`**: its one extra is comparing with the neighbouring pixel, not with the clicked one. The best of 168 single clicks per photo gave 0.17, 0.36, 0.34 and 0.78; the wand's best were 0.34, 0.69, 0.64 and 0.88.
 - **`IntelligentScissorsMB`**, a path that follows edges like a magnetic lasso: it belongs to the vector editor. After each click it needs 0.3 s at 1 MP but 9.6 s at 24 MP, so only the visible part could be used.
 - **Mask to custom shape**, by `findContours()` and `approxPolyDP()`: about 2 ms, 92 to 171 points at a tolerance of 2 px, sharing 97 to 99 % of the area. Not a way to isolate, but a cheap extra: the outline becomes editable in the vector editor.
-- **OpenCV's extra modules** (`ximgproc`, [`alphamat`](https://docs.opencv.org/4.x/dd/d0e/tutorial_alphamat.html)): a rebuild of OpenCV. The first adds a guided filter, which took me 25 lines without it. The second computes hair from a mask with an «undecided» zone; its page says nothing about speed or memory.
+- **[`alphamat`](https://docs.opencv.org/4.x/dd/d0e/tutorial_alphamat.html)**, another of OpenCV's extra modules: computes hair from a mask with an «undecided» zone. It needs the Eigen library; its page says nothing about speed or memory. Not tested. It is the only part of OpenCV that aims at single hairs.
 - **What GIMP does**: its [foreground selection](https://docs.gimp.org/3.0/en/gimp-tool-foreground-select.html) uses such hair methods. Its manual says that the tool needs a lot of memory, is known to crash or slow down with larger images, and that the better of its two methods was removed on Windows because of crashes. I would not follow that road.
 
-## 6. Corrections to the first version
+## 8. Corrections to the first version
 - **The wand was undervalued.** I had stopped at tolerance 140; the slider goes to 255. Three best clicks now give 0.52, 0.75, 0.82 and 0.95, not 0.36, 0.71, 0.82 and 0.93. It still comes behind the OpenCV methods.
 - **«Isolate, brush, snap» was overrated.** I had given figures measured with strokes. The real sequence leaves the player at 0.64, not 0.86.
 
-## 7. Not checked
-- Nothing ran in QPV or on Windows. The tests are separate Linux programs, and your Windows build of OpenCV comes from another compiler. Take the times as orders of magnitude.
-- All models were run through ONNX Runtime. vision.cpp, DirectML, Windows ML and OpenCV's `dnn` were not run; what I say about them comes from their own pages and files.
-- Four small photos and one large one are few. My outlines are 1 to 2 px exact, so differences of 0.01 mean nothing.
+## 9. Not checked
+- Nothing ran in QPV or on real Windows. The tests are separate programs on Linux; those of sections 5 and 6 also ran as Windows programs under Wine. Take the times as orders of magnitude.
+- vision.cpp, DirectML and Windows ML were not run; what I say about them comes from their own pages and files. OpenCV's `dnn` was run on the processor only.
+- My outlines on the four photos are 1 to 2 px exact, so differences of 0.01 mean nothing there. The 60 photos have exact boxes; a user's box is looser. One click was tested on the four photos only.
 - The strokes and careless masks were made from my outlines, so they are better placed than some users would manage.
 - The tests used masks of the image's size. QPV's painted masks have half of it by default.
 - Very noisy photos, and images with transparency.
 
-## 8. Decisions owed
+## 10. Decisions owed
 
 1. **What to build first?** a) A and C, then the smart wand. b) A, B and C, no AI. c) The smart wand first. I suggest a.
 2. **Where do the buttons go?** a) On the painting tab, visible with every brush type. b) As entries in the brush type list. c) Only in the menu. I suggest a: they act on the whole mask, not at a click.
 3. **Half-opaque areas of a mask:** a) become black or white, with a soft border as an option; b) are kept outside the strip that A works on. I suggest b.
-4. **Smart wand: which model?** I lean towards SAM 2.1 at 62 MB, because its mistakes are small and C repairs most of them. It is a close call; the best test would be a handful of your own photos.
+4. **Snap: fast or better?** Watershed (0.94, 0.14 s at 8 MP) or grab cut in the strip (0.96, 2 s at 8 MP)? I suggest grab cut up to about 2 MP and watershed above, decided by the program.
+5. **Smart wand: which engine and model?** Averages with a box, on the four photos and on the 60:
 
-   | | Average with a box | the same, then C | Reading the image | Memory |
-   |---|---|---|---|---|
-   | SAM 2.1 tiny, 155 MB | 0.96 | 0.97 | 1.5 s | 1.9 GB |
-   | SAM 2.1 tiny, 62 MB | 0.94 | 0.95 | 1.4 s | 1.7 GB |
-   | MobileSAM, 45 MB | 0.92 | 0.92 | 0.55 s | 0.55 GB |
+   | | Four | 60 | Reading the picture | Memory | Added files |
+   |---|---|---|---|---|---|
+   | a) ONNX Runtime, SAM 2.1, 62 MB | 0.94 | 0.95 | 1.4 s | 1.7 GB | 83 MB |
+   | b) ONNX Runtime, MobileSAM | 0.92 | 0.94 | 0.55 s | 0.6 GB | 66 MB |
+   | c) OpenCV 4.14 `dnn`, MobileSAM | 0.92 | 0.94 | 2.6 s | 0.9 GB | 58 MB, no new DLL |
 
-5. **Smart wand: which engine?** ONNX Runtime for the processor, or the DirectML version, which also uses graphics cards? I suggest the first. DirectML was not tested, and compressed models may gain little from it.
+   I suggest b if speed counts most, and c if you prefer one DLL less. SAM 2.1 fails a little less often, at three times the memory. Changing the model later touches little code.
 6. **Smart wand: how do the files arrive?** QPV downloads them at first use after asking, or the user takes an optional ZIP from the release page?
+7. **Superpixel brush?** Only if you decide against AI, I suggest.
 
 If you choose B after all, two more questions follow: whether it obeys the «Add / Subtract / Replace» list, and what happens when the selection covers the entire image.
 
-Test kit: `.claude/scratch/opencv-mask-2026-12-29/` on the Linux machine, with a `README.md`.
+Test kits: `.claude/scratch/opencv-mask-2026-12-29/` and `.claude/scratch/opencv-modules-2026-12-30/` on the Linux machine, each with a `README.md`.
