@@ -74996,7 +74996,7 @@ BuildImgLiveEditMenu(givenCoords:=0) {
       }
    } Else If isVarEqualTo(AnyWindowOpen, 31, 24)
    {
-      kMenu("PVmenu", "Add", "Cycle adapt to selection modes`tS", "togglePasteInPlaceAdaptModes")
+      kMenu("PVmenu", "Add", "Cycle image object fitting modes`tS", "togglePasteInPlaceAdaptModes")
       kMenu("PVmenu", "Add/Uncheck", "Colour adjustments on object`tU", "togglePasteInPlaceColorsFX", "color")
       If (PasteInPlaceApplyColorFX=1)
          kMenu("PVmenu", "Check", "Colour adjustments on object`tU")
