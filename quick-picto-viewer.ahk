@@ -141,6 +141,7 @@ Global PVhwnd := 1, hGDIwin := 1, hGDIthumbsWin := 1, pPen4 := "", pPen5 := "", 
    , userActionConflictingFile := 1, LastWasFastDisplay := 0, FontList := [], prevFileSavePath := ""
    , imgHUDbaseUnit := Round(OSDfontSize*2.5), lastLongOperationAbort := 1, brushBclrAlpha := "010101"
    , brushAopacityAlpha := "", brushBopacityAlpha := "", brushTypeAlpha := "", BrushToolWandMode := 1, BrushToolWandObject := 1
+   , alphaMaskSnapReach := 20, alphaMaskSpeckSize := 16
    , lastOtherWinClose := 1, editingSelectionNow := 0, EntryMarkedMoveIndex := 0, imgEditPanelOpened := 0, alphaMaskCoffsetY := 0
    , ForceNoColorMatrix := 0, prevFastDisplay := 1, hSNDmediaDuration, lastMenuBarUpdated := 1
    , imgSelX1 := 0, imgSelY1 := 0, imgSelX2 := -1, imgSelY2 := -1, adjustNowSel := 0, hasHamDistCached := 0
@@ -15087,6 +15088,51 @@ QPV_FloodFillAlphaMask(pBitmap, imgX, imgY, alphaMask, maskX, maskY, w, h, x, y,
      Gdip_UnlockBits(pBitmap, iData)
   If !E2
      Gdip_UnlockBits(alphaMask, mData)
+  Return r
+}
+
+QPV_SnapMaskToEdges(pBitmap, alphaMask, reach) {
+  ; pBitmap: the image beneath the mask, at the size of the mask
+  ; returns 1, 0 when the mask has no borders; blank or below zero on failure
+  initQPVmainDLL()
+  If !qpvMainDll
+  {
+     addJournalEntry(A_ThisFunc "(): QPV dll file is missing or failed to initialize: qpvMain.dll")
+     Return
+  }
+
+  trGdip_GetImageDimensions(pBitmap, imgW, imgH)
+  trGdip_GetImageDimensions(alphaMask, w, h)
+  If (!w || !h || w!=imgW || h!=imgH)
+     Return
+
+  E1 := trGdip_LockBits(pBitmap, 0, 0, w, h, Stride, iScan, iData, 1) ; ImageLockModeRead
+  E2 := trGdip_LockBits(alphaMask, 0, 0, w, h, mStride, mScan, mData, 3) ; ImageLockModeRead | ImageLockModeWrite
+  If (!E1 && !E2)
+     r := DllCall("qpvmain.dll\SnapMaskToEdges", "UPtr", iScan, "Int", Stride, "UPtr", mScan, "Int", mStride, "Int", w, "Int", h, "Int", reach, "Int")
+
+  If !E1
+     Gdip_UnlockBits(pBitmap, iData)
+  If !E2
+     Gdip_UnlockBits(alphaMask, mData)
+  Return r
+}
+
+QPV_RemoveMaskSpecks(alphaMask, minArea) {
+  ; returns how many islands and holes were removed; blank or below zero on failure
+  initQPVmainDLL()
+  If !qpvMainDll
+  {
+     addJournalEntry(A_ThisFunc "(): QPV dll file is missing or failed to initialize: qpvMain.dll")
+     Return
+  }
+
+  trGdip_GetImageDimensions(alphaMask, w, h)
+  If trGdip_LockBits(alphaMask, 0, 0, w, h, mStride, mScan, mData, 3) ; ImageLockModeRead | ImageLockModeWrite
+     Return
+
+  r := DllCall("qpvmain.dll\RemoveMaskSpecks", "UPtr", mScan, "Int", mStride, "Int", w, "Int", h, "Int", minArea, "Int")
+  Gdip_UnlockBits(alphaMask, mData)
   Return r
 }
 
@@ -49907,6 +49953,20 @@ updateLabelMaskCurvePath() {
    Return contrLvl
 }
 
+updateLabelMaskSnapReach() {
+   Return "Snap distance: " Round(alphaMaskSnapReach/10, 1) " %"
+}
+
+alphaMaskSpeckPercent() {
+; of the area of the mask; squared, for fine steps among the small sizes
+   Return (alphaMaskSpeckSize**2)/5120
+}
+
+updateLabelMaskSpeckSize() {
+   p := alphaMaskSpeckPercent()
+   Return "Speck size: " Round(p, (p<0.1) ? 3 : 2) " %"
+}
+
 smudgeIntensitySeed(brushType) {
 ; A smudge of deform intensity 0 does nothing: picking it seeds 11. The paint brushes read the same setting as
 ; their wetness, so arriving at one takes the seed back, if it is still 11. Returns 1 when it changed the setting.
@@ -51764,7 +51824,10 @@ updateUIalphaMaskStuff(tabu) {
        GuiControl, % actu, FloodFillModus
        GuiControl, % actu, BrushToolWandObject
        GuiUpdateVisibilitySliders(actu, "FloodFillOpacity")
-       GuiUpdateVisibilitySliders(actu, "FloodFillTolerance")
+       GuiControl, % actu, btnSnapAlpha
+       GuiControl, % actu, btnSpecksAlpha
+       Loop, Parse, % "FloodFillTolerance|alphaMaskSnapReach|alphaMaskSpeckSize", |
+          GuiUpdateVisibilitySliders(actu, A_LoopField)
 
        actu := (liveDrawingBrushTool=1 && FloodFillTolerance>2) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
        GuiControl, % actu, FloodFillDynamicOpacity
@@ -51774,6 +51837,8 @@ updateUIalphaMaskStuff(tabu) {
        GuiControl, % actu, BrushToolWandMode
        GuiControl, % actu, FloodFillModus
        GuiControl, % actu, BrushToolWandObject
+       GuiControl, % actu, btnSnapAlpha
+       GuiControl, % actu, btnSpecksAlpha
        GuiControl, % actu, BrushToolType
        GuiControl, % actu, PickuBrushToolAcolor
        GuiControl, % actu, PickuBrushToolBcolor
@@ -51790,6 +51855,8 @@ updateUIalphaMaskStuff(tabu) {
        uiSlidersArray["BrushToolStepping", 10] := actu
        uiSlidersArray["FloodFillOpacity", 10] := actu
        uiSlidersArray["FloodFillTolerance", 10] := actu
+       uiSlidersArray["alphaMaskSnapReach", 10] := actu
+       uiSlidersArray["alphaMaskSpeckSize", 10] := actu
 
        If (BrushToolType=1)
           uiSlidersArray["BrushToolSoftness", 10] := 0
@@ -52737,6 +52804,8 @@ ReadSettingsAlphaMaskPanel(act:=0) {
     RegAction(act, "brushTypeAlpha",, 2, 1, 3)
     RegAction(act, "BrushToolWandMode",, 2, 1, 3)
     RegAction(act, "BrushToolWandObject",, 1)
+    RegAction(act, "alphaMaskSnapReach",, 2, 5, 50)
+    RegAction(act, "alphaMaskSpeckSize",, 2, 3, 100)
     If (alphaMaskingMode=1 && alphaMaskGradientScale<3)
        alphaMaskGradientScale := 100
 }
@@ -61945,7 +62014,7 @@ BTNuiToggleLiveInsertTextPreview() {
 
 uiADDalphaMaskTabs(t1, t2, labelu) {
     Gui, SettingsGUIA: Default ; sub-builder invoked mid-panel-build; make the target explicit
-    Global uiPasteInPlaceAlphaDrawMode, UIviewAlpha, infoAlphaMaskGradientView, UIresetAlphaCenter, UItglMaskView, btnResizeAlpha
+    Global uiPasteInPlaceAlphaDrawMode, UIviewAlpha, infoAlphaMaskGradientView, UIresetAlphaCenter, UItglMaskView, btnResizeAlpha, btnSnapAlpha, btnSpecksAlpha
     btnWid := 90,  txtWid := 310
     EditWid := 60, slideWid := 150
     If (PrefsLargeFonts=1)
@@ -62031,7 +62100,13 @@ uiADDalphaMaskTabs(t1, t2, labelu) {
     Gui, Add, Checkbox, x+10 hp gupdateUIalphaMaskWand Checked%FloodFillDynamicOpacity% vFloodFillDynamicOpacity, Dynamic opacity
     GuiAddSlider("FloodFillTolerance", 0,255, 10, "Colour similarity tolerance", "updateUIalphaMaskWand", 1, "xs y+10 w" slideWid*2 + 10 " hp")
     GuiAddDropDownList("xs y+10 w" colWid " gupdateUIalphaMaskWand AltSubmit Choose" FloodFillAltToler " vFloodFillAltToler", "Greyscale [fast]|L*a*b*-based greyscale|CIE 2000 Delta E [accurate]", "Colour similarity algorithm", "The selected algorithm is used to determine the degree of similarity between the colours")
-    Gui, Add, Checkbox, xs y+10 hp gupdateUIalphaMaskWand Checked%FloodFillModus% vFloodFillModus, Similar colours anywhere
+    Gui, Add, Checkbox, x+10 hp gupdateUIalphaMaskWand Checked%FloodFillModus% vFloodFillModus, Similar colours anywhere
+    If (PrefsLargeFonts=1)
+       colWid := 265
+    Gui, Add, Button, xs y+10 w%colWid% hp gBtnSnapAlphaMask vbtnSnapAlpha, Snap mask to edges
+    GuiAddSlider("alphaMaskSnapReach", 5,50, 20, ".updateLabelMaskSnapReach", "updateUIalphaMaskWand", 1, "x+10 w" slideWid*2 - colWid " hp")
+    Gui, Add, Button, xs y+10 w%colWid% hp gBtnRemoveAlphaMaskSpecks vbtnSpecksAlpha, Remove specks and holes
+    GuiAddSlider("alphaMaskSpeckSize", 3,100, 16, ".updateLabelMaskSpeckSize", "updateUIalphaMaskWand", 1, "x+10 w" slideWid*2 - colWid " hp")
     Gui, Add, Button, xs y+10 hp gResizeAlphaMask2sel vbtnResizeAlpha, Resize bitmap to selection
     If (transformTool=1)
        Gui, Add, Checkbox, xs y+10 hp gupdateUIalphaMaskWand Checked%BrushToolWandObject% vBrushToolWandObject, Pick colours from transformed object
@@ -85462,29 +85537,17 @@ getAlphaMaskImageBox(imgW, imgH, ByRef x, ByRef y, ByRef w, ByRef h) {
    h := boxH
 }
 
-ActAlphaMaskWandNow(shiftState, altState) {
-; a click of the magic wand: the flood fill of the image beneath the alpha mask, or of the transformed object, goes to the mask
-   Critical, on
-   Static lastInvoked := 1
-   If (A_TickCount - lastOtherWinClose<450) || (A_TickCount - lastInvoked<250)
-      Return
-
-   If (toolTipGuiCreated=2)
-   {
-      RemoveTooltip()
-      Return
-   }
-
+getAlphaMaskSource(ByRef kX, ByRef kY, ByRef boxX, ByRef boxY, ByRef boxW, ByRef boxH, ByRef x, ByRef y, ByRef w, ByRef h, ByRef isObject) {
+; the bitmap beneath the alpha mask: the image or, with isObject=1, the transformed object, disposed by the caller
+; box: the area that the mask covers; [x, y, w, h]: the part of it inside the bitmap; [kX, kY]: from image pixel to bitmap pixel
    whichBitmap := useGdiBitmap()
    trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
-   trGdip_GetImageDimensions(userAlphaMaskBmpPainted, maskW, maskH)
-   If (!imgW || !imgH || !maskW || !maskH)
-      Return msgBeepTimer("ERROR: The image or the alpha mask is missing. Failure occurred in " A_ThisFunc "()")
+   If (!imgW || !imgH)
+      Return
 
-   getClickedImagePixel(kX, kY)
    getAlphaMaskImageBox(imgW, imgH, boxX, boxY, boxW, boxH)
-   useObject := (BrushToolWandObject=1 && (AnyWindowOpen=24 || AnyWindowOpen=31)) ? 1 : 0
-   If (useObject=1)
+   isObject := (BrushToolWandObject=1 && (AnyWindowOpen=24 || AnyWindowOpen=31)) ? 1 : 0
+   If (isObject=1)
    {
       whichBitmap := orientRotateSkewPasteObject(userClipBMPpaste, hasRotated, (PasteInPlaceToolMode!=1))
       setWindowTitle(pVwinTitle, 1)
@@ -85500,6 +85563,120 @@ ActAlphaMaskWandNow(shiftState, altState) {
    y := max(boxY, 0)
    w := min(boxX + boxW, imgW) - x
    h := min(boxY + boxH, imgH) - y
+   Return whichBitmap
+}
+
+getAlphaMaskSourceFX(pBitmap, x, y, w, h, isObject) {
+; the given area with the colours displayed in the viewport; blank when no effects apply
+   If (imgFxMode>1 && isObject!=1 && AnyWindowOpen!=74)   ; in panel 74, imgFxMode belongs to the tool
+      Return applyVPeffectsOnBMP(Gdip_CloneBmpCoreArea(A_ThisFunc, pBitmap, x, y, w, h, 0, 0, 1, 0))
+}
+
+getAlphaMaskBackdrop(maskW, maskH) {
+; a new bitmap with what lies beneath the alpha mask, at the size of the mask
+   kX := kY := 0
+   whichBitmap := getAlphaMaskSource(kX, kY, boxX, boxY, boxW, boxH, x, y, w, h, isObject)
+   If (!whichBitmap || w<1 || h<1)
+   {
+      If (isObject=1)
+         trGdip_DisposeImage(whichBitmap, 1)
+      Return
+   }
+
+   ; the part of the mask outside the image
+   mX := Round((x - boxX)*maskW/boxW)
+   mY := Round((y - boxY)*maskH/boxH)
+   mW := clampInRange(Round((x + w - boxX)*maskW/boxW), mX + 1, maskW) - mX
+   mH := clampInRange(Round((y + h - boxY)*maskH/boxH), mY + 1, maskH) - mY
+   fxBitmap := getAlphaMaskSourceFX(whichBitmap, x, y, w, h, isObject)
+   If fxBitmap
+      zBitmap := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, fxBitmap, mW, mH, 0, 0, w, h, 1)
+   Else
+      zBitmap := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, whichBitmap, mW, mH, x, y, w, h, 1)
+
+   trGdip_DisposeImage(fxBitmap, 1)
+   If (isObject=1)
+      trGdip_DisposeImage(whichBitmap, 1)
+
+   If (!validBMP(zBitmap) || (mW=maskW && mH=maskH))
+      Return zBitmap
+
+   newBitmap := trGdip_CreateBitmap(A_ThisFunc, maskW, maskH)
+   G := Gdip_GraphicsFromImage(newBitmap)
+   trGdip_DrawImage(A_ThisFunc, G, zBitmap, mX, mY, mW, mH)
+   Gdip_DeleteGraphics(G)
+   trGdip_DisposeImage(zBitmap, 1)
+   QPV_ExtendBitmapEdges(newBitmap, mX, mY, mW, mH)
+   Return newBitmap
+}
+
+BtnSnapAlphaMask() {
+; the borders painted on the alpha mask move to the nearest edges of the image
+   Critical, on
+   If !alphaMaskWandMode()
+      Return
+
+   showTOOLtip("Snapping the alpha mask to the edges of the image, please wait")
+   trGdip_GetImageDimensions(userAlphaMaskBmpPainted, maskW, maskH)
+   backdrop := getAlphaMaskBackdrop(maskW, maskH)
+   newMask := trGdip_CloneBitmap(A_ThisFunc, userAlphaMaskBmpPainted)
+   r := QPV_SnapMaskToEdges(backdrop, newMask, max(2, Round(max(maskW, maskH)*alphaMaskSnapReach/1000)))
+   trGdip_DisposeImage(backdrop, 1)
+   applyRefinedAlphaMask(newMask, r, "The alpha mask is snapped to the edges", "The alpha mask has no borders to snap", "ERROR: Failed to snap the alpha mask to the edges")
+}
+
+BtnRemoveAlphaMaskSpecks() {
+; the smallest islands and holes of the alpha mask disappear
+   Critical, on
+   If !alphaMaskWandMode()
+      Return
+
+   trGdip_GetImageDimensions(userAlphaMaskBmpPainted, maskW, maskH)
+   newMask := trGdip_CloneBitmap(A_ThisFunc, userAlphaMaskBmpPainted)
+   r := QPV_RemoveMaskSpecks(newMask, max(2, Round(maskW*maskH*alphaMaskSpeckPercent()/100)))
+   applyRefinedAlphaMask(newMask, r, "Specks and holes removed: " groupDigits(r), "The alpha mask has no specks or holes of this size", "ERROR: Failed to remove the specks of the alpha mask")
+}
+
+applyRefinedAlphaMask(newMask, r, doneMsg, noneMsg, errorMsg) {
+; r: 0 = nothing to do, blank or below zero = failure
+   If (r>0 && isAlphaMaskSameAs(newMask))
+      r := 0
+
+   If (r>0)
+   {
+      replaceUserPaintedAlpha(newMask)
+      brushZeitung := A_TickCount
+      UItriggerBrushUpdate(1, 5)
+      msgBeepTimer(doneMsg, 0)
+      Return
+   }
+
+   trGdip_DisposeImage(newMask, 1)
+   If (r=0)
+      msgBeepTimer(noneMsg, 0)
+   Else
+      msgBeepTimer(errorMsg)
+}
+
+ActAlphaMaskWandNow(shiftState, altState) {
+; a click of the magic wand: the flood fill of the image beneath the alpha mask, or of the transformed object, goes to the mask
+   Critical, on
+   Static lastInvoked := 1
+   If (A_TickCount - lastOtherWinClose<450) || (A_TickCount - lastInvoked<250)
+      Return
+
+   If (toolTipGuiCreated=2)
+   {
+      RemoveTooltip()
+      Return
+   }
+
+   trGdip_GetImageDimensions(userAlphaMaskBmpPainted, maskW, maskH)
+   getClickedImagePixel(kX, kY)
+   whichBitmap := (maskW && maskH) ? getAlphaMaskSource(kX, kY, boxX, boxY, boxW, boxH, x, y, w, h, useObject) : 0
+   If !whichBitmap
+      Return msgBeepTimer("ERROR: The image or the alpha mask is missing. Failure occurred in " A_ThisFunc "()")
+
    If (kX<x || kY<y || kX>=x + w || kY>=y + h)
    {
       If (useObject=1)
@@ -85520,10 +85697,9 @@ ActAlphaMaskWandNow(shiftState, altState) {
    maskLevel := (wandMode=2) ? 0 : 255
    wholeArea := (wandMode!=3 && FloodFillDynamicOpacity!=1) ? 1 : 0   ; the blend applies the opacity
    fillOpacity := wholeArea ? 255 : FloodFillOpacity
-   If (imgFxMode>1 && useObject!=1 && AnyWindowOpen!=74)   ; in panel 74, imgFxMode belongs to the tool
+   fxBitmap := getAlphaMaskSourceFX(whichBitmap, x, y, w, h, useObject)
+   If fxBitmap
    {
-      ; the colours to compare are the displayed ones
-      fxBitmap := applyVPeffectsOnBMP(Gdip_CloneBmpCoreArea(A_ThisFunc, whichBitmap, x, y, w, h, 0, 0, 1, 0))
       r := QPV_FloodFillAlphaMask(fxBitmap, 0, 0, newMask, x - boxX, y - boxY, w, h, kX - x, kY - y, maskLevel, fillOpacity)
       trGdip_DisposeImage(fxBitmap, 1)
    } Else

@@ -954,6 +954,175 @@ DLL_API int DLL_CALLCONV openCVresizeBitmapExtended(unsigned char *imageData, un
   return 1;
 }
 
+// moves the borders of the white areas to the edges of the image, within reach pixels, by grab cut on a copy of 0.4 megapixels
+// at most; returns the scale of the copy
+static double maskGrabCut(const cv::Mat &image, cv::Mat &white, const double reach) {
+    const double k = min(1.0, sqrt(400000.0/image.total()));
+    const double r = max(2.0, reach*k);
+    cv::Mat img, bin, inner, outer, bgModel, fgModel;
+    cv::resize(image, img, cv::Size(), k, k, cv::INTER_AREA);
+    cv::resize(white, bin, img.size(), 0, 0, cv::INTER_AREA);
+    bin = bin > 127;
+    const int n = cv::countNonZero(bin);
+    if (n==0 || n==(int)bin.total())
+       return k;
+
+    cv::distanceTransform(bin, inner, cv::DIST_L2, 3);
+    cv::distanceTransform(~bin, outer, cv::DIST_L2, 3);
+    cv::Mat labels(bin.size(), CV_8UC1, cv::Scalar(cv::GC_BGD));
+    labels.setTo(cv::GC_PR_BGD, outer<=r);
+    labels.setTo(cv::GC_PR_FGD, bin);
+    labels.setTo(cv::GC_FGD, inner>r);
+
+    // the colours outside are learned from a frame of the same width around the area searched
+    const int m = cvCeil(r);
+    cv::Rect box = cv::boundingRect(outer<=r);
+    box = cv::Rect(box.x - m, box.y - m, box.width + 2*m, box.height + 2*m) & cv::Rect(0, 0, img.cols, img.rows);
+    cv::Mat part = labels(box).clone();
+    if (cv::countNonZero(part & 1)==(int)part.total())
+       return k;
+
+    cv::RNG &rng = cv::theRNG();
+    const uint64 rngState = rng.state;
+    rng.state = 0xffffffff;       // the same outcome at every call
+    cv::grabCut(img(box).clone(), part, cv::Rect(), bgModel, fgModel, 3, cv::GC_INIT_WITH_MASK);
+    rng.state = rngState;
+
+    bin.setTo(0);
+    cv::Mat((part & 1) * 255).copyTo(bin(box));
+    cv::resize(bin, white, white.size(), 0, 0, cv::INTER_LINEAR);
+    white = white > 127;
+    return k;
+}
+
+// moves the borders of the white areas to the nearest edges of the image, within reach pixels, by watershed
+static void maskWatershed(const cv::Mat &image, cv::Mat &white, const int reach) {
+    const int n = cv::countNonZero(white);
+    if (n==0 || n==(int)white.total())
+       return;
+
+    cv::Mat inner, outer, img, widest;
+    cv::distanceTransform(white, inner, cv::DIST_L2, 3);
+    cv::distanceTransform(~white, outer, cv::DIST_L2, 3);
+    cv::Rect box = cv::boundingRect(outer<=reach);
+    box = cv::Rect(box.x - 2, box.y - 2, box.width + 4, box.height + 4) & cv::Rect(0, 0, image.cols, image.rows);
+    inner = inner(box);
+    outer = outer(box);
+    cv::GaussianBlur(image(box), img, cv::Size(3, 3), 0);
+
+    // parts thinner than the reach keep a marker along their middle
+    const cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(2*reach + 1, 2*reach + 1));
+    cv::Mat markers(box.size(), CV_32S, cv::Scalar(0));
+    cv::dilate(outer, widest, kernel);
+    markers.setTo(1, (outer>reach) | ((outer>0) & (outer>widest*0.6)));
+    cv::dilate(inner, widest, kernel);
+    markers.setTo(2, (inner>reach) | ((inner>0) & (inner>widest*0.6)));
+    cv::watershed(img, markers);
+
+    // the ridge between two areas belongs to the white one
+    cv::Mat found = (markers==2), grown;
+    cv::dilate(found, grown, cv::Mat());
+    found.setTo(255, grown & (markers==-1));
+    white.setTo(0);
+    found.copyTo(white(box));
+}
+
+// moves the borders of the areas painted on a grey mask to the nearest edges of the image, within reach pixels; both bitmaps
+// have the size w x h and 32 bits; uniform half-opaque areas stay as they are; returns 1, 0 when the mask has no borders, -1 on failure
+DLL_API int DLL_CALLCONV SnapMaskToEdges(unsigned char *imageData, int Stride, unsigned char *maskData, int mStride, int w, int h, int reach) {
+    try
+    {
+       cv::Mat mask(h, w, CV_8UC4, maskData, mStride);
+       cv::Mat image, grey;
+       cv::cvtColor(cv::Mat(h, w, CV_8UC4, imageData, Stride), image, cv::COLOR_BGRA2BGR);
+       cv::extractChannel(mask, grey, 0);
+       double darkest, brightest;
+       cv::minMaxLoc(grey, &darkest, &brightest);
+       if (brightest - darkest<20)
+          return 0;
+
+       cv::Mat white = grey > (darkest + brightest)/2;
+       const double k = maskGrabCut(image, white, reach);
+       if (k<1)       // the copy hides the edges within a few pixels of the full size
+          maskWatershed(image, white, cvCeil(2.5/k));
+
+       // a half-opaque area has a uniform part; the soft border of a stroke has none
+       cv::Mat halfOpaque = (grey>darkest + 9) & (grey<brightest - 9), lowest, highest;
+       const int side = max(7, max(w, h)/100 | 1);
+       const cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(side, side));
+       cv::erode(grey, lowest, kernel);
+       cv::dilate(grey, highest, kernel);
+       const cv::Mat uniform = halfOpaque & (highest - lowest<=3);
+       if (cv::countNonZero(uniform)>0)
+       {
+          cv::Mat level, difference, toUniform, toBrightest;
+          cv::dilate(grey & uniform, level, kernel);
+          cv::absdiff(grey, level, difference);
+          cv::distanceTransform(~uniform, toUniform, cv::DIST_L2, 3);
+          cv::distanceTransform(grey<brightest - 9, toBrightest, cv::DIST_L2, 3);
+          halfOpaque &= (difference<=3) | (toUniform<toBrightest);
+       } else
+          halfOpaque.setTo(0);
+
+       cv::Mat snapped(h, w, CV_8UC1, cv::Scalar(darkest));
+       snapped.setTo(brightest, white);
+       cv::GaussianBlur(snapped, snapped, cv::Size(3, 3), 0);
+       grey.copyTo(snapped, halfOpaque);
+       cv::Mat alpha;
+       cv::extractChannel(mask, alpha, 3);
+       cv::merge(std::vector<cv::Mat>{snapped, snapped, snapped, alpha}, mask);
+       return 1;
+    } catch (const std::exception &e)
+    {
+       QPV_DBG("SnapMaskToEdges failed: " + std::string(e.what()) + " | " + std::to_string(w) + " x " + std::to_string(h));
+       return -1;
+    }
+}
+
+// removes from a grey mask of 32 bits the islands and the holes of less than minArea pixels; returns how many were removed, -1 on failure
+DLL_API int DLL_CALLCONV RemoveMaskSpecks(unsigned char *maskData, int mStride, int w, int h, int minArea) {
+    try
+    {
+       cv::Mat mask(h, w, CV_8UC4, maskData, mStride);
+       cv::Mat grey, labels, stats, centres;
+       cv::extractChannel(mask, grey, 0);
+       double darkest, brightest;
+       cv::minMaxLoc(grey, &darkest, &brightest);
+       int removed = 0;
+       for (int holes = 0; holes < 2; holes++)
+       {
+           const int level = (int)(holes ? brightest : darkest);
+           const int count = cv::connectedComponentsWithStats(grey!=level, labels, stats, centres, holes ? 4 : 8, CV_32S);
+           std::vector<unsigned char> small(count, 0);
+           for (int i = 1; i < count; i++)
+           {
+               small[i] = (stats.at<int>(i, cv::CC_STAT_AREA)<minArea) ? 1 : 0;
+               removed += small[i];
+           }
+
+           for (int y = 0; y < h; y++)
+           {
+               const int *label = labels.ptr<int>(y);
+               unsigned char *row = grey.ptr<unsigned char>(y);
+               for (int x = 0; x < w; x++)
+               {
+                   if (small[label[x]])
+                      row[x] = (unsigned char)level;
+               }
+           }
+       }
+
+       cv::Mat alpha;
+       cv::extractChannel(mask, alpha, 3);
+       cv::merge(std::vector<cv::Mat>{grey, grey, grey, alpha}, mask);
+       return removed;
+    } catch (const std::exception &e)
+    {
+       QPV_DBG("RemoveMaskSpecks failed: " + std::string(e.what()) + " | " + std::to_string(w) + " x " + std::to_string(h));
+       return -1;
+    }
+}
+
 // 1 when a pixel of these 32-bit rows has another alpha than the one given
 static int gdipRowsAlphaNot(const unsigned char *data, INT64 stride, int w, int h, int alpha) {
     int found = 0;

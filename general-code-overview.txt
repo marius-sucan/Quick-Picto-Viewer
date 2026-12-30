@@ -952,7 +952,9 @@ i) Image live editing
    function of the active tool. In this mode, one undo level is recorded.
    The magic wand is the third brush type of this mode. Its clicks are
    handled by ActAlphaMaskWandNow(), using FloodFillAlphaMask() from
-   qpvmain.dll.
+   qpvmain.dll. BtnSnapAlphaMask() and BtnRemoveAlphaMaskSpecks() refine
+   the painted mask, using SnapMaskToEdges() and RemoveMaskSpecks().
+   getAlphaMaskSource() provides the bitmap found beneath the mask.
 
    When drawing tools are used, "liveDrawingBrushTool" is set to 1.
 
@@ -1105,7 +1107,8 @@ j) How to enable alpha masking for an image editing live tool
  
    8. If the tool can invert the selection area, add its option to
    isAlphaMaskAreaInverted(). If it alters any other image area than the
-   selection, define it in getAlphaMaskImageBox(), for the magic wand.
+   selection, define it in getAlphaMaskImageBox(), for the magic wand
+   and «Snap mask to edges».
  
    9. The alpha mask covers the entire selection box. A tool that alters
    only the bounds of the selection outline must get its mask from
