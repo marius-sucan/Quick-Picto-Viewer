@@ -56751,7 +56751,7 @@ livePreviewFillBehindArea(modus:=0) {
          twy := clampInRange(imgSelPy + imgSelH, 0, mainHeight) - ty
          Gdip_FillRectangle(2NDglPG, GDIPbrushHatch, tx, ty, twx, twy)
       } Else
-         Gdip_FillRectangle(2NDglPG, GDIPbrushHatch, tx, ty, twx, twy)
+         Gdip_FillRectangle(2NDglPG, GDIPbrushHatch, tx, ty, twx - tx, twy - ty)
 
       If (userimgGammaCorrect=1)
          Gdip_SetCompositingQuality(2NDglPG, 2)
