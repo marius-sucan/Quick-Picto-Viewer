@@ -85613,7 +85613,8 @@ getAlphaMaskBackdrop(maskW, maskH) {
 BtnSnapAlphaMask() {
 ; the borders painted on the alpha mask move to the nearest edges of the image
    Critical, on
-   If !alphaMaskWandMode()
+   Static lastInvoked := 1
+   If (!alphaMaskWandMode() || A_TickCount - lastInvoked<250)   ; a click made meanwhile would use up the undo level
       Return
 
    showTOOLtip("Snapping the alpha mask to the edges of the image, please wait")
@@ -85623,6 +85624,7 @@ BtnSnapAlphaMask() {
    r := QPV_SnapMaskToEdges(backdrop, newMask, max(2, Round(max(maskW, maskH)*alphaMaskSnapReach/1000)))
    trGdip_DisposeImage(backdrop, 1)
    applyRefinedAlphaMask(newMask, r, "The alpha mask is snapped to the edges", "The alpha mask has no borders to snap", "ERROR: Failed to snap the alpha mask to the edges")
+   lastInvoked := A_TickCount
 }
 
 BtnRemoveAlphaMaskSpecks() {
