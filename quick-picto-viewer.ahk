@@ -4247,10 +4247,10 @@ SetImageAsAlphaMask(isGiven:=0, externBMP:=0) {
         GuiControl, SettingsGUIA: Choose, alphaMaskingMode, 5
         GuiControl, SettingsGUIA: Choose, alphaMaskRefBMP, 1
         UItriggerBrushUpdate(1)
-        realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
-        livePreviewsImageEditing()
      }
 
+     realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
+     livePreviewsImageEditing()
      generateAlphaMaskBitmap("kill", 0)
      trGdip_GetImageDimensions(userAlphaMaskBmpPainted, w, h)
      showTOOLtip("Image " friendly "is set as alpha mask`nDimensions: " groupDigits(w) " x " groupDigits(h) " (" Round(w/h, 2) ")")
@@ -84233,6 +84233,8 @@ discardUserPaintedAlpha() {
          showTOOLtip("User painted alpha mask discarded")
 
       alphaMaskingMode := 1
+      If (isAlphaMaskPartialWin()=1)
+         livePreviewsImageEditing()
    } Else If (alphaMaskingMode>1)
    {
       alphaMaskingMode := alphaMaskGradientScale := 1
