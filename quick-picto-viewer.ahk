@@ -85612,7 +85612,11 @@ BtnSnapAlphaMask() {
    longSide := max(maskW, maskH)
    minReach := max(2, Round(longSide*0.005))
    maxReach := max(2, Round(longSide*0.05))
+   oldMask := userAlphaMaskBmpPainted
    msgResult := msgBoxWrapper("Snap mask to edges: " appTitle, "Please type how far the borders of the alpha mask may move to reach the edges of the image.`n`nAllowed range: 0.5 to 5 % of the longer side of the mask (" groupDigits(minReach) " to " groupDigits(maxReach) " pixels).`nThe default is 2 %.", "&Apply|&Cancel", 1, "settings", 0, 0, 0, "limit9", snapDistance)
+   If (userAlphaMaskBmpPainted!=oldMask)   ; a double click on a button of the box also fell on the image
+      performUndoAlphaPainting()
+
    If !InStr(msgResult.btn, "apply")
       Return
 
@@ -85641,7 +85645,11 @@ BtnRemoveAlphaMaskSpecks() {
    trGdip_GetImageDimensions(userAlphaMaskBmpPainted, maskW, maskH)
    minArea := max(2, Round(maskW*maskH*0.00002))
    maxArea := max(2, Round(maskW*maskH*0.02))
+   oldMask := userAlphaMaskBmpPainted
    msgResult := msgBoxWrapper("Remove specks and holes: " appTitle, "Please type the maximum size of the specks and holes to remove from the alpha mask.`n`nAllowed range: 0.002 to 2 % of the area of the mask (" groupDigits(minArea) " to " groupDigits(maxArea) " pixels).`nThe default is 0.05 %.", "&Apply|&Cancel", 1, "settings", 0, 0, 0, "limit9", speckSize)
+   If (userAlphaMaskBmpPainted!=oldMask)   ; as in BtnSnapAlphaMask()
+      performUndoAlphaPainting()
+
    If !InStr(msgResult.btn, "apply")
       Return
 
@@ -85650,7 +85658,7 @@ BtnRemoveAlphaMaskSpecks() {
       Return msgBeepTimer("WARNING: Incorrect speck size provided")
 
    speckSize := clampInRange(newValue, 0.002, 2)
-   whileLoopExec := 1   ; as in BtnSnapAlphaMask()
+   whileLoopExec := 1
    newMask := trGdip_CloneBitmap(A_ThisFunc, userAlphaMaskBmpPainted)
    r := QPV_RemoveMaskSpecks(newMask, max(2, Round(maskW*maskH*speckSize/100)))
    applyRefinedAlphaMask(newMask, r, "Specks and holes removed: " groupDigits(r), "The alpha mask has no specks or holes of this size", "ERROR: Failed to remove the specks of the alpha mask")
