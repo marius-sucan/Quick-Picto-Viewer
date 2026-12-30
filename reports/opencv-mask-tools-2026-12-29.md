@@ -41,7 +41,7 @@
 | B. Isolate the selection (OpenCV) | selects the object | 0.88 | 0.5 s at 6 MP, 0.9 s at 24 MP | code in `qpvmain.dll` |
 | **C. Remove specks and holes** (OpenCV) | presses a button after the wand | 0.82, from 0.76 | 0.07 s at 6 MP, 0.25 s at 24 MP | code in `qpvmain.dll` |
 | D. Strokes (OpenCV) | paints a few lines | 0.93 to 0.94 | under 0.5 s | A or B, and a new kind of mask layer |
-| **E1. SAM 2.1 tiny** (AI) | a box, or a click | 0.96 box; click 0.51, or 0.95 after choosing among three masks | 1.5 s for the image, then 0.04 s a click; with `dnn` 4 s, then 0.1 s | an engine of 21 MB (`dnn`: 9 MB), a model of 62 to 155 MB |
+| **E1. SAM 2.1 tiny** (AI) | a box, or a click | 0.96 box; click 0.51, or 0.95 after choosing among three masks | 1.5 s for the image, then 0.04 s a click; with `dnn` 4 s, then 0.1 s | an engine of 21 MB and a model of 62 to 155 MB; with `dnn` 9 MB and a model of 80 MB or more |
 | E2. MobileSAM (AI) | the same | 0.92 box; click 0.75, or 0.94 after choosing | 0.55 s for the image, then 0.04 s a click; with `dnn` 2.6 s, then 0.1 s | an engine of 2 to 21 MB (`dnn`: 9 MB), a model of 27 to 49 MB |
 | F. EfficientSAM through OpenCV (AI) | a box | 0.96 on three photos, failed on the fourth | 3.4 s each time | OpenCV rebuilt, a model of 48 MB |
 | G. ISNet (AI) | nothing, or selects the object | 0.95 with the box | 1.6 s | an engine of 21 MB, a model of 88 to 176 MB |
@@ -141,7 +141,7 @@ Pictures: five sheets on a private page; you have the link. They are not in the 
 
 ### Soft borders
 - A guided filter must stay within about 3 px of the border. Applied more widely, it made dark hair in front of a dark background transparent.
-- **Measured on the 60 photos**, whose true transparency is known: average error of the opacity near the border. The second column leaves out the four photos where SAM 2.1 missed the object.
+- **Measured on the 60 photos**, whose true transparency is known: average error of the opacity near the border. The second column uses 56 photos; it leaves out those where SAM 2.1's mask matched below 0.90.
 
 | Border | From a perfect hard mask | From SAM 2.1's mask |
 |---|---|---|
@@ -168,7 +168,7 @@ They were trained on many objects; OpenCV only sees colours and edges. [A 2025 c
 
 | Model | Input | File size | Licence | Verdict |
 |---|---|---|---|---|
-| [SAM 2.1 tiny](https://github.com/facebookresearch/sam2) | clicks, box | [155 MB, or 62 MB compressed](https://huggingface.co/onnx-community/sam2.1-hiera-tiny-ONNX) | Apache 2.0 | best average, by one photo; tested |
+| [SAM 2.1 tiny](https://github.com/facebookresearch/sam2) | clicks, box | [155 MB, or 62 MB compressed](https://huggingface.co/onnx-community/sam2.1-hiera-tiny-ONNX) | Apache 2.0 | best average; tested |
 | [MobileSAM](https://github.com/ChaoningZhang/MobileSAM) | clicks, box | [45 MB](https://huggingface.co/Acly/MobileSAM), or [27 MB](https://huggingface.co/Acly/MobileSAM-GGUF) for vision.cpp | Apache 2.0 | smallest and quickest; tested |
 | [EfficientSAM](https://huggingface.co/opencv/image_segmentation_efficientsam) | clicks, box | 48 MB, or 21 MB compressed | Apache 2.0 | tested; reads the image again at every click |
 | [SAM 3](https://huggingface.co/facebook/sam3) | also words | 3.4 GB | Meta's own | too large to ship; wants a strong graphics card |
@@ -263,20 +263,31 @@ Linux, i7-7700T, the best of several runs:
 
 The memory is that of the picture reader alone.
 
-The Windows builds under Wine: 4.14 needs 2.7 s for MobileSAM and 6.5 s for SAM 2.1; 5.1 needs 1.8 to 2.2 s and 6.6 s. A click takes 0.15 to 0.4 s in both. Wine hardly gains from several threads there, while Linux gains a factor of 2.7 in 5.1. **So the speed of 5.1 on real Windows is open**; only your PC can tell.
+The Windows builds under Wine: 4.14 needs 2.7 s for MobileSAM and 6.5 s for SAM 2.1; 5.1 needs 1.8 to 2.2 s and 6.6 s. A click takes 0.15 to 0.4 s in both. The SAM 2.1 figure is the half-precision file for 4.14 and the full one for 5.1.
+
+From one thread to the best setting, MobileSAM's reading time changes like this:
+
+| | Linux | Windows build under Wine |
+|---|---|---|
+| 4.14 | 4.0 to 2.5 s | 3.6 to 2.8 s |
+| 5.1 | 1.4 to 0.5 s | 2.0 to 1.8 s |
+
+5.1 does not profit from several threads in the Windows build, and I did not find out whether Wine or the build is the reason. **So the speed of 5.1 on real Windows is open**; only your PC can tell.
 
 ### What it would entail
 
 **With 4.14:**
 - In your build script: add `dnn` to `BUILD_LIST` and set `WITH_PROTOBUF=ON`. The DLL grows from 45.6 to 54.2 MB. The first build with both changes went through.
 - In `qpvmain.dll`: the same four functions as in section 4, but shorter. No loading by hand, no second interface; `cv::Mat` goes in and comes out.
-- Model files: 49 MB for MobileSAM; about 92 MB for SAM 2.1 in the version tested.
+- Model files: 49 MB for MobileSAM; 80 to 92 MB for SAM 2.1 in half precision. The 62 MB version does not load.
 - `readNetFromONNX()` and `forward()` throw exceptions, so every call needs `try`/`catch`.
 - It suits MobileSAM better than SAM 2.1: 2.6 s once per picture is bearable in a background thread; 4 to 6 s and close to 3 GB are not nice.
 
 **With 5.1:**
 - The DLL's source compiles against 5.1 with no new errors: the list of errors from my compiler, which is stricter than Visual Studio, is the same for both versions.
-- But every blur, resize and tone mapping in QPV would then run on new code. All of it needs testing again. I would not do that for one tool.
+- But every blur, resize and tone mapping in QPV would then run on new code. All of it needs testing again.
+- The DLL grows from 45.6 to 72.4 MB; the published model files work as they are, and any number of clicks.
+- My view: a lot of testing for one tool, unless you want to move to OpenCV 5 anyway.
 
 ## 6. OpenCV's `ximgproc` module, tested
 
@@ -340,14 +351,14 @@ The gain is largest on the hardest photo. Pieces of 16 px cannot match better th
 | | 1 MP | 8 MP | Remarks |
 |---|---|---|---|
 | **ScanSegment** | 0.03 s | 0.33 s | the only one fast enough at full size; 0.8 s at 24 MP |
-| SEEDS | 0.15 s | 1.1 s | |
+| SEEDS | 0.17 s | 1.1 s | |
 | SLIC, one thread | 0.6 s | 8.7 s | the neatest pieces |
-| SLIC, all threads | 13.8 s | 41 s | it starts a parallel loop for every single piece; on Windows it needs `setNumThreads(1)` |
-| LSC | 4.1 s | over 40 s | |
+| SLIC, all threads | 13.8 s | 41 s | it starts a parallel loop for every single piece. Seen under Wine; on Linux the same call takes 0.4 s at 1 MP. If real Windows behaves like Wine, it needs `setNumThreads(1)` |
+| LSC | 4.1 s | 47 s | |
 
 ### Faults found on the way
 - `weightedMedianFilter()` corrupts memory when two calls run at the same time. It keeps its tables in shared static variables. One call at a time was fine.
-- ScanSegment leaves a few pixels without a piece (35 on the player), and two runs on the same image differ slightly. A brush must fill those pixels and keep one result for the whole session.
+- ScanSegment leaves a few pixels without a piece (35 on the player), and two runs on the same image do not give the same pieces: 17 to 36 % of the border pixels moved, even with one thread. A brush must fill those pixels and keep one result for the whole session. My dab counts come from one run.
 - The fast bilateral solver refuses to run without the Eigen library. Not tested.
 
 ### What a superpixel brush would entail
@@ -371,6 +382,7 @@ The gain is largest on the hardest photo. Pieces of 16 px cannot match better th
 ## 9. Not checked
 - Nothing ran in QPV or on real Windows. The tests are separate programs on Linux; those of sections 5 and 6 also ran as Windows programs under Wine. Take the times as orders of magnitude.
 - vision.cpp, DirectML and Windows ML were not run; what I say about them comes from their own pages and files. OpenCV's `dnn` was run on the processor only.
+- The Windows builds of OpenCV, 4.14 included, crashed under Wine when set to exactly two threads; 1, 3, 4, 6 and 8 were fine. I did not establish the cause. QPV itself sets 1, or puts back the number it found (`thumbs-pool.h`).
 - My outlines on the four photos are 1 to 2 px exact, so differences of 0.01 mean nothing there. The 60 photos have exact boxes; a user's box is looser. One click was tested on the four photos only.
 - The strokes and careless masks were made from my outlines, so they are better placed than some users would manage.
 - The tests used masks of the image's size. QPV's painted masks have half of it by default.
@@ -382,13 +394,15 @@ The gain is largest on the hardest photo. Pieces of 16 px cannot match better th
 2. **Where do the buttons go?** a) On the painting tab, visible with every brush type. b) As entries in the brush type list. c) Only in the menu. I suggest a: they act on the whole mask, not at a click.
 3. **Half-opaque areas of a mask:** a) become black or white, with a soft border as an option; b) are kept outside the strip that A works on. I suggest b.
 4. **Snap: fast or better?** Watershed (0.94, 0.14 s at 8 MP) or grab cut in the strip (0.96, 2 s at 8 MP)? I suggest grab cut up to about 2 MP and watershed above, decided by the program.
-5. **Smart wand: which engine and model?** Averages with a box, on the four photos and on the 60:
+5. **Smart wand: which engine and model?** Averages with a box, on the four photos and on the 60. Times are from Linux:
 
    | | Four | 60 | Reading the picture | Memory | Added files |
    |---|---|---|---|---|---|
    | a) ONNX Runtime, SAM 2.1, 62 MB | 0.94 | 0.95 | 1.4 s | 1.7 GB | 83 MB |
    | b) ONNX Runtime, MobileSAM | 0.92 | 0.94 | 0.55 s | 0.6 GB | 66 MB |
    | c) OpenCV 4.14 `dnn`, MobileSAM | 0.92 | 0.94 | 2.6 s | 0.9 GB | 58 MB, no new DLL |
+   | d) OpenCV 4.14 `dnn`, SAM 2.1 in half precision | 0.96 | 0.95 | 4.5 s | 2.8 GB | 89 MB, no new DLL |
+   | e) OpenCV 5.1 `dnn`, MobileSAM | 0.92 | 0.94 | 0.5 s; 1.8 s under Wine | 0.4 GB | 72 MB, no new DLL; all of QPV's OpenCV code to test again |
 
    I suggest b if speed counts most, and c if you prefer one DLL less. SAM 2.1 fails a little less often, at three times the memory. Changing the model later touches little code.
 6. **Smart wand: how do the files arrive?** QPV downloads them at first use after asking, or the user takes an optional ZIP from the release page?
