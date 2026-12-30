@@ -1,6 +1,6 @@
 # Isolating objects with the alpha mask: the options compared
 
-2026-12-29, extended on 2026-12-30 with tests of OpenCV's `dnn` and `ximgproc` modules (sections 5 and 6) and with 60 more photos. Tests and online research; no application code was changed.
+2026-12-29, extended on 2026-12-30 with tests of OpenCV's `dnn` and `ximgproc` modules (sections 5 and 6) and with 60 more photos. The same day the first step was built and measured on 500 photos (section 11).
 
 **Asked:** does OpenCV offer something better suited than the magic wand, or something that refines the mask to match the visual elements the user wants to isolate? Then: research the options online, compare them, and say what each would entail. Then: investigate and test `dnn`, and `ximgproc` with its guided filters and superpixels.
 
@@ -12,7 +12,7 @@
 - **`dnn`, OpenCV's own AI engine, works in your present version, 4.14.** It gives the same masks as ONNX Runtime and makes `opencv_world4140.dll` 9 MB larger, with no second DLL. It is two to five times slower at reading the picture. Details in section 5.
 - **`ximgproc` is not needed for the mask.** Its guided filter snaps no better than what you already ship, and its soft borders are only a little better than a 1 px blur. The one thing worth having is a brush that fills superpixels: about 40 % fewer dabs. Details in section 6.
 - **My suggestion:**
-  1. First OpenCV's «Snap mask to edges» and «Remove specks and holes». The first repairs a mask that is roughly right but some pixels off, typically a painted one. The second cleans up after the wand.
+  1. ✅ First OpenCV's «Snap mask to edges» and «Remove specks and holes» (built, section 11). The first repairs a mask that is roughly right but some pixels off, typically a painted one. The second cleans up after the wand.
   2. Then a «Smart wand» with SAM 2.1 tiny or MobileSAM. ONNX Runtime is the faster engine, `dnn` the simpler one to ship (question 5).
   3. «Isolate object in selection» with OpenCV only if you do not want AI. The smart wand does the same job, and does it better on hard photos.
 
@@ -390,10 +390,10 @@ The gain is largest on the hardest photo. Pieces of 16 px cannot match better th
 
 ## 10. Decisions owed
 
-1. **What to build first?** a) A and C, then the smart wand. b) A, B and C, no AI. c) The smart wand first. I suggest a.
-2. **Where do the buttons go?** a) On the painting tab, visible with every brush type. b) As entries in the brush type list. c) Only in the menu. I suggest a: they act on the whole mask, not at a click.
-3. **Half-opaque areas of a mask:** a) become black or white, with a soft border as an option; b) are kept outside the strip that A works on. I suggest b.
-4. **Snap: fast or better?** Watershed (0.94, 0.14 s at 8 MP) or grab cut in the strip (0.96, 2 s at 8 MP)? I suggest grab cut up to about 2 MP and watershed above, decided by the program.
+1. ✅ **What to build first?** Decided: A and C. The smart wand is still open.
+2. ✅ **Where do the buttons go?** Decided: on the painting tab, visible only with the magic wand, no menu entries.
+3. ✅ **Half-opaque areas of a mask:** they keep their opacity. Soft transitions become sharp (section 11).
+4. ✅ **Snap: fast or better?** Both, one after the other: grab cut on a reduced copy, then watershed at full size (section 11).
 5. **Smart wand: which engine and model?** Averages with a box, on the four photos and on the 60. Times are from Linux:
 
    | | Four | 60 | Reading the picture | Memory | Added files |
@@ -410,4 +410,63 @@ The gain is largest on the hardest photo. Pieces of 16 px cannot match better th
 
 If you choose B after all, two more questions follow: whether it obeys the «Add / Subtract / Replace» list, and what happens when the selection covers the entire image.
 
-Test kits: `.claude/scratch/opencv-mask-2026-12-29/` and `.claude/scratch/opencv-modules-2026-12-30/` on the Linux machine, each with a `README.md`.
+## 11. Built: «Snap mask to edges» and «Remove specks and holes»
+
+✅ Both are on the alpha mask painting tab, in all seven panels, while the magic wand is selected. Each has a slider beside it, and both work with masks of any size, half or full. `qpvmain.dll` must be rebuilt; `opencv_world4140.dll` stays as it is.
+
+### Is grab cut plus watershed worth it?
+
+**Yes.** Grab cut runs on a copy of at most 0.4 MP, then watershed finds the exact border within a few pixels at full size. Below, «combined» is the code now in the DLL, on the 500 photos of AIM-500, whose true outlines are known:
+
+| Starting mask | Match at the start | Watershed alone | Combined | Better / worse than the start |
+|---|---|---|---|---|
+| painted carelessly, about 6 px off on a 512 px copy | 0.820 | 0.875 | **0.914** | 497 / 3 |
+| painted with care, about 3 px off | 0.885 | 0.901 | **0.931** | 460 / 18 |
+| 5 best clicks of the wand, specks removed | 0.716 | 0.701 | **0.748** | 321 / 108 |
+
+- The gain over watershed alone is 0.038 (0.034 to 0.043), 0.030 (0.024 to 0.037) and 0.047 (0.039 to 0.055). In brackets: the range that holds the true value with 95 % certainty.
+- With half-size masks the results are within 0.003 of these.
+- **On ordinary objects** (423 photos, no glass, smoke or nets), painted masks reach 0.958 and 0.968.
+- **It repairs painted masks best.** On wand masks watershed alone does harm. The combination helps on average, but one mask in five ends up worse.
+- **The reduced copy costs almost nothing.** Grab cut at full size was only 0.002 better on painted masks and 0.008 on wand masks (57 photos), and takes several times longer.
+- **Where it fails:** nets, glass, smoke and furniture with thin legs.
+
+### The sliders
+
+- **Snap distance**, 0.5 to 5 % of the mask's longer side, preset to 2 %. Three settings on the 500 photos:
+
+  | Distance | Careless mask | Careful mask | Careful masks made worse |
+  |---|---|---|---|
+  | 1 % | 0.885 | 0.933 | 4 |
+  | 2 % | 0.914 | 0.932 | 18 |
+  | 3.1 % | 0.918 | 0.925 | 66 |
+
+  A mask that is already good wants a short distance, a rough one a long distance.
+- **Speck size**, 0.002 to 1.95 % of the mask's area, preset to 0.05 %. From 0.01 to 0.5 % the average hardly changes, but larger sizes delete real parts of some objects.
+
+### Time and memory of the DLL's code, on Linux
+
+| Mask | Snap | Specks | Extra memory while snapping |
+|---|---|---|---|
+| 1 MP | 0.6 s | 0.02 s | 74 MB |
+| 8 MP | 1.0 s | 0.12 s | 196 MB |
+| 24 MP | 2.2 s | 0.35 s | 590 MB |
+
+### What happens to grey
+
+- Areas of one opacity keep it, for example where two clicks of the wand at 80 % overlap. The border of an area snaps when the area is on the brighter side of the mask's middle level.
+- Soft borders of a brush and gradients become sharp, because otherwise a mask from the «Soft edges brush» would not snap at all. The «Blur strength» slider makes the whole border soft again.
+
+### Faults found while testing, and fixed
+
+- ✅ A mask from a soft brush did not snap.
+- ✅ With several opacities, a bright rim appeared and holes survived.
+- ✅ A small, thin mask could vanish completely.
+- ✅ A second click while it worked used up the only undo level.
+
+### Not checked
+
+- A real Windows: all tests ran in the real program under Wine, with Microsoft's GDI+.
+- A build with Visual C++. The source has no new errors with another Windows compiler.
+
+Test kits: `.claude/scratch/opencv-mask-2026-12-29/`, `.claude/scratch/opencv-modules-2026-12-30/` and `.claude/scratch/mask-snap-2026-12-30/` on the Linux machine, each with a `README.md`.
