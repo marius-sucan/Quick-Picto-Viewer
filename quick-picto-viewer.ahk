@@ -47523,8 +47523,8 @@ PanelExtractFrames() {
     Gui, Add, UpDown, vuserPDFdpi Range72-3500, % userPDFdpi
     AddTooltip2Ctrl(hTemp, "When PDF pages are rendered as bitmaps,`nthe DPI designates the quality of the output.`nRecommended: 450 dpi.")
     thisWid := (PrefsLargeFonts=1) ? 145 : 115
-    Gui, Add, Text, xs+15 y+7 w%ml% hp +0x200, Image quality:
-    GuiAddSlider("userJpegQuality", 1, 100, 90, "Quality: $€%", "dummy", 1, "x+10 w" thisWid " hp")
+    Gui, Add, Text, xs+15 y+7 w%ml% hp +0x200 vtxtLine5, Image quality:
+    GuiAddSlider("userJpegQuality", 1, 100, 90, "Quality: $€%", "dummy", 1, "x+10 w" thisWid " hp", saveQualityTip())
     Gui, Add, Text, xs+15 y+7 w%ml% hp +0x200 +hwndhTemp, Fallback colour depth:
     hTemp := GuiAddDropDownList("x+10 w" thisWid " AltSubmit Choose" depthChoice " vuserSaveBitsDepth", "32 bits RGBA|24 bits RGB|16 bits RGB [32768 colours]|8 bits RGB [256 colours]", [hTemp])
     ToolTip2ctrl(hTemp, "PDF pages are saved at the selected colour depth.`nOther frames and pages keep their own depth when the file format can store it;`nthe selected colour depth applies when it cannot.")
@@ -47532,7 +47532,7 @@ PanelExtractFrames() {
     GuiAddButton("x+5 w" sml " hp gbtnHelpSaveImgPanel", " ?", "Help")
     Gui, Add, Text, xs+15 y+7 w%ml% +0x200 +hwndhTemp -wrap, File format on save:
     thisWid := (PrefsLargeFonts=1) ? 110 : 80
-    GuiAddDropDownList("x+10 w" thisWid " AltSubmit Choose" userExtractFramesFmt " vuserExtractFramesFmt", userPossibleWriteFMTs, [hTemp])
+    GuiAddDropDownList("x+10 w" thisWid " gupdateUIextractFramesPanel AltSubmit Choose" userExtractFramesFmt " vuserExtractFramesFmt", userPossibleWriteFMTs, [hTemp])
     Gui, Add, Text, xs y+10 hp w%ml% +0x200, Destination folder:
     thisWid := (PrefsLargeFonts=1) ? 105 : 65
     ml := (PrefsLargeFonts=1) ? 250 : 205
@@ -47552,7 +47552,16 @@ PanelExtractFrames() {
        Gui, Add, Button, x+5 hp wp gBTNperformExtractFrames, &Active file only
     btnWid2 := (PrefsLargeFonts=1) ? 90 : 60
     Gui, Add, Button, x+5 hp w%btnWid2% gBtnCloseWindow, C&ancel
+    updateUIextractFramesPanel()
     repositionWindowCenter("SettingsGUIA", hSetWinGui, PVhwnd, "Extract frames: " appTitle)
+}
+
+updateUIextractFramesPanel() {
+   GuiControlGet, fmtIndex, SettingsGUIA:, userExtractFramesFmt
+   hasQuality := formatUsesSaveQuality(saveImgFormatsList[fmtIndex])
+   GuiControl, % hasQuality ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable", txtLine5
+   uiSlidersArray["userJpegQuality", 10] := hasQuality
+   GuiUpdateSliders("userJpegQuality")
 }
 
 BtnChangeMultiPageFmt() {
@@ -48840,10 +48849,14 @@ updateSaveFormatOptions(fmt) {
    Loop, Parse, allControls, |
       GuiControl, % InStr(shown, "|" A_LoopField "|") ? "SettingsGUIA: Show" : "SettingsGUIA: Hide", % A_LoopField
 
+   uiSlidersArray["userJpegQuality", 10] := formatUsesSaveQuality(fmt)
+   ReadSettingsSaveFormatOptions(1)
+}
+
+formatUsesSaveQuality(fmt) {
    hasLossless := isVarEqualTo(fmt, "webp", "jxl", "jxr", "jp2")
    ; the converter's PDF pages are stored as JPEG files
-   uiSlidersArray["userJpegQuality", 10] := (isVarEqualTo(fmt, "jpg", "jng", "pdf") || hasLossless && userSaveImgLossless!=1) ? 1 : 0
-   ReadSettingsSaveFormatOptions(1)
+   Return (isVarEqualTo(fmt, "jpg", "jng", "pdf") || hasLossless && userSaveImgLossless!=1) ? 1 : 0
 }
 
 UIsaveFormatOptionsChanged() {
