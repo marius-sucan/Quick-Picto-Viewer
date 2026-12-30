@@ -35897,6 +35897,7 @@ msgBoxWrapper(winTitle, msg, buttonz:=0, defaultBTN:=1, iconz:=0, checkBoxuCapti
     oc := A_IsCritical 
     Critical, off
     zr := MsgBox2(msg, winTitle, buttonz, defaultBTN, iconz, nullFnt, PrefsLargeFonts, fontSize, hwnd, hwnd, checkBoxuCaption, checkState, dropListu, edithu, edithuDef, listEditMode, setWidth, 2nddropListu, 2ndlistEditMode)
+    lastLongOperationAbort := A_TickCount
     Critical, %oc%
     r := zr.btn
 
@@ -35918,7 +35919,6 @@ msgBoxWrapper(winTitle, msg, buttonz:=0, defaultBTN:=1, iconz:=0, checkBoxuCapti
        AnyWindowOpen := isNowFakeWinOpen := 0
 
     createGUItoolbar()
-    lastLongOperationAbort := A_TickCount
     If ((iconz="error" || iconz="exclamation" || iconz="question") && runningLongOperation!=1)
        setTaskbarIconState("normal")
 
