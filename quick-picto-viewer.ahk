@@ -35848,7 +35848,6 @@ WinMsgBoxGuiEscape:
   Gui, WinMsgBox: Destroy
 Return
 
-
 msgBoxWrapper(winTitle, msg, buttonz:=0, defaultBTN:=1, iconz:=0, checkBoxuCaption:="", checkState:=0, dropListu:="",edithu:="", edithuDef:="", listEditMode:=0, setWidth:=0, 2ndDropListu:=0, 2ndlistEditMode:=0) {
     Static msgBoxed := 0
     If !msg
@@ -51779,7 +51778,7 @@ updateUIalphaMaskStuff(tabu) {
           MouseMoveResponder("rem")
        wandWasOn := wandOn
 
-       actu := (liveDrawingBrushTool=1) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
+       actu := (liveDrawingBrushTool=1) ? "SettingsGUIA: Enable" : "SettingsGUIA: Disable"
        GuiControl, % actu, UItglMaskView
 
        actu := (liveDrawingBrushTool=1 && isWand=0) ? "SettingsGUIA: Show" : "SettingsGUIA: Hide"
@@ -62042,8 +62041,9 @@ uiADDalphaMaskTabs(t1, t2, labelu) {
     ReadSettingsFloodFillPanel()
     BrushToolType := brushTypeAlpha ? brushTypeAlpha : (BrushToolType=1) ? 1 : 2
     Gui, Add, Checkbox, x+15 y+15 Section gBTNtoggleAlphaPainting Choose%uiPasteInPlaceAlphaDrawMode% vuiPasteInPlaceAlphaDrawMode, Enable alpha mask painting mode
+    colWid := (PrefsLargeFonts=1) ? 230 : 160
     typeWid := (PrefsLargeFonts=1) ? txtWid2 - 25 : txtWid2
-    GuiAddDropDownList("xs y+10 Section AltSubmit w" typeWid " g" labelu " Choose" BrushToolType " vBrushToolType", "Simple solid colour|Soft edges brush|Magic wand", "Brush type")
+    GuiAddDropDownList("xs y+10 Section AltSubmit w" colWid - sml - 2 " g" labelu " Choose" BrushToolType " vBrushToolType", "Simple solid colour|Soft edges brush|Magic wand", "Brush type")
     GuiAddButton("x+2 w" sml " vUItglMaskView hp gViewAlphaMaskNow", "P", "Show mask bitmap", "Display the mask bitmap in the viewport")
     Gui, Add, Checkbox, x+10 hp gUIalphaToggleAirBrush Checked%BrushToolOverDraw% vBrushToolOverDraw , &Airbrush mode
     GuiAddDropDownList("xp yp w" txtWid - typeWid - sml - 12 " gupdateUIalphaMaskWand AltSubmit Choose" BrushToolWandMode " vBrushToolWandMode", "Add to mask|Subtract from mask|Replace mask", "Magic wand mode", "Magic wand mode`nShift + click adds, Alt + click subtracts")
@@ -62070,13 +62070,12 @@ uiADDalphaMaskTabs(t1, t2, labelu) {
     GuiAddSlider("BrushToolDryingRate", 0,20, 0, "Dry-out rate", labelu, 1, "x+10 wp hp")
 
     ; the options of the magic wand, in place of those of the brushes
-    colWid := (PrefsLargeFonts=1) ? 230 : 160
     GuiAddSlider("FloodFillOpacity", 3,255, 255, "Wand fill opacity", "updateUIalphaMaskWand", 1, "xs ys w" colWid " hp")
     Gui, Add, Checkbox, x+10 hp gupdateUIalphaMaskWand Checked%FloodFillDynamicOpacity% vFloodFillDynamicOpacity, Dynamic opacity
     GuiAddSlider("FloodFillTolerance", 0,255, 10, "Colour similarity tolerance", "updateUIalphaMaskWand", 1, "xs y+10 w" slideWid*2 + 10 " hp")
     GuiAddDropDownList("xs y+10 w" colWid " gupdateUIalphaMaskWand AltSubmit Choose" FloodFillAltToler " vFloodFillAltToler", "Greyscale [fast]|L*a*b*-based greyscale|CIE 2000 Delta E [accurate]", "Colour similarity algorithm", "The selected algorithm is used to determine the degree of similarity between the colours")
-    Gui, Add, Checkbox, x+10 hp gupdateUIalphaMaskWand Checked%FloodFillModus% vFloodFillModus, Similar colours anywhere
-    Gui, Add, Button, xs y+10 hp gBtnAlphaMaskMoreOptions vbtnMoreAlpha, &More options
+    Gui, Add, Button, x+5 hp gBtnAlphaMaskMoreOptions vbtnMoreAlpha, &More options
+    Gui, Add, Checkbox, xs y+10 hp gupdateUIalphaMaskWand Checked%FloodFillModus% vFloodFillModus, Similar colours anywhere
     If (transformTool=1)
        Gui, Add, Checkbox, xs y+10 hp gupdateUIalphaMaskWand Checked%BrushToolWandObject% vBrushToolWandObject, Pick colours from transformed object
 }
@@ -73011,6 +73010,7 @@ createMenuAlphaMask(givenMenu:="PValpha") {
          kMenu(givenMenu, "Disable", "&Discard the painted alpha mask")
          kMenu(givenMenu, "Add", "Flip painted mask &horizontally`tShift+H", "FlipHalphaMask")
          kMenu(givenMenu, "Add", "Flip painted mask &vertically`tShift+V", "FlipValphaMask")
+         kMenu(givenMenu, "Add", "&Clear alpha mask", "BtnClearAlphaMask")
       }
 
       If (editingSelectionNow=1 && alphaMaskingMode=5 && alphaMaskRefBMP=1)
@@ -85582,9 +85582,15 @@ getAlphaMaskBackdrop(maskW, maskH) {
 BtnAlphaMaskMoreOptions(hwnd:=0) {
    Try Menu, PanelAlphaMenu, Delete
    kMenu("PanelAlphaMenu", "Add", "&Resize bitmap to selection", "ResizeAlphaMask2sel")
-   kMenu("PanelAlphaMenu", "Add", "&Snap mask to edges...", "BtnSnapAlphaMask")
-   kMenu("PanelAlphaMenu", "Add", "Remove specks and &holes...", "BtnRemoveAlphaMaskSpecks")
+   kMenu("PanelAlphaMenu", "Add", "&Snap mask to edges", "BtnSnapAlphaMask")
+   kMenu("PanelAlphaMenu", "Add", "Remove specks and &holes", "BtnRemoveAlphaMaskSpecks")
+   kMenu("PanelAlphaMenu", "Add", "Flip painted mask &horizontally", "FlipHalphaMask")
+   kMenu("PanelAlphaMenu", "Add", "Flip painted mask &vertically", "FlipValphaMask")
    kMenu("PanelAlphaMenu", "Add", "&Clear alpha mask", "BtnClearAlphaMask")
+   kMenu("PanelAlphaMenu", "Add/Uncheck", "&Invert alpha mask`tM", "toggleInvertAlphaMask")
+   If (alphaMaskColorReversed=1)
+      kMenu("PanelAlphaMenu", "Check", "&Invert alpha mask`tM")
+
    showThisMenu("PanelAlphaMenu", 0, "hwnd", hwnd)
 }
 
@@ -85613,7 +85619,7 @@ BtnSnapAlphaMask() {
    minReach := max(2, Round(longSide*0.005))
    maxReach := max(2, Round(longSide*0.05))
    oldMask := userAlphaMaskBmpPainted
-   msgResult := msgBoxWrapper("Snap mask to edges: " appTitle, "Please type how far the borders of the alpha mask may move to reach the edges of the image.`n`nAllowed range: 0.5 to 5 % of the longer side of the mask (" groupDigits(minReach) " to " groupDigits(maxReach) " pixels).`nThe default is 2 %.", "&Apply|&Cancel", 1, "settings", 0, 0, 0, "limit9", snapDistance)
+   msgResult := msgBoxWrapper("Snap mask to edges: " appTitle, "Please type how far the borders of the alpha mask may move to reach edges.`n`nAllowed range: 0.5 to 5 % of the longer side of the mask (" groupDigits(minReach) " to " groupDigits(maxReach) " pixels).`nThe default is 2 %.", "&Apply|&Cancel", 1, "settings", 0, 0, 0, "limit9", snapDistance)
    If (userAlphaMaskBmpPainted!=oldMask)   ; a double click on a button of the box also fell on the image
       performUndoAlphaPainting()
 
