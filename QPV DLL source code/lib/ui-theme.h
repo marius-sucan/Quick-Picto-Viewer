@@ -25,9 +25,10 @@
 // up arrow side by side, in the palette of the buttons, or in the system colours in high
 // contrast. The control keeps its own mouse and key handling.
 //
-// Edit fields, dark theme. They get the dark scroll bars of Windows, and a border of one
-// line, in a colour of its own while the field has the focus or is disabled. In high
-// contrast the border is the one of Windows.
+// Edit fields, dark theme. They get the dark scroll bars of Windows, and those with a
+// border get a background of their own and a border of one line, in another colour while
+// the field has the focus or is disabled. In high contrast the border is the one of
+// Windows.
 //
 // written by Marius Șucan with Claude Opus 5.5
 
@@ -1600,7 +1601,8 @@ DLL_API int DLL_CALLCONV qpvUpDownControls(HWND window, const UINT *palette, int
     return sw.count;
 }
 
-#define QPV_EDIT_PROP L"qpv_edit"
+#define QPV_EDIT_PROP     L"qpv_edit"
+#define QPV_EDITHOST_PROP L"qpv_edithost"
 
 struct QpvEditColours {
     COLORREF field;
@@ -1612,6 +1614,7 @@ struct QpvEditColours {
 struct QpvEdit {
     WNDPROC        prevProc;
     QpvEditColours clr;
+    HBRUSH         brush;
 };
 
 struct QpvEditSweep {
@@ -1688,7 +1691,42 @@ static LRESULT CALLBACK qpvEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)prev);
 
         RemovePropW(hwnd, QPV_EDIT_PROP);
+        if (e->brush)
+           DeleteObject(e->brush);
+
         delete e;
+        break;
+    }
+
+    return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+}
+
+static LRESULT CALLBACK qpvEditHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+// the window or the tab page that holds the fields, which ask it for their background
+    const WNDPROC prev = (WNDPROC)GetPropW(hwnd, QPV_EDITHOST_PROP);
+    if (!prev)
+       return DefWindowProcW(hwnd, msg, wParam, lParam);
+
+    switch (msg)
+    {
+    case WM_CTLCOLOREDIT:
+    case WM_CTLCOLORSTATIC:
+    {
+        // the text colour stays the script's
+        const LRESULT r = CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+        const QpvEdit *e = (const QpvEdit *)GetPropW((HWND)lParam, QPV_EDIT_PROP);
+        if (!e || !e->brush || qbHighContrast())
+           return r;
+
+        SetBkColor((HDC)wParam, e->clr.field);
+        return (LRESULT)e->brush;
+    }
+
+    case WM_NCDESTROY:
+        if ((WNDPROC)GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == qpvEditHostProc)
+           SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)prev);
+
+        RemovePropW(hwnd, QPV_EDITHOST_PROP);
         break;
     }
 
@@ -1703,30 +1741,42 @@ static BOOL CALLBACK qeAttach(HWND hwnd, LPARAM lParam) {
     QpvEditSweep *sw = (QpvEditSweep *)lParam;
     QpvEdit *e = (QpvEdit *)GetPropW(hwnd, QPV_EDIT_PROP);
     RECT rc;
-    if (e)
-    {
-        e->clr = sw->clr;
-    } else if (qeBorderWidth(hwnd, &rc) > 0)
+    if (!e && qeBorderWidth(hwnd, &rc) > 0)
     {
         e = new (std::nothrow) QpvEdit();
         if (e && SetPropW(hwnd, QPV_EDIT_PROP, (HANDLE)e))
         {
-            e->clr = sw->clr;
             e->prevProc = (WNDPROC)SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)qpvEditProc);
+
+            const HWND host = GetParent(hwnd);
+            if (!GetPropW(host, QPV_EDITHOST_PROP) && SetPropW(host, QPV_EDITHOST_PROP, (HANDLE)GetWindowLongPtrW(host, GWLP_WNDPROC)))
+               SetWindowLongPtrW(host, GWLP_WNDPROC, (LONG_PTR)qpvEditHostProc);
         } else
-           delete e;
+        {
+            delete e;
+            e = NULL;
+        }
+    }
+
+    if (e)
+    {
+        if (e->brush)
+           DeleteObject(e->brush);
+
+        e->clr = sw->clr;
+        e->brush = CreateSolidBrush(e->clr.field);
     }
 
     SetWindowTheme(hwnd, L"DarkMode_Explorer", NULL);
-    RedrawWindow(hwnd, NULL, NULL, RDW_INVALIDATE | RDW_FRAME);
+    RedrawWindow(hwnd, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME);
     sw->count++;
     return TRUE;
 }
 
 DLL_API int DLL_CALLCONV qpvEditControls(HWND window, UINT fieldRGB, UINT borderRGB, UINT focusedRGB, UINT disabledRGB) {
-// Gives the edit fields inside the window the dark theme of Windows and, until they are
-// destroyed, a border in the given 0xRRGGBB colours; fieldRGB is their background colour.
-// Returns how many edit fields were found.
+// Gives the edit fields inside the window the dark theme of Windows, and those with a
+// border also a background and a border in the given 0xRRGGBB colours, until they are
+// destroyed. Returns how many edit fields were found.
     if (!IsWindow(window))
        return 0;
 
