@@ -25036,6 +25036,9 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
        } Else
        {
           getClampedVPselToWindow(1, mainWidth, mainHeight, qimgW, qimgH, imgSelPx, imgSelPy, imgSelW, imgSelH)
+          ; the clamped box can start 4 image pixels outside the image
+          imgSelPx := max(imgSelPx, prevDestPosX)
+          imgSelPy := max(imgSelPy, prevDestPosY)
           dw := (o_imgSelW>mainWidth) ? imgSelW : Round(imgSelW + tk * 2)
           dh := (o_imgSelH>mainHeight) ? imgSelH : Round(imgSelH + tk * 2)
           If (dw<3)
@@ -25117,11 +25120,7 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
     {
        rza := QPV_BlendBitmaps(bgrBMPu, xBitmap, protectAlphaBlendMode(DrawLineAreaBlendMode) - 1, BlendModesPreserveAlpha, BlendModesFlipped, userimgGammaCorrect, 1, 0, 0)
        If (currIMGdetails.HasAlpha=1 || DrawLineAreaBlendMode=25 && (DrawLineAreaOpacity<255 || allowAlphaMasking=1))
-       {
-          Gdip_SetClipRect(2NDglPG, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH)
           Gdip_FillRectangle(2NDglPG, GDIPbrushHatch, o_imgSelPx - tkx + bx, o_imgSelPy - tky + by, dw, dh)
-          Gdip_ResetClip(2NDglPG)
-       }
 
        If (rza=1)
           trGdip_DrawImage(A_ThisFunc, 2NDglPG, bgrBMPu, o_imgSelPx - tkx + bx, o_imgSelPy - tky + by, dw, dh)
