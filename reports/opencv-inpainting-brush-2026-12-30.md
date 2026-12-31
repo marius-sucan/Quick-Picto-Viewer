@@ -146,7 +146,7 @@ The pictures are on a private page; the link is in my message. What I see in the
 | **LaMa** (AI) | **clearly the best on wide holes.** On 8 photos at 30, 60 and 100 px: error 13.1, 18.5 and 20.6, detail 90 to 95 %; NS had 21.1, 21.5 and 21.6 on the same photos. But 3 s per fill here, always at 512 × 512 px, and a [model file of 93 MB](https://huggingface.co/opencv/inpainting_lama) |
 | MI-GAN (AI, 28 MB) | out: [its authors say](https://github.com/Picsart-AI-Research/MI-GAN#license) that the model is for research or evaluation only, also in free software |
 
-**About LaMa:** your OpenCV 4.14 fails to load it, with an error in one layer. OpenCV 5.1 runs it, with the same scores as ONNX Runtime on 6 photos, but needs 20 to 30 s to load it; ONNX Runtime needs 2 s. The coming 4.15.0 will most likely refuse it too, because the file with the failing layer is unchanged there. So LaMa needs OpenCV 5 or ONNX Runtime, and depends on the engine question that is still open in `opencv-mask-tools-2026-12-29.md` (question 5). OpenCV's page gives the licence as Apache 2.0. According to search summaries it was trained on the Places photo collection, whose terms allow only research and education; look into that before shipping it.
+**About LaMa:** your OpenCV 4.14 fails to load it, with an error in one layer. OpenCV 5.1 runs it, with the same scores as ONNX Runtime on 6 photos, but needs 20 to 30 s to load it; ONNX Runtime needs 2 s. The coming 4.15.0 will most likely refuse it too, because the file with the failing layer is unchanged there (read, not tried). So LaMa needs OpenCV 5 or ONNX Runtime, and depends on the engine question that is still open in `opencv-mask-tools-2026-12-29.md` (question 5). OpenCV's page gives the licence as Apache 2.0. According to search summaries it was trained on the Places photo collection, whose terms allow only research and education; look into that before shipping it.
 
 ### Matching the colours
 This is needed when you choose the source yourself, as with the Cloner. There are two ways, and both work with the DLL you ship:
@@ -160,31 +160,37 @@ This is needed when you choose the source yourself, as with the Cloner. There ar
 
 I compared both ways on 24 photos, with 72 spots of each size. The values are for spots of 10, 30 and 100 px, the median of the 72:
 
-| | `seamlessClone()` as it is | `seamlessClone()`, mask grown, only the spot written back | Correction of the prototype |
-|---|---|---|---|
-| Error inside the spot | 32, 69, 80 | 2.5, 2.3, 4.2 | **1.2, 1.9, 4.0** |
-| Step at the edge | not measured | 11, 12, 17 | **8, 8, 9** |
-| Pixels around the spot | changed | unchanged | unchanged |
-| Time | 0.2, 0.5, 4 ms | 0.2, 0.6, 5 ms | 2, 4, 13 ms, in Python |
+| | A. `seamlessClone()` as it is | B. Mask grown by 3 px, everything kept | C. Like B, only the spot written back | D. Correction of the prototype |
+|---|---|---|---|---|
+| Error inside the spot | 32, 69, 80 | 2.5, 2.3, 4.2 | 2.5, 2.3, 4.2 | **1.2, 1.9, 4.0** |
+| Step at the edge | not measured | **8, 7, 8** | 11, 12, 17 | 8, 8, 9 |
+| Pixels right beside the spot, largest change | not usable anyway | 17, 28, 54 | none | none |
+| Time | 0.2, 0.5, 4 ms | 0.2, 0.6, 5 ms | 0.2, 0.6, 5 ms | 2, 4, 13 ms, in Python |
 
 - **Error inside:** I painted a black blemish and healed it with the same piece of photo under a different light, so the right answer is known. The blemish was 2 px smaller on every side than the stroke.
 - **Step at the edge:** 0 would be an invisible edge. The source came from an unrelated place of the photo. With the plain Cloner the step is 43 to 50 levels.
 
-**I suggest the correction of the prototype.** Inside the spot both are about equal, but its step at the edge was smaller on all 216 spots, and the texture fill needs the same code anyway. `cv::seamlessClone()` remains a usable second choice, if the three precautions are taken.
+**I suggest D, the correction of the prototype;** the choice is yours.
+- Inside the spot, B, C and D are about equal.
+- B has the least visible edge, but it changes pixels that the stroke has not touched. Undo and «Paint inside selection» rely on that not happening (section 3).
+- Of the two that leave the surroundings alone, D had the smaller step on all 216 spots. The texture fill needs its code anyway.
+- C remains a usable second choice, if the three precautions are taken.
+
+**Limits of this comparison:** these are numbers only, I looked at no pictures. The spots had hard edges; a soft brush should hide a part of the step, which I did not measure.
 
 ### What newer versions of OpenCV bring
-The newest version is 5.1.0, of 6 November 2026. Your 4.14.0 is the newest of the 4.x line. 4.15.0 was planned for Christmas and is not out yet (30 December). It will be the last regular 4.x version; after it come only critical security fixes.
+The newest version is 5.1.0, of 6 November 2026. Your 4.14.0 is the newest release of version 4. 4.15.0 was planned for Christmas and is not out yet (30 December). It will be the last regular release of version 4; after it come only critical security fixes.
 
 | Function | In 5.1.0 | Coming in 4.15.0 and 5.2 | Matters for this brush? |
 |---|---|---|---|
 | `cv::inpaint()` | same pictures, same speed | **same pictures, 2.4 times faster with NS, 1.8 times with Telea** | a little, see below |
 | `cv::matchTemplate()` | up to 2 times faster, only in very large search areas | nothing relevant | no: 112 → 111 ms at the size that a 100 px brush needs |
 | `cv::filter2D()`, `cv::resize()` | same speed | some speed-ups, not measured | no, they take little of the time |
-| `cv::seamlessClone()` | unchanged, with its three traps | up to 1.9 times faster from 100 px, no gain at 30 px; no longer overwrites the mask. The first two traps stay in 4.15.0; a fix for the first is proposed, for 5.x only | only for matching colours |
+| `cv::seamlessClone()` | unchanged, with its three traps | up to 1.9 times faster from 100 px, no gain at 30 px; no longer overwrites the mask. The first two traps stay in 4.15.0; a fix for the first is proposed, for version 5 only | only for matching colours |
 | `xphoto` | its fill methods are unchanged | nothing | no |
 | `dnn` | runs LaMa | nothing found about its loading time | only for an AI fill |
 
-The faster `cv::inpaint()`, measured by compiling its unreleased source against your DLL. The strokes were 120 to 300 px long, with radius 3:
+The faster `cv::inpaint()`, measured by compiling the unreleased source of 4.15.0 against your DLL. For 5.2 I only read that it has the same change. The strokes were 120 to 300 px long, with radius 3:
 
 | Stroke width | NS now | NS coming | Telea now | Telea coming |
 |---|---|---|---|---|
@@ -195,7 +201,7 @@ The faster `cv::inpaint()`, measured by compiling its unreleased source against 
 
 - All 120 strokes gave the same picture to the pixel, with both methods.
 - The gain would mostly help live filling, way B in section 3.
-- A bug report of 30 December says that NS repairs one diagonal direction worse than the other. That is true on a test pattern (error 77 against 52). On the 120 strokes, correcting it changed next to nothing, so it is no reason to wait.
+- A bug report of 30 December says that NS repairs one diagonal direction worse than the other. That is true on a test pattern (error 77 against 52). I corrected it in a test copy, as the bug report proposes: on the 120 strokes it changed next to nothing. So it is no reason to wait.
 
 **I suggest building the brush on 4.14.0** and taking 4.15.0 later for the speed. That means rebuilding OpenCV and `qpvmain.dll`. The version is part of the file name, so `opencv_world4150` has to be entered in `qpv-main.vcxproj` and in the list of files at the top of `quick-picto-viewer.ahk`. I expect no other changes in your source code, but did not try. Moving to version 5 only for this brush is not worth it.
 
@@ -301,7 +307,7 @@ The same function would serve two more tools, if you want them later:
 1. **When should the area be filled?** A, when the button is released (my suggestion); B, live; C, at every dab.
 2. **What should fill it?** Smooth only (OpenCV); Texture only; or both, with a small list to choose (my suggestion). The texture fill is my own prototype and roughly doubles the DLL code.
 3. **How should it be called?** «Healing» (my suggestion, known from other programs), «Repair» or «Inpaint». The collapsed toolbar shows only the first word.
-4. **What else belongs to the first version?** Only the list and the right-click menu (my suggestion), or also a keyboard shortcut, a toolbar button, or one of the two by-products?
+4. **What else belongs to the first version?** Only the list and the right-click menu (my suggestion), or also a keyboard shortcut, a toolbar button, or one of the two by-products? «Match colours» can work in two ways; see «Matching the colours» in section 2.
 
 ---
 
