@@ -20061,7 +20061,9 @@ livePreviewHugeImageDrawLineShapes() {
    bpp := FreeImage_GetBPP(viewportQPVimage.imgHandle)
    If (rzb=1)
    {
-      newColor := "0x" Format("{1:x}", DrawLineAreaOpacity) DrawLineAreaColor
+      ; on a huge image without an alpha channel, Replace ignores the opacity
+      thisOpacity := (DrawLineAreaBlendMode=25 && bpp!=32) ? 255 : DrawLineAreaOpacity
+      newColor := "0x" Format("{1:x}", thisOpacity) DrawLineAreaColor
       rzc := DllCall("qpvmain.dll\FillSelectArea", "UPtr", iScan, "Int", imgW, "Int", imgH, "int", Stride, "int", 32, "int", newColor, "int", 255, "int", 0, "int", userimgGammaCorrect, "int", protectAlphaBlendMode(DrawLineAreaBlendMode) - 1, "int", BlendModesFlipped, "UPtr", 0, "int", 0, "int", 0, "int", 0, "int", BlendModesPreserveAlpha, "int", imgW, "int", imgH, "int", 0, "int", 2)
    }
 
