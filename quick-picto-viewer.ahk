@@ -25125,15 +25125,11 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
 
        If (rza=1)
           trGdip_DrawImage(A_ThisFunc, 2NDglPG, bgrBMPu, o_imgSelPx - tkx + bx, o_imgSelPy - tky + by, dw, dh)
-       trGdip_DisposeImage(xBitmap)
        Gdip_ResetClip(2NDglPG)
-    } Else If (previewMode=3)
-    {
-       If !rz
-          trGdip_DrawImage(A_ThisFunc, 2NDglPG, xBitmap, 0, 0, mainWidth, mainHeight)
-       trGdip_DisposeImage(xBitmap)
-    }
+    } Else If (previewMode=3 && !rz)
+       trGdip_DrawImage(A_ThisFunc, 2NDglPG, xBitmap, 0, 0, mainWidth, mainHeight)
 
+    trGdip_DisposeImage(xBitmap)
     If validBMP(bgrBMPu)
        trGdip_DisposeImage(bgrBMPu)
     Return rz
