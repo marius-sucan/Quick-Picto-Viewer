@@ -21,6 +21,10 @@
 // paints itself, with the label if it has one; an icon button is painted in the system
 // colours, its icon in the text colour.
 //
+// Up/down controls, both themes. Those created with UDS_HORZ are painted as a down and an
+// up arrow side by side, in the palette of the buttons, or in the system colours in high
+// contrast. The control keeps its own mouse and key handling.
+//
 // written by Marius Șucan with Claude Opus 5.5
 
 #ifndef QPV_UI_THEME_H
@@ -1347,6 +1351,246 @@ DLL_API int DLL_CALLCONV qpvButtonStyle(HWND hwnd, const UINT *palette, int stat
 
     InvalidateRect(hwnd, NULL, FALSE);
     return 1;
+}
+
+#define QPV_UPDOWN_PROP L"qpv_updown"
+
+enum { QPV_UD_NONE = -1, QPV_UD_DOWN, QPV_UD_UP };
+
+struct QpvUpDown {
+    WNDPROC       prevProc;
+    QpvButtonLook look[QPV_BUTTON_STATES];
+    int           hot;
+    int           pressed;
+    bool          tracking;
+};
+
+static int quHitTest(HWND hwnd, LPARAM lParam) {
+// as the control does: down left of its middle column, up right of it
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    const POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+    const int mid = rc.right / 2;
+    if (!PtInRect(&rc, pt) || pt.x == mid)
+       return QPV_UD_NONE;
+
+    return (pt.x < mid) ? QPV_UD_DOWN : QPV_UD_UP;
+}
+
+static void quLayout(HWND hwnd, HWND edit) {
+// the edit field gives up the width the two arrows need; an odd width makes them equal
+    RECT er;
+    RECT ur;
+    GetWindowRect(edit, &er);
+    GetWindowRect(hwnd, &ur);
+    MapWindowPoints(NULL, GetParent(hwnd), (POINT *)&er, 2);
+    MapWindowPoints(NULL, GetParent(hwnd), (POINT *)&ur, 2);
+    const int h = er.bottom - er.top;
+    const int w = 2 * ((h * 7 / 10) | 1) - 1;
+    const int right = (ur.right > er.right) ? ur.right : er.right;
+    if (right - er.left <= w)
+       return;
+
+    SetWindowPos(edit, NULL, 0, 0, right - w - er.left, h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    SetWindowPos(hwnd, NULL, right - w, er.top, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+static int quState(HWND hwnd, const QpvUpDown *u, int half) {
+    if (!IsWindowEnabled(hwnd))
+       return QPV_BTN_DISABLED;
+    if (u->hot != half || (u->pressed != QPV_UD_NONE && u->pressed != half))
+       return QPV_BTN_NORMAL;
+    return (u->pressed == half) ? QPV_BTN_PRESSED : QPV_BTN_HOT;
+}
+
+static void quPaintHalf(HDC dc, int left, int right, int h, const QpvButtonLook *look, bool up) {
+    const int bw = look->width;
+    dtFill(dc, left, 0, right, h, look->border);
+    if (right - left > 2 * bw && h > 2 * bw)
+       dtFill(dc, left + bw, bw, right - bw, h - bw, look->fill);
+
+    const int rows = (h < 15) ? 3 : h / 5;
+    const int top = (h - rows) / 2;
+    const int mid = (left + right - 1) / 2;
+    for (int i = 0; i < rows; i++)
+    {
+        const int reach = up ? i : rows - 1 - i;
+        dtFill(dc, mid - reach, top + i, mid + reach + 1, top + i + 1, look->text);
+    }
+}
+
+static void quPaint(HWND hwnd, HDC target, const QpvUpDown *u) {
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    const int w = rc.right;
+    const int h = rc.bottom;
+    if (w < 1 || h < 1)
+       return;
+
+    HDC dc = CreateCompatibleDC(target);
+    HBITMAP bmp = dc ? CreateCompatibleBitmap(target, w, h) : NULL;
+    if (!bmp)
+    {
+        if (dc)
+           DeleteDC(dc);
+        return;
+    }
+
+    HGDIOBJ oldBmp = SelectObject(dc, bmp);
+    QpvButtonLook sysLooks[QPV_BUTTON_STATES];
+    const QpvButtonLook *looks = u->look;
+    if (qbHighContrast())
+    {
+        qbSystemLooks(sysLooks);
+        looks = sysLooks;
+    }
+
+    // the arrows share the middle column; the one under the mouse is painted last, for its border there
+    const int mid = w / 2;
+    const QpvButtonLook *down = &looks[quState(hwnd, u, QPV_UD_DOWN)];
+    const QpvButtonLook *up = &looks[quState(hwnd, u, QPV_UD_UP)];
+    if (u->hot != QPV_UD_DOWN)
+       quPaintHalf(dc, 0, mid + 1, h, down, false);
+
+    quPaintHalf(dc, mid, w, h, up, true);
+    if (u->hot == QPV_UD_DOWN)
+       quPaintHalf(dc, 0, mid + 1, h, down, false);
+
+    BitBlt(target, 0, 0, w, h, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(dc);
+}
+
+static void quSetState(HWND hwnd, QpvUpDown *u, int hot, int pressed) {
+    if (u->hot == hot && u->pressed == pressed)
+       return;
+
+    u->hot = hot;
+    u->pressed = pressed;
+    InvalidateRect(hwnd, NULL, FALSE);
+    UpdateWindow(hwnd);
+}
+
+static LRESULT CALLBACK qpvUpDownProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    QpvUpDown *u = (QpvUpDown *)GetPropW(hwnd, QPV_UPDOWN_PROP);
+    if (!u)
+       return DefWindowProcW(hwnd, msg, wParam, lParam);
+
+    switch (msg)
+    {
+    case WM_ERASEBKGND:
+        return 1;
+
+    case WM_PAINT:
+        if (wParam)
+        {
+            quPaint(hwnd, (HDC)wParam, u);
+        } else
+        {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(hwnd, &ps);
+            if (dc)
+               quPaint(hwnd, dc, u);
+            EndPaint(hwnd, &ps);
+        }
+        return 0;
+
+    case WM_PRINTCLIENT:
+        quPaint(hwnd, (HDC)wParam, u);
+        return 0;
+
+    case WM_MOUSEMOVE:
+        if (!u->tracking)
+        {
+            TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
+            u->tracking = TrackMouseEvent(&tme) != FALSE;
+        }
+        quSetState(hwnd, u, quHitTest(hwnd, lParam), u->pressed);
+        break;
+
+    case WM_MOUSELEAVE:
+        u->tracking = false;
+        quSetState(hwnd, u, QPV_UD_NONE, u->pressed);
+        break;
+
+    case WM_LBUTTONDOWN:
+    {
+        // the control captures the mouse when it accepts the click
+        const int half = quHitTest(hwnd, lParam);
+        const LRESULT r = CallWindowProcW(u->prevProc, hwnd, msg, wParam, lParam);
+        if (GetPropW(hwnd, QPV_UPDOWN_PROP) == (HANDLE)u)
+           quSetState(hwnd, u, half, (GetCapture() == hwnd) ? half : QPV_UD_NONE);
+        return r;
+    }
+
+    case WM_CAPTURECHANGED:
+        quSetState(hwnd, u, u->hot, QPV_UD_NONE);
+        break;
+
+    case WM_NCDESTROY:
+    {
+        const WNDPROC prev = u->prevProc;
+        if ((WNDPROC)GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == qpvUpDownProc)
+           SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)prev);
+
+        RemovePropW(hwnd, QPV_UPDOWN_PROP);
+        delete u;
+        return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+    }
+    }
+
+    return CallWindowProcW(u->prevProc, hwnd, msg, wParam, lParam);
+}
+
+static BOOL CALLBACK quAttach(HWND hwnd, LPARAM lParam) {
+    WCHAR cls[20];
+    if (!GetClassNameW(hwnd, cls, 20) || lstrcmpiW(cls, UPDOWN_CLASSW) != 0 || !(GetWindowLongPtrW(hwnd, GWL_STYLE) & UDS_HORZ))
+       return TRUE;
+
+    QpvButtonSweep *sw = (QpvButtonSweep *)lParam;
+    QpvUpDown *u = (QpvUpDown *)GetPropW(hwnd, QPV_UPDOWN_PROP);
+    const bool attached = u != NULL;
+    if (!attached)
+    {
+        u = new (std::nothrow) QpvUpDown();
+        if (!u || !SetPropW(hwnd, QPV_UPDOWN_PROP, (HANDLE)u))
+        {
+            delete u;
+            return TRUE;
+        }
+
+        u->hot = QPV_UD_NONE;
+        u->pressed = QPV_UD_NONE;
+    }
+
+    for (int i = 0; i < QPV_BUTTON_STATES; i++)
+       u->look[i] = sw->look[i];
+
+    if (!attached)
+    {
+        const HWND edit = (HWND)SendMessageW(hwnd, UDM_GETBUDDY, 0, 0);
+        if (edit)
+           quLayout(hwnd, edit);
+
+        u->prevProc = (WNDPROC)SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)qpvUpDownProc);
+    }
+
+    InvalidateRect(hwnd, NULL, FALSE);
+    sw->count++;
+    return TRUE;
+}
+
+DLL_API int DLL_CALLCONV qpvUpDownControls(HWND window, const UINT *palette, int states) {
+// Paints the up/down controls created with UDS_HORZ inside the window, until they are
+// destroyed, and widens their arrows at the expense of the edit fields. The palette is the
+// one of qpvButtonControls(). Returns how many were attached or updated.
+    QpvButtonSweep sw = {};
+    if (!IsWindow(window) || !qbReadPalette(palette, states, sw.look))
+       return 0;
+
+    EnumChildWindows(window, quAttach, (LPARAM)&sw);
+    return sw.count;
 }
 
 #endif // QPV_UI_THEME_H

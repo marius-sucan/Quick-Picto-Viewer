@@ -28844,6 +28844,12 @@ GuiAddEdit(options, defaultu, labelu:="", guiu:="SettingsGUIA") {
     Return hTemp
 }
 
+GuiAddUpDown(editOptions, upDownOptions, defaultu, labelu:="", guiu:="SettingsGUIA") {
+    hTemp := GuiAddEdit(editOptions, defaultu, labelu, guiu)
+    Gui, %guiu%: Add, UpDown, % "Horz +0x10 " upDownOptions, % defaultu   ; UDS_AUTOBUDDY
+    Return hTemp
+}
+
 GuiAddDropDownList(options, listu, labelu:="", tipu:="", guiu:="SettingsGUIA") {
     combosDarkModus := (uiUseDarkMode=1) ? "-theme -border " : ""
     If (labelu && !IsObject(labelu))
@@ -30248,6 +30254,7 @@ styleWindowControls(whichGUI, hwndGUI) {
        {
           n := getUIbuttonsPaletteBuffer(palette)
           DllCall("qpvmain.dll\qpvButtonControls", "UPtr", hwndGUI, "UPtr", palette, "Int", n)
+          DllCall("qpvmain.dll\qpvUpDownControls", "UPtr", hwndGUI, "UPtr", palette, "Int", n)
        }
     }
 }
@@ -47202,6 +47209,7 @@ PanelSetThumbColumnOptions() {
     UIthumbsZoomLevel := Round(thumbsZoomLevel*100)
     thisW := (PrefsLargeFonts=1) ? 90 : 65
     sml := (PrefsLargeFonts=1) ? 40 : 30
+    thisWid := (PrefsLargeFonts=1) ? 100 : 75
     Gui, Add, Text, x15 y15 Section w%txtWid2%, Please note: most of the options listed here are shared with the full image view.
     Gui, Add, Text, xs y+15 w%slideWid2%, Flip thumbnails:
     Gui, Add, Checkbox, x+10 wp-15 gupdateUIthumbsView Checked%FlipImgH% vFlipImgH, &horizontally
@@ -47220,12 +47228,10 @@ PanelSetThumbColumnOptions() {
     Gui, Add, Checkbox, xs y+10 gupdateUIthumbsView Checked%thumbsModeItemHighlight% vthumbsModeItemHighlight, Solid active item highlighting
     Gui, Add, Checkbox, xs y+10 hp gupdateUIthumbsView Checked%dynamicThumbsColumns% vdynamicThumbsColumns, &Automatic number of columns
     Gui, Add, Text, xs y+10 w%slideWid2% h1 +0x200 vtxtline2,
-    GuiAddEdit("x+5 w60 gupdateUIthumbsView number -multi limit3 veditF5", thumbsColumns)
-    Gui, Add, UpDown, gupdateUIthumbsView vthumbsColumns Range2-99, % thumbsColumns
+    GuiAddUpDown("x+5 w" thisWid " gupdateUIthumbsView number -multi limit3 veditF5", "gupdateUIthumbsView vthumbsColumns Range2-99", thumbsColumns)
     GuiAddButton("x+5 w" sml " hp gbtnHelpThumbsColumns", " ?", "Help")
     Gui, Add, Text, xs yp w%slideWid2% hp +0x200 vtxtline1, -
-    GuiAddEdit("x+5 w60 gupdateUIthumbsView number -multi limit3 veditF6", UIthumbsZoomLevel)
-    Gui, Add, UpDown, gupdateUIthumbsView vUIthumbsZoomLevel Range35-300, % UIthumbsZoomLevel
+    GuiAddUpDown("x+5 w" thisWid " gupdateUIthumbsView number -multi limit3 veditF6", "gupdateUIthumbsView vUIthumbsZoomLevel Range35-300", UIthumbsZoomLevel)
 
     If !testIsDupesList()
        GuiControl, SettingsGUIA: Disable, fadeOtherDupeGroups
@@ -47551,13 +47557,12 @@ PanelExtractFrames() {
     btnWid2 := (PrefsLargeFonts=1) ? btnWid - 40 : btnWid - 25
     filesElected := getSelectedFiles(0, 1)
     depthChoice := (currIMGdetails.HasAlpha=1) ? 1 : 2
-    thisWid := (PrefsLargeFonts=1) ? 70 : 45
+    thisWid := (PrefsLargeFonts=1) ? 115 : 70
     ml := (PrefsLargeFonts=1) ? 190 : 150
     Gui, Add, Text, x15 y15 Section, Extract frames or pages from GIF, TIFF, PDF, WEBP,`nAPNG, MNG, JXL, AVIF, HEIF or ICO files.
     Gui, Add, Text, y+7, Image output options:
     Gui, Add, Text, xp+15 y+7 w%ml% hp+6 +0x200, Render PDF pages (DPI):
-    hTemp := GuiAddEdit("x+10 w" thisWid " number -multi limit4 veditF6", userPDFdpi)
-    Gui, Add, UpDown, vuserPDFdpi Range72-3500, % userPDFdpi
+    hTemp := GuiAddUpDown("x+10 w" thisWid " number -multi limit4 veditF6", "vuserPDFdpi Range72-3500", userPDFdpi)
     AddTooltip2Ctrl(hTemp, "When PDF pages are rendered as bitmaps,`nthe DPI designates the quality of the output.`nRecommended: 450 dpi.")
     thisWid := (PrefsLargeFonts=1) ? 145 : 115
     Gui, Add, Text, xs+15 y+7 w%ml% hp +0x200 vtxtLine5, Image quality:
@@ -47703,18 +47708,15 @@ PanelCombineImagesMultipage() {
     GuiAddDropDownList("x+1 w" thisWid " AltSubmit Choose" userSaveBitsDepth " vuserSaveBitsDepth gBtnChangeMultiPageFmt", "32 bits RGBA|24 bits RGB|16 bits RGB [32768 colours]|8 bits RGB [256 colours]", [hTemp])
     Gui, Add, Checkbox, x+5 hp Checked%userCombineDepthDithering% vuserCombineDepthDithering, Dithering
     Gui, Add, Text, xs y+10 w%ml% hp +0x200 vtxtLine2, Frame delay (in ms)
-    thisWid := (PrefsLargeFonts=1) ? 70 : 45
-    GuiAddEdit("x+1 w" thisWid " number -multi limit4 veditF5", userCombineGIFframeDelay)
-    Gui, Add, UpDown, vuserCombineGIFframeDelay Range1-9500, % userCombineGIFframeDelay
+    thisWid := (PrefsLargeFonts=1) ? 115 : 70
+    GuiAddUpDown("x+1 w" thisWid " number -multi limit4 veditF5", "vuserCombineGIFframeDelay Range1-9500", userCombineGIFframeDelay)
     sml := (PrefsLargeFonts=1) ? 40 : 30
     GuiAddButton("x+5 w" sml " hp gBtnHelpJoinIMGsframeDelay", " ?", "Help")
     Gui, Add, Checkbox, xs y+10 w%ml% hp Checked%userJoinIMGres% gBtnChangeMultiPageFmt vuserJoinIMGres +hwndhTemp, Set dimensions (W x H):
     ToolTip2ctrl(hTemp, "For best results, all frames should have the same width and height.")
-    thisWid += 20
-    GuiAddEdit("x+1 w" thisWid " number -multi limit5 veditF7", userJoinIMGsW)
-    Gui, Add, UpDown, vuserJoinIMGsW Range2-32000, % userJoinIMGsW
-    GuiAddEdit("x+1 wp number -multi limit5 veditF8", userJoinIMGsH)
-    Gui, Add, UpDown, vuserJoinIMGsH Range2-32000, % userJoinIMGsH
+    thisWid += 15
+    GuiAddUpDown("x+1 w" thisWid " number -multi limit5 veditF7", "vuserJoinIMGsW Range2-32000", userJoinIMGsW)
+    GuiAddUpDown("x+1 wp number -multi limit5 veditF8", "vuserJoinIMGsH Range2-32000", userJoinIMGsH)
 
     Gui, Tab, 2
     ml -= 15
@@ -47729,10 +47731,9 @@ PanelCombineImagesMultipage() {
     Gui, Add, Text, xs y+10 w%ml% hp +0x200 vtxtLine6, Background colour:
     GuiAddColor("x+1 hp w" zml, "UserCombinePDFbgrColor", "PDF background colour")
     Gui, Add, Checkbox, xs y+10 Checked%userCombinePDFenlarge% vuserCombinePDFenlarge, Enlarge small images to fit the page
-    thisWid := (PrefsLargeFonts=1) ? 70 : 45
+    thisWid := (PrefsLargeFonts=1) ? 115 : 70
     Gui, Add, Text, xs y+7 w%ml% hp+5 +0x200 vtxtLine7, Image resolution (DPI):
-    GuiAddEdit("x+1 w" thisWid " number -multi limit4 veditF9", userCombinePDFdpi)
-    Gui, Add, UpDown, +0x80 vuserCombinePDFdpi Range50-1200, % userCombinePDFdpi   ; UDS_NOTHOUSANDS
+    GuiAddUpDown("x+1 w" thisWid " number -multi limit4 veditF9", "+0x80 vuserCombinePDFdpi Range50-1200", userCombinePDFdpi)   ; UDS_NOTHOUSANDS
     Gui, Add, Checkbox, xs y+7 Checked%userCombinePDFkeepJpegs% vuserCombinePDFkeepJpegs, Keep JPEG files as they are, when suitable
     Gui, Add, Checkbox, xs y+10 gTglRszApplyEffects Checked%ResizeApplyEffects% vResizeApplyEffects, Apply viewport colour adjustments and effects
     thisWid := (PrefsLargeFonts=1) ? 185 : 135
@@ -48506,7 +48507,7 @@ PanelCreateIMGthumbsSheet() {
        Gui, Font, s%LargeUIfontValue%
     }
 
-    thisWid := (PrefsLargeFonts=1) ? 70 : 45
+    thisWid := (PrefsLargeFonts=1) ? 100 : 70
     ml := (PrefsLargeFonts=1) ? 275 : 175
     mk := groupDigits(filesElected)
     Global PickuUserThumbsSheetBgrColor
@@ -48514,20 +48515,16 @@ PanelCreateIMGthumbsSheet() {
     Gui, Add, Tab3, AltSubmit gBtnTabsInfoUpdate hwndhCurrTab vCurrentPanelTab, Grid options|Labels
     Gui, Tab, 1
     Gui, Add, Text, x+15 y+15 Section +0x200 w%slideWid2% +hwndhTemp, Grid columns:
-    GuiAddEdit("x+10 w70 number -multi limit3 gupdateUIthumbsSheet vEditF1", userThumbsSheetColumns)
-    Gui, Add, UpDown, gupdateUIthumbsSheet vuserThumbsSheetColumns Range2-256, % userThumbsSheetColumns
+    GuiAddUpDown("x+10 w" thisWid " number -multi limit3 gupdateUIthumbsSheet vEditF1", "gupdateUIthumbsSheet vuserThumbsSheetColumns Range2-256", userThumbsSheetColumns)
 
     Gui, Add, Text, xs y+10 hp +0x200 w%slideWid2%, Grid spacing (in pixels):
-    GuiAddEdit("x+10 w70 number -multi limit3 gupdateUIthumbsSheet vEditF2", userThumbsSheetSpacing)
-    Gui, Add, UpDown, gupdateUIthumbsSheet vuserThumbsSheetSpacing Range2-256, % userThumbsSheetSpacing
+    GuiAddUpDown("x+10 w" thisWid " number -multi limit3 gupdateUIthumbsSheet vEditF2", "gupdateUIthumbsSheet vuserThumbsSheetSpacing Range2-256", userThumbsSheetSpacing)
 
     Gui, Add, Text, xs y+10 hp +0x200 w%slideWid2%, Sheet frame (in `%):
-    GuiAddEdit("x+10 w70 number -multi limit3 gupdateUIthumbsSheet vEditF3", userThumbsSheetFrame)
-    Gui, Add, UpDown, gupdateUIthumbsSheet vuserThumbsSheetFrame Range0-250, % userThumbsSheetFrame
+    GuiAddUpDown("x+10 w" thisWid " number -multi limit3 gupdateUIthumbsSheet vEditF3", "gupdateUIthumbsSheet vuserThumbsSheetFrame Range0-250", userThumbsSheetFrame)
 
     Gui, Add, Text, xs y+10 w%slideWid2% hp +0x200, Image quality (1`% - 100`%):
-    GuiAddEdit("x+10 w70 number -multi limit3 veditF7", userJpegQuality)
-    Gui, Add, UpDown, vuserJpegQuality Range1-100, % userJpegQuality
+    GuiAddUpDown("x+10 w" thisWid " number -multi limit3 veditF7", "vuserJpegQuality Range1-100", userJpegQuality)
 
     widu := (PrefsLargeFonts=1) ? 29 : 25
     Gui, Add, Text, xs y+10 hp +0x200 w%slideWid2%, Background colour:
@@ -48537,14 +48534,12 @@ PanelCreateIMGthumbsSheet() {
     Gui, Add, Checkbox, xs y+10 gTglRszApplyEffects Checked%ResizeApplyEffects% vResizeApplyEffects, Apply viewport colour adjustments and effects
 
     EditWid := (PrefsLargeFonts=1) ? 250 : 150
-    ml := (PrefsLargeFonts=1) ? 70 : 50
+    ml := (PrefsLargeFonts=1) ? 115 : 70
     Gui, Add, Text, xs y+15 hp +0x200 w%slideWid2%, Thumbnails size (W x H):
     GuiAddDropDownList("xs y+7 w" editWid//2 " gupdateUIthumbsSheet Choose" userThumbsSheetBgrShade " AltSubmit vuserThumbsSheetBgrShade", "Dark shade|No shade|Bright shade", "Thumbnail background shade")
-    GuiAddEdit("x+10 w" ml " number -multi limit4 gupdateUIthumbsSheet vEditF4", userThumbsSheetWidth, "Thumbnails width")
-    Gui, Add, UpDown, gupdateUIthumbsSheet vuserThumbsSheetWidth Range32-1024, % userThumbsSheetWidth
+    GuiAddUpDown("x+10 w" ml " number -multi limit4 gupdateUIthumbsSheet vEditF4", "gupdateUIthumbsSheet vuserThumbsSheetWidth Range32-1024", userThumbsSheetWidth, "Thumbnails width")
     Gui, Add, Text, x+10 hp +0x200, x
-    GuiAddEdit("x+10 w" ml " number -multi limit4 gupdateUIthumbsSheet vEditF5", userThumbsSheetHeight, "Thumbnails height")
-    Gui, Add, UpDown, gupdateUIthumbsSheet vuserThumbsSheetHeight Range32-1024, % userThumbsSheetHeight
+    GuiAddUpDown("x+10 w" ml " number -multi limit4 gupdateUIthumbsSheet vEditF5", "gupdateUIthumbsSheet vuserThumbsSheetHeight Range32-1024", userThumbsSheetHeight, "Thumbnails height")
     Gui, Add, Text, x+5 hp +0x200, (in pixels)
     Gui, Add, Checkbox, xs y+7 gupdateUIthumbsSheet Checked%userThumbsSheetUpscaleSmall% vuserThumbsSheetUpscaleSmall, Upscale smaller images
 
@@ -48555,8 +48550,7 @@ PanelCreateIMGthumbsSheet() {
     Gui, Add, Text, xs+15 y+15 w%EditWid% Section, Font name:
     GuiAddDropDownList("xs y+5 wp Sort gupdateUIthumbsSheet Choose1 vTextInAreaFontName", TextInAreaFontName)
     Gui, Add, Text, xs y+15, Text size and colour:
-    GuiAddEdit("xs+0 y+5 w" editWid//2 " gupdateUIthumbsSheet r1 limit3 -multi number -wantCtrlA -wantTab -wrap veditF6 ", TextInAreaFontSize, "Font size")
-    Gui, Add, UpDown, vTextInAreaFontSize gupdateUIthumbsSheet Range10-950, % TextInAreaFontSize
+    GuiAddUpDown("xs+0 y+5 w" editWid//2 " gupdateUIthumbsSheet r1 limit3 -multi number -wantCtrlA -wantTab -wrap veditF6 ", "vTextInAreaFontSize gupdateUIthumbsSheet Range10-950", TextInAreaFontSize, "Font size")
     GuiAddColor("x+2 hp w" widu*2, "TextInAreaFontColor", "Text colour")
     GuiAddPickerColor("x+2 hp w" widu, "TextInAreaFontColor")
     GuiAddSlider("TextInAreaFontOpacity", 10, 255, 255, "Text opacity", "updateUIthumbsSheet", 1, "xs y+5 w" EditWid " hp")
@@ -50379,10 +50373,8 @@ PanelChangeHamDistThreshold() {
     Gui, Add, Text, x15 y15 w%txtWid% Section, Please set the range for the Hamming distance threshold. Lower ranges equate to stricter criteria: more similar images. Cached threshold range: 0 - %maxHamLvl%.
     Gui, Add, Text, y+15 w%btnWid%, Lower limit:
     Gui, Add, Text, x+15 wp, Upper limit:
-    GuiAddEdit("xs y+5 wp number -multi limit2 veditF5", hamLowLim, "Lower limit")
-    Gui, Add, UpDown, vhamLowLim Range0-%maxHamLvl%, % hamLowLim
-    GuiAddEdit("x+15 wp number -multi limit2 veditF6", hamUppLim, "Upper limit")
-    Gui, Add, UpDown, vhamUppLim Range0-%maxHamLvl%, % hamUppLim
+    GuiAddUpDown("xs y+5 wp number -multi limit2 veditF5", "vhamLowLim Range0-" maxHamLvl, hamLowLim, "Lower limit")
+    GuiAddUpDown("x+15 wp number -multi limit2 veditF6", "vhamUppLim Range0-" maxHamLvl, hamUppLim, "Upper limit")
 
     sml := (PrefsLargeFonts=1) ? 35 : 25
     havePixMetric := DllCall("qpvmain.dll\dupesHaveMSD", "int")
@@ -50390,10 +50382,8 @@ PanelChangeHamDistThreshold() {
     Gui, Add, Text, xs y+%sml% vtxtLine1, %pixMetricTitle%
     Gui, Add, Text, y+15 w%btnWid% vtxtLine2, Lower limit:
     Gui, Add, Text, x+15 wp vtxtLine3, Upper limit:
-    GuiAddEdit("xs y+5 wp number -multi limit3 vEditFa", mseLowLim, "Lower limit")
-    Gui, Add, UpDown, vmseLowLim Range0-400, % mseLowLim
-    GuiAddEdit("x+15 wp number -multi limit3 vEditFb", mseUppLim, "Upper limit")
-    Gui, Add, UpDown, vmseUppLim Range0-400, % mseUppLim
+    GuiAddUpDown("xs y+5 wp number -multi limit3 vEditFa", "vmseLowLim Range0-400", mseLowLim, "Lower limit")
+    GuiAddUpDown("x+15 wp number -multi limit3 vEditFb", "vmseUppLim Range0-400", mseUppLim, "Upper limit")
     Gui, Add, Text, xs y+15 wp, String filter:
     Gui, Add, Checkbox, x+15 Checked%UserHamDistStringInvert% vUserHamDistStringInvert, &Must not contain it
     GuiAddEdit("xs y+5 w" EditWid " -multi gUIeditsGenericAllowCtrlBksp vUserHamDistStringFilter", UserHamDistStringFilter, "String filter")
@@ -57936,8 +57926,7 @@ PanelPrintImage() {
     GuiAddDropDownList("y+7 wp+90 gupdateUIprintPreview vSelectedPrinteru", printerlist, "Device")
     Gui, Add, Button, x+5 hp gBtnSetPrinterDefault, Set as &default
     GuiAddDropDownList("xs y+10 w" EditWid " gupdateUIprintPreview AltSubmit Choose" PrintPaperOrient " vPrintPaperOrient", "Portrait|Landscape", "Page orientation")
-    GuiAddEdit("x+5 w" EditWid " hp gupdateUIprintPreview r1 limit2 +number -multi -wantTab -wrap veditFc", PrintCopies, "Copies")
-    Gui, Add, UpDown, vPrintCopies gupdateUIprintPreview Range1-99, % PrintCopies
+    GuiAddUpDown("x+5 w" EditWid " hp gupdateUIprintPreview r1 limit2 +number -multi -wantTab -wrap veditFc", "vPrintCopies gupdateUIprintPreview Range1-99", PrintCopies, "Copies")
     Gui, Add, Text, x+5 hp +0x200, copies to print
     If (RegExMatch(getIDimage(currentFileIndex), multiPageAllTypesRegEx) && totalFramesIndex>0 || (InStr(filesFilter, "i)(QPV:PAGES:")=1))
     {
@@ -57972,8 +57961,7 @@ PanelPrintImage() {
     Gui, Add, Text, xs y+15 wp, Font name:
     GuiAddDropDownList("xs y+5 wp Sort gupdateUIprintPreview Choose1 vTextInAreaFontName", TextInAreaFontName)
     Gui, Add, Text, xs y+15, Text size and colour:
-    GuiAddEdit("xs+0 y+5 w" editWid " gupdateUIprintPreview r1 limit3 -multi number -wantCtrlA -wantTab -wrap veditF1 ", PrintTxtSize, "Font size")
-    Gui, Add, UpDown, vPrintTxtSize gupdateUIprintPreview Range25-999, % PrintTxtSize
+    GuiAddUpDown("xs+0 y+5 w" editWid " gupdateUIprintPreview r1 limit3 -multi number -wantCtrlA -wantTab -wrap veditF1 ", "vPrintTxtSize gupdateUIprintPreview Range25-999", PrintTxtSize, "Font size")
     GuiAddColor("x+2 w55 hp", "TextInAreaFontColor", "Text colour")
     GuiAddPickerColor("x+2 hp w27", "TextInAreaFontColor")
     widu := (PrefsLargeFonts=1) ? EditWid*2 : Floor(EditWid*1.5)
@@ -61973,15 +61961,14 @@ PanelInsertTextArea() {
        alphaMaskingMode := 1
     }
 
-    widu := (PrefsLargeFonts=1) ? 55 : 40
+    widu := (PrefsLargeFonts=1) ? 98 : 62
     ml := (PrefsLargeFonts=1) ? 35 : 24
     bonusTabs := (viewportQPVimage.imgHandle) ? "" : "|Alpha mask|Paint mask"
     Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Text|Styling|Colours%bonusTabs%
     Gui, Tab, 1
     hEditField := GuiAddEdit("x+15 y+15 Section w" txtWid " r10 gupdateUIInsertTextPanel vUserTextArea", UserTextArea, "Text to draw")
     Gui, Add, Button, gBtnFntDlgInsertText, Font &picker
-    GuiAddEdit("x+2 hp w" widu " gupdateUIInsertTextPanel limit3 -multi number -wantCtrlA -wantTab -wrap veditF1", TextInAreaFontSize, "Font size")
-    Gui, Add, UpDown, vTextInAreaFontSize Range5-995, % TextInAreaFontSize
+    GuiAddUpDown("x+2 hp w" widu " gupdateUIInsertTextPanel limit3 -multi number -wantCtrlA -wantTab -wrap veditF1", "vTextInAreaFontSize Range5-995", TextInAreaFontSize, "Font size")
     widu := (PrefsLargeFonts=1) ? 40 : 28
     pk := (uiUseDarkMode=1) ? "" : "-dark"
     GuiAddCheckbox("x+2 hp+1 w" widu " gupdateUIInsertTextPanel Checked" TextInAreaFontBold " vTextInAreaFontBold", "Bold", mainExecPath "\resources\toolbar\font-bold" pk ".png")
@@ -62347,7 +62334,7 @@ PanelPreferencesWindow() {
 
     btnWid := 100
     txtWid := 350
-    EditWid := 60
+    EditWid := 70
     columnBpos2 := 255
     If (PrefsLargeFonts=1)
     {
@@ -62376,10 +62363,8 @@ PanelPreferencesWindow() {
     GuiAddDropDownList("xs+" columnBpos2 " ys+0 Section w190 gupdateUIsettings Sort Choose1 vOSDFontName", OSDFontName, "OSD font name")
     sml := (PrefsLargeFonts=1) ? 40 : 30
     GuiAddButton("x+5 w" sml " hp gbtnHelpSettingsPanel", " ?", "Help")
-    GuiAddEdit("xs+0 yp+30 w" editWid " r1 gupdateUIsettings limit3 -multi number -wantCtrlA -wantReturn -wantTab -wrap veditF5", OSDfontSize, "OSD font size")
-    Gui, Add, UpDown, vOSDfontSize Range10-350, %OSDfontSize%
-    GuiAddEdit("x+2 w" editWid " r1 gupdateUIsettings limit3 -multi number -wantCtrlA -wantReturn -wantTab -wrap veditF4", PasteFntSize, "Text on paste font size")
-    Gui, Add, UpDown, vPasteFntSize Range12-350, %PasteFntSize%
+    GuiAddUpDown("xs+0 yp+30 w" editWid " r1 gupdateUIsettings limit3 -multi number -wantCtrlA -wantReturn -wantTab -wrap veditF5", "vOSDfontSize Range10-350", OSDfontSize, "OSD font size")
+    GuiAddUpDown("x+2 w" editWid " r1 gupdateUIsettings limit3 -multi number -wantCtrlA -wantReturn -wantTab -wrap veditF4", "vPasteFntSize Range12-350", PasteFntSize, "Text on paste font size")
 
     GuiAddColor("xs yp+30 w" editWid " h28", "OSDtextColor", "OSD text colour")
     GuiAddPickerColor("x+5 hp w25", "OSDtextColor")
@@ -62389,14 +62374,11 @@ PanelPreferencesWindow() {
     GuiAddDropDownList("xs yp+30 w" editWid " gupdateUIsettings vusrTextAlign", usrTextAlign "||Left|Right|Center", "Text alignment")
     GuiAddColor("xs+0 yp+30 w" editWid " hp", "OSDbgrColor", "OSD background colour")
     GuiAddPickerColor("x+5 hp w25", "OSDbgrColor")
-    GuiAddEdit("xs+0 yp+30 gupdateUIsettings w" editWid " hp r1 limit2 -multi number -wantCtrlA -wantReturn -wantTab -wrap veditF6", DisplayTimeUser, "OSD display time in seconds")
-    Gui, Add, UpDown, vDisplayTimeUser Range1-99, %DisplayTimeUser%
+    GuiAddUpDown("xs+0 yp+30 gupdateUIsettings w" editWid " hp r1 limit2 -multi number -wantCtrlA -wantReturn -wantTab -wrap veditF6", "vDisplayTimeUser Range1-99", DisplayTimeUser, "OSD display time in seconds")
     GuiAddColor("xs+0 yp+30 w" editWid " hp", "WindowBGRcolor", "Window background colour")
     GuiAddPickerColor("x+5 hp w25", "WindowBGRcolor")
-    GuiAddEdit("xs+0 yp+30 gupdateUIsettings w" editWid " hp r1 limit2 -multi number -wantCtrlA -wantReturn -wantTab -wrap veditF8", additionalLVrows, "Additional list view rows")
-    Gui, Add, UpDown, vadditionalLVrows Range0-15, % additionalLVrows
-    GuiAddEdit("xs+0 yp+30 gupdateUIsettings w" editWid " hp r1 limit3 -multi number -wantCtrlA -wantReturn -wantTab -wrap veditF7", ambiTexBrushSize, "Texture size")
-    Gui, Add, UpDown, vambiTexBrushSize Range25-950, %ambiTexBrushSize%
+    GuiAddUpDown("xs+0 yp+30 gupdateUIsettings w" editWid " hp r1 limit2 -multi number -wantCtrlA -wantReturn -wantTab -wrap veditF8", "vadditionalLVrows Range0-15", additionalLVrows, "Additional list view rows")
+    GuiAddUpDown("xs+0 yp+30 gupdateUIsettings w" editWid " hp r1 limit3 -multi number -wantCtrlA -wantReturn -wantTab -wrap veditF7", "vambiTexBrushSize Range25-950", ambiTexBrushSize, "Texture size")
     Gui, Add, Checkbox, xm+15 y+10 gupdateUIsettings Checked%borderAroundImage% vborderAroundImage, &Highlight image borders in the viewport
     Gui, Add, Checkbox, y+7 gupdateUIsettings Checked%showHUDnavIMG% vshowHUDnavIMG, &Auto-display image navigator when zoomed in
     Gui, Add, Checkbox, y+7 gToggleTouchMode Checked%TouchScreenMode% vTouchScreenMode, &Split viewport into areas for touch-screen friendly actions
@@ -62414,10 +62396,9 @@ PanelPreferencesWindow() {
     Gui, Add, Checkbox, xs y+7 gupdateUIsettings Checked%userHQraw% vuserHQraw, Load Camera RAW files at high quality
     Gui, Add, Checkbox, xs y+7 gupdateUIsettings Checked%allowMultiCoreMode% vallowMultiCoreMode +hwndhTemp, Multi-threaded thumbnail processing (experimental)
     ToolTip2ctrl(hTemp, "Multiple execution threads can be used to generate thumbnails and detect duplicate images.")
-    GuiAddEdit("xs+18 y+7 gupdateUIsettings w" editWid//1.5 " r1 limit2 -multi number -wantCtrlA -wantReturn -wantTab -wrap vEditFb", userMultiCoresLimit)
     EnvGet, sc, NUMBER_OF_PROCESSORS
     sc := sc//2 + 1
-    Gui, Add, UpDown, vuserMultiCoresLimit Range2-%sc%, % userMultiCoresLimit
+    GuiAddUpDown("xs+18 y+7 gupdateUIsettings w" editWid " r1 limit2 -multi number -wantCtrlA -wantReturn -wantTab -wrap vEditFb", "vuserMultiCoresLimit Range2-" sc, userMultiCoresLimit)
     Gui, Add, Text, xs y+7 hp +0x200, Resolution to render PDF pages:
     GuiAddSlider("userVPpdfDPI", 72, 3500, 420, "DPI: $€", "dummy", 1, "x+5 w" editWid * 2 " hp")
     Gui, Add, Text, xs y+7 hp +0x200, SVG rendered bitmap resolution:
@@ -96592,33 +96573,28 @@ PanelFindDupes(dummy:=0) {
     GuiAddButton("x+5 w" sml " hp gBtnHelpDupesPrecision", " ?", "Help")
 
     fingWid := (PrefsLargeFonts=1) ? 200 : 130
-    fingEdt := (PrefsLargeFonts=1) ? 70 : 50
+    fingEdt := (PrefsLargeFonts=1) ? 100 : 65
     thumbu := (PrefsLargeFonts=1) ? 90 : 70
     Gui, Tab, 2
     Gui, Add, Text, x+15 y+15 w%txtWid% Section vbtnFldr6, Choose which image hashing algorithm to use to compare images and configure which sections of the hashes to compare.
     GuiAddDropDownList("xs y+10 w" fingWid " AltSubmit Section gupdateUIdupesPanel Choose" userFindDupesFilterHamDist " vuserFindDupesFilterHamDist", "Ignore|dHash 8x8|pHash DCT 32x32|wHash Haar 32x32|dHash 2D 32x32", "Image hash type")
-    GuiAddEdit("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit1 veditF11", hamDistLBorderCrop, "Image hash crop left.")
-    Gui, Add, UpDown, vhamDistLBorderCrop gupdateUIdupesPanel Range0-9, % hamDistLBorderCrop
-    GuiAddEdit("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit1 veditF6", hamDistRBorderCrop, "Image hash crop right.")
-    Gui, Add, UpDown, vhamDistRBorderCrop gupdateUIdupesPanel Range0-9, % hamDistRBorderCrop
+    GuiAddUpDown("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit1 veditF11", "vhamDistLBorderCrop gupdateUIdupesPanel Range0-9", hamDistLBorderCrop, "Image hash crop left.")
+    GuiAddUpDown("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit1 veditF6", "vhamDistRBorderCrop gupdateUIdupesPanel Range0-9", hamDistRBorderCrop, "Image hash crop right.")
     Gui, Add, Text, x+20 yp w%thumbu% h%thumbu% -Border +0xE +hwndhCropCornersPic, Image hashing preview
     dp := (PrefsLargeFonts=1) ? 35 : 28
 
     Gui, Add, Text, xs ys+%dp% w%fingWid% vtxtLine1, Threshold:
-    GuiAddEdit("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit2 veditF7", userFindDupesHamDistLvl, "Image hash difference threshold")
-    Gui, Add, UpDown, vuserFindDupesHamDistLvl gupdateUIdupesPanel Range0-15, % userFindDupesHamDistLvl
+    GuiAddUpDown("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit2 veditF7", "vuserFindDupesHamDistLvl gupdateUIdupesPanel Range0-15", userFindDupesHamDistLvl, "Image hash difference threshold")
     GuiAddButton("x+5 w" sml " hp gBtnHelpDupesHashes", " ?", "Help")
     Gui, Add, Checkbox, xs y+12 Checked%findFlippedDupes% vfindFlippedDupes, Identify horizontally flipped images
     Gui, Add, Checkbox, xp y+8 Checked%findRotatedDupes% gupdateUIdupesPanel vfindRotatedDupes, Identify rotated and flipped images (pHash only)
     Gui, Add, Checkbox, xp y+8 Checked%findInvertedDupes% vfindInvertedDupes, Identify colour inverted images
     Gui, Add, Checkbox, xs y+10 Checked%BreakDupesGroups%  vBreakDupesGroups, Break the groups based on Hamming distance [similarity]
     Gui, Add, Checkbox, xp y+10 Checked%PerformMSDonDupes% gupdateUIdupesPanel vPerformMSDonDupes, Filter results using pixel similarity [32x32]
-    GuiAddEdit("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit3 veditFr", userFindDupesMSElvl, "MSD / ZNCC distance threshold (0-400)")
-    Gui, Add, UpDown, vuserFindDupesMSElvl gupdateUIdupesPanel Range0-400, % userFindDupesMSElvl
+    GuiAddUpDown("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit3 veditFr", "vuserFindDupesMSElvl gupdateUIdupesPanel Range0-400", userFindDupesMSElvl, "MSD / ZNCC distance threshold (0-400)")
     Gui, Add, Checkbox, xs+15 y+6 Checked%dupesUseZNCC% vdupesUseZNCC, Use ZNCC instead of MSD (brightness && contrast invariant)
     Gui, Add, Text, xs y+10 hp +0x200 vtxtDupesMinQ, Min. image detail quality (0 = off):
-    GuiAddEdit("x+5 w" fingEdt " number -multi limit3 veditFq", dupesMinQuality, "Minimum gradient quality (0-100) to exclude flat/blank images")
-    Gui, Add, UpDown, vdupesMinQuality Range0-100, % dupesMinQuality
+    GuiAddUpDown("x+5 w" fingEdt " number -multi limit3 veditFq", "vdupesMinQuality Range0-100", dupesMinQuality, "Minimum gradient quality (0-100) to exclude flat/blank images")
     GuiAddButton("x+5 w" sml " hp gBtnHelpDupesMSDznc", " ?", "Help")
 
     Gui, Tab, 3
@@ -96629,8 +96605,7 @@ PanelFindDupes(dummy:=0) {
     Gui, Add, Text, xs y+15, For these to take effect, refresh only the image hashes:
     Gui, Add, Checkbox, xs+15 y+15 Checked%userpHashMode% vuserpHashMode, pHashes based on averages instead of medians
     Gui, Add, Text, xp y+20 hp +0x200, Compress grey levels by a factor of
-    GuiAddEdit("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit1 veditFc", graylevelCompressor, "Grey levels compression factor")
-    Gui, Add, UpDown, vgraylevelCompressor gupdateUIdupesPanel Range1-9, % graylevelCompressor
+    GuiAddUpDown("x+5 w" fingEdt " gupdateUIdupesPanel number -multi limit1 veditFc", "vgraylevelCompressor gupdateUIdupesPanel Range1-9", graylevelCompressor, "Grey levels compression factor")
     Gui, Add, Button, xs y+15 h%thisBtnHeight% gBtnPurgeCachedSQLdata, Pur&ge cached data
     Gui, Add, Button, x+5 hp gBtnCollectDupesData, Collect image pi&xel data
     Gui, Add, Button, x+5 hp gPanelCachesOverview, &Overview
@@ -100303,12 +100278,11 @@ PanelKeywordsDetector() {
     Gui, Add, Button, x+1 hp w%sml% Default gUIfilterListKeywords, &Apply
     GuiAddButton("x+1 hp w50 gUIremKeywordsFilter", "X", "Clear edit field")
 
+    sml := (PrefsLargeFonts=1) ? 100 : 70
     Gui, Add, Text, xs y+7 hp +0x200, Min. length:
-    GuiAddEdit("x+5 w" sml " number -multi limit2 veditF5", minKeywordLength, "Minimum keyword length")
-    Gui, Add, UpDown, vminKeywordLength Range3-25, % minKeywordLength
+    GuiAddUpDown("x+5 w" sml " number -multi limit2 veditF5", "vminKeywordLength Range3-25", minKeywordLength, "Minimum keyword length")
     Gui, Add, Text, x+10 hp +0x200, Min. files:
-    GuiAddEdit("x+5 w" sml " number -multi limit3 veditF6", thresholdKeywords, "Minimum files per keyword")
-    Gui, Add, UpDown, vthresholdKeywords Range2-987, % thresholdKeywords
+    GuiAddUpDown("x+5 w" sml " number -multi limit3 veditF6", "vthresholdKeywords Range2-987", thresholdKeywords, "Minimum files per keyword")
     Gui, Add, Checkbox, x+10 hp Checked%LangKeywordsFilter% vLangKeywordsFilter, Dictionary filter (English)
 
     Gui, Add, Button, xs+0 y+20 h%thisBtnHeight% gBtnUiKeywordsLister w%btnWid2% , &Generate list

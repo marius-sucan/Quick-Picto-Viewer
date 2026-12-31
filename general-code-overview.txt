@@ -1259,7 +1259,8 @@ n) How to add a new panel/tool
 
    Add the user interface elements inside the AHK GUI named "SettingsGUIA". You can
    add custom controls I created by calling functions such as GuiAddEdit(), 
-   GuiAddDropDownList(), GuiAddCheckBox(), GuiAddButton() or GuiAddSlider().
+   GuiAddUpDown(), GuiAddDropDownList(), GuiAddCheckBox(), GuiAddButton() or
+   GuiAddSlider().
    At the end of the PanelMyNewTool() function, to centre and display the window,
    invoke repositionWindowCenter("SettingsGUIA", hSetWinGui, PVhwnd, "Panel title").
    "hSetWinGui" is a global variable, the handle of the panel window.
