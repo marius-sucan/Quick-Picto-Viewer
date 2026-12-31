@@ -24920,7 +24920,9 @@ createDrawLinesPen(thisThick, modus:=1) {
     If (thisPen="")
        thisPen := Gdip_CreatePen("0xFFee2200", 2)
 
-    thisColor := makeRGBAcolor(DrawLineAreaColor, DrawLineAreaOpacity)
+    ; on a huge image without an alpha channel, Replace ignores the opacity
+    isOpaque := (DrawLineAreaBlendMode=25 && viewportQPVimage.imgHandle && FreeImage_GetBPP(viewportQPVimage.imgHandle)!=32) ? 1 : 0
+    thisColor := makeRGBAcolor(DrawLineAreaColor, isOpaque ? 255 : DrawLineAreaOpacity)
     Gdip_SetPenUnit(thisPen, 2)
     Gdip_SetPenColor(thisPen, thisColor)
     Gdip_SetPenWidth(thisPen, thisThick)
@@ -25124,10 +25126,6 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
     {
        rza := QPV_BlendBitmaps(bgrBMPu, xBitmap, protectAlphaBlendMode(DrawLineAreaBlendMode) - 1, BlendModesPreserveAlpha, BlendModesFlipped, userimgGammaCorrect, 1, 0, 0)
        bpp := viewportQPVimage.imgHandle ? FreeImage_GetBPP(viewportQPVimage.imgHandle) : 32
-       ; on a huge image without an alpha channel, Replace gives opaque lines
-       If (DrawLineAreaBlendMode=25 && bpp!=32)
-          QPV_AlterAlphaChannel(bgrBMPu, 255, 1)
-
        If (currIMGdetails.HasAlpha=1 || DrawLineAreaBlendMode=25 && bpp=32 && (DrawLineAreaOpacity<255 || allowAlphaMasking=1))
        {
           Gdip_SetClipRect(2NDglPG, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH)
