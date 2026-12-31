@@ -25014,7 +25014,7 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
           imgSelH := Round(prevDestPosY + nImgSelY2*zoomLevel) - imgSelPy
        }
 
-       tk := (DrawLineAreaContourAlign=2) ? thisThick//2 : thisThick
+       tk := (DrawLineAreaContourAlign=2) ? thisThick//2 : Ceil(thisThick)
        If (DrawLineAreaContourAlign=1)
           tk := 0
        If (freeLine=1)
