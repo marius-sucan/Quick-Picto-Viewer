@@ -2,6 +2,8 @@
 
 2026-12-30. Nothing was changed in QPV; this is a study with tests.
 
+**Corrected on the same day:** the advice on `cv::seamlessClone()`, now under «Matching the colours». **Added:** «What newer versions of OpenCV bring».
+
 **Asked:** does OpenCV have inpainting brush capabilities? What is it capable of? What would it entail to add this brush type to the main brushes panel?
 
 ## In short
@@ -10,6 +12,7 @@
 2. **What can it do?** It removes thin things very well: scratches, hairs, wires, dust, date stamps, small spots. It is fast: 6 ms for a spot of 100 px. It cannot invent texture. From about 30 px, on photos of 768 × 512 px, it leaves a visible smear on grass, fabric, leaves or water.
 3. **What does it entail?** One new function in `qpvmain.dll`, a ninth brush type, and a new kind of stroke: paint first, repair when the button is released. The fill itself is a few lines; the stroke is the real work.
 4. **My suggestion:** build the stroke once, and give it two ways to fill: **Smooth** (OpenCV's function) and **Texture** (copies a matching place nearby and adapts its colours). I tested a prototype of the second. It looked better on most textures I viewed, and it also needs nothing but the OpenCV you ship.
+5. **A newer OpenCV?** Not needed. The newest version, 5.1.0, brings this brush nothing except that it can run an AI model. A faster version of the fill you already have comes with 4.15.0.
 
 There are four questions for you at the end.
 
@@ -24,6 +27,7 @@ There are four questions for you at the end.
 | radius | how far around each pixel `cv::inpaint()` looks for known colours |
 | dab | one touch of the brush; a stroke is a row of dabs |
 | error | average difference from the original photo inside the hole, from 0 to 255; lower is better |
+| level | one step of brightness, on the scale from 0 to 255 |
 | detail kept | how much fine texture the filled area has, compared with the original; 100 % is the same amount |
 | healing | copying texture from another place and adapting its colours to the new one |
 | model | a file with a trained neural network |
@@ -38,13 +42,14 @@ There are four questions for you at the end.
 
 ## 1. Is it correct that OpenCV has this?
 
-OpenCV has inpainting in three places. None of them is a brush: no strokes, no undo, no display.
+OpenCV has inpainting for photos in four modules. None of them is a brush: no strokes, no undo, no display.
 
 | Where | What | In the DLL you ship? |
 |---|---|---|
 | module `photo` | `cv::inpaint()`, methods Telea and NS | **yes** |
-| module `photo` | `cv::seamlessClone()`: pastes a piece of image and adapts its colours. The basis of a healing brush | **yes** |
+| module `photo` | `cv::seamlessClone()`: pastes a piece of image and adapts its colours. Usable for healing, with precautions | **yes** |
 | extra module `xphoto` | three more methods: ShiftMap, FSR fast, FSR best | no, OpenCV must be rebuilt |
+| extra module `fuzzy` | `cv::ft::inpaint()`, an older method. On 120 strokes it was no better than `cv::inpaint()`, and slower | no, OpenCV must be rebuilt |
 | module `dnn` | runs AI models; OpenCV publishes one for inpainting, LaMa | no, and version 4.14 refuses this model (measured) |
 
 - I found both `photo` functions in the export table of your `opencv_world4140.dll`. `photo.hpp` is among your headers.
@@ -135,13 +140,64 @@ The pictures are on a private page; the link is in my message. What I see in the
 | Alternative | Verdict |
 |---|---|
 | **Texture prototype**: finds the place nearby whose surroundings fit best, copies it, adapts the colours | **The best addition.** Uses only functions of your DLL (`cv::matchTemplate()`, `cv::filter2D()`, `cv::resize()`). About 35 lines in Python; I expect 150 to 200 in C++. Sometimes copies something unwanted; then undo and paint again |
-| **Healing with a source you choose**, as in [GIMP's Heal tool](https://docs.gimp.org/3.0/en/gimp-tool-heal.html): the cloner, plus colour matching | `cv::seamlessClone()` does it: 0.5 ms for a 30 px spot, 5 ms for 100 px, 22 ms for 200 px in your DLL. I measured its speed, not its looks |
+| **Healing with a source you choose**, as in [GIMP's Heal tool](https://docs.gimp.org/3.0/en/gimp-tool-heal.html): the cloner, plus colour matching | Works, and fast enough. There are two ways to adapt the colours; see «Matching the colours» below |
 | `xphoto` FSR fast | a little better than `cv::inpaint()` on thin lines, but still a blur on wide ones. Not worth rebuilding OpenCV |
 | `xphoto` ShiftMap | 2 to 7 s for a stroke, and it copied a flower into the shutters. No |
 | **LaMa** (AI) | **clearly the best on wide holes.** On 8 photos at 30, 60 and 100 px: error 13.1, 18.5 and 20.6, detail 90 to 95 %; NS had 21.1, 21.5 and 21.6 on the same photos. But 3 s per fill here, always at 512 × 512 px, and a [model file of 93 MB](https://huggingface.co/opencv/inpainting_lama) |
 | MI-GAN (AI, 28 MB) | out: [its authors say](https://github.com/Picsart-AI-Research/MI-GAN#license) that the model is for research or evaluation only, also in free software |
 
-**About LaMa:** your OpenCV 4.14 fails to load it, with an error in one layer. OpenCV 5.1 runs it, but needed 30 s to load it; ONNX Runtime needed 2 s. So it depends on the engine question that is still open in `opencv-mask-tools-2026-12-29.md` (question 5). OpenCV's page gives the licence as Apache 2.0. According to search summaries it was trained on the Places photo collection, whose terms allow only research and education; look into that before shipping it.
+**About LaMa:** your OpenCV 4.14 fails to load it, with an error in one layer. OpenCV 5.1 runs it, with the same scores as ONNX Runtime on 6 photos, but needs 20 to 30 s to load it; ONNX Runtime needs 2 s. The coming 4.15.0 will most likely refuse it too, because the file with the failing layer is unchanged there. So LaMa needs OpenCV 5 or ONNX Runtime, and depends on the engine question that is still open in `opencv-mask-tools-2026-12-29.md` (question 5). OpenCV's page gives the licence as Apache 2.0. According to search summaries it was trained on the Places photo collection, whose terms allow only research and education; look into that before shipping it.
+
+### Matching the colours
+This is needed when you choose the source yourself, as with the Cloner. There are two ways, and both work with the DLL you ship:
+- **`cv::seamlessClone()`**, OpenCV's function;
+- **the colour correction of my texture prototype**: it takes the colour differences around the spot and spreads them smoothly over it.
+
+`cv::seamlessClone()` has three traps, in your 4.14.0 and in 5.1.0 (measured):
+1. **It shrinks the mask by 3 px on every side.** A spot of up to 6 px gets nothing. And if the edge of the blemish lies in that border, its colour spreads over the entire spot. The mask must first be grown by 3 px.
+2. **It changes pixels around the spot too.** Writing back only the spot protects them, but leaves a step at its edge.
+3. **It overwrites the mask it receives.** It must get a copy.
+
+I compared both ways on 24 photos, with 72 spots of each size. The values are for spots of 10, 30 and 100 px, the median of the 72:
+
+| | `seamlessClone()` as it is | `seamlessClone()`, mask grown, only the spot written back | Correction of the prototype |
+|---|---|---|---|
+| Error inside the spot | 32, 69, 80 | 2.5, 2.3, 4.2 | **1.2, 1.9, 4.0** |
+| Step at the edge | not measured | 11, 12, 17 | **8, 8, 9** |
+| Pixels around the spot | changed | unchanged | unchanged |
+| Time | 0.2, 0.5, 4 ms | 0.2, 0.6, 5 ms | 2, 4, 13 ms, in Python |
+
+- **Error inside:** I painted a black blemish and healed it with the same piece of photo under a different light, so the right answer is known. The blemish was 2 px smaller on every side than the stroke.
+- **Step at the edge:** 0 would be an invisible edge. The source came from an unrelated place of the photo. With the plain Cloner the step is 43 to 50 levels.
+
+**I suggest the correction of the prototype.** Inside the spot both are about equal, but its step at the edge was smaller on all 216 spots, and the texture fill needs the same code anyway. `cv::seamlessClone()` remains a usable second choice, if the three precautions are taken.
+
+### What newer versions of OpenCV bring
+The newest version is 5.1.0, of 6 November 2026. Your 4.14.0 is the newest of the 4.x line. 4.15.0 was planned for Christmas and is not out yet (30 December). It will be the last regular 4.x version; after it come only critical security fixes.
+
+| Function | In 5.1.0 | Coming in 4.15.0 and 5.2 | Matters for this brush? |
+|---|---|---|---|
+| `cv::inpaint()` | same pictures, same speed | **same pictures, 2.4 times faster with NS, 1.8 times with Telea** | a little, see below |
+| `cv::matchTemplate()` | up to 2 times faster, only in very large search areas | nothing relevant | no: 112 → 111 ms at the size that a 100 px brush needs |
+| `cv::filter2D()`, `cv::resize()` | same speed | some speed-ups, not measured | no, they take little of the time |
+| `cv::seamlessClone()` | unchanged, with its three traps | up to 1.9 times faster from 100 px, no gain at 30 px; no longer overwrites the mask. The first two traps stay in 4.15.0; a fix for the first is proposed, for 5.x only | only for matching colours |
+| `xphoto` | its fill methods are unchanged | nothing | no |
+| `dnn` | runs LaMa | nothing found about its loading time | only for an AI fill |
+
+The faster `cv::inpaint()`, measured by compiling its unreleased source against your DLL. The strokes were 120 to 300 px long, with radius 3:
+
+| Stroke width | NS now | NS coming | Telea now | Telea coming |
+|---|---|---|---|---|
+| 10 px | 1.4 ms | 0.5 ms | 1.3 ms | 0.7 ms |
+| 30 px | 3.9 ms | 1.6 ms | 3.4 ms | 1.8 ms |
+| 60 px | 12 ms | 4.9 ms | 10 ms | 5.6 ms |
+| 100 px | 33 ms | 14 ms | 28 ms | 16 ms |
+
+- All 120 strokes gave the same picture to the pixel, with both methods.
+- The gain would mostly help live filling, way B in section 3.
+- A bug report of 30 December says that NS repairs one diagonal direction worse than the other. That is true on a test pattern (error 77 against 52). On the 120 strokes, correcting it changed next to nothing, so it is no reason to wait.
+
+**I suggest building the brush on 4.14.0** and taking 4.15.0 later for the speed. That means rebuilding OpenCV and `qpvmain.dll`. The version is part of the file name, so `opencv_world4150` has to be entered in `qpv-main.vcxproj` and in the list of files at the top of `quick-picto-viewer.ahk`. I expect no other changes in your source code, but did not try. Moving to version 5 only for this brush is not worth it.
 
 ---
 
@@ -165,7 +221,7 @@ For wide marks the moment makes little difference. For thin scratches, the best 
 | Way | For | Against |
 |---|---|---|
 | **A. When the button is released** | correct result, one fill per stroke | you see the repair only at the end. As far as I know, Photoshop's spot healing brush works like this |
-| B. Live: refill the entire stroke at every move | the same final result, visible while painting | gets slower as the stroke grows: 0.1 s per move at 100 × 1,200 px. The part ahead looks wrong until you cover it |
+| B. Live: refill the entire stroke at every move | the same final result, visible while painting | gets slower as the stroke grows: 0.1 s per move at 100 × 1,200 px, or about 0.04 s with OpenCV 4.15.0 (calculated). The part ahead looks wrong until you cover it |
 | C. At every dab | the least work: a new branch in `PaintBrushLarge()` | fails on thin scratches |
 
 I suggest A. B can be added later; it uses the same parts.
@@ -236,7 +292,7 @@ The alpha mask panels have their own list of types and stay as they are.
 ### Two by-products
 The same function would serve two more tools, if you want them later:
 - **«Repair selected area»**: a menu command that fills the selection from its surroundings. No stroke needed, so it is the smallest piece of work here.
-- **«Match colours» for the Cloner**: you choose the source as today, and `cv::seamlessClone()` adapts the colours when the button is released.
+- **«Match colours» for the Cloner**: you choose the source as today, and the colours are adapted when the button is released. The method is in section 2, «Matching the colours».
 
 ---
 
@@ -249,6 +305,6 @@ The same function would serve two more tools, if you want them later:
 
 ---
 
-**Test kit:** `.claude/scratch/inpaint-2026-12-30/` on the PC where I work, with a README. The quality tests used OpenCV 4.14.0 for Linux, the version you ship; the speed table comes from your own DLL under Wine, on an i7-7700T. Nothing was tested on Windows.
+**Test kit:** `.claude/scratch/inpaint-2026-12-30/` on the PC where I work, with a README. The quality tests used OpenCV 4.14.0 for Linux, the version you ship; the speed table comes from your own DLL under Wine, on an i7-7700T. Nothing was tested on Windows. A second kit, `.claude/scratch/opencv-51-functions-2026-12-30/`, holds the tests of the newer versions and of the colour matching. There, 5.1.0 was a Windows DLL built with the same options as yours; LaMa and the colour matching ran in the Linux packages.
 
-**Sources:** [OpenCV's inpainting header](https://github.com/opencv/opencv/blob/4.x/modules/photo/include/opencv2/photo.hpp) · [the `xphoto` header](https://github.com/opencv/opencv_contrib/blob/4.x/modules/xphoto/include/opencv2/xphoto/inpainting.hpp) · [LaMa at OpenCV](https://huggingface.co/opencv/inpainting_lama) · [MI-GAN's licence](https://github.com/Picsart-AI-Research/MI-GAN#license) · [GIMP's Heal tool](https://docs.gimp.org/3.0/en/gimp-tool-heal.html) · [the Kodak photos](https://r0k.us/graphics/kodak/), released for unrestricted usage according to that page
+**Sources:** [OpenCV's inpainting header](https://github.com/opencv/opencv/blob/4.x/modules/photo/include/opencv2/photo.hpp) · [the `xphoto` header](https://github.com/opencv/opencv_contrib/blob/4.x/modules/xphoto/include/opencv2/xphoto/inpainting.hpp) · [LaMa at OpenCV](https://huggingface.co/opencv/inpainting_lama) · [MI-GAN's licence](https://github.com/Picsart-AI-Research/MI-GAN#license) · [GIMP's Heal tool](https://docs.gimp.org/3.0/en/gimp-tool-heal.html) · [the Kodak photos](https://r0k.us/graphics/kodak/), released for unrestricted usage according to that page · [OpenCV's releases](https://github.com/opencv/opencv/releases) and [change log](https://github.com/opencv/opencv/wiki/OpenCV-Change-Logs#version510) · [the end of 4.x](https://github.com/opencv/opencv/issues/31466) · [faster `inpaint()`](https://github.com/opencv/opencv/pull/30242) · [faster `seamlessClone()`](https://github.com/opencv/opencv/pull/31065) and [its mask fix](https://github.com/opencv/opencv/pull/30452) · [the fix proposed for the 3 px](https://github.com/opencv/opencv/pull/31811) · [the bug report on NS](https://github.com/opencv/opencv/issues/32124)
