@@ -4176,8 +4176,8 @@ SetImageAsAlphaMask(isGiven:=0, externBMP:=0) {
   If throwWarningHugeImagesFeatureNotAvailable()
      Return
 
-  stopGifORslidesPlayback()
   r := 1
+  stopGifORslidesPlayback()
   whichBitmap := (wasGiven=1) ? externBMP : useGdiBitmap()
   friendly := (editingSelectionNow=1 && wasGiven=0) ? " selected area" : ""
   setImageLoading()
@@ -4254,8 +4254,9 @@ SetImageAsAlphaMask(isGiven:=0, externBMP:=0) {
      }
 
      realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
-     livePreviewsImageEditing()
      generateAlphaMaskBitmap("kill", 0)
+     If AnyWindowOpen
+        livePreviewsImageEditing()
      trGdip_GetImageDimensions(userAlphaMaskBmpPainted, w, h)
      showTOOLtip("Image " friendly "is set as alpha mask`nDimensions: " groupDigits(w) " x " groupDigits(h) " (" Round(w/h, 2) ")")
   }
