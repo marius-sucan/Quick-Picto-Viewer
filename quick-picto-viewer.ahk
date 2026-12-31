@@ -264,6 +264,7 @@ Global PasteInPlaceGamma := 0, PasteInPlaceSaturation := 0, PasteInPlaceHue := 0
    , DrawLineAreaColor := "ff3366", DrawLineAreaDashStyle := 1, DrawLineAreaContourAlign := 1
    , DrawLineAreaContourThickness := 20, DrawLineAreaOpacity := 255, DrawLineAreaBorderTop := 1, DrawLineAreaBorderBottom := 0
    , DrawLineAreaBorderLeft := 1, DrawLineAreaBorderRight := 0, DrawLineAreaBorderCenter := 1, DrawLineAreaBorderArcA := 0
+   , DrawLineAreaOffsetX := 0, DrawLineAreaOffsetY := 0
    , DrawLineAreaBorderArcC := 0, DrawLineAreaBorderArcD := 1, DrawLineAreaCapsStyle := 3, DrawLineAreaDoubles := 0
    , PasteInPlaceEraseInitial := 1, doImgEditLivePreview := 1, DrawLineAreaBorderArcB := 0, EraseAreaInvert := 0
    , PasteInPlaceToolMode := 0, NewDocUseColor := 1, PredefinedDocsSizes := 1, NewImageReverseDimensions := 0
@@ -3909,8 +3910,9 @@ ResizeAlphaMask2sel() {
       imgSelH := imgH//2
    } Else
    {
-      imgSelW := max(ImgSelX1, ImgSelX2) - min(ImgSelX1, ImgSelX2)
-      imgSelH := max(ImgSelY1, ImgSelY2) - min(ImgSelY1, ImgSelY2)
+      mk := getAlphaMaskMargin()
+      imgSelW := max(ImgSelX1, ImgSelX2) - min(ImgSelX1, ImgSelX2) + mk*2
+      imgSelH := max(ImgSelY1, ImgSelY2) - min(ImgSelY1, ImgSelY2) + mk*2
    }
 
    If (imgSelW<5 || imgSelH<5 || !imgSelW || !imgSelH)
@@ -4027,8 +4029,9 @@ CopyAlphaMask2clippy(modus:=0, allowAsk:=0) {
         Return
      }
 
-     vPimgSelW := max(selDotX, selDotAx) - min(selDotX, selDotAx)
-     vPimgSelH := max(selDotY, selDotAy) - min(selDotY, selDotAy)
+     mk := Round(getAlphaMaskMargin()*zoomLevel)
+     vPimgSelW := max(selDotX, selDotAx) - min(selDotX, selDotAx) + mk*2
+     vPimgSelH := max(selDotY, selDotAy) - min(selDotY, selDotAy) + mk*2
      If (modus="rasterize" && isAlphaMaskAreaInverted())
      {
         trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
@@ -6344,11 +6347,13 @@ livePreviewFillSelectedArea() {
       coreFillSelectedArea(1, -1, liveDrawingBrushTool)
 }
 
-livePreviewDrawShapesArea() {
-   If (viewportQPVimage.imgHandle)
+livePreviewDrawLinesArea(modus) {
+   If (viewportQPVimage.imgHandle && modus="shapes")
       livePreviewHugeImageDrawLineShapes()
+   Else If (forceLiveAlphaPreviewMode=1 && liveDrawingBrushTool=1)
+      livePreviewAlphaMasking("live")
    Else
-      coreDrawLinesStuffTool("shapes")
+      coreDrawLinesStuffTool(modus)
 }
 
 dummyLivePreviewsDelayer() {
@@ -6406,14 +6411,14 @@ corelivePreviewsImageEditing(modus:=0) {
          livePreviewFillSelectedArea()
       Else If (AnyWindowOpen=25 && okayu=1)
          livePreviewEraseArea()
-      Else If (AnyWindowOpen=30 && okayu=1)
-         coreDrawLinesStuffTool("parametric")
+      Else If (AnyWindowOpen=30 && (okayu=1 || liveDrawingBrushTool=1))
+         livePreviewDrawLinesArea("parametric")
       Else If (AnyWindowOpen=32 && (okayu=1 || liveDrawingBrushTool=1))
          livePreviewInsertTextinArea(0, liveDrawingBrushTool)
       Else If (AnyWindowOpen=55 && okayu=1)
          livePreviewSimpleColorsAdjustImage(0, "desaturate")
-      Else If (AnyWindowOpen=65 && okayu=1)
-         livePreviewDrawShapesArea()
+      Else If (AnyWindowOpen=65 && (okayu=1 || liveDrawingBrushTool=1))
+         livePreviewDrawLinesArea("shapes")
       Else If (AnyWindowOpen=68 && okayu=1)
          livePreviewFillBehindArea()
       Else If (AnyWindowOpen=70 && (okayu=1 || liveDrawingBrushTool=1))
@@ -10532,11 +10537,13 @@ WinClickAction(winEventu:=0, thisCtrlClicked:=0, mX:=0, mY:=0) {
       oldPosZeit := A_TickCount
       o_alphaMaskOffsetX := alphaMaskOffsetX,   o_alphaMaskOffsetY := alphaMaskOffsetY
       o_clrGradientOffX := clrGradientOffX,     o_clrGradientOffY := clrGradientOffY
+      o_DrawLineAreaOffsetX := DrawLineAreaOffsetX
+      o_DrawLineAreaOffsetY := DrawLineAreaOffsetY
       o_shearImgX := shearImgX,                 o_shearImgY := shearImgY
       o_innerSelectionCavityX := innerSelectionCavityX
       o_innerSelectionCavityY := innerSelectionCavityY
       adjustSkewImg := adjustGradientOffset := adjustSelCavity := 0
-      parametricWin := (dotActive=9 && AnyWindowOpen=30 && isVarEqualTo(DrawLineAreaBorderCenter, 4, 5, 6) && ctrlState!=1 && shiftState!=1 && userAllowsGradientRecentering=1) ? 1 : 0
+      parametricWin := (dotActive=9 && AnyWindowOpen=30 && isVarEqualTo(DrawLineAreaBorderCenter, 4, 5, 6) && ctrlState!=1 && shiftState!=1 && userAllowClrGradientRecenter=1) ? 1 : 0
       freeLine := (yayFreeMode=1 && dotActive=1 && AnyWindowOpen=30 && altState!=1 && shiftState!=1 && isFreeLineMode()) ? 1 : 0
       If (yayFreeMode!=1 && dotActive && AnyWindowOpen=30 && altState!=1 && shiftState!=1 && isFreeLineMode())
       {
@@ -10561,9 +10568,12 @@ WinClickAction(winEventu:=0, thisCtrlClicked:=0, mX:=0, mY:=0) {
       } Else If (dotActive=9 && ctrlState=1)
       {
          adjustSelCavity := 1
-      } Else If (dotActive=9 && isAlphaMaskWindow()=1 && ctrlState!=1 && shiftState!=1 && userAllowsGradientRecentering=1) || (parametricWin=1)
+      } Else If (parametricWin=1)
       {
-         If (alphaMaskingMode>1 && alphaMaskingMode!=5 || parametricWin=1)
+         adjustGradientOffset := 3
+      } Else If (dotActive=9 && isAlphaMaskWindow()=1 && ctrlState!=1 && shiftState!=1 && userAllowsGradientRecentering=1)
+      {
+         If (alphaMaskingMode>1 && alphaMaskingMode!=5)
             adjustGradientOffset := 1
       }
 
@@ -10643,6 +10653,12 @@ WinClickAction(winEventu:=0, thisCtrlClicked:=0, mX:=0, mY:=0) {
                 clrGradientOffY := clampInRange(o_clrGradientOffY + movY, -0.9, 0.9)
                 If (altState=1)
                    clrGradientOffX := clrGradientOffY := o_clrGradientOffX := o_clrGradientOffY := 0
+             } Else If (adjustGradientOffset=3)
+             {
+                DrawLineAreaOffsetX := clampInRange(o_DrawLineAreaOffsetX + movX, -0.9, 0.9)
+                DrawLineAreaOffsetY := clampInRange(o_DrawLineAreaOffsetY + movY, -0.9, 0.9)
+                If (altState=1)
+                   DrawLineAreaOffsetX := DrawLineAreaOffsetY := o_DrawLineAreaOffsetX := o_DrawLineAreaOffsetY := 0
              }
           }
 
@@ -10874,8 +10890,8 @@ WinClickAction(winEventu:=0, thisCtrlClicked:=0, mX:=0, mY:=0) {
 
              mpx := "| " Round(imgSelW * imgSelH/1000000, 1) " MPx"
              theMsg := "X / Y: " Round(ImgSelX1) ", " Round(ImgSelY1) "`nW / H: " Round(imgSelW) ", " Round(imgSelH) theRatio mpx addMsg
-             If (adjustGradientOffset=1 && parametricWin=1)
-                theMsg := "Object centre offset`nX / Y: " Round(alphaMaskOffsetX * 100, 1) "%, " Round(alphaMaskOffsetY * 100, 1) "%"
+             If (adjustGradientOffset=3)
+                theMsg := "Object centre offset`nX / Y: " Round(DrawLineAreaOffsetX * 100, 1) "%, " Round(DrawLineAreaOffsetY * 100, 1) "%"
              Else If (adjustGradientOffset=1)
                 theMsg := "Alpha mask gradient centre offset`nX / Y: " Round(alphaMaskOffsetX * 100, 1) "%, " Round(alphaMaskOffsetY * 100, 1) "%`nGradient angle: " Round(alphaMaskGradientAngle, 1) "°"
              Else If (adjustSkewImg=1)
@@ -16341,6 +16357,19 @@ generateAlphaMaskBitmap(clipBMP, previewMode, offX:=0, offY:=0, offW:=0, offH:=0
     trGdip_DisposeImage(alphaMaskGray, 1)
 } ; // generateAlphaMaskBitmap()
 
+fitAlphaMaskToArea(maskBMP, maskBox, w, h) {
+; a new bitmap of w x h with the alpha mask placed at maskBox [x, y, w, h]; the mask's edges go on outside the box
+    trGdip_GetImageDimensions(maskBMP, bmpW, bmpH)
+    mW := Round(maskBox[3])
+    mH := Round(maskBox[4])
+    mX := clampInRange(Round(maskBox[1]), 1 - mW, w - 1)
+    mY := clampInRange(Round(maskBox[2]), 1 - mH, h - 1)
+    If visiblePartOfScaledBitmap(mX, mY, mW, mH, bmpW, bmpH, w, h, sX, sY, sW, sH, dX, dY, dW, dH)
+       maskPart := OpenCV_GdipResizeBitmapARGB(A_ThisFunc, maskBMP, dW, dH, sX, sY, sW, sH)
+
+    Return extendBitmapToSize(maskPart, dX, dY, w, h)
+}
+
 generateAlphaMaskForArea(maskBox, areaBox) {
 ; the part over areaBox of an alpha mask that covers the entire maskBox; both are [x, y, w, h]
     alphaMaskGray := generateAlphaMaskBitmap(0, 0, maskBox[3], maskBox[4], 0, 0, 0, 1, 0)
@@ -17875,9 +17904,19 @@ isAlphaMaskAreaInverted() {
    Return 0
 }
 
+getAlphaMaskMargin() {
+; how far the alpha mask of the opened panel goes past the selection box on each side, in image pixels
+   If !isVarEqualTo(AnyWindowOpen, 30, 65)
+      Return 0
+
+   trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
+   calcImgSelection2bmp(!LimitSelectBoundsImg, imgW, imgH, imgW, imgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
+   Return getDrawLinesMargin((AnyWindowOpen=65) ? "shapes" : "parametric", imgSelW, imgSelH)
+}
+
 isAlphaMaskWindow(m:=0) {
    k := (m=1) ? prevOpenedWindow[1] : AnyWindowOpen
-   Return isVarEqualTo(k, 23, 24, 31, 32, 70, 74, 89)
+   Return isVarEqualTo(k, 23, 24, 30, 31, 32, 65, 70, 74, 89)
 }
 
 isNowAlphaPainting() {
@@ -24029,6 +24068,23 @@ DrawLinesInSelectedArea(modus) {
     startZeit := A_TickCount
     ; before auto-expanding, which flags an opaque image as having alpha
     thisBlendMode := protectAlphaBlendMode(DrawLineAreaBlendMode)
+    allowAlphaMasking := (modus=1 && isFreeLineMode()) ? 0 : decideAlphaMaskingFeaseable(1)
+    If (allowAlphaMasking=1)
+    {
+       ; before auto-expanding as well: the main image can be the alpha mask
+       calcImgSelection2bmp(!LimitSelectBoundsImg, imgW, imgH, imgW, imgH, mX, mY, mW, mH, zX, zY, zW, zH, X1, Y1, X2, Y2, 0, 0, o_imgSelX1 "|" o_imgSelY1 "|" o_imgSelX2 "|" o_imgSelY2)
+       mk := getDrawLinesMargin((modus=1) ? "parametric" : "shapes", mW, mH)
+       mX -= mk
+       mY -= mk
+       mW += mk*2
+       mH += mk*2
+       maskW := mW
+       maskH := mH
+       capIMGdimensionsFormatlimits("gdip", 1, maskW, maskH)
+       maskBMP := generateAlphaMaskBitmap(0, 0, maskW, maskH, 0, 0, 0, 1)
+    }
+
+    realtimePasteInPlaceAlphaMasker("kill", 2, 1, lol)
     If (allowOutside=1 && PasteInPlaceAutoExpandIMG=1)
        hasRanExpand := performAutoExpandCanvas(imgW, imgH)
 
@@ -24059,6 +24115,7 @@ DrawLinesInSelectedArea(modus) {
 
        SetTimer, ResetImgLoadStatus, -100
        trGdip_DisposeImage(newBitmap)
+       trGdip_DisposeImage(maskBMP, 1)
        If (hasRanExpand=1)
        {
           restoreLastSelUndoLevel()
@@ -24073,18 +24130,25 @@ DrawLinesInSelectedArea(modus) {
        coreDrawLinesStuffTool("shapes", G2, newBitmap, drawnBox)
 
     Gdip_DeleteGraphics(G2)
+    If validBMP(maskBMP)
+    {
+       alphaMaskGray := fitAlphaMaskToArea(maskBMP, [mX + offX, mY + offY, mW, mH], rw, rh)
+       trGdip_DisposeImage(maskBMP, 1)
+    }
+
     If IsObject(drawnBox)
     {
        drawnBox := getWholePixelsBox(drawnBox, 2, rw, rh)
        fBitmap := trGdip_CloneBitmap(A_ThisFunc, whichBitmap)
-       rzx := QPV_BlendBitmaps(fBitmap, newBitmap, thisBlendMode - 1, BlendModesPreserveAlpha, BlendModesFlipped, userimgGammaCorrect, 1, 0, 1, 0, 0, drawnBox)
+       rzx := QPV_BlendBitmaps(fBitmap, newBitmap, thisBlendMode - 1, BlendModesPreserveAlpha, BlendModesFlipped, userimgGammaCorrect, 1, 0, 1, alphaMaskGray, alphaMaskColorReversed, drawnBox)
        trGdip_DisposeImage(newBitmap)
        newBitmap := fBitmap
     }
 
+    trGdip_DisposeImage(alphaMaskGray, 1)
     If (rzx=1 && validBMP(fBitmap))
     {
-       If (DrawLineAreaOpacity<255 && DrawLineAreaBlendMode=25)
+       If (DrawLineAreaBlendMode=25 && (DrawLineAreaOpacity<255 || allowAlphaMasking=1))
           currIMGdetails.HasAlpha := 1
        wrapRecordUndoLevelNow(fBitmap, [drawnBox])
     } Else
@@ -24107,7 +24171,7 @@ coreDrawParametricLinesRays(x1, y1, x2, y2, imgSelW, imgSelH, ByRef straightLine
     imgSelPx := x1,  imgSelPy := y1
     arw := rw + Round(rw * (DrawLineAreaAltRays/200))
     arh := rh + Round(rh * (DrawLineAreaAltRays/200))
-    straightLines := (alphaMaskOffsetX!=0 || alphaMaskOffsetY!=0 || VPselRotation!=0) ? 0 : 1
+    straightLines := (DrawLineAreaOffsetX!=0 || DrawLineAreaOffsetY!=0 || VPselRotation!=0) ? 0 : 1
     If (DrawLineAreaCenterCut>105)
        straightLines := 1
 
@@ -24142,7 +24206,7 @@ coreDrawParametricLinesRays(x1, y1, x2, y2, imgSelW, imgSelH, ByRef straightLine
     newPoints := Gdip_GetPathPoints(kPath, 1)
     Gdip_DeletePath(kPath)
 
-    t := 0,  fx := imgSelW * alphaMaskOffsetX, fy := imgSelH * alphaMaskOffsetY
+    t := 0,  fx := imgSelW * DrawLineAreaOffsetX, fy := imgSelH * DrawLineAreaOffsetY
     ppr := (DrawLineAreaCenterCut>105) ? (DrawLineAreaCenterCut - 225)/350 : DrawLineAreaCenterCut/350
     pPath := Gdip_CreatePath()
     Loop, % newPoints.Count() + 1
@@ -24206,11 +24270,11 @@ coreDrawParametricLinesGrid(x1, y1, x2, y2, imgSelW, imgSelH, thisThick, ByRef s
     Gdip_TranslateMatrix(zpMatrix, ncX, ncY, 1)
     GridX := (DrawLineAreaGridX<3) ? 2 : DrawLineAreaGridX
     pa := GridX/2
-    straightLines := (alphaMaskOffsetX!=0 || alphaMaskOffsetY!=0) ? 0 : 1
+    straightLines := (DrawLineAreaOffsetX!=0 || DrawLineAreaOffsetY!=0) ? 0 : 1
     zxs := (imgSelW + thisThick) / GridX
     zx := -zxs + imgSelPx
-    fx := imgSelW * alphaMaskOffsetX
-    fy := imgSelH * alphaMaskOffsetY
+    fx := imgSelW * DrawLineAreaOffsetX
+    fy := imgSelH * DrawLineAreaOffsetY
     If (DrawLineAreaGridCenter=1)
        fx := fy := (fx + fy)/2
 
@@ -24572,15 +24636,15 @@ coreDrawParametricLinesSpiral(x1, y1, x2, y2, imgSelW, imgSelH, ByRef straightLi
     If (DrawLineAreaSpiralCenterMode=1)
     {
        vpWinClientSize(mw, mh)
-       fx := mw * (alphaMaskOffsetX/rp),      fy := mh * (alphaMaskOffsetY/rp)
+       fx := mw * (DrawLineAreaOffsetX/rp),      fy := mh * (DrawLineAreaOffsetY/rp)
        rw := imgSelW - fx*2,                  rh := imgSelH - fy*2
     } Else If (DrawLineAreaSpiralCenterMode=2)
     {
-       fx := imgSelW * (alphaMaskOffsetX/rp), fy := imgSelH * (alphaMaskOffsetY/rp)
+       fx := imgSelW * (DrawLineAreaOffsetX/rp), fy := imgSelH * (DrawLineAreaOffsetY/rp)
        rw := imgSelW - Abs(fx)*2,             rh := imgSelH - Abs(fy)*2
     } Else
     {
-       fx := imgSelW * alphaMaskOffsetX,      fy := imgSelH * alphaMaskOffsetY
+       fx := imgSelW * DrawLineAreaOffsetX,      fy := imgSelH * DrawLineAreaOffsetY
        rw := imgSelW,                         rh := imgSelH
     }
 
@@ -24872,6 +24936,48 @@ createDrawLinesPen(thisThick, modus:=1) {
     Return thisPen
 }
 
+getDrawLinesThickness(modus, imgSelW, imgSelH) {
+    If (modus!="shapes" && (DrawLineAreaBorderCenter=2 || DrawLineAreaBorderCenter=3 || DrawLineAreaLineGenerator=0))
+       Return DrawLineAreaContourThickness
+
+    maxLength := min(imgSelW, imgSelH)//2
+    Return (DrawLineAreaContourThickness > maxLength//1.05) ? maxLength//1.05 : DrawLineAreaContourThickness
+}
+
+getDrawLinesMargin(modus, imgSelW, imgSelH) {
+; how far the strokes reach outside the selection box, in image pixels
+    If (DrawLineAreaContourAlign=1)
+       Return 0
+
+    thisThick := getDrawLinesThickness(modus, imgSelW, imgSelH)
+    Return (DrawLineAreaContourAlign=3 && modus!="shapes") ? Ceil(thisThick) : Ceil(thisThick/2)
+}
+
+maskLinesPreview(xBitmap, maskBox) {
+; maskBox: [x, y, w, h], the area of the alpha mask on xBitmap
+    trGdip_GetImageDimensions(xBitmap, w, h)
+    If (liveDrawingBrushTool=1)
+    {
+       maskPart := fitAlphaMaskToArea(userAlphaMaskBmpPainted, maskBox, w, h)
+    } Else
+    {
+       mW := maskBox[3]
+       mH := maskBox[4]
+       zW := mW
+       zH := mH
+       capIMGdimensionsFormatlimits("qpv-live", 1, zW, zH)
+       maskObj := {sw:mW, sh:mH, zw:zW, zh:zH}
+       maskBMP := generateAlphaMaskBitmap(0, 1, maskObj, 0, 0, 0, 0, 1)
+       maskPart := fitAlphaMaskToArea(maskBMP, maskBox, w, h)
+       If (minimizeMemUsage=1)
+          trGdip_DisposeImage(maskBMP, 1)
+    }
+
+    If validBMP(maskPart)
+       QPV_SetBitmapAsAlphaChannel(xBitmap, maskPart, alphaMaskColorReversed)
+    trGdip_DisposeImage(maskPart, 1)
+}
+
 coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
     freeLine := (modus!="shapes" && isFreeLineMode()) ? 1 : 0
     If (G2)
@@ -24879,10 +24985,7 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
        previewMode := 0
        trGdip_GetImageDimensions(whichBitmap, oimgW, oimgH)
        calcImgSelection2bmp(!LimitSelectBoundsImg, oimgW, oimgH, oimgW, oimgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2, 0, 0, 0, freeLine)
-       maxLength := min(imgSelW, imgSelH)//2
-       thisThick := (DrawLineAreaContourThickness > maxLength//1.05) ? maxLength//1.05 : DrawLineAreaContourThickness
-       If (modus!="shapes" && (DrawLineAreaBorderCenter=2 || DrawLineAreaBorderCenter=3 || DrawLineAreaLineGenerator=0))
-          thisThick := DrawLineAreaContourThickness
+       thisThick := getDrawLinesThickness(modus, imgSelW, imgSelH)
     } Else
     {
        G2 := 2NDglPG ; preview mode
@@ -24894,10 +24997,9 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
        vpWinClientSize(mainWidth, mainHeight)
        trGdip_GetImageDimensions(useGdiBitmap(), qimgW, qimgH)
        calcImgSelection2bmp(!LimitSelectBoundsImg, qimgW, qimgH, qimgW, qimgH, imgSelPx, imgSelPy, imgSelW, imgSelH, zImgSelPx, zImgSelPy, zImgSelW, zImgSelH, X1, Y1, X2, Y2)
-       maxLength := min(imgSelW, imgSelH)//2
-       thisThick := (DrawLineAreaContourThickness > maxLength//1.05) ? maxLength//1.05 : DrawLineAreaContourThickness
-       If (modus!="shapes" && (DrawLineAreaBorderCenter=2 || DrawLineAreaBorderCenter=3 || DrawLineAreaLineGenerator=0))
-          thisThick := DrawLineAreaContourThickness
+       thisThick := getDrawLinesThickness(modus, imgSelW, imgSelH)
+       allowAlphaMasking := (freeLine=1) ? 0 : decideAlphaMaskingFeaseable(1)
+       mk := (allowAlphaMasking=1) ? Round(getDrawLinesMargin(modus, imgSelW, imgSelH)*zoomLevel) : 0
        If (viewportQPVimage.imgHandle)
           thisThick := thisThick * (DrawLineAreaThickScale / 100)
 
@@ -24920,6 +25022,9 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
 
        o_imgSelPx := imgSelPx,        o_imgSelPy := imgSelPy
        o_imgSelW  := imgSelW,         o_imgSelH  := imgSelH
+       If (allowAlphaMasking=1 && liveDrawingBrushTool=1)
+          defineViewportDynamicOBJcoords(o_imgSelPx - mk, o_imgSelPy - mk, o_imgSelW + mk*2, o_imgSelH + mk*2)
+
        If (freeLine=1)
        {
           ; the stroke's area, cut to the window and to the image
@@ -24967,6 +25072,15 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
           }
           imgSelPx := tkx - bx
           imgSelPy := tky - by
+       } Else If (allowAlphaMasking=1)
+       {
+          ; the selection is outside the image: there is no background to blend with
+          previewMode := 3
+          xBitmap := trGdip_CreateBitmap(A_ThisFunc, mainWidth, mainHeight, "0x26200A") ; PixelFormat32bppARGB
+          G2 := Gdip_GraphicsFromImage(xBitmap, 5, 1, 2, 1)
+          Gdip_SetPixelOffsetMode(G2, 1)
+          imgSelPx := o_imgSelPx
+          imgSelPy := o_imgSelPy
        } Else If (userimgGammaCorrect=1 && AnyWindowOpen!=23)
        {
           bgrBMPu := getImgSelectedAreaEditMode(1, imgSelPx - tkx, imgSelPy - tky, dw, dh, dw, dh, 0, dw, dh)
@@ -25002,19 +25116,27 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
        addJournalEntry("Failed to draw lines: " A_ThisFunc "(). Code=" rz ". " modus)
 
     Gdip_ResetClip(G2)
-    If (previewMode=2)
+    If (previewMode>1)
        Gdip_DeleteGraphics(G2)
+
+    If (allowAlphaMasking=1 && !rz)
+       maskLinesPreview(xBitmap, [imgSelPx - mk, imgSelPy - mk, imgSelW + mk*2, imgSelH + mk*2])
 
     If (previewMode=2 && !rz)
     {
        rza := QPV_BlendBitmaps(bgrBMPu, xBitmap, protectAlphaBlendMode(DrawLineAreaBlendMode) - 1, BlendModesPreserveAlpha, BlendModesFlipped, userimgGammaCorrect, 1, 0, 0)
-       If (currIMGdetails.HasAlpha=1)
+       If (currIMGdetails.HasAlpha=1 || DrawLineAreaBlendMode=25 && allowAlphaMasking=1)
           Gdip_FillRectangle(2NDglPG, GDIPbrushHatch, o_imgSelPx - tkx + bx, o_imgSelPy - tky + by, dw, dh)
 
        If (rza=1)
           trGdip_DrawImage(A_ThisFunc, 2NDglPG, bgrBMPu, o_imgSelPx - tkx + bx, o_imgSelPy - tky + by, dw, dh)
        trGdip_DisposeImage(xBitmap)
        Gdip_ResetClip(2NDglPG)
+    } Else If (previewMode=3)
+    {
+       If !rz
+          trGdip_DrawImage(A_ThisFunc, 2NDglPG, xBitmap, 0, 0, mainWidth, mainHeight)
+       trGdip_DisposeImage(xBitmap)
     }
 
     If validBMP(bgrBMPu)
@@ -49415,7 +49537,7 @@ BtnToggleBrushColors(dummy:=0, kk:=0) {
    ; If (BrushToolType!=1 && BrushToolType!=2)
    ;    Return
 
-   ownColors := isVarEqualTo(AnyWindowOpen, 23, 32) && liveDrawingBrushTool!=1 || isVarEqualTo(AnyWindowOpen, 30, 65, 66, 68)
+   ownColors := isVarEqualTo(AnyWindowOpen, 23, 30, 32, 65) && liveDrawingBrushTool!=1 || isVarEqualTo(AnyWindowOpen, 66, 68)
    If !ownColors
       BrushToolUseSecondaryColor := !BrushToolUseSecondaryColor
 
@@ -49447,6 +49569,12 @@ BtnToggleBrushColors(dummy:=0, kk:=0) {
       uiSlidersArray["FillArea2ndOpacity", 14] := -1
       uiSlidersArray["FillAreaOpacity", 14] := -1
       GuiRefreshSliders()
+   } Else If (AnyWindowOpen=30 && liveDrawingBrushTool=1)
+   {
+      updateUIdrawParamLinesPanel()
+   } Else If (AnyWindowOpen=65 && liveDrawingBrushTool=1)
+   {
+      updateUIdrawShapesPanel()
    } Else If (AnyWindowOpen=30 || AnyWindowOpen=65)
    {
       thisA := BrushTool%backSlot%color
@@ -49708,7 +49836,7 @@ BtnResetSpiralRayCenter() {
       f := "Grid"
 
    msgBeepTimer(f " centre was reset", 0)
-   alphaMaskOffsetX := alphaMaskOffsetY := 0
+   DrawLineAreaOffsetX := DrawLineAreaOffsetY := 0
    If (AnyWindowOpen=30)
       SetTimer, updateUIdrawParamLinesPanel, -150
    Return
@@ -50214,6 +50342,14 @@ UItriggerBrushUpdate(actu:="noPreview", delayu:=100) {
    } Else If (AnyWindowOpen=23)
    {
       fn := Func("updateUIfillPanel").Bind(actu)
+      SetTimer, % fn, % -delayu
+   } Else If (AnyWindowOpen=30)
+   {
+      fn := Func("updateUIdrawParamLinesPanel").Bind(actu)
+      SetTimer, % fn, % -delayu
+   } Else If (AnyWindowOpen=65)
+   {
+      fn := Func("updateUIdrawShapesPanel").Bind(actu)
       SetTimer, % fn, % -delayu
    } Else If (AnyWindowOpen=26 || AnyWindowOpen=78)
    {
@@ -52256,8 +52392,17 @@ throwWarningHugeImagesFeatureNotAvailable() {
    }
 }
 
+throwWarningFreeLineNoMask() {
+   If (AnyWindowOpen!=30 || liveDrawingBrushTool=1 || !isFreeLineMode())
+      Return
+
+   GuiControl, SettingsGUIA:, uiPasteInPlaceAlphaDrawMode, 0
+   msgBeepTimer("WARNING: Alpha masks do not apply to free lines.`nActivate the line generator or turn off the freehand draw mode.")
+   Return 1
+}
+
 BTNtoggleAlphaPainting() {
-   If throwWarningHugeImagesFeatureNotAvailable()
+   If (throwWarningHugeImagesFeatureNotAvailable() || throwWarningFreeLineNoMask())
       Return
 
    GuiControlGet, uiPasteInPlaceAlphaDrawMode, SettingsGUIA:, uiPasteInPlaceAlphaDrawMode
@@ -55593,6 +55738,8 @@ PanelDrawShapesInArea(dummy:=0, which:=0) {
        ToggleEditImgSelection()
 
     ReadSettingsDrawShapeAreaPanel()
+    ReadSettingsBrushPanel()
+    ReadSettingsAlphaMaskPanel()
     If (EllipseSelectMode=1)
        FillAreaShape := 3
     Else If (EllipseSelectMode=0)
@@ -55617,13 +55764,17 @@ PanelDrawShapesInArea(dummy:=0, which:=0) {
     }
 
     If (viewportQPVimage.imgHandle)
-       DrawLineAreaDashStyle := 1
+       DrawLineAreaDashStyle := alphaMaskingMode := 1
 
     minislideWid := (PrefsLargeFonts=1) ? slideWid//2.32 : slideWid//2.52
-    Global PickuFillAreaColor, PickuFillArea2ndColor
+    Global PickuFillAreaColor, PickuFillArea2ndColor, uiPasteInPlaceAlphaDrawMode
 
     userUIshapeCavity := Round((innerSelectionCavityX + innerSelectionCavityY) / 2 * 400)
-    GuiAddDropDownList("x+5 y+15 Section w" slideWid " AltSubmit Choose" FillAreaShape " vFillAreaShape gupdateUIdrawShapesPanel", "Rectangle|Rounded rectangle|Ellipse|Triangle|Right triangle|Rhombus|Custom shape", "Shape to draw")
+    bonusTabs := !(viewportQPVimage.imgHandle) ? "|Alpha mask|Paint mask" : ""
+    Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Style%bonusTabs%
+
+    Gui, Tab, 1
+    GuiAddDropDownList("x+15 y+15 Section w" slideWid " AltSubmit Choose" FillAreaShape " vFillAreaShape gupdateUIdrawShapesPanel", "Rectangle|Rounded rectangle|Ellipse|Triangle|Right triangle|Rhombus|Custom shape", "Shape to draw")
     GuiAddDropDownList("x+5 wp-30 AltSubmit Choose" FillAreaCurveTension " vFillAreaCurveTension gupdateUIdrawShapesPanel", "Polygonal|Smooth corners|Curve|Round curve|Bézier", "Vector path type")
     Gui, Add, Checkbox, xp yp wp hp Checked%FillAreaEllipsePie% vFillAreaEllipsePie gupdateUIdrawShapesPanel, &Sliced pie
     GuiAddSlider("userUIshapeCavity", 0,400, 0, "Shape cavity", "updateFillInnerCavity", 1, "xs y+5 w" slideWid " hp")
@@ -55632,9 +55783,13 @@ PanelDrawShapesInArea(dummy:=0, which:=0) {
     Gui, Add, Checkbox, xp yp w%minislideWid% hp +0x1000 gupdateUIdrawShapesPanel Checked%FillAreaClosedPath% vFillAreaClosedPath, &Closed
     Gui, Add, Button, x+2 w%minislideWid% hp gMenuStartDrawingLines vBtn1, Modify
     Gui, Add, Checkbox, xs y+7 hp Checked%freeHandSelectionMode% vfreeHandSelectionMode gupdateUIdrawShapesPanel, &Freehand draw mode
+    If (!viewportQPVimage.imgHandle)
+       Gui, Add, Checkbox, xs y+7 hp gupdateUIdrawShapesPanel Checked%PasteInPlaceAutoExpandIMG% vPasteInPlaceAutoExpandIMG, &Auto-expand canvas to fit selection area
 
+    Gui, Tab, 2
+    ha := (PrefsLargeFonts=1) ? 27 : 18
     ml := (PrefsLargeFonts=1) ? 60 : 45
-    Gui, Add, Text, xs y+15 w%btnWid% hp +0x200, Line colour
+    Gui, Add, Text, x+15 y+15 Section w%btnWid% h%ha% +0x200, Line colour
     GuiAddColor("x+5 hp w" ml, "DrawLineAreaColor", "Line colour")
     GuiAddPickerColor("x+2 hp w25", "DrawLineAreaColor")
     GuiAddSlider("DrawLineAreaOpacity", 3,255, 255, "Colour opacity", "updateUIdrawShapesPanel", 1, "xs y+5 w" btnWid*2 + 5 " hp")
@@ -55665,19 +55820,18 @@ PanelDrawShapesInArea(dummy:=0, which:=0) {
     lim := (nmgpx > 250 && !viewportQPVimage.imgHandle) ? 1400 : 700
     lia := (nmgpx > 100) ? 150 : 45
     GuiAddSlider("DrawLineAreaContourThickness", 1,lim, lia, ".updateLabelDrawLineThickness", "updateUIdrawShapesPanel", 1, "xs y+15 w" txtWid " hp")
-    If (!viewportQPVimage.imgHandle)
-    {
-       Gui, Add, Checkbox, xs y+10 gupdateUIdrawShapesPanel Checked%PasteInPlaceAutoExpandIMG% vPasteInPlaceAutoExpandIMG, &Auto-expand canvas to fit selection area
-    } Else
+    If (viewportQPVimage.imgHandle)
     {
        GuiAddSlider("DrawLineAreaThickScale", 100, 650, 100, "Thickness scale: $€ %", "updateUIdrawShapesPanel", 1, "xs y+7 w" slideWid - 2 " hp")
        GuiAddSlider("DrawLineAreaMitersBorder", 100, 500, 100, "Miter boundary: $€ %", "updateUIdrawShapesPanel", 1, "x+5 wp-30 hp", "Acute angles can cause miters to exceed the bounding box.`nIncrease the miter boundary to avoid clipping the miters.")
        ToolTip2ctrl(hTemp, "Line segments will be connected with rounded joins.")
-    }
+    } Else
+       uiADDalphaMaskTabs(3, 4, "updateUIdrawShapesPanel")
 
+    Gui, Tab
     btnWid := (PrefsLargeFonts=1) ? 105 : 65
     ml := (PrefsLargeFonts=1) ? 35 : 25
-    GuiAddCollapseBtn("xs y+20 h" thisBtnHeight " w" ml)
+    GuiAddCollapseBtn("xm+0 y+20 h" thisBtnHeight " w" ml)
     GuiAddCloseOnApply("x+5 yp hp wp")
     GuiAddToggleLivePreview("x+5 yp hp wp gupdateUIdrawShapesPanel")
     Gui, Add, Button, x+5 w%btnWid% hp Default gapplyIMGeditFunction vbtnLiveApplyTool, &Apply
@@ -55900,6 +56054,8 @@ PanelDrawParametricLines() {
        ToggleEditImgSelection()
 
     ReadSettingsDrawLinesArea()
+    ReadSettingsBrushPanel()
+    ReadSettingsAlphaMaskPanel()
     txtWid := 245
     EditWid := 60
     EllipseSelectMode := 0
@@ -55912,16 +56068,17 @@ PanelDrawParametricLines() {
 
     If (viewportQPVimage.imgHandle)
     {
-       DrawLineAreaDashStyle := 1
+       DrawLineAreaDashStyle := alphaMaskingMode := 1
        DrawLineAreaContourAlign := 2
     }
 
     btnWid := (PrefsLargeFonts=1) ? 166 : 105
     sml := (PrefsLargeFonts=1) ? 55 : 34
     BtnHeight := thisBtnHeight - 5
-    Global PickuDrawLineAreaColor
+    Global PickuDrawLineAreaColor, uiPasteInPlaceAlphaDrawMode
     ; Gui, Add, Text, x15 y15 Section, Please configure what lines to draw and how.
-    Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Style
+    bonusTabs := !(viewportQPVimage.imgHandle) ? "|Alpha mask|Paint mask" : ""
+    Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, General|Style%bonusTabs%
 
     Gui, Tab, 1
     Gui, Add, Checkbox, x+15 y+15 w%btnWid% Section gupdateUIdrawParamLinesPanel Checked%DrawLineAreaLineGenerator% vDrawLineAreaLineGenerator, Line generator
@@ -55998,7 +56155,8 @@ PanelDrawParametricLines() {
     {
        GuiAddSlider("DrawLineAreaThickScale", 100, 650, 100, "Thickness scale: $€ %", "updateUIdrawParamLinesPanel", 1, "xs y+7 wp hp")
        ; GuiAddSlider("DrawLineAreaMitersBorder", 100, 500, 100, "Miters boundary: $€ %", "updateUIdrawParamLinesPanel", 1, "x+5 wp hp")
-    }
+    } Else
+       uiADDalphaMaskTabs(3, 4, "updateUIdrawParamLinesPanel")
 
     Gui, Tab
     btnWid := (PrefsLargeFonts=1) ? 105 : 65
@@ -56567,6 +56725,7 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
    trGdip_GetImageDimensions(useGdiBitmap(), thisW, thisH)
    objSel := ViewPortSelectionManageCoords(mainWidth, mainHeight, prevDestPosX, prevDestPosY, thisW, thisH, nImgSelX1, nImgSelY1, nImgSelX2, nImgSelY2, zImgSelX1, zImgSelY1, zImgSelX2, zImgSelY2, vPimgSelW, vPimgSelH, vPimgSelX, vPimgSelY)
    transformTool := (AnyWindowOpen=31 || AnyWindowOpen=24) ? 1 : 0
+   mk := Round(getAlphaMaskMargin()*zoomLevel)
    If ((AnyWindowOpen=32 || transformTool=1) && doImgEditLivePreview=1) ; insert text and transform tools
    {
       getPrevAlphaMaskCoords(xa, ya, ww, hh, vPimgSelW, vPimgSelH, vPimgSelX, vPimgSelY)
@@ -56575,6 +56734,17 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
       objSel.sw := vPimgSelW,   objSel.sh := vPimgSelH
       objSel.sx := vPimgSelX,   objSel.sy := vPimgSelY
       ; ToolTip, %  vPimgSelX "|" vPimgSelY , , , 2
+      doClamping := 0
+   } Else If (mk>0)
+   {
+      vPimgSelX -= mk
+      vPimgSelY -= mk
+      vPimgSelW += mk*2
+      vPimgSelH += mk*2
+      objSel.sx := vPimgSelX
+      objSel.sy := vPimgSelY
+      objSel.sw := vPimgSelW
+      objSel.sh := vPimgSelH
       doClamping := 0
    } Else doClamping := 1
 
@@ -56599,7 +56769,7 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
    getVPselSize(zW, zH, 1, objSel.invertArea)
    If (doClamping=0)
    {
-      ; the mask has the shape of the text box or of the transformed object
+      ; the mask has the shape of the text box, of the transformed object or of the area under the strokes
       zW := objSel.sw
       zH := objSel.sh
       capIMGdimensionsFormatlimits("qpv-live", 1, zW, zH)
@@ -56654,7 +56824,7 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
       Else If InStr(friendly, "transformed")
          trGdip_GetImageDimensions(userClipBMPpaste, w, h)
 
-      thisIDu := "a" alphaMaskingMode alphaMaskColorReversed userAlphaMaskBmpPainted ImgSelW ImgSelH VPselRotation zoomLevel userPrevAlphaMaskBmpPainted
+      thisIDu := "a" alphaMaskingMode alphaMaskColorReversed userAlphaMaskBmpPainted ImgSelW ImgSelH VPselRotation zoomLevel userPrevAlphaMaskBmpPainted "|" mk
       transformTool := (AnyWindowOpen=31 || AnyWindowOpen=24) ? 1 : 0
       alphaMaskGray := generateAlphaMaskBitmap(0, 1, objSel, 0, 0, 0, thisIDu, 1, transformTool)
       msg := "Alpha mask type: " friendly "`nDimensions: " groupDigits(w) " x " groupDigits(h) " (" Round(w/h, 2) ")`nSelection dimensions: " groupDigits(imgSelW) " x " groupDigits(imgSelH) " (" Round(imgSelW / imgSelH, 2) ")"
@@ -56662,7 +56832,7 @@ livePreviewAlphaMasking(dummy:=0, dummyOpacity:=0) {
       {
          uncachedMask := (minimizeMemUsage=1) ? alphaMaskGray : 0
          vpWinClientSize(mainWidth, mainHeight)
-         If ((!isSelEntirelyWithinIMGbounds() || !isSelEntireVisible(mainWidth, mainHeight)) && objSel.invertArea=0 || objSel.invertArea=1)
+         If ((mk>0 || !isSelEntirelyWithinIMGbounds() || !isSelEntireVisible(mainWidth, mainHeight)) && objSel.invertArea=0 || objSel.invertArea=1)
          {
             thisAlphaBitmap := getRectFromBitmap(alphaMaskGray, objSel, 1)
             If validBMP(thisAlphaBitmap)
@@ -59086,14 +59256,28 @@ updateUIdrawParamLinesPanel(actionu:=0, b:=0) {
     GuiUpdateVisibilitySliders(actu, "DrawLineAreaPolarSection")
     GuiControl, % actu, DrawLineAreaPolarMode
 
+    If (isNowAlphaPainting() && isFreeLineMode())
+       toggleAlphaPaintingMode()
+
+    If (CurrentPanelTab=3)
+    {
+       updateUIalphaMaskStuff(1)
+    } Else If (CurrentPanelTab=4)
+       updateUIalphaMaskStuff(2)
+
+    GuiRefreshSliders()
     If (actionu!="noPreview") && (A_TickCount - lastInvoked>50)
     {
-       GuiRefreshSliders()
        lastInvoked := A_TickCount
        livePreviewsImageEditing(0, A_ThisFunc, actionu, b)
     }
  
     SetTimer, WriteSettingsDrawLinesPanel, -250
+    If !(viewportQPVimage.imgHandle)
+    {
+       SetTimer, WriteSettingsBrushPanel, -350
+       SetTimer, WriteSettingsAlphaMaskPanel, -250
+    }
 }
 
 WriteSettingsDrawLinesPanel() {
@@ -59140,6 +59324,12 @@ updateUIdrawShapesPanel(actionu:=0, b:=0) {
     Else
        EllipseSelectMode := 0
 
+    If (CurrentPanelTab=3)
+    {
+       updateUIalphaMaskStuff(1)
+    } Else If (CurrentPanelTab=4)
+       updateUIalphaMaskStuff(2)
+
     GuiRefreshSliders()
     closedLineCustomShape := FillAreaClosedPath
     ; ToggleEditImgSelection("show-edit")
@@ -59150,6 +59340,11 @@ updateUIdrawShapesPanel(actionu:=0, b:=0) {
     }
     SetTimer, dummyRefreshImgSelectionWindow, -50
     SetTimer, WriteSettingsDrawShapeAreaPanel, -250
+    If !(viewportQPVimage.imgHandle)
+    {
+       SetTimer, WriteSettingsBrushPanel, -350
+       SetTimer, WriteSettingsAlphaMaskPanel, -250
+    }
 }
 
 updateUIzoomBlurPanel(a:=0,b:=0) {
@@ -72417,7 +72612,7 @@ InvokeMenuBarEditorSelection(manuID:=0, justBuild:=0) {
    If (editingSelectionNow=1)
    {
       additions := 1
-      If (AnyWindowOpen=23)
+      If isVarEqualTo(AnyWindowOpen, 23, 30, 65)
          additions := !liveDrawingBrushTool
       Else If isVarEqualTo(AnyWindowOpen, 64, 66)
          additions := FloodFillSelectionAdj
@@ -74831,14 +75026,14 @@ toggleAlphaGradientCenterReposition() {
 }
 
 toggleSpiralRaysCenterReposition() {
-   userAllowClrGradientRecenter := 0
-   userAllowsGradientRecentering := !userAllowsGradientRecentering
-   friendly := (userAllowsGradientRecentering=1) ? "ACTIVATED" : "DEACTIVATED"
+   userAllowsGradientRecentering := 0
+   userAllowClrGradientRecenter := !userAllowClrGradientRecenter
+   friendly := (userAllowClrGradientRecenter=1) ? "ACTIVATED" : "DEACTIVATED"
    f := (DrawLineAreaBorderCenter=4) ? "Rays" : "Spiral"
    If (DrawLineAreaBorderCenter=5)
       f := "Grid"
 
-   friendly2 := (userAllowsGradientRecentering=1) ? "`nClick and drag inside the selection area to adjust the centre" : ""
+   friendly2 := (userAllowClrGradientRecenter=1) ? "`nClick and drag inside the selection area to adjust the centre" : ""
    showTOOLtip(f " centre repositioning: " friendly friendly2, A_ThisFunc, 1)
    SetTimer, RemoveTooltip, % -msgDisplayTime
 }
@@ -75044,7 +75239,7 @@ BuildImgLiveEditMenu(givenCoords:=0) {
    If (editingSelectionNow=1)
    {
       additions := 1
-      If (AnyWindowOpen=30 && isVarEqualTo(DrawLineAreaBorderCenter, 4, 5, 6))
+      If (AnyWindowOpen=30 && isVarEqualTo(DrawLineAreaBorderCenter, 4, 5, 6) && liveDrawingBrushTool!=1)
       {
          ; Draw parametric lines / PanelDrawParametricLines()
          f := (DrawLineAreaBorderCenter=4) ? "rays" : "spiral"
@@ -75053,7 +75248,7 @@ BuildImgLiveEditMenu(givenCoords:=0) {
 
          kMenu("PVmenu", "Add/Uncheck", "&Allow " f " centre repositioning", "toggleSpiralRaysCenterReposition", "center")
          kMenu("PVmenu", "Add", "&Reset " f " centre", "BtnResetSpiralRayCenter", "center")
-         If (userAllowsGradientRecentering=1)
+         If (userAllowClrGradientRecenter=1)
             kMenu("PVmenu", "Check", "&Allow " f " centre repositioning")
       }
 
@@ -84029,7 +84224,7 @@ toggleBrushDoubleSize() {
    BrushToolDoubleSize := !BrushToolDoubleSize
    friendly := (BrushToolDoubleSize=1) ? "RADIUS" : "DIAMETER"
    showTOOLtip("Brush " friendly " size: " BrushToolSize " px", A_ThisFunc, 1, BrushToolSize/990, 1)
-   If isVarEqualTo(AnyWindowOpen, 64, 24, 31, 23, 32, 70, 74, 89)
+   If isVarEqualTo(AnyWindowOpen, 64, 24, 30, 31, 23, 32, 65, 70, 74, 89)
    {
       GuiControl, SettingsGUIA:, BrushToolDoubleSize, % BrushToolDoubleSize
       theSizeLabel := (BrushToolDoubleSize!=1) ? "Diameter: $€ px" : "Radius: $€ px"
@@ -84050,7 +84245,7 @@ toggleBrushAirMode() {
 
    BrushToolOverDraw := !BrushToolOverDraw
    friendly := (BrushToolOverDraw=1) ? "ACTIVATED" : "DEACTIVATED"
-   If isVarEqualTo(AnyWindowOpen, 64, 24, 31, 23, 32, 70, 74, 89)
+   If isVarEqualTo(AnyWindowOpen, 64, 24, 30, 31, 23, 32, 65, 70, 74, 89)
       GuiControl, SettingsGUIA:, BrushToolOverDraw, % BrushToolOverDraw
 
    updateCollapsedBrushWidget()
@@ -84311,7 +84506,7 @@ toggleAlphaPaintingMode() {
       Return
    }
 
-   If throwWarningHugeImagesFeatureNotAvailable()
+   If (throwWarningHugeImagesFeatureNotAvailable() || throwWarningFreeLineNoMask())
       Return
 
    FloodFillSelectionAdj := 0
@@ -84346,8 +84541,9 @@ toggleAlphaPaintingMode() {
 
       deactivateTlbrKbdMode(3)
       liveDrawingBrushTool := 1
-      imgSelW := Round( max(ImgSelX1, ImgSelX2) - min(ImgSelX1, ImgSelX2) )
-      imgSelH := Round( max(ImgSelY1, ImgSelY2) - min(ImgSelY1, ImgSelY2) )
+      mk := getAlphaMaskMargin()
+      imgSelW := Round( max(ImgSelX1, ImgSelX2) - min(ImgSelX1, ImgSelX2) ) + mk*2
+      imgSelH := Round( max(ImgSelY1, ImgSelY2) - min(ImgSelY1, ImgSelY2) ) + mk*2
       If isAlphaMaskAreaInverted()
          trGdip_GetImageDimensions(useGdiBitmap(), imgSelW, imgSelH)
 
@@ -84355,7 +84551,7 @@ toggleAlphaPaintingMode() {
       If !validBMP(userAlphaMaskBmpPainted)
       {
          freshMode := 1
-         If (isVarEqualTo(AnyWindowOpen, 89, 74, 70, 32, 23) && alphaMaskingMode>1)
+         If (isVarEqualTo(AnyWindowOpen, 89, 74, 70, 65, 32, 30, 23) && alphaMaskingMode>1)
          {
             ; tools with no object as reference
             alphaMaskGray := generateAlphaMaskBitmap(0, 0, imgSelW//2, imgSelH//2, 0, 0, 0, 1)
@@ -84418,7 +84614,7 @@ toggleAlphaPaintingMode() {
             If validBMP(userClipBMPpaste)
                trGdip_GetImageDimensions(userClipBMPpaste, rImgW, rImgH)
    
-            If isVarEqualTo(AnyWindowOpen, 89, 74, 70, 32, 23) ; create new bitmap for these tools
+            If isVarEqualTo(AnyWindowOpen, 89, 74, 70, 65, 32, 30, 23) ; create new bitmap for these tools
                userAlphaMaskBmpPainted := trGdip_CreateBitmap(A_ThisFunc, ImgSelW//2, imgSelH//2)
             Else
                userAlphaMaskBmpPainted := trGdip_CreateBitmap(A_ThisFunc, rImgW, rimgH)
@@ -85553,7 +85749,14 @@ getAlphaMaskImageBox(imgW, imgH, ByRef x, ByRef y, ByRef w, ByRef h) {
    hasObject := isVarEqualTo(AnyWindowOpen, 24, 31, 32)
    calcImgSelection2bmp((hasObject=1) ? 1 : !LimitSelectBoundsImg, imgW, imgH, imgW, imgH, x, y, w, h, zX, zY, zW, zH, nX1, nY1, nX2, nY2)
    If (hasObject!=1)
+   {
+      mk := getAlphaMaskMargin()
+      x -= mk
+      y -= mk
+      w += mk*2
+      h += mk*2
       Return
+   }
 
    If (AnyWindowOpen=32)
    {
@@ -85643,15 +85846,21 @@ getAlphaMaskBackdrop(maskW, maskH) {
    If (isObject=1)
       trGdip_DisposeImage(whichBitmap, 1)
 
-   If (!validBMP(zBitmap) || (mW=maskW && mH=maskH))
-      Return zBitmap
+   Return extendBitmapToSize(zBitmap, mX, mY, maskW, maskH)
+}
 
-   newBitmap := trGdip_CreateBitmap(A_ThisFunc, maskW, maskH)
-   G := Gdip_GraphicsFromImage(newBitmap)
-   trGdip_DrawImage(A_ThisFunc, G, zBitmap, mX, mY, mW, mH)
+extendBitmapToSize(pBitmap, x, y, newW, newH) {
+; pBitmap placed at x, y in a new bitmap, its edge pixels extended over the rest; pBitmap is disposed
+   trGdip_GetImageDimensions(pBitmap, w, h)
+   If (!validBMP(pBitmap) || (x=0 && y=0 && w=newW && h=newH))
+      Return pBitmap
+
+   newBitmap := trGdip_CreateBitmap(A_ThisFunc, newW, newH)
+   G := Gdip_GraphicsFromImage(newBitmap, 5) ; InterpolationModeNearestNeighbor
+   trGdip_DrawImage(A_ThisFunc, G, pBitmap, x, y, w, h)
    Gdip_DeleteGraphics(G)
-   trGdip_DisposeImage(zBitmap, 1)
-   QPV_ExtendBitmapEdges(newBitmap, mX, mY, mW, mH)
+   trGdip_DisposeImage(pBitmap, 1)
+   QPV_ExtendBitmapEdges(newBitmap, x, y, w, h)
    Return newBitmap
 }
 

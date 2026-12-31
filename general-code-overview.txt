@@ -1112,6 +1112,12 @@ j) How to enable alpha masking for an image editing live tool
    9. The alpha mask covers the entire selection box. A tool that alters
    only the bounds of the selection outline must get its mask from
    generateAlphaMaskForArea(). See BlurSelectedArea() as an example.
+ 
+   10. A tool that draws outside the selection box, e.g., the lines tools,
+   must have its margin returned by getAlphaMaskMargin(). The alpha mask
+   covers the box and this margin. fitAlphaMaskToArea() places it over the
+   drawn bitmap. See maskLinesPreview() and DrawLinesInSelectedArea() as
+   examples.
 
 
 k) Vector shapes drawing mode
