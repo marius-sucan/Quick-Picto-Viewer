@@ -25119,7 +25119,9 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
     If (previewMode=2 && !rz)
     {
        rza := QPV_BlendBitmaps(bgrBMPu, xBitmap, protectAlphaBlendMode(DrawLineAreaBlendMode) - 1, BlendModesPreserveAlpha, BlendModesFlipped, userimgGammaCorrect, 1, 0, 0)
-       If (currIMGdetails.HasAlpha=1 || DrawLineAreaBlendMode=25 && (DrawLineAreaOpacity<255 || allowAlphaMasking=1))
+       ; on a huge image without an alpha channel, Replace gives opaque lines
+       bpp := viewportQPVimage.imgHandle ? FreeImage_GetBPP(viewportQPVimage.imgHandle) : 32
+       If (currIMGdetails.HasAlpha=1 || DrawLineAreaBlendMode=25 && bpp=32 && (DrawLineAreaOpacity<255 || allowAlphaMasking=1))
           Gdip_FillRectangle(2NDglPG, GDIPbrushHatch, o_imgSelPx - tkx + bx, o_imgSelPy - tky + by, dw, dh)
 
        If (rza=1)
