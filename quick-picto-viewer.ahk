@@ -25125,7 +25125,11 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
           QPV_AlterAlphaChannel(bgrBMPu, 255, 1)
 
        If (currIMGdetails.HasAlpha=1 || DrawLineAreaBlendMode=25 && bpp=32 && (DrawLineAreaOpacity<255 || allowAlphaMasking=1))
+       {
+          Gdip_SetClipRect(2NDglPG, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH)
           Gdip_FillRectangle(2NDglPG, GDIPbrushHatch, o_imgSelPx - tkx + bx, o_imgSelPy - tky + by, dw, dh)
+          Gdip_ResetClip(2NDglPG)
+       }
 
        If (rza=1)
           trGdip_DrawImage(A_ThisFunc, 2NDglPG, bgrBMPu, o_imgSelPx - tkx + bx, o_imgSelPy - tky + by, dw, dh)
