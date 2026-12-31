@@ -24069,6 +24069,10 @@ DrawLinesInSelectedArea(modus) {
     ; before auto-expanding, which flags an opaque image as having alpha
     thisBlendMode := protectAlphaBlendMode(DrawLineAreaBlendMode)
     allowAlphaMasking := (modus=1 && isFreeLineMode()) ? 0 : decideAlphaMaskingFeaseable(1)
+    ; solid lines leave an opaque image opaque: their smooth edges are blended
+    If (DrawLineAreaBlendMode=25 && DrawLineAreaOpacity=255 && allowAlphaMasking!=1 && currIMGdetails.HasAlpha!=1)
+       thisBlendMode := 1
+
     If (allowAlphaMasking=1)
     {
        ; before auto-expanding as well: the main image can be the alpha mask
