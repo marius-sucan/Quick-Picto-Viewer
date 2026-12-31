@@ -7,7 +7,7 @@
 ## In short
 
 1. **Is it correct?** Half. OpenCV has the inpainting, but no brush. Its function `cv::inpaint()` receives an image and a mask, and fills the masked area from what lies around it. The brush would be QPV's. The `opencv_world4140.dll` you ship already contains the function, so only `qpvmain.dll` needs a rebuild.
-2. **What can it do?** It removes thin things very well: scratches, hairs, wires, dust, date stamps, small spots. It is fast: 6 ms for a spot of 100 px. It cannot invent texture. From about 30 px it leaves a visible smear on grass, fabric, leaves or water.
+2. **What can it do?** It removes thin things very well: scratches, hairs, wires, dust, date stamps, small spots. It is fast: 6 ms for a spot of 100 px. It cannot invent texture. From about 30 px, on photos of 768 × 512 px, it leaves a visible smear on grass, fabric, leaves or water.
 3. **What does it entail?** One new function in `qpvmain.dll`, a ninth brush type, and a new kind of stroke: paint first, repair when the button is released. The fill itself is a few lines; the stroke is the real work.
 4. **My suggestion:** build the stroke once, and give it two ways to fill: **Smooth** (OpenCV's function) and **Texture** (copies a matching place nearby and adapts its colours). I tested a prototype of the second. It looked better on most textures I viewed, and it also needs nothing but the OpenCV you ship.
 
@@ -27,6 +27,10 @@ There are four questions for you at the end.
 | detail kept | how much fine texture the filled area has, compared with the original; 100 % is the same amount |
 | healing | copying texture from another place and adapting its colours to the new one |
 | model | a file with a trained neural network |
+| engine | the library that runs a model; ONNX Runtime is Microsoft's |
+| LaMa, MI-GAN | two AI models made for inpainting |
+| FSR | Frequency Selective Reconstruction, one of the methods in OpenCV's extra module `xphoto` |
+| MP | megapixels |
 
 **How sure is each statement?** «Measured» means that I ran it for this report. «Read» means from the source code or an official page. Anything else is marked.
 
@@ -57,7 +61,7 @@ It walks from the border of the hole inwards. Every pixel becomes a weighted ave
 - The radius goes from 1 to 100.
 - It uses one processor core.
 - Its work buffers are as large as the image it receives. A 30 px spot handed over with a whole 24 MP image took 246 ms and 305 MB; with only its surroundings, 0.6 ms.
-- Handing over only the surroundings is safe: 288 comparisons, not one pixel different.
+- Handing over only the surroundings is safe: 288 comparisons with OpenCV 4.14 for Linux, not one pixel different.
 
 ### Speed, measured in your DLL
 
@@ -72,8 +76,10 @@ It walks from the border of the hole inwards. Every pixel becomes a weighted ave
 
 The time depends on the area. A stroke 100 px wide and 1,200 px long covers about as much as the 400 px spot: 0.1 s with radius 3.
 
+Larger brushes, calculated from this table and not measured: a spot of 990 px, the largest size on the slider, about 0.6 s; with «Size × 2» about 2.5 s; with «Size × 4» on huge images about 10 s.
+
 ### Quality, measured
-I painted one stroke on each of 24 photos (the Kodak test set), at five widths, and compared the filled area with the original. Each cell shows **error / detail kept**, the median of the 24 photos.
+I painted one stroke on each of 24 photos of 768 × 512 px (the Kodak test set), at five widths, and compared the filled area with the original. Each cell shows **error / detail kept**, the median of the 24 photos.
 
 | Stroke width | NS, radius 3 | Telea, radius 3 | Telea, radius 10 | Texture prototype | xphoto FSR fast | xphoto ShiftMap |
 |---|---|---|---|---|---|---|
@@ -92,9 +98,11 @@ Single spots, five on each photo:
 | 24 px | 8.5 / 35 % | 9.7 / 92 % |
 | 40 px | 14.0 / 30 % | 16.0 / 89 % |
 
+**On large photos the widths mean something else.** The same leaf covers more pixels at 24 MP, so a 30 px hole is a smaller part of the scene there, and the blur should show later. I did not measure large photos. The texture prototype was tested up to 100 px only.
+
 **How to read this:**
 - **Error alone misleads.** A blur is the safest guess, so it scores well while the eye sees a smear at once. Copied leaves are never the original leaves, so they score worse and look right. By error, NS beats the texture prototype on at least 18 of the 24 photos at every width.
-- **A larger radius is not better.** It is about ten times slower and loses detail. So the brush needs no radius slider; 3 is right.
+- **A larger radius is not better.** It is about eight times slower and loses detail. So the brush needs no radius slider; 3 is right.
 - **NS or Telea hardly matters.** NS keeps slightly more detail. I would use NS and offer no choice.
 
 These times come from Linux, one core per stroke. The prototype is written in Python; ShiftMap received a crop of 384 × 384 px.
@@ -120,7 +128,7 @@ The pictures are on a private page; the link is in my message. What I see in the
 | hairs, wires, sensor spots | holes wider than about 30 px on texture |
 | thin text or date stamps | rebuilding a pattern, a face or lettering |
 | pimples, small stains | |
-| any size on smooth ground: clear sky, plain walls | |
+| larger areas on smooth ground, such as clear sky or plain walls. I expect this but did not measure it; the grain of the photo gets lost | |
 
 ### The alternatives
 
@@ -173,6 +181,7 @@ I suggest A. B can be added later; it uses the same parts.
 
 ### In `qpvmain.dll`
 All in `lib/paint-brush.h`, which can reach the stroke's blocks. I expect 120 to 150 lines for the stroke with OpenCV's fill, and 150 to 200 more for the texture fill.
+- **The type number is tested in many places here too.** Tests such as `brushType>=5`, `>=6` and `>=7` would treat type 9 as an effects or deforming brush, and the final `switch` has no branch for it.
 - The blocks are used only when `brushType<=5` and airbrush mode is off. Four such tests must also let the new type in. The original pixels are kept only for some blending modes; the new type always needs them.
 - Every `cv::` call needs `try`/`catch`, as in `SnapMaskToEdges()`.
 - The rows are top-down for normal images and bottom-up for huge ones; the new function must handle both, as the brushes do.
@@ -190,6 +199,8 @@ All in `lib/paint-brush.h`, which can reach the stroke's blocks. I expect 120 to
 - the Wetness slider would be called «Deform intensity».
 
 So each of the 38 has to be read: 10 are in `ActPaintBrushNow()`, 7 in `updateUIbrushTool()`, the rest in 17 other functions.
+
+The opposite tests, `<` and `<=`, need the same reading, because they would shut the new type out without any message: auto-rotate and the turned outline of the brush (`<=6`), the exact clock of the stroke (`<7`), the random offsets (`<6`).
 
 **The panel and its companions**
 
