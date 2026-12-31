@@ -25116,7 +25116,7 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
     If (previewMode=2 && !rz)
     {
        rza := QPV_BlendBitmaps(bgrBMPu, xBitmap, protectAlphaBlendMode(DrawLineAreaBlendMode) - 1, BlendModesPreserveAlpha, BlendModesFlipped, userimgGammaCorrect, 1, 0, 0)
-       If (currIMGdetails.HasAlpha=1 || DrawLineAreaBlendMode=25 && allowAlphaMasking=1)
+       If (currIMGdetails.HasAlpha=1 || DrawLineAreaBlendMode=25 && (DrawLineAreaOpacity<255 || allowAlphaMasking=1))
        {
           Gdip_SetClipRect(2NDglPG, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH)
           Gdip_FillRectangle(2NDglPG, GDIPbrushHatch, o_imgSelPx - tkx + bx, o_imgSelPy - tky + by, dw, dh)
