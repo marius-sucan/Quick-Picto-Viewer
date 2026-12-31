@@ -25058,18 +25058,9 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
 
           G2 := Gdip_GraphicsFromImage(xBitmap, 5, 1, 2, 1)
           Gdip_SetPixelOffsetMode(G2, 1)
-          If (freeLine=1)
-          {
-             ; the copied area's offset from the box
-             bx := imgSelPx - o_imgSelPx
-             by := imgSelPy - o_imgSelPy
-          } Else
-          {
-             bx := (prevDestPosX>=o_imgSelPx && prevDestPosX>=0) ? prevDestPosX - o_imgSelPx : 0
-             by := (prevDestPosY>=o_imgSelPy && prevDestPosY>=0) ? prevDestPosY - o_imgSelPy : 0
-             bx := (o_imgSelPx<=0 && prevDestPosX<=0) ? abs(o_imgSelPx) : bx
-             by := (o_imgSelPy<=0 && prevDestPosY<=0) ? abs(o_imgSelPy) : by
-          }
+          ; the copied area's offset from the box
+          bx := imgSelPx - o_imgSelPx
+          by := imgSelPy - o_imgSelPy
           imgSelPx := tkx - bx
           imgSelPy := tky - by
        } Else If (allowAlphaMasking=1)
@@ -25125,20 +25116,20 @@ coreDrawLinesStuffTool(modus, G2:=0, whichBitmap:=0, ByRef drawnBox:=0) {
     If (previewMode=2 && !rz)
     {
        rza := QPV_BlendBitmaps(bgrBMPu, xBitmap, protectAlphaBlendMode(DrawLineAreaBlendMode) - 1, BlendModesPreserveAlpha, BlendModesFlipped, userimgGammaCorrect, 1, 0, 0)
-       If (currIMGdetails.HasAlpha=1 || DrawLineAreaBlendMode=25 && allowAlphaMasking=1)
+       If (currIMGdetails.HasAlpha=1 || DrawLineAreaBlendMode=25 && (DrawLineAreaOpacity<255 || allowAlphaMasking=1))
+       {
+          Gdip_SetClipRect(2NDglPG, prevDestPosX, prevDestPosY, prevResizedVPimgW, prevResizedVPimgH)
           Gdip_FillRectangle(2NDglPG, GDIPbrushHatch, o_imgSelPx - tkx + bx, o_imgSelPy - tky + by, dw, dh)
+          Gdip_ResetClip(2NDglPG)
+       }
 
        If (rza=1)
           trGdip_DrawImage(A_ThisFunc, 2NDglPG, bgrBMPu, o_imgSelPx - tkx + bx, o_imgSelPy - tky + by, dw, dh)
-       trGdip_DisposeImage(xBitmap)
        Gdip_ResetClip(2NDglPG)
-    } Else If (previewMode=3)
-    {
-       If !rz
-          trGdip_DrawImage(A_ThisFunc, 2NDglPG, xBitmap, 0, 0, mainWidth, mainHeight)
-       trGdip_DisposeImage(xBitmap)
-    }
+    } Else If (previewMode=3 && !rz)
+       trGdip_DrawImage(A_ThisFunc, 2NDglPG, xBitmap, 0, 0, mainWidth, mainHeight)
 
+    trGdip_DisposeImage(xBitmap)
     If validBMP(bgrBMPu)
        trGdip_DisposeImage(bgrBMPu)
     Return rz
