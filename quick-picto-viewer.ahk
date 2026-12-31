@@ -30183,6 +30183,7 @@ styleWindowControls(whichGUI, hwndGUI) {
        setDarkWinAttribs(hwndGUI)
        WinGet, strControlList, ControlListHwnd, ahk_id %hwndGUI%
        Static clrBG := "303030", tabPage := 0x2B2B2B, tabLine := 0x313131, tabAccent := 0x1E98A6, tabDimText := 0xC6C6C6, tabHot := 0x292929
+       Static editBorder := 0x555555, editFocused := 0xFFFFFF, editDisabled := 0x414141
        clrTX := SubStr(darkControlColor, 3)
        For strKey, strControlHwnd in StrSplit(strControlList,"`n","`r`n")
        {
@@ -30229,10 +30230,7 @@ styleWindowControls(whichGUI, hwndGUI) {
               ; ll := Gdi_SetTextColor(hDC, "0xffFFff")
               ; DllCall("uxtheme\SetWindowTheme", "uptr", strControlHwnd, "str", "DarkMode_ItemsView", "ptr", 0)
               ; ToolTip, % hDC " l=" ll , , , 2
-           } Else If InStr(CtrlClass, "Edit")
-           {
-              doAttachCtlColor := -1
-           } Else If (InStr(CtrlClass, "Static") || InStr(CtrlClass, "syslink"))
+           } Else If (InStr(CtrlClass, "Static") || InStr(CtrlClass, "syslink") || InStr(CtrlClass, "Edit"))
               doAttachCtlColor := -2 
 
            If InStr(CtrlClass, "syslink")
@@ -30255,6 +30253,8 @@ styleWindowControls(whichGUI, hwndGUI) {
           n := getUIbuttonsPaletteBuffer(palette)
           DllCall("qpvmain.dll\qpvButtonControls", "UPtr", hwndGUI, "UPtr", palette, "Int", n)
           DllCall("qpvmain.dll\qpvUpDownControls", "UPtr", hwndGUI, "UPtr", palette, "Int", n)
+          If (uiUseDarkMode=1)
+             DllCall("qpvmain.dll\qpvEditControls", "UPtr", hwndGUI, "UInt", darkWindowColor, "UInt", editBorder, "UInt", editFocused, "UInt", editDisabled)
        }
     }
 }
