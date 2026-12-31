@@ -30183,7 +30183,7 @@ styleWindowControls(whichGUI, hwndGUI) {
        setDarkWinAttribs(hwndGUI)
        WinGet, strControlList, ControlListHwnd, ahk_id %hwndGUI%
        Static clrBG := "303030", tabPage := 0x2B2B2B, tabLine := 0x313131, tabAccent := 0x1E98A6, tabDimText := 0xC6C6C6, tabHot := 0x292929
-       Static editField := 0x161616, editBorder := 0x555555, editFocused := 0xFFFFFF, editDisabled := 0x414141
+       Static editField := 0x101010, editBorder := 0x555555, editFocused := 0xFFFFFF, editDisabled := 0x414141
        clrTX := SubStr(darkControlColor, 3)
        For strKey, strControlHwnd in StrSplit(strControlList,"`n","`r`n")
        {
@@ -47557,33 +47557,33 @@ PanelExtractFrames() {
     btnWid2 := (PrefsLargeFonts=1) ? btnWid - 40 : btnWid - 25
     filesElected := getSelectedFiles(0, 1)
     depthChoice := (currIMGdetails.HasAlpha=1) ? 1 : 2
-    thisWid := (PrefsLargeFonts=1) ? 115 : 70
+    thisWid := (PrefsLargeFonts=1) ? 105 : 65
     ml := (PrefsLargeFonts=1) ? 190 : 150
     Gui, Add, Text, x15 y15 Section, Extract frames or pages from GIF, TIFF, PDF, WEBP,`nAPNG, MNG, JXL, AVIF, HEIF or ICO files.
-    Gui, Add, Text, y+7, Image output options:
-    Gui, Add, Text, xp+15 y+7 w%ml% hp+6 +0x200, Render PDF pages (DPI):
+    Gui, Add, Text, y+7, Image output options
+    Gui, Add, Text, xp+15 y+7 w%ml% hp+6 +0x200, Render PDF pages (DPI)
     hTemp := GuiAddUpDown("x+10 w" thisWid " number -multi limit4 veditF6", "vuserPDFdpi Range72-3500", userPDFdpi)
     AddTooltip2Ctrl(hTemp, "When PDF pages are rendered as bitmaps,`nthe DPI designates the quality of the output.`nRecommended: 450 dpi.")
     thisWid := (PrefsLargeFonts=1) ? 145 : 115
-    Gui, Add, Text, xs+15 y+7 w%ml% hp +0x200 vtxtLine5, Image quality:
+    Gui, Add, Text, xs+15 y+7 w%ml% hp +0x200 vtxtLine5, Image quality
     GuiAddSlider("userJpegQuality", 1, 100, 90, "Quality: $€%", "dummy", 1, "x+10 w" thisWid " hp", saveQualityTip())
-    Gui, Add, Text, xs+15 y+7 w%ml% hp +0x200 +hwndhTemp, Fallback colour depth:
+    Gui, Add, Text, xs+15 y+7 w%ml% hp +0x200 +hwndhTemp, Fallback colour depth
     hTemp := GuiAddDropDownList("x+10 w" thisWid " AltSubmit Choose" depthChoice " vuserSaveBitsDepth", "32 bits RGBA|24 bits RGB|16 bits RGB [32768 colours]|8 bits RGB [256 colours]", [hTemp])
     ToolTip2ctrl(hTemp, "PDF pages are saved at the selected colour depth.`nOther frames and pages keep their own depth when the file format can store it;`nthe selected colour depth applies when it cannot.")
     sml := (PrefsLargeFonts=1) ? 40 : 30
     GuiAddButton("x+5 w" sml " hp gbtnHelpSaveImgPanel", " ?", "Help")
-    Gui, Add, Text, xs+15 y+7 w%ml% +0x200 +hwndhTemp -wrap, File format on save:
+    Gui, Add, Text, xs+15 y+7 w%ml% +0x200 +hwndhTemp -wrap, File format on save
     thisWid := (PrefsLargeFonts=1) ? 110 : 80
     GuiAddDropDownList("x+10 w" thisWid " gupdateUIextractFramesPanel AltSubmit Choose" userExtractFramesFmt " vuserExtractFramesFmt", userPossibleWriteFMTs, [hTemp])
     GuiAddSaveLossless("x+5 hp", "Lossless")
-    Gui, Add, Text, xs y+10 hp w%ml% +0x200, Destination folder:
+    Gui, Add, Text, xs y+10 hp w%ml% +0x200, Destination folder
     thisWid := (PrefsLargeFonts=1) ? 105 : 65
     ml := (PrefsLargeFonts=1) ? 250 : 205
     GuiAddEdit("xp+15 y+5 w" ml " r1 -border -wrap vResizeDestFolder", ResizeDestFolder)
     Gui, Add, Button, x+5 hp w%thisWid% gBTNchangeResizeDestFolder vbtnFldr, C&hoose
 
     thisW := (PrefsLargeFonts=1) ? 155 : 115
-    Gui, Add, Text, xs+15 y+10 +0x200 +hwndhTemp, Action on file name collisions:
+    Gui, Add, Text, xs+15 y+10 +0x200 +hwndhTemp, Action on file name collisions
     GuiAddDropDownList("x+10 w" thisW " AltSubmit Choose" OnExtractConflictOverwrite " vOnExtractConflictOverwrite", "Skip files|Auto-rename|Overwrite|Ask user", [hTemp])
     If (filesElected>1)
        Gui, Add, Text, xs y+20, % groupDigits(filesElected) " files are selected."
@@ -47715,8 +47715,9 @@ PanelCombineImagesMultipage() {
     Gui, Add, Checkbox, xs y+10 w%ml% hp Checked%userJoinIMGres% gBtnChangeMultiPageFmt vuserJoinIMGres +hwndhTemp, Set dimensions (W x H):
     ToolTip2ctrl(hTemp, "For best results, all frames should have the same width and height.")
     thisWid += 15
-    GuiAddUpDown("x+1 w" thisWid " number -multi limit5 veditF7", "vuserJoinIMGsW Range2-32000", userJoinIMGsW)
-    GuiAddUpDown("x+1 wp number -multi limit5 veditF8", "vuserJoinIMGsH Range2-32000", userJoinIMGsH)
+    GuiAddUpDown("xp+16 y+10 w" thisWid " number -multi limit5 veditF7", "vuserJoinIMGsW Range2-32000", userJoinIMGsW, "Width")
+    Gui, Add, Text, x+10 hp +0x200, x
+    GuiAddUpDown("x+10 w" thisWid " number -multi limit5 veditF8", "vuserJoinIMGsH Range2-32000", userJoinIMGsH, "Height")
 
     Gui, Tab, 2
     ml -= 15
@@ -47737,7 +47738,7 @@ PanelCombineImagesMultipage() {
     Gui, Add, Checkbox, xs y+7 Checked%userCombinePDFkeepJpegs% vuserCombinePDFkeepJpegs, Keep JPEG files as they are, when suitable
     Gui, Add, Checkbox, xs y+10 gTglRszApplyEffects Checked%ResizeApplyEffects% vResizeApplyEffects, Apply viewport colour adjustments and effects
     thisWid := (PrefsLargeFonts=1) ? 185 : 135
-    Gui, Add, Text, xs y+7 w%ml% hp+5 +0x200 vtxtLine5, Image quality:
+    Gui, Add, Text, xs y+7 w%ml% hp+5 +0x200 vtxtLine5, Image on save:
     GuiAddSlider("userJpegQuality", 1, 100, 90, "Quality: $€%", "dummy", 1, "x+1 w" thisWid " hp")
 
     Gui, Tab
@@ -47752,7 +47753,7 @@ PanelCombineImagesMultipage() {
     Gui, Font, Normal
     ; GuiControl, SettingsGUIA: Disable, ResizeDestFolder
     ; btnWid2 := (PrefsLargeFonts=1) ? btnWid - 40 : btnWid - 25
-    Gui, Add, Button, xm+15 y+15 h%thisBtnHeight% w%btnWid% Default gBTNperformCombineIMGs, &Join images
+    Gui, Add, Button, xm+0 y+15 h%thisBtnHeight% w%btnWid% Default gBTNperformCombineIMGs, &Join images
     btnWid2 := (PrefsLargeFonts=1) ? 90 : 60
     Gui, Add, Button, x+5 hp w%btnWid2% gBtnHelpCombineImgs, &Help
     Gui, Add, Button, x+5 hp w%btnWid2% gBtnCloseWindow, C&ancel
@@ -48540,14 +48541,14 @@ PanelCreateIMGthumbsSheet() {
     GuiAddUpDown("x+10 w" ml " number -multi limit4 gupdateUIthumbsSheet vEditF4", "gupdateUIthumbsSheet vuserThumbsSheetWidth Range32-1024", userThumbsSheetWidth, "Thumbnails width")
     Gui, Add, Text, x+10 hp +0x200, x
     GuiAddUpDown("x+10 w" ml " number -multi limit4 gupdateUIthumbsSheet vEditF5", "gupdateUIthumbsSheet vuserThumbsSheetHeight Range32-1024", userThumbsSheetHeight, "Thumbnails height")
-    Gui, Add, Text, x+5 hp +0x200, (in pixels)
+    ; Gui, Add, Text, x+5 hp +0x200, (in pixels)
     Gui, Add, Checkbox, xs y+7 gupdateUIthumbsSheet Checked%userThumbsSheetUpscaleSmall% vuserThumbsSheetUpscaleSmall, Upscale smaller images
 
     Gui, Add, Text, xs y+15 vinfoLine, Final output dimensions (W x H): ( WWW )`nTBA.
 
     Gui, Tab, 2
     Gui, Add, Checkbox, x+15 y+15 Section gupdateUIthumbsSheet Checked%userThumbsSheetShowLabel% vuserThumbsSheetShowLabel, Show file names as labels
-    Gui, Add, Text, xs+15 y+15 w%EditWid% Section, Font name:
+    Gui, Add, Text, xp y+15 w%EditWid% Section, Font name:
     GuiAddDropDownList("xs y+5 wp Sort gupdateUIthumbsSheet Choose1 vTextInAreaFontName", TextInAreaFontName)
     Gui, Add, Text, xs y+15, Text size and colour:
     GuiAddUpDown("xs+0 y+5 w" editWid//2 " gupdateUIthumbsSheet r1 limit3 -multi number -wantCtrlA -wantTab -wrap veditF6 ", "vTextInAreaFontSize gupdateUIthumbsSheet Range10-950", TextInAreaFontSize, "Font size")
@@ -48565,11 +48566,11 @@ PanelCreateIMGthumbsSheet() {
 
     Gui, Tab
     If (InStr(filesFilter, "i)(QPV:PAGES:")=1)
-       Gui, Add, Text, xm+15 y+15 Section, %mk% frames / pages in the current multi-page file.
+       Gui, Add, Text, xm+0 y+15 Section, %mk% frames / pages in the current multi-page file.
     Else
-       Gui, Add, Text, xm+15 y+15 Section, %mk% images selected.
+       Gui, Add, Text, xm+0 y+15 Section, %mk% images selected.
     ; Gui, Add, Checkbox, xs+15 y+5 Checked%uiPreferedFileStats% vuiPreferedFileStats gToggleFileStatsDating, &Generate date statistics based on modified date.
-    Gui, Add, Button, xs y+20 h%thisBtnHeight% w%btnWid% Default ggenerateThumbsSheet, &Generate image
+    Gui, Add, Button, xs y+10 h%thisBtnHeight% w%btnWid% Default ggenerateThumbsSheet, &Generate image
     btnWid2 := (PrefsLargeFonts=1) ? 90 : 60
     Gui, Add, Button, x+5 hp w%btnWid2% gBtnCloseWindow, C&ancel
     GuiRefreshSliders()
@@ -61961,8 +61962,8 @@ PanelInsertTextArea() {
        alphaMaskingMode := 1
     }
 
-    widu := (PrefsLargeFonts=1) ? 98 : 62
-    ml := (PrefsLargeFonts=1) ? 35 : 24
+    widu := (PrefsLargeFonts=1) ? 85 : 55
+    ml := (PrefsLargeFonts=1) ? 35 : 25
     bonusTabs := (viewportQPVimage.imgHandle) ? "" : "|Alpha mask|Paint mask"
     Gui, Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit vCurrentPanelTab Choose%thisPanelTab%, Text|Styling|Colours%bonusTabs%
     Gui, Tab, 1
@@ -62000,7 +62001,6 @@ PanelInsertTextArea() {
     Gui, Add, Text, xs y+10 wp hp +0x200 +TabStop gBtnResetTextAligns, Text alignment:
     GuiAddDropDownList("x+3 w" editWid " gupdateUIInsertTextPanel Choose" TextInAreaAlign " AltSubmit vTextInAreaAlign", "Left|Centre|Right", "Text horizontal alignment")
     GuiAddDropDownList("x+5 wp gupdateUIInsertTextPanel Choose" TextInAreaValign " AltSubmit vTextInAreaValign", "Top|Centre|Bottom", "Text vertical alignment")
-
     Gui, Add, Checkbox, xm+15 yp+%ml% w%opaciSlideW% Section gupdateUIInsertTextPanel Checked%TextInAreaPaintBgr% vTextInAreaPaintBgr, Draw background
     Gui, Add, Checkbox, x+1 yp hp gupdateUIInsertTextPanel Checked%TextInAreaVerticalia% vTextInAreaVerticalia, Rotate text by 90°
     Gui, Add, Checkbox, xs yp+%ml% w%opaciSlideW% gupdateUIInsertTextPanel Checked%TextInAreaBgrUnified% vTextInAreaBgrUnified, Unified block
@@ -62360,7 +62360,8 @@ PanelPreferencesWindow() {
     Gui, Add, Text, xs yp+30, Add rows in list views
     Gui, Add, Checkbox, xs yp+30 gupdateUIsettings Checked%usrTextureBGR% vusrTextureBGR, &Ambiental textured background
 
-    GuiAddDropDownList("xs+" columnBpos2 " ys+0 Section w190 gupdateUIsettings Sort Choose1 vOSDFontName", OSDFontName, "OSD font name")
+    sml := (PrefsLargeFonts=1) ? 210 : 150
+    GuiAddDropDownList("xs+" columnBpos2 " ys+0 Section w" sml " gupdateUIsettings Sort Choose1 vOSDFontName", OSDFontName, "OSD font name")
     sml := (PrefsLargeFonts=1) ? 40 : 30
     GuiAddButton("x+5 w" sml " hp gbtnHelpSettingsPanel", " ?", "Help")
     GuiAddUpDown("xs+0 yp+30 w" editWid " r1 gupdateUIsettings limit3 -multi number -wantCtrlA -wantReturn -wantTab -wrap veditF5", "vOSDfontSize Range10-350", OSDfontSize, "OSD font size")
@@ -96624,7 +96625,7 @@ PanelFindDupes(dummy:=0) {
     Gui, Add, Text, xs+15 y+30, The data will be collected only for the matching image files.
 
     Gui, Tab
-    Gui, Add, Button, xm+15 y+20 h%thisBtnHeight% w%btnWid% Default gBTNfindDupesNow, &Find duplicates
+    Gui, Add, Button, xm+0 y+20 h%thisBtnHeight% w%btnWid% Default gBTNfindDupesNow, &Find duplicates
     If testIsDupesList()
        Gui, Add, Button, x+5 hp wp gBTNautoselectDupes, &Auto-select dupes
 
