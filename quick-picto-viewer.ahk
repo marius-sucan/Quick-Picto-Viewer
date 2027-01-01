@@ -18213,7 +18213,6 @@ alertReduceColorDepth(alertMode:=1) {
 
    pixFmt := currIMGdetails.PixelFormat " | " currIMGdetails.RawFormat
    thisImgBPP := SubStr(pixFmt, 1, InStr(pixFmt, "-") - 1)
-
    vpFmt := Gdip_GetImagePixelFormat(useGdiBitmap(), 2)
    If (thisImgBPP!=24 && thisImgBPP!=32)
       msgu := "The image you are about to edit has an unsupported colour depth for editing: " pixFmt "`n`nThe image will be converted to the viewport image colour depth: " vpFmt ". Therefore, some colour information will likely be lost."
@@ -18314,14 +18313,16 @@ downscaleHugeImagesForEditing(modus:=0) {
       gdiBitmap := thisBitmap
       currIMGdetails.TooLargeGDI := 0
       calcRelativeSelCoords(thisBitmap, w, h)
-      SetTimer, RemoveTooltip, % -msgDisplayTime
-      Return 1
+      zr := 1
    } Else
    {
       msgBoxWrapper(appTitle ": ERROR", "An internal error occurred making the image available for editing. The application will malfunction.", 0, 0, "error")
-      SetTimer, RemoveTooltip, % -msgDisplayTime
-      Return -2
+      zr := -2
    }
+
+   SetTimer, RemoveTooltip, % -msgDisplayTime
+   SetTimer, ResetImgLoadStatus, -500
+   Return zr
 }
 
 mergeViewPortEffectsImgEditing(funcu:=0, recordUndoAfter:=0, allowOutside:=0, allowAlerts:=1) {
@@ -49143,6 +49144,17 @@ PanelBrushTool(dummy:=0, modus:=0) {
     If !EllipseSelectMode
        BrushToolOutsideSelection := 1
 
+    thisBlendsList := userBlendModesList
+    If (viewportQPVimage.imgHandle)
+    {
+       oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
+       If (oimgBPP!=32)
+       {
+          BrushToolBlendMode := clampInRange(BrushToolBlendMode, 1, 23)
+          thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
+       }
+    }
+
     smudgeIntensitySeed(BrushToolType)
     sml := (PrefsLargeFonts=1) ? 30 : 20
     hasa := (PrefsLargeFonts=1) ? 27 : 18
@@ -49192,7 +49204,7 @@ PanelBrushTool(dummy:=0, modus:=0) {
     GuiAddCheckbox("x+1 hp w26 gupdateUIbrushTool Checked" BlendModesPreserveAlpha " vBlendModesPreserveAlpha", "Protect alpha channel", "P",, "Preserve the alpha channel of the background`nimage unaltered by blend modes")
 
     Gui, Add, Checkbox, xs y+10 w%slideWid% gupdateUIbrushTool Checked%BrushToolApplyColorFX% vBrushToolApplyColorFX, Colour adjustments
-    GuiAddDropDownList("x+10 wp-27 gupdateUIbrushTool AltSubmit Choose" BrushToolBlendMode " vBrushToolBlendMode", "No blend mode|" userBlendModesList, "Blending mode")
+    GuiAddDropDownList("x+10 wp-27 gupdateUIbrushTool AltSubmit Choose" BrushToolBlendMode " vBrushToolBlendMode", "No blend mode|" thisBlendsList, "Blending mode")
     GuiAddFlipBlendLayers("x+1 yp hp w26 gupdateUIbrushTool")
 
     GuiAddSlider("PasteInPlaceHue", -180,180, 0, "Hue: $€°", "updateUIbrushTool", 2, "xs y+15 w" slideWid * 2 + 5 " h" hasa)
@@ -52451,6 +52463,7 @@ MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
     changeMcursor()
     setImageLoading()
     vpWinClientSize(mainWidth, mainHeight)
+    thisBlendsList := userBlendModesList
     If (viewportQPVimage.imgHandle)
     {
        oPasteInPlaceCropAngular := (VPselRotation>=0) ? VPselRotation : VPselRotation + 360
@@ -52460,7 +52473,14 @@ MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
           oPasteInPlaceCropSel := 7
        Else
           oPasteInPlaceCropSel := 1
+
        oPasteInPlaceCropDo := (EllipseSelectMode>0 || VPselRotation || innerSelectionCavityX || innerSelectionCavityY) ? 1 : 0
+       oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
+       If (oimgBPP!=32)
+       {
+          PasteInPlaceBlendMode := clampInRange(PasteInPlaceBlendMode, 1, 23)
+          thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
+       }
     }
 
     If (toolu="transform")
@@ -52721,7 +52741,7 @@ MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
     Gui, Add, Checkbox, xs y+10 gupdateUIpastePanel Checked%PasteInPlaceCropAdaptImg% vPasteInPlaceCropAdaptImg, &Adapt the shape to its size and position
 
     Gui, Tab, 3 ; colors
-    GuiAddDropDownList("x+15 y+15 w" txtWid2 " Section gupdateUIpastePanel AltSubmit Choose" PasteInPlaceBlendMode " vPasteInPlaceBlendMode", "No blend mode|" userBlendModesList, "Blending mode")
+    GuiAddDropDownList("x+15 y+15 w" txtWid2 " Section gupdateUIpastePanel AltSubmit Choose" PasteInPlaceBlendMode " vPasteInPlaceBlendMode", "No blend mode|" thisBlendsList, "Blending mode")
     GuiAddFlipBlendLayers("x+1 yp hp w" widu " gupdateUIpastePanel")
     GuiAddDropDownList("x+2 w" txtWid2 - widu - 3 " AltSubmit Choose" PasteInPlaceGlassy " vPasteInPlaceGlassy gupdateUIpastePanel", "No glass effect|Weak|Mild|Moderate|Strong|Extreme", "Glass effect")
     GuiAddSlider("PasteInPlaceOpacity", 1,512, 255, ".updateLabelPasteImgOpacity", "updateUIpastePanel", 1, "xs y+10 w" txtWid - widu - 2 " hp", "Opacity above 100% allows the user to restore partially`nvisible pixels in the manipulated image object.")
@@ -52729,8 +52749,8 @@ MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
     Gui, Add, Checkbox, xs y+15 w%txtWid2% hp gupdateUIpastePanel Checked%PasteInPlaceApplyColorFX% vPasteInPlaceApplyColorFX, Colour adjustments
     Gui, Add, Checkbox, x+5 wp hp gupdateUIpastePanel Checked%userimgGammaCorrect% vuserimgGammaCorrect, Gamma correction
     GuiAddGeneralColorAdjustCtrls(txtWid, "updateUIpastePanel")
-
-    uiADDalphaMaskTabs(4, 5, "updateUIpastePanel")
+    If !viewportQPVimage.imgHandle
+       uiADDalphaMaskTabs(4, 5, "updateUIpastePanel")
     Gui, Tab
     ; friendlyBtn := (toolu="paste") ? "&Paste" : "&Transform"
     sml := (PrefsLargeFonts=1) ? 82 : 65
@@ -55522,8 +55542,16 @@ PanelFillSelectedArea(dummy:=0, which:=0) {
     If isWinXP
        FillAreaBlendMode := FillAreaGlassy := 1
 
+    thisBlendsList := userBlendModesList
     If (viewportQPVimage.imgHandle)
     {
+       oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
+       If (oimgBPP!=32)
+       {
+          FillAreaBlendMode := clampInRange(FillAreaBlendMode, 1, 23)
+          thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
+       }
+
        FillAreaEllipseSection := 1440
        FillAreaGlassy := alphaMaskingMode := 1
        If (currIMGdetails.HasAlpha!=1)
@@ -55572,8 +55600,7 @@ PanelFillSelectedArea(dummy:=0, which:=0) {
     GuiAddCheckbox("x+1 yp hp w26 gupdateUIfillPanel Checked" FillAreaCutGlass " vFillAreaCutGlass", "Protect alpha channel", "P",, "Preserve the alpha channel of the background`nimage unaltered by blend modes")
     Gui, Add, Text, xs y+7 w%sml% hp +TabStop gBtnResetBlendMode vtxtLine2, Blending mode
     GuiAddFlipBlendLayers("x+1 yp hp w26 gupdateUIfillPanel")
-    GuiAddDropDownList("x+1 w" slideWid " gupdateUIfillPanel AltSubmit Choose" FillAreaBlendMode " vFillAreaBlendMode", "None|" userBlendModesList, "Blending mode")
-
+    GuiAddDropDownList("x+1 w" slideWid " gupdateUIfillPanel AltSubmit Choose" FillAreaBlendMode " vFillAreaBlendMode", "None|" thisBlendsList, "Blending mode")
 
     Gui, Tab, 2 ; colors
     sml := (PrefsLargeFonts=1) ? 66 : 44
@@ -55766,8 +55793,17 @@ PanelDrawShapesInArea(dummy:=0, which:=0) {
        Gui, Font, s%LargeUIfontValue%
     }
 
+    thisBlendsList := userBlendModesList
     If (viewportQPVimage.imgHandle)
+    {
        DrawLineAreaDashStyle := alphaMaskingMode := 1
+       oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
+       If (oimgBPP!=32)
+       {
+          DrawLineAreaBlendMode := clampInRange(DrawLineAreaBlendMode, 1, 23)
+          thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
+       }
+    }
 
     minislideWid := (PrefsLargeFonts=1) ? slideWid//2.32 : slideWid//2.52
     Global PickuFillAreaColor, PickuFillArea2ndColor, uiPasteInPlaceAlphaDrawMode
@@ -55798,9 +55834,8 @@ PanelDrawShapesInArea(dummy:=0, which:=0) {
     GuiAddSlider("DrawLineAreaOpacity", 3,255, 255, "Colour opacity", "updateUIdrawShapesPanel", 1, "xs y+5 w" btnWid*2 + 5 " hp")
     GuiAddCheckbox("x+1 hp w26 gupdateUIdrawShapesPanel Checked" BlendModesPreserveAlpha " vBlendModesPreserveAlpha", "Protect alpha channel", "P",, "Preserve the alpha channel of the background`nimage unaltered by blend modes")
     Gui, Add, Text, xs y+15 w%btnWid% hp +0x200 gBtnResetBlendMode +hwndhTemp, Blending mode
-    GuiAddDropDownList("x+5 wp gupdateUIdrawShapesPanel AltSubmit Choose" DrawLineAreaBlendMode " vDrawLineAreaBlendMode", "None|" userBlendModesList, [hTemp])
+    GuiAddDropDownList("x+5 wp gupdateUIdrawShapesPanel AltSubmit Choose" DrawLineAreaBlendMode " vDrawLineAreaBlendMode", "None|" thisBlendsList, [hTemp])
     GuiAddFlipBlendLayers("x+1 yp hp w26 gupdateUIdrawShapesPanel")
-
     If (!viewportQPVimage.imgHandle)
     {
        Gui, Add, Text, xs y+15 w%btnWid%, Pen clipping
@@ -56069,10 +56104,17 @@ PanelDrawParametricLines() {
        Gui, Font, s%LargeUIfontValue%
     }
 
+    thisBlendsList := userBlendModesList
     If (viewportQPVimage.imgHandle)
     {
        DrawLineAreaDashStyle := alphaMaskingMode := 1
        DrawLineAreaContourAlign := 2
+       oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
+       If (oimgBPP!=32)
+       {
+          DrawLineAreaBlendMode := clampInRange(DrawLineAreaBlendMode, 1, 23)
+          thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
+       }
     }
 
     btnWid := (PrefsLargeFonts=1) ? 166 : 105
@@ -56146,7 +56188,7 @@ PanelDrawParametricLines() {
     GuiAddSlider("DrawLineAreaOpacity", 3,255, 255, "Opacity", "updateUIdrawParamLinesPanel", 1, "x+10 w" btnWid " h" ha)
     GuiAddCheckbox("x+1 hp w26 gupdateUIdrawParamLinesPanel Checked" BlendModesPreserveAlpha " vBlendModesPreserveAlpha", "Protect alpha channel", "P",, "Preserve the alpha channel of the background`nimage unaltered by blend modes")
     Gui, Add, Text, xs y+15 w%btnWid% hp +0x200 gBtnResetBlendMode +hwndhTemp, Blending mode
-    GuiAddDropDownList("x+10 wp gupdateUIdrawParamLinesPanel AltSubmit Choose" DrawLineAreaBlendMode " vDrawLineAreaBlendMode", "None|" userBlendModesList, [hTemp])
+    GuiAddDropDownList("x+10 wp gupdateUIdrawParamLinesPanel AltSubmit Choose" DrawLineAreaBlendMode " vDrawLineAreaBlendMode", "None|" thisBlendsList, [hTemp])
     GuiAddFlipBlendLayers("x+1 yp hp w26 gupdateUIdrawParamLinesPanel")
 
     trGdip_GetImageDimensions(useGdiBitmap(), pw, ph)
@@ -56392,8 +56434,8 @@ PanelFloodFillTool() {
     GuiAddPickerColor("xs y+5 h" ha " w25", "FloodFillColor")
     GuiAddColor("x+1 hp w" clrWid, "FloodFillColor", "Flood fill colour")
     GuiAddSlider("FloodFillOpacity", 3,255, 255, "Opacity", "updateUIfloodFillPanel", 1, "x+5 w" fullWid - clrWid - 35 " hp")
-    blends := StrReplace(userBlendModesList, "Clip to alpha*|Replace*|Behind*")
-    GuiAddDropDownList("xs y+8 w" colWid - 27 " gupdateUIfloodFillPanel AltSubmit Choose" FloodFillBlendMode " vFloodFillBlendMode", "No blend mode|" blends, "Blending mode")
+    thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
+    GuiAddDropDownList("xs y+8 w" colWid - 27 " gupdateUIfloodFillPanel AltSubmit Choose" FloodFillBlendMode " vFloodFillBlendMode", "No blend mode|" thisBlendsList, "Blending mode")
     GuiAddFlipBlendLayers("x+1 yp hp w26 gupdateUIfloodFillPanel")
     Gui, Add, Checkbox, x+10 yp hp gupdateUIfloodFillPanel Checked%BlendModesPreserveAlpha% vBlendModesPreserveAlpha, Alpha channel intact
     Gui, Add, Checkbox, xs y+8 hp gupdateUIfloodFillPanel Checked%FloodFillDynamicOpacity% vFloodFillDynamicOpacity, Flood opacity based on colour similarity
@@ -57164,6 +57206,17 @@ PanelZoomBlurSelectedArea() {
     If !testAllowSelInvert()
        BlurAreaInverted := 0
 
+    thisBlendsList := userBlendModesList
+    If viewportQPVimage.imgHandle
+    {
+       oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
+       If (oimgBPP!=32)
+       {
+          BlurAreaBlendMode := clampInRange(BlurAreaBlendMode, 1, 23)
+          thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
+       }
+    }
+
     trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
     tinyPrevAreaCoordX := !isNumber(tinyPrevAreaCoordX) ? imgW/2 : clampInRange(tinyPrevAreaCoordX, 0, imgW)
     tinyPrevAreaCoordY := !isNumber(tinyPrevAreaCoordY) ? imgH/2 : clampInRange(tinyPrevAreaCoordY, 0, imgH)
@@ -57206,7 +57259,7 @@ PanelZoomBlurSelectedArea() {
 
     Gui, Tab, 2
     Gui, Add, Text, x+10 y+10 Section w%thisW% gBtnResetBlendMode +TabStop +hwndhTemp, Blending mode: 
-    GuiAddDropDownList("x+5 wp-27 gupdateUIzoomBlurPanel AltSubmit Choose" BlurAreaBlendMode " vBlurAreaBlendMode", "None|" userBlendModesList, [hTemp])
+    GuiAddDropDownList("x+5 wp-27 gupdateUIzoomBlurPanel AltSubmit Choose" BlurAreaBlendMode " vBlurAreaBlendMode", "None|" thisBlendsList, [hTemp])
     GuiAddFlipBlendLayers("x+1 yp hp w26 gupdateUIzoomBlurPanel")
     Gui, Add, Checkbox, xs y+10 Checked%BlurAreaApplyFX% vBlurAreaApplyFX gupdateUIzoomBlurPanel, &Apply colour adjustments
     GuiAddSlider("BlurAreaHue", -180,180, 0, "Hue: $€°", "updateUIzoomBlurPanel", 2, "xs y+10 w" txtWid " hp")
@@ -57252,6 +57305,17 @@ PanelPixelizeSelectedArea() {
        txtWid += 105
        thisW += 70
        Gui, Font, s%LargeUIfontValue%
+    }
+
+    thisBlendsList := userBlendModesList
+    If viewportQPVimage.imgHandle
+    {
+       oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
+       If (oimgBPP!=32)
+       {
+          BlurAreaBlendMode := clampInRange(BlurAreaBlendMode, 1, 23)
+          thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
+       }
     }
 
     tinyPrevAreaCoordX := imgSelX1 + 125
@@ -57310,7 +57374,7 @@ PanelPixelizeSelectedArea() {
     Gui, Tab, 2
     sml := (PrefsLargeFonts=1) ? 30 : 20
     Gui, Add, Text, x+10 y+10 Section w%thisW% gBtnResetBlendMode +TabStop, Blending mode: 
-    GuiAddDropDownList("xs y+10 wp" - sml*2 " gupdateUIblurPanel AltSubmit Choose" BlurAreaBlendMode " vBlurAreaBlendMode", "None|" userBlendModesList)
+    GuiAddDropDownList("xs y+10 wp" - sml*2 " gupdateUIblurPanel AltSubmit Choose" BlurAreaBlendMode " vBlurAreaBlendMode", "None|" thisBlendsList)
     GuiAddFlipBlendLayers("x+1 hp w" sml " gupdateUIblurPanel")
     GuiAddCheckbox("x+1 hp wp gupdateUIblurPanel Checked" BlendModesPreserveAlpha " vBlendModesPreserveAlpha", "Protect alpha channel", "P",, "Preserve the alpha channel of the background`nimage unaltered by blend modes")
     Gui, Add, Checkbox, xs y+10 Checked%BlurAreaApplyFX% vBlurAreaApplyFX gupdateUIblurPanel, &Apply colour adjustments
@@ -57396,6 +57460,17 @@ PanelBlurSelectedArea() {
     If (InStr(infoMask, "inexistent") || InStr(infoMask, "none") || viewportQPVimage.imgHandle)
        BlurAreaAlphaMask := 0
 
+    thisBlendsList := userBlendModesList
+    If viewportQPVimage.imgHandle
+    {
+       oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
+       If (oimgBPP!=32)
+       {
+          BlurAreaBlendMode := clampInRange(BlurAreaBlendMode, 1, 23)
+          thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
+       }
+    }
+
     If (!testAllowSelInvert() || viewportQPVimage.imgHandle)
        BlurAreaInverted := 0
 
@@ -57431,7 +57506,7 @@ PanelBlurSelectedArea() {
 
     Gui, Tab, 2
     Gui, Add, Text, x+10 y+10 Section w%thisW% gBtnResetBlendMode +TabStop +hwndhTemp, Blending mode: 
-    GuiAddDropDownList("x+5 wp-25 gupdateUIblurPanel AltSubmit Choose" BlurAreaBlendMode " vBlurAreaBlendMode", "None|" userBlendModesList, [hTemp])
+    GuiAddDropDownList("x+5 wp-25 gupdateUIblurPanel AltSubmit Choose" BlurAreaBlendMode " vBlurAreaBlendMode", "None|" thisBlendsList, [hTemp])
     GuiAddFlipBlendLayers("x+1 yp hp w26 gupdateUIblurPanel")
     Gui, Add, Checkbox, xs y+10 Checked%BlurAreaApplyFX% vBlurAreaApplyFX gupdateUIblurPanel, &Apply colour adjustments
     GuiAddSlider("blurAreaOpacity", 3,255, 255, "Opacity", "updateUIblurPanel", 1, "xs y+15 w" txtWid - 27 " hp")
@@ -57706,10 +57781,17 @@ PanelAddNoiserImage() {
     If (InStr(infoMask, "inexistent") || InStr(infoMask, "none"))
        BlurAreaAlphaMask := 0
 
+    thisBlendsList := userBlendModesList
     If (viewportQPVimage.imgHandle)
     {
        UserAddNoiseMode := 1
        ppk := "+Disabled"
+       oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
+       If (oimgBPP!=32)
+       {
+          UserAddNoiseBlendMode := clampInRange(UserAddNoiseBlendMode, 1, 23)
+          thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
+       }
     }
 
     sml := (PrefsLargeFonts=1) ? 30 : 20
@@ -57729,10 +57811,10 @@ PanelAddNoiserImage() {
     Gui, Add, Checkbox, x+7 hp gupdateUIaddNoisePanel Checked%UserAddNoiseTransparent% vUserAddNoiseTransparent, &Allow transparency
     Gui, Add, Checkbox, xs y+10 w%2ndcol% hp gupdateUIaddNoisePanel Checked%UserAddNoiseInvert% vUserAddNoiseInvert, &Invert noise
     Gui, Add, Checkbox, x+7 hp gupdateUIaddNoisePanel Checked%UserAddNoiseGrays% vUserAddNoiseGrays, &Greyscale
-
-    blends := StrReplace(userBlendModesList, "Replace*|Behind*")
+    If InStr(thisBlendsList, "Replace*|")
+       thisBlendsList := StrReplace(thisBlendsList, "Replace*|Behind*")
     Gui, Add, Text, xs y+7 hp w%2ndcol% +0x200 gBtnResetBlendMode +TabStop +hwndhTemp, Blending mode:
-    GuiAddDropDownList("x+7 wp-27 gupdateUIaddNoisePanel AltSubmit Choose" UserAddNoiseBlendMode " vUserAddNoiseBlendMode", "None|" blends, [hTemp])
+    GuiAddDropDownList("x+7 wp-27 gupdateUIaddNoisePanel AltSubmit Choose" UserAddNoiseBlendMode " vUserAddNoiseBlendMode", "None|" thisBlendsList, [hTemp])
     GuiAddFlipBlendLayers("x+1 yp hp w26 gupdateUIaddNoisePanel")
     GuiAddSlider("UserAddNoiseOpacity", 3,255, 255, "Opacity", "updateUIaddNoisePanel", 1, "xs y+10 w" txtWid - 27 " hp")
     GuiAddCheckbox("x+1 hp w26 gupdateUIaddNoisePanel Checked" BlendModesPreserveAlpha " vBlendModesPreserveAlpha", "Protect alpha channel", "P",, "Preserve the alpha channel of the background`nimage unaltered by blend modes")
@@ -62154,10 +62236,17 @@ PanelInsertTextArea() {
     Global editF1, editF2, editF3, editF4, editF5, editF6,  editF7, editF8, editF9, editF10, editF11
          , editF12, PickuTextInAreaFontColor, PickuTextInAreaBgrColor, PickuTextInAreaBorderColor, uiPasteInPlaceAlphaDrawMode
 
+    thisBlendsList := userBlendModesList
     If (viewportQPVimage.imgHandle)
     {
        PasteInPlaceAutoExpandIMG := 0
        alphaMaskingMode := 1
+       oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
+       If (oimgBPP!=32)
+       {
+          TextInAreaBlendMode := clampInRange(TextInAreaBlendMode, 1, 23)
+          thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
+       }
     }
 
     widu := (PrefsLargeFonts=1) ? 85 : 55
@@ -62229,16 +62318,14 @@ PanelInsertTextArea() {
     GuiAddColor("x+2 w" clrW " hp", "TextInAreaBgrColor", "Background colour")
     GuiAddSlider("TextInAreaBgrOpacity", 2,255, 255, "Opacity", "updateUIInsertTextPanel", 1, "x+5 w" opaciSlideW " hp")
     Gui, Add, Text, xs y+10 w%wa% hp +0x200 +TabStop gBtnResetBlendMode +hwndhTemp, Blending mode
-    GuiAddDropDownList("x+1 wp gupdateUIInsertTextPanel AltSubmit Choose" TextInAreaBlendMode " vTextInAreaBlendMode", "None|" userBlendModesList, [hTemp])
+    GuiAddDropDownList("x+1 wp gupdateUIInsertTextPanel AltSubmit Choose" TextInAreaBlendMode " vTextInAreaBlendMode", "None|" thisBlendsList, [hTemp])
     GuiAddFlipBlendLayers("x+1 yp hp w26 gupdateUIInsertTextPanel")
     GuiAddCheckbox("x+1 hp w26 gupdateUIInsertTextPanel Checked" BlendModesPreserveAlpha " vBlendModesPreserveAlpha", "Protect alpha channel", "P",, "Preserve the alpha channel of the background`nimage unaltered by blend modes")
     Gui, Add, Checkbox, xs y+%ml% Checked%userimgGammaCorrect% vuserimgGammaCorrect gupdateUIInsertTextPanel, &Apply gamma correction
-
     Gui, Add, Checkbox, xs y+%ml% gupdateUIInsertTextPanel Checked%TextInAreaDoBlurs% vTextInAreaDoBlurs, Apply blur effect
     sml := (PrefsLargeFonts=1) ? 55 : 35
     GuiAddSlider("TextInAreaBlurAmount", 1,255, 0, "Text blur", "updateUIInsertTextPanel", 1, "xs+15 y+8 w" opaciSlideW + sml " h" ha)
     GuiAddSlider("TextInAreaBlurBorderAmount", 1,255, 0, "Border blur", "updateUIInsertTextPanel", 1, "x+5 wp hp")
-
     If !viewportQPVimage.imgHandle
        uiADDalphaMaskTabs(4, 5, "updateUIInsertTextPanel")
 
@@ -70951,6 +71038,7 @@ GuiDroppedFiles(ByRef imgsListu, foldersListu, sldFile, countFiles, isCtrlDown) 
          TriggerMenuBarUpdate()
       } Else If InStr(msgResult, "open")
          OpenSLD(sldFile)
+
       lastInvoked := A_TickCount
       ResetImgLoadStatus()
       Return
