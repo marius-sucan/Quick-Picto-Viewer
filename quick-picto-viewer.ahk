@@ -3860,6 +3860,8 @@ CopyImage2clip() {
   SetTimer, ResetImgLoadStatus, -100
   If r
      msgBeepTimer("Failed to copy the image to clipboard`nError code: " r)
+  Else If (currIMGdetails.isViewAltered & 1)
+     msgBeepTimer("WARNING: The private mode is activated.`nThe " (friendly ? "selected area" : "image") " was copied to clipboard blurred.")
   Else
      msgBeepTimer("Image" friendly " copied to clipboard", 900)
 
