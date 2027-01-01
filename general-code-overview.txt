@@ -970,6 +970,10 @@ i) Image live editing
    3 for both. An edit starts with restoreUnalteredImage(): the private mode is
    turned off, and the dithered image is recorded together with the edit.
 
+   In private mode, getHugeImageScreenArea() blurs the images above 536
+   megapixels as they are drawn. setHugeImageActionsCount() turns the
+   private mode off after an edit.
+
    When editing images under 536 megapixels, up to 100 levels are recorded,
    via wrapRecordUndoLevelNow(). Otherwise, one undo level is recorded 
    by recordUndoLevelHugeImagesNow(). The undo/redo actions are handled 

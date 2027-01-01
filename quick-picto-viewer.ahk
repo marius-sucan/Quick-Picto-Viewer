@@ -21973,6 +21973,7 @@ undoRedoHugeImagesAct() {
    }
  
    setImageLoading()
+   prevPrivateMode := userPrivateMode
    prevVPselRotation := VPselRotation
    prevrotateSelBoundsKeepRatio := rotateSelBoundsKeepRatio
    prevEllipseSelectMode := EllipseSelectMode
@@ -22102,6 +22103,7 @@ undoRedoHugeImagesAct() {
       msgBeepTimer("No undo action recorded", 0)
 
    SetTimer, ResetImgLoadStatus, -150
+   userPrivateMode := prevPrivateMode
    VPselRotation := prevVPselRotation
    rotateSelBoundsKeepRatio := prevrotateSelBoundsKeepRatio
    EllipseSelectMode := prevEllipseSelectMode
@@ -22448,6 +22450,7 @@ setHugeImageActionsCount(actions) {
     viewportQPVimage.actions := Round(actions)
     imgIndexEditing := currentFileIndex
     currentImgModified := 1
+    userPrivateMode := 0
 }
 
 warnIncorrectColorDepthHugeImage(bpp, qpvMode){
@@ -26526,7 +26529,8 @@ getStrokeBox(pPath, penWidth) {
    Return getPathBox(pPath, max(penWidth, 1)*5)
 }
 
-getSelectedImageArea(whichBitmap, doCarving, applyVPfx, fakeBGR, newW:=0, newH:=0) {
+getSelectedImageArea(whichBitmap, doCarving, applyVPfx, fakeBGR, newW:=0, newH:=0, forScreen:=0) {
+; forScreen=1: the area of a huge image is blurred in private mode
     If !validBMP(whichBitmap)
     {
        addJournalEntry(A_ThisFunc "(): failed; no bitmap given")
@@ -26552,7 +26556,10 @@ getSelectedImageArea(whichBitmap, doCarving, applyVPfx, fakeBGR, newW:=0, newH:=
           pByb := clampInRange(pBya + pBh, pBya + 1, imgH)
           pBw := pBxb - pBxa
           pBh := pByb - pBya
-          dummBMP := viewportQPVimage.ImageGetResizedRect(pBxa, pBya, pBw, pBh, newW, newH, userimgQuality)
+          If (forScreen=1)
+             dummBMP := getHugeImageScreenArea(pBxa, pBya, pBw, pBh, newW, newH, userimgQuality)
+          Else
+             dummBMP := viewportQPVimage.ImageGetResizedRect(pBxa, pBya, pBw, pBh, newW, newH, userimgQuality)
        } Else
           dummBMP := Gdip_CloneBmpCoreArea(A_ThisFunc, whichBitmap, pBxa, pBya, pBw, pBh, 0, 0, 1, 0)
        ; ToolTip, % imgSelPx "===" imgSelPy "`n" pBw "===" pBh , , , 2
@@ -52584,7 +52591,7 @@ MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
        zH := imgSelY2 - imgSelY1
        showTOOLtip("Retrieving the selected image area, please wait")
        calcIMGdimensions(zW, zH, mainWidth - 1, mainHeight - 1, newW, newH)
-       userClipBMPpaste := getSelectedImageArea(useGdiBitmap(), 0, 1, 1, newW, newH)
+       userClipBMPpaste := getSelectedImageArea(useGdiBitmap(), 0, 1, 1, newW, newH, 1)
        If validBMP(userClipBMPpaste)
        {
           trGdip_GetImageDimensions(userClipBMPpaste, imgW, imgH)
@@ -58223,7 +58230,7 @@ PanelPrintImage() {
     If (viewportQPVimage.imgHandle)
     {
        calcIMGdimensions(viewportQPVimage.Width, viewportQPVimage.Height, 450, 450, stampW, stampH)
-       viewportStampBMP := viewportQPVimage.ImageGetResizedRect(0, 0, viewportQPVimage.Width, viewportQPVimage.Height, stampW, stampH, 1)
+       viewportStampBMP := getHugeImageScreenArea(0, 0, viewportQPVimage.Width, viewportQPVimage.Height, stampW, stampH, 1)
     } Else If validBMP(useGdiBitmap())
        viewportStampBMP := trGdip_ResizeBitmap(A_ThisFunc, useGdiBitmap(), 450, 450, 1, 3, -1)
 
@@ -78236,7 +78243,7 @@ TogglePrivateMode() {
    showTOOLtip("Private mode: " friendly, A_ThisFunc, 1)
    SetTimer, RemoveTooltip, % -msgDisplayTime
    ForceRefreshNowThumbsList()
-   If (thumbsDisplaying!=1 && isImgEditingNow() && FileExist(getIDimage(currentFileIndex)) && undoLevelsRecorded<2)
+   If (thumbsDisplaying!=1 && !viewportQPVimage.imgHandle && isImgEditingNow() && FileExist(getIDimage(currentFileIndex)) && undoLevelsRecorded<2)
       RefreshImageFileAction()
 
    dummyTimerReloadThisPicture(100)
@@ -83259,9 +83266,11 @@ CloneScreenMainBMP(imgPath, mustReloadIMG, ByRef hasFullReloaded) {
   defineRelativeSelCoords(imgW, imgH)
   changeMcursor()
   newW := imgW,  newH := imgH
-  If (userPrivateMode=1 || minimizeMemUsage!=1 && rawFmt!="MEMORYBMP")
+  ; huge images are blurred by getHugeImageScreenArea()
+  isBlurred := (userPrivateMode=1 && !viewportQPVimage.imgHandle) ? 1 : 0
+  If (isBlurred=1 || minimizeMemUsage!=1 && rawFmt!="MEMORYBMP")
   {
-     If (userPrivateMode=1)
+     If (isBlurred=1)
      {
         rBitmap := trGdip_ResizeBitmap(A_ThisFunc, oBitmap, 800, 800, 1, 5)
         blurEffect := Gdip_CreateEffect(1, 150, 0, 0)
@@ -83363,7 +83372,7 @@ CloneScreenMainBMP(imgPath, mustReloadIMG, ByRef hasFullReloaded) {
 
   trGdip_GetImageDimensions(rBitmap, fimgW, fimgH)
   BprevImgCall := AprevImgCall
-  currIMGdetails.isViewAltered := (userPrivateMode=1) + 2*o_bwDithering   ; 1 - private mode, 2 - dithered, 3 - both
+  currIMGdetails.isViewAltered := isBlurred + 2*o_bwDithering   ; 1 - private mode, 2 - dithered, 3 - both
   BbackupIMGdetails := AbackupIMGdetails.Clone()
   AbackupIMGdetails := currIMGdetails.Clone()
   p := viewportQPVimage.imgHandle ? 1 : ""     ; this is meant to block caching the dummy GDI+ bitmap when images are loaded through «very-large» mode; see LoadBitmapForScreen()
@@ -84169,7 +84178,7 @@ coreCreateVPnavBox(modus:=0) {
          whichBitmap := flipBitmapAccordingToViewPort(applyVPeffectsOnBMP(whichBitmap, 1, 1, "y"))
    }
 
-   thisCall := "a" whichBitmap MD5name imgPath thumbsDisplaying gdiBitmapIDcall currentFileIndex getIDimage(currentFileIndex) currentUndoLevel undoLevelsRecorded UserMemBMP imgHUDbaseUnit OSDfontSize HUDnavBoxSize FlipImgH FlipImgV imgFxMode thumbsW thumbsH
+   thisCall := "a" whichBitmap MD5name imgPath thumbsDisplaying gdiBitmapIDcall currentFileIndex getIDimage(currentFileIndex) currentUndoLevel undoLevelsRecorded UserMemBMP imgHUDbaseUnit OSDfontSize HUDnavBoxSize FlipImgH FlipImgV imgFxMode thumbsW thumbsH userPrivateMode
    If ((thisCall=lastCall || isBrushStrokeNow()>0) && validBMP(prevBMP))
       Return prevBMP
 
@@ -86396,6 +86405,7 @@ ActPaintBrushNow() {
       FreeImage_GetImageDimensions(viewportQPVimage.imgHandle, imgW, imgH)
       If (!imgW || !imgH)
          Return msgBeepTimer("ERROR: Main FreeImage bitmap seems to be invalid. Failure occurred in " A_ThisFunc "()")
+      userPrivateMode := 0
    } Else
    {
       If mergeViewPortRotationImgEditing()
@@ -90480,6 +90490,40 @@ killQPVscreenImgSection() {
     retrieveQPVscreenImgSection("kill", 0, 0, 0, 0, 0)
 }
 
+getHugeImageScreenArea(x, y, w, h, newW, newH, highQuality) {
+; in private mode, the area is taken from a small blurred copy of the entire image
+   Static blurredBmp, blurredW, blurredH
+   If (x="kill")
+   {
+      blurredBmp := trGdip_DisposeImage(blurredBmp, 1)
+      Return
+   }
+
+   If (userPrivateMode!=1)
+      Return viewportQPVimage.ImageGetResizedRect(x, y, w, h, newW, newH, highQuality)
+
+   imgW := viewportQPVimage.Width
+   imgH := viewportQPVimage.Height
+   If !validBMP(blurredBmp)
+   {
+      calcIMGdimensions(imgW, imgH, 800, 800, blurredW, blurredH)
+      blurredBmp := viewportQPVimage.ImageGetResizedRect(0, 0, imgW, imgH, blurredW, blurredH, 0)
+      blurEffect := Gdip_CreateEffect(1, 150, 0, 0)
+      Gdip_BitmapApplyEffect(blurredBmp, blurEffect)
+      Gdip_DisposeEffect(blurEffect)
+   }
+
+   pBitmap := trGdip_CreateBitmap(A_ThisFunc, newW, newH, coreDesiredPixFmt)
+   If !validBMP(pBitmap)
+      Return
+
+   G := trGdip_GraphicsFromImage(A_ThisFunc, pBitmap, 5) ; InterpolationModeNearestNeighbor
+   Gdip_SetPixelOffsetMode(G, 2) ; PixelOffsetModeHighQuality
+   trGdip_DrawImage(A_ThisFunc, G, blurredBmp, 0, 0, newW, newH, x*blurredW/imgW, y*blurredH/imgH, w*blurredW/imgW, h*blurredH/imgH)
+   Gdip_DeleteGraphics(G)
+   Return pBitmap
+}
+
 retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, newH, highQuality:=0) {
    Static vpCacheBmp, prevState, wasEntireX := 0, wasEntireY := 0, prevZoom := 0, prevImgIDu := "", entireVpCacheBmp, entireVpCacheIDu
         , tdpX, tdpY, timgW, timgH, mpxVpCacheBmp, mpxVpCacheIDu
@@ -90492,6 +90536,7 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
       mpxVpCacheIDu := ""
       entireVpCacheIDu := ""
       prevState := ""
+      getHugeImageScreenArea("kill", 0, 0, 0, 0, 0, 0)
       Return
    }
 
@@ -90600,7 +90645,7 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
 
    sizeuX := (newW>mainWidth || wasEntireX!=1) ? "ax." sfPosX1 sfPosX2 kW sfW : "ax."
    sizeuY := (newH>mainHeight || wasEntireY!=1) ? "ay." sfPosY1 sfPosY2 kH sfH : "ay."
-   imgIDu := viewportQPVimage.ImgFile "|" viewportQPVimage.imgHandle "|" currentFileIndex
+   imgIDu := viewportQPVimage.ImgFile "|" viewportQPVimage.imgHandle "|" currentFileIndex "|" userPrivateMode
    ; in low quality, FreeImage resizes the image at each zoom level, with FILTER_NEAREST
    If (highQuality=1 && wasEntireX=1 && wasEntireY=1 && newW<=mainWidth && newH<=mainHeight && zoomLevel<=prevZoom && imgIDu=prevImgIDu)
    {
@@ -90621,6 +90666,9 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
       wasEntireX := (apx1=1 && apx2=1) ? 1 : 0
       wasEntireY := (apy1=1 && apy2=1) ? 1 : 0
       vpCacheBmp := trGdip_DisposeImage(vpCacheBmp, 1)
+      If (imgIDu!=prevImgIDu)
+         entireVpCacheBmp := trGdip_DisposeImage(entireVpCacheBmp, 1)
+
       otherIDu := imgIDu "|" mainWidth "|" mainHeight "|" kW "|" kH
       If (otherIDu=entireVpCacheIDu && wasEntireX=1 && wasEntireY=1 && (kW>mainWidth*0.85 || kH>mainHeight*0.85))
       {
@@ -90628,7 +90676,7 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
          vpCacheBmp := trGdip_CloneBitmap(A_ThisFunc, entireVpCacheBmp)
       } Else 
       {
-         vpCacheBmp := viewportQPVimage.ImageGetResizedRect(sfPosX1, sfPosY1, sfW, sfH, kW, kH, highQuality)
+         vpCacheBmp := getHugeImageScreenArea(sfPosX1, sfPosY1, sfW, sfH, kW, kH, highQuality)
          If (wasEntireX=1 && wasEntireY=1 && (kW>mainWidth*0.85 || kH>mainHeight*0.85))
          {
             entireVpCacheBmp := trGdip_DisposeImage(entireVpCacheBmp, 1)
@@ -91600,7 +91648,7 @@ getTinyPreviewAreaBitmap(uniformScale, ByRef G, ByRef uiboxSizeW:=0, ByRef uibox
     {
        srcW := min(imgBoxSizeW, imgW - thisPrevieCoordX)
        srcH := min(imgBoxSizeH, imgH - thisPrevieCoordY)
-       thisBMP := viewportQPVimage.ImageGetResizedRect(thisPrevieCoordX, thisPrevieCoordY, srcW, srcH, srcW, srcH, userimgQuality)
+       thisBMP := getHugeImageScreenArea(thisPrevieCoordX, thisPrevieCoordY, srcW, srcH, srcW, srcH, userimgQuality)
        trGdip_DrawImage(A_ThisFunc, G, thisBMP, cX, cY, Round(srcW*uiboxSizeW/imgBoxSizeW), Round(srcH*uiboxSizeH/imgBoxSizeH))
        trGdip_DisposeImage(thisBMP)
     } Else
