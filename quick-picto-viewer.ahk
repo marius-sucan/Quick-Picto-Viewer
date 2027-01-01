@@ -62718,7 +62718,8 @@ PanelPreferencesWindow() {
        Gui, Font, s%LargeUIfontValue%
     }
 
-    Global editF4, editF5, editF6, PickuWindowBGRcolor, PickuOSDbgrColor, PickuOSDtextColor
+    Global editF4, editF5, editF6, PickuWindowBGRcolor, PickuOSDbgrColor, PickuOSDtextColor, UIrecordUndoLevels
+    UIrecordUndoLevels := !preventImgEditUndoLevels
     Gui, SettingsGUIA: Add, Tab3, gBtnTabsInfoUpdate hwndhCurrTab AltSubmit Choose1 vCurrentPanelTab, Interface|Performance|Viewport|Others|Experimental
 
     Gui, Tab, 1
@@ -62763,7 +62764,7 @@ PanelPreferencesWindow() {
     ToolTip2ctrl(hTemp, "Convert images from their embedded colour profile to sRGB")
     Gui, Add, Checkbox, xs y+7 gupdateUIsettings Checked%userimgGammaCorrect% vuserimgGammaCorrect +hwndhTemp, Apply gamma correction (image editing)
     Gui, Add, Checkbox, xs y+7 gupdateUIsettings Checked%ColorDepthDithering% vColorDepthDithering, Perform dithering on colour depth changes
-    Gui, Add, Checkbox, xs y+7 gupdateUIsettings Checked%preventImgEditUndoLevels% vpreventImgEditUndoLevels, Record undo levels
+    Gui, Add, Checkbox, xs y+7 gupdateUIsettings Checked%UIrecordUndoLevels% vUIrecordUndoLevels, Record undo levels
     Gui, Add, Checkbox, xs y+7 gupdateUIsettings Checked%minimizeMemUsage% vminimizeMemUsage +hwndhTemp, Attempt to minimize memory usage (not recommended)
     ToolTip2ctrl(hTemp, "When this option is activated, the performance of QPV will be drastically reduced.`nSome features or functions might be disabled.")
     Gui, Add, Checkbox, xs y+7 gToggleImgQuality Checked%userimgQuality% vuserimgQuality, High quality image resampling in the viewport
@@ -63339,12 +63340,14 @@ updateUItoneMappingPanel() {
 }
 
 updateUIsettings() {
+     Global UIrecordUndoLevels
      If (AnyWindowOpen!=14)
         Return
 
      Gui, SettingsGUIA: Default
      Gui, SettingsGUIA: Submit, NoHide
 
+     preventImgEditUndoLevels := !UIrecordUndoLevels
      calcHUDsize()
      setLVrowsCount()
      msgDisplayTime := DisplayTimeUser*1000
