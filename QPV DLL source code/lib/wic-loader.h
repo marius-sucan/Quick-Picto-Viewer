@@ -1629,7 +1629,7 @@ DLL_API Gdiplus::GpBitmap* DLL_CALLCONV LoadWICimage(int threadIDu, int noBPPcon
         // computed in 64-bit: the old UINT product wrapped, and a header claiming
         // 65536 x 65536 then reported 0 megapixels and walked straight past this gate
         const double mpx = ((UINT64)ld.owidth * (UINT64)ld.oheight)/1000000.0;
-        if (noBPPconv==1 || noBPPconv==2 && mpx>536.7)
+        if (noBPPconv==1 || noBPPconv==2 && mpx>536.75)
         {
            WICsafeRelease(ld.pFrame);
            WICsafeRelease(ld.pDecoder);
