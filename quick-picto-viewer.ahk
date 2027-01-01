@@ -4976,6 +4976,7 @@ ToggleThumbsMode() {
       initQPVmainDLL()
       SetTimer, extraDummyReloadThisPicture, Off
       SetTimer, extraDummyDelayiedImageDisplay, Off
+      SetTimer, wrapResizeImageGDIwin, Off
       lastTimeToggleThumbs := A_TickCount
       fnOutputDebug("Initializing thumbnails/list view mode")
       prevLoadedImageIndex := currentFileIndex
@@ -90245,13 +90246,18 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
     prevDestPosX := DestPosX
     prevDestPosY := DestPosY
     diffIMGdecX := diffIMGdecY := 0
-    rz := retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, newH, highQuality)
+    ; the editing panels make their live previews from the frame: with one open, only panning counts
+    isMoving := (usePrevious!=2 && gdiBMPchanged!=1 && zoomLevel<1 && (vpImgPanningNow>0 || (hasPanned=1 || sizeChanged=1) && (imgEditPanelOpened!=1 || AnyWindowOpen=10))) ? 1 : 0
+    rz := retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, newH, highQuality, isMoving, pendingHighQ)
     If (rz && viewportQPVimage.imgHandle)
     {
        ; huge images, above 536 mgpx
        If (mustRecordSeenImgs=1 && gdiBMPchanged=1 && !InStr(rz, "error"))
           recordSeenIMGdbEntry(imgPath, currentFileIndex)
-       prevVPcacheID := prevNewW := prevNewH := ""
+       prevVPcacheID := ""
+       lastWasLowQuality := (pendingHighQ=1 || mustGoIntoLowQuality=2) ? 1 : 0
+       If (pendingHighQ=1)
+          SetTimer, wrapResizeImageGDIwin, -850
        Return rz
     }
 
@@ -90589,8 +90595,9 @@ getHugeImageCopyArea(x, y, w, h, newW, newH, canMake) {
    Return OpenCV_GdipResizeBitmap(A_ThisFunc, copyBmp, newW, newH, sX, sY, sW, sH, (newW*2>=sW) ? 1 : 3)
 }
 
-retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, newH, highQuality:=0) {
-   Static vpCacheBmp, prevState, prevImgIDu := "", tdpX, tdpY, timgW, timgH, mpxVpCacheBmp, mpxVpCacheIDu
+retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, newH, highQuality:=0, isMoving:=0, ByRef pendingHighQ:=0) {
+; isMoving = 1: the frame can be in low quality; pendingHighQ = 1: it is, and a better one must follow
+   Static vpCacheBmp, prevState, prevLowQ := 0, prevImgIDu := "", tdpX, tdpY, timgW, timgH, mpxVpCacheBmp, mpxVpCacheIDu
 
    If (DestPosX="kill")
    {
@@ -90645,6 +90652,7 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
       Return trGdip_CloneBitmap(A_ThisFunc, mpxVpCacheBmp)
    }
 
+   pendingHighQ := 0
    If !(viewportQPVimage.imgHandle)
        Return 0
 
@@ -90701,13 +90709,18 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
 
    imgIDu := viewportQPVimage.ImgFile "|" viewportQPVimage.imgHandle "|" currentFileIndex "|" userPrivateMode
    thisState := "a" sfPosX1 "|" sfPosY1 "|" sfW "|" sfH "|" kW "|" kH "|" imgIDu "|" zoomLevel
-   If (thisState!=prevState || !validBMP(vpCacheBmp))
+   ; prevState is blank when the image has changed; in private mode, the frames come from a small blurred copy
+   wantsLowQ := (highQuality!=1 || isMoving=1 && prevState && userPrivateMode!=1) ? 1 : 0
+   qualityChanged := (prevLowQ=1 && wantsLowQ=0 || prevLowQ=0 && highQuality!=1) ? 1 : 0
+   If (thisState!=prevState || qualityChanged=1 || !validBMP(vpCacheBmp))
    {
       vpCacheBmp := trGdip_DisposeImage(vpCacheBmp, 1)
       If (highQuality=1)
-         vpCacheBmp := getHugeImageCopyArea(sfPosX1, sfPosY1, sfW, sfH, kW, kH, 1)
+         vpCacheBmp := getHugeImageCopyArea(sfPosX1, sfPosY1, sfW, sfH, kW, kH, !wantsLowQ)
+
+      prevLowQ := validBMP(vpCacheBmp) ? 0 : wantsLowQ
       If !validBMP(vpCacheBmp)
-         vpCacheBmp := getHugeImageScreenArea(sfPosX1, sfPosY1, sfW, sfH, kW, kH, highQuality, 1)
+         vpCacheBmp := getHugeImageScreenArea(sfPosX1, sfPosY1, sfW, sfH, kW, kH, !wantsLowQ, 1)
 
       ; ToolTip, % sfPosX1 "|" sfPosY1 "`n" sfW "|" sfH "`n" kW "|" kH , , , 2
       prevState := thisState
@@ -90719,6 +90732,7 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
    If !validBMP(lolBMP)
       Return "error"
 
+   pendingHighQ := (prevLowQ=1 && highQuality=1) ? 1 : 0
    Gdip_GraphicsClear(glPG, "0xFF" WindowBGRcolor)
    trGdip_GetImageDimensions(lolBMP, imgW, imgH)
    ; ToolTip, % sfPosX1 "/" sfPosY1 "`n" sfPosX2 "/" sfPosY2 "`n" imgW "/" imgH "`n" kW "/" kH "`n" sfW "/" sfH , , , 2
@@ -90739,15 +90753,16 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
    ; fnOutputDebug(A_ThisFunc ": " tdpX "|" tdpY "|" timgW "|" timgH)
    ; fnOutputDebug(A_ThisFunc ": " newH "|" mainHeight "|" dpY "|" DestPosY)
    ; 7 = InterpolationModeHighQualityBicubic; 5 = InterpolationModeNearestNeighbor copies a frame that is already at its size on screen
-   Gdip_SetInterpolationMode(glPG, (highQuality!=1 || imgW=timgW && imgH=timgH) ? 5 : 7)
+   Gdip_SetInterpolationMode(glPG, (prevLowQ=1 || imgW=timgW && imgH=timgH) ? 5 : 7)
    tzGdip_DrawImage(glPG, lolBMP, tdpX, tdpY, timgW, timgH)
    trGdip_DisposeImage(lolBMP)
 
-   drawHUDelements(1, mainWidth, mainHeight, newW, newH, DestPosX, DestPosY, viewportQPVimage.ImgFile)
+   ; in mode 2, a selection area clears the messages on the screen
+   drawHUDelements((pendingHighQ=1 && editingSelectionNow!=1) ? 2 : 1, mainWidth, mainHeight, newW, newH, DestPosX, DestPosY, viewportQPVimage.ImgFile)
    Gdip_ResetWorldTransform(glPG)
    whichWin := (imgEditPanelOpened=1 && AnyWindowOpen!=10) ? hGDIthumbsWin : hGDIwin
    r2 := doLayeredWinUpdate(A_ThisFunc, whichWin, glHDC)
-   If (highQuality=1 && imgIDu!=prevImgIDu)
+   If (highQuality=1 && pendingHighQ=0 && imgIDu!=prevImgIDu)
    {
       ; the image is displayed for the first time
       prevImgIDu := imgIDu
