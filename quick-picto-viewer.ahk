@@ -49150,7 +49150,7 @@ PanelBrushTool(dummy:=0, modus:=0) {
        oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
        If (oimgBPP!=32)
        {
-          BrushToolBlendMode := clampInRange(BrushToolBlendMode, 1, 23)
+          BrushToolBlendMode := (BrushToolBlendMode>23) ? 1 : BrushToolBlendMode
           thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
        }
     }
@@ -52463,7 +52463,6 @@ MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
     changeMcursor()
     setImageLoading()
     vpWinClientSize(mainWidth, mainHeight)
-    thisBlendsList := userBlendModesList
     If (viewportQPVimage.imgHandle)
     {
        oPasteInPlaceCropAngular := (VPselRotation>=0) ? VPselRotation : VPselRotation + 360
@@ -52475,12 +52474,6 @@ MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
           oPasteInPlaceCropSel := 1
 
        oPasteInPlaceCropDo := (EllipseSelectMode>0 || VPselRotation || innerSelectionCavityX || innerSelectionCavityY) ? 1 : 0
-       oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
-       If (oimgBPP!=32)
-       {
-          PasteInPlaceBlendMode := clampInRange(PasteInPlaceBlendMode, 1, 23)
-          thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
-       }
     }
 
     If (toolu="transform")
@@ -52653,6 +52646,7 @@ MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
     ReadSettingsPasteInPlace()
     ReadSettingsBrushPanel()
     ReadSettingsAlphaMaskPanel()
+    thisBlendsList := userBlendModesList
     If (viewportQPVimage.imgHandle)
     {
        PasteInPlaceCropAdaptImg := 1
@@ -52661,6 +52655,12 @@ MainPanelTransformArea(dummy:="", toolu:="", modalia:=0, givenIndex:="") {
        PasteInPlaceCropAngular := oPasteInPlaceCropAngular
        innerSelectionCavityX := oldSelectionArea[8]
        innerSelectionCavityY := oldSelectionArea[9]
+       oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
+       If (oimgBPP!=32)
+       {
+          PasteInPlaceBlendMode := (PasteInPlaceBlendMode>23) ? 1 : PasteInPlaceBlendMode
+          thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
+       }
     }
 
     If (PasteInPlaceToolMode=0)
@@ -55548,7 +55548,7 @@ PanelFillSelectedArea(dummy:=0, which:=0) {
        oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
        If (oimgBPP!=32)
        {
-          FillAreaBlendMode := clampInRange(FillAreaBlendMode, 1, 23)
+          FillAreaBlendMode := (FillAreaBlendMode>23) ? 1 : FillAreaBlendMode
           thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
        }
 
@@ -55800,7 +55800,7 @@ PanelDrawShapesInArea(dummy:=0, which:=0) {
        oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
        If (oimgBPP!=32)
        {
-          DrawLineAreaBlendMode := clampInRange(DrawLineAreaBlendMode, 1, 23)
+          DrawLineAreaBlendMode := (DrawLineAreaBlendMode>23) ? 1 : DrawLineAreaBlendMode
           thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
        }
     }
@@ -56112,7 +56112,7 @@ PanelDrawParametricLines() {
        oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
        If (oimgBPP!=32)
        {
-          DrawLineAreaBlendMode := clampInRange(DrawLineAreaBlendMode, 1, 23)
+          DrawLineAreaBlendMode := (DrawLineAreaBlendMode>23) ? 1 : DrawLineAreaBlendMode
           thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
        }
     }
@@ -57212,7 +57212,7 @@ PanelZoomBlurSelectedArea() {
        oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
        If (oimgBPP!=32)
        {
-          BlurAreaBlendMode := clampInRange(BlurAreaBlendMode, 1, 23)
+          BlurAreaBlendMode := (BlurAreaBlendMode>23) ? 1 : BlurAreaBlendMode
           thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
        }
     }
@@ -57313,7 +57313,7 @@ PanelPixelizeSelectedArea() {
        oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
        If (oimgBPP!=32)
        {
-          BlurAreaBlendMode := clampInRange(BlurAreaBlendMode, 1, 23)
+          BlurAreaBlendMode := (BlurAreaBlendMode>23) ? 1 : BlurAreaBlendMode
           thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
        }
     }
@@ -57466,7 +57466,7 @@ PanelBlurSelectedArea() {
        oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
        If (oimgBPP!=32)
        {
-          BlurAreaBlendMode := clampInRange(BlurAreaBlendMode, 1, 23)
+          BlurAreaBlendMode := (BlurAreaBlendMode>23) ? 1 : BlurAreaBlendMode
           thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
        }
     }
@@ -57789,7 +57789,7 @@ PanelAddNoiserImage() {
        oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
        If (oimgBPP!=32)
        {
-          UserAddNoiseBlendMode := clampInRange(UserAddNoiseBlendMode, 1, 23)
+          UserAddNoiseBlendMode := (UserAddNoiseBlendMode>23) ? 1 : UserAddNoiseBlendMode
           thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
        }
     }
@@ -62244,7 +62244,7 @@ PanelInsertTextArea() {
        oimgBPP := FreeImage_GetBPP(viewportQPVimage.imgHandle)
        If (oimgBPP!=32)
        {
-          TextInAreaBlendMode := clampInRange(TextInAreaBlendMode, 1, 23)
+          TextInAreaBlendMode := (TextInAreaBlendMode>23) ? 1 : TextInAreaBlendMode
           thisBlendsList := StrReplace(userBlendModesList, "*|Clip to alpha*|Replace*|Behind*", "*")
        }
     }
