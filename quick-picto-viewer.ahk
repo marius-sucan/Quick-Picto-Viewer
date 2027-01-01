@@ -61913,6 +61913,13 @@ coreOCRrecognize(modus) {
    If isBusy
       Return -1
 
+   If (modus="image" && thumbsDisplaying!=1 && (currIMGdetails.isViewAltered & 1))
+   {
+      msgResult := msgBoxWrapper(appTitle ": WARNING", "The private mode is activated. The text recognition will be performed on the blurred image, as displayed in the viewport. Do you want to continue?", "&Continue|C&ancel", 2, "exclamation")
+      If (msgResult!="Continue" || AnyWindowOpen!=93)
+         Return
+   }
+
    Critical, On
    busy := 1, busyPanel := hPanel := hSetWinGui, busyZeit := startZeit := A_TickCount
    pBitmap := res := ocr := errMsg := srcInfo := langInfo := ""
