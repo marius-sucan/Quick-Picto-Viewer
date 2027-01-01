@@ -29,7 +29,7 @@ std::string WideCharToString(const wchar_t* inwstr) {
     return converter.to_bytes(wstr);
 }
 
-auto adaptImageGivenSize(const UINT keepAratio, const UINT ScaleAnySize, const UINT imgW, const UINT imgH, const UINT givenW, const UINT givenH, const float maxMPX = 536.45) {
+auto adaptImageGivenSize(const UINT keepAratio, const UINT ScaleAnySize, const UINT imgW, const UINT imgH, const UINT givenW, const UINT givenH, const float maxMPX = 536.7) {
   std::array<UINT, 3> size;
   size[0] = 0;
   size[1] = 0;
@@ -420,7 +420,7 @@ static Gdiplus::GpBitmap* coreRenderPdfPageAsBitmap(const wchar_t *pdfPath, int 
     if (*givenH<2)
        *givenH = 32650;
 
-    float maxMPX = (do24bits==1) ? 715.25f : 536.45f;
+    float maxMPX = (do24bits==1) ? 715.25f : 536.7f;
     auto nSize = adaptImageGivenSize(1, ScaleAnySize, bitmapWidth, bitmapHeight, *givenW, *givenH, maxMPX);
     bitmapWidth = (dpi==0) ? *givenW : nSize[0];
     bitmapHeight = (dpi==0) ? *givenH : nSize[1];
