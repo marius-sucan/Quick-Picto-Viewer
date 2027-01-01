@@ -3830,7 +3830,7 @@ CopyImage2clip() {
      {
         zBitmap := viewportQPVimage.ImageGetResizedRect(imgSelPx, imgSelPy, ImgSelW, imgSelH, rw, rh, userimgQuality)
         zBitmap := applyVPeffectsOnBMP(zBitmap, 1)
-        flipBitmapAccordingToViewPort(zBitmap)
+        flipBitmapAccordingToViewPort(zBitmap, 1)
      }
 
      If validBMP(zBitmap)
@@ -3845,7 +3845,7 @@ CopyImage2clip() {
      If (editingSelectionNow=1)
         zBitmap := getSelectedImageArea(whichBitmap, 1, 2, 0)
      Else
-        zBitmap := flipBitmapAccordingToViewPort(applyVPeffectsOnBMP(trGdip_CloneBitmap(A_ThisFunc, whichBitmap)))
+        zBitmap := flipBitmapAccordingToViewPort(applyVPeffectsOnBMP(trGdip_CloneBitmap(A_ThisFunc, whichBitmap)), 1)
 
      If validBMP(zBitmap)
      {
@@ -26569,7 +26569,7 @@ getSelectedImageArea(whichBitmap, doCarving, applyVPfx, fakeBGR, newW:=0, newH:=
              carvePathFromBitmap(dummBMP, pPath, pB.x, pB.y, 4, fakeBGR)
 
           If (applyVPfx=2)
-             flipBitmapAccordingToViewPort(dummBMP)
+             flipBitmapAccordingToViewPort(dummBMP, 1)
        } Else
        {
           addJournalEntry(A_ThisFunc "(): failed to clone bitmap: " whichBitmap)
@@ -48011,7 +48011,7 @@ cloneDisplayedImage() {
    {
       trGdip_GetImageDimensions(gdiBitmap, imgW, imgH)
       pBitmap := viewportQPVimage.ImageGetResizedRect(0, 0, imgW, imgH, imgW, imgH, userimgQuality)
-      Return flipBitmapAccordingToViewPort(applyVPeffectsOnBMP(pBitmap, 1))
+      Return flipBitmapAccordingToViewPort(applyVPeffectsOnBMP(pBitmap, 1), 1)
    }
 
    isBlurred := currIMGdetails.isViewAltered & 1
@@ -64397,7 +64397,7 @@ SaveClipboardImage(dummy:=0, noDialog:=0, fmtIndex:=0) {
          If (huge=1)
             r := saveHugeVPimageFile(viewportQPVimage.ImgFile, file2save, viewportQPVimage.imgHandle, dephtus[userSaveBitsDepth])
          Else
-            newBitmap := flipBitmapAccordingToViewPort(applyVPeffectsOnBMP(trGdip_CloneBitmap(A_ThisFunc, useGdiBitmap())))
+            newBitmap := flipBitmapAccordingToViewPort(applyVPeffectsOnBMP(trGdip_CloneBitmap(A_ThisFunc, useGdiBitmap())), 1)
 
          If (validBMP(newBitmap) && huge!=1)
          {
