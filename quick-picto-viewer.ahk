@@ -26762,7 +26762,7 @@ PasteHDropFiles(allowFilesPaste) {
       coreAddNewFiles(imgsListu, countFiles, SelectedDir, msgResult.check)
       If (initialIndex!=maxFilesIndex)
       {
-         If (testClipType!=1 && countFiles=1)
+         If (countFiles=1)
             RecordImagesOpenedManager(Trimmer(imgsListu))
 
          currentFileIndex := (maxFilesIndex<2) ? maxFilesIndex : maxFilesIndex - 1
