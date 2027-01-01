@@ -850,8 +850,7 @@ DLL_API int DLL_CALLCONV dupesSweepSetThreads(int n) {
 // whatever the crew does not take, the calling thread does.
 //
 // body() must not throw: it runs on threads whose entry point is this lambda, and an
-// exception out of one calls std::terminate. The only caller is the hash loop, whose three
-// hash functions are arithmetic over a stack buffer.
+// exception out of one calls std::terminate.
 //
 // worthATeam is the caller saying whether one item is expensive enough to be worth handing
 // to another thread, because count alone cannot tell: 512 items are 512 items whether each

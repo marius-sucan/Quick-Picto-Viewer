@@ -75,13 +75,13 @@ inline INT64 CalcPixOffset(const int &x, const int &y, const int &Stride, const 
 #include "lib/flood-fill.h"
 #include "lib/color-adjust.h"
 #include "lib/pdfium-reader.h"
-#include "lib/pdf-writer.h"   // The PDF writer of "Join images into a single file"
 #include "lib/wic-loader.h"
 #include "lib/svg-render.h"
 #include "lib/open-cv-func.h"
 #include "lib/plasma-noise.h"
 #include "lib/thumbs-pool.h"  // multi-threaded thumbnails generator
 #include "lib/dupes-search.h"
+#include "lib/pdf-writer.h"   // The PDF writer of "Join images into a single file"; it reuses dupesParallelFor()
 #include "lib/dupes-pixels.h" // the fingerprint / histogram collector; it reuses the thumbnails pool's two loaders
 
 DLL_API int DLL_CALLCONV initWICnow(UINT modus, int threadIDu) {

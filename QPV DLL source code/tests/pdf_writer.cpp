@@ -590,12 +590,12 @@ static void testFormatting() {
     ok("a character past the BMP becomes a surrogate pair", std::string(w.out.begin(), w.out.end())=="<FEFFD83DDE00>", std::string(w.out.begin(), w.out.end()));
     w.magic = 0;
 
-    BYTE px[16] = { 10, 20, 30, 255,   0, 0, 0, 0,   64, 64, 64, 128,   0, 0, 0, 0 };
+    BYTE px[16] = { 10, 20, 30, 255,   0, 0, 0, 0,   128, 128, 128, 128,   0, 0, 0, 0 };
     BYTE rgb[12];
     pdfwOverColor(px, 16, 3, 1, 0xFFFFFF, rgb, 12);
     ok("an opaque pixel is not touched by the background", rgb[0]==10 && rgb[1]==20 && rgb[2]==30);
     ok("a transparent one is the background", rgb[3]==255 && rgb[4]==255 && rgb[5]==255);
-    ok("half transparency mixes premultiplied colour with it", rgb[6]==191 && rgb[7]==191 && rgb[8]==191, std::to_string(rgb[6]));
+    ok("half transparency mixes the colour with it", rgb[6]==191 && rgb[7]==191 && rgb[8]==191, std::to_string(rgb[6]));
     pdfwOverColor(px, 16, 2, 1, 0x102030, rgb, 12);
     ok("the background is read as 0xRRGGBB into BGR bytes", rgb[3]==0x30 && rgb[4]==0x20 && rgb[5]==0x10);
 }

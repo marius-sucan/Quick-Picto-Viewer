@@ -6,8 +6,8 @@
 //
 // Every page holds one JPEG image placed at a given position and size, over a background
 // rectangle wherever the image leaves the page uncovered. The JPEG comes from a GDI+ bitmap
-// [PdfWriterAddBitmap(), in qpv-main.cpp] or unchanged from a JPEG file
-// [PdfWriterAddJpegFile()], whose compressed data is copied without decoding it.
+// [PdfWriterAddBitmap()] or unchanged from a JPEG file [PdfWriterAddJpegFile()], whose
+// compressed data is copied without decoding it.
 //
 // Usage from AHK:
 //    PdfWriterBegin(destination, &error)          handle, or NULL
@@ -19,7 +19,7 @@
 // Page geometry is in PDF points [1/72 inch], with the origin at the bottom left corner.
 //
 // #included by qpv-main.cpp after windows.h: it uses fnOutputDebug(), DLL_API and
-// DLL_CALLCONV from there.
+// DLL_CALLCONV from there, and dupesParallelFor() from dupes-search.h.
 //
 // written by Marius Șucan with Claude Opus 5
 
@@ -31,6 +31,7 @@
 #include <cstring>
 #include <cmath>
 #include <algorithm>
+#include <memory>
 
 #define PDFW_MAGIC       0x57445051u
 #define PDFW_OUT_SIZE    (1u << 20)
@@ -762,21 +763,26 @@ static void pdfwPageObjects(PdfWriter *w, const PdfwPlace &p, UINT imageObj) {
     w->pages.push_back(page);
 }
 
-// Lays premultiplied BGRA pixels over an opaque colour [0xRRGGBB], into 24-bit BGR rows.
-static void pdfwOverColor(const BYTE *src, int srcStride, UINT width, UINT height, UINT color, BYTE *dst, int dstStride) {
+// Lays BGRA pixels over an opaque colour [0xRRGGBB], into 24-bit BGR rows.
+static void pdfwOverColor(const BYTE *src, int srcStride, int width, int height, UINT color, BYTE *dst, int dstStride) {
     const UINT back[3] = { color & 255, (color >> 8) & 255, (color >> 16) & 255 };
-    for (UINT y = 0; y < height; y++)
+    for (int y = 0; y < height; y++)
     {
-        const BYTE *s = src + (size_t)y * srcStride;
+        const BYTE *s = src + (ptrdiff_t)y * srcStride;
         BYTE *d = dst + (size_t)y * dstStride;
-        for (UINT x = 0; x < width; x++, s += 4, d += 3)
+        for (int x = 0; x < width; x++, s += 4, d += 3)
         {
-            const UINT uncovered = 255 - s[3];
-            for (int c = 0; c < 3; c++)
+            const UINT alpha = s[3];
+            if (alpha==255)
             {
-                const UINT v = s[c] + (back[c] * uncovered + 127) / 255;
-                d[c] = (BYTE)((v > 255) ? 255 : v);
+               d[0] = s[0];
+               d[1] = s[1];
+               d[2] = s[2];
+               continue;
             }
+
+            for (int c = 0; c < 3; c++)
+                d[c] = (BYTE)((s[c] * alpha + back[c] * (255 - alpha) + 127) / 255);
         }
     }
 }
@@ -1142,6 +1148,155 @@ DLL_API int DLL_CALLCONV PdfWriterEnd(PdfWriter *w, int commit, const wchar_t *t
     return result;
 }
 
+static int pdfwRgbStride(int width) {
+    return (width * 3 + 3) & ~3;
+}
+
+// Encodes rows of pixels as a JPEG with GDI+: BGR, or BGRA [bpp=32] laid over the colour.
+static bool pdfwEncodeStripe(const BYTE *px, int stride, int bpp, int width, int height, UINT color, int quality, const CLSID &encoder, std::vector<BYTE> &jpeg) {
+    static const GUID encoderQuality = { 0x1d5be4b5, 0xfa4a, 0x452d, { 0x9c, 0xdd, 0x5d, 0xb3, 0x51, 0x05, 0xe7, 0xeb } };
+    bool done = false;
+    IStream *stream = NULL;
+    Gdiplus::GpBitmap *rgbBitmap = NULL;
+    std::unique_ptr<BYTE[]> rgb;
+    try
+    {
+       if (bpp==32)
+       {
+          const int rgbStride = pdfwRgbStride(width);
+          rgb.reset(new BYTE[(size_t)rgbStride * height]);
+          pdfwOverColor(px, stride, width, height, color, rgb.get(), rgbStride);
+          px = rgb.get();
+          stride = rgbStride;
+       }
+
+       ULONG q = (ULONG)std::min<int>(std::max<int>(quality, 1), 100);
+       Gdiplus::EncoderParameters params;
+       params.Count = 1;
+       params.Parameter[0].Guid = encoderQuality;
+       params.Parameter[0].Type = Gdiplus::EncoderParameterValueTypeLong;
+       params.Parameter[0].NumberOfValues = 1;
+       params.Parameter[0].Value = &q;
+       STATSTG st;
+       HGLOBAL mem = NULL;
+       if (Gdiplus::DllExports::GdipCreateBitmapFromScan0(width, height, stride, PixelFormat24bppRGB, (BYTE*)px, &rgbBitmap)==Gdiplus::Ok
+           && CreateStreamOnHGlobal(NULL, TRUE, &stream)==S_OK
+           && Gdiplus::DllExports::GdipSaveImageToStream(rgbBitmap, stream, &encoder, &params)==Gdiplus::Ok
+           && stream->Stat(&st, STATFLAG_NONAME)==S_OK && GetHGlobalFromStream(stream, &mem)==S_OK)
+       {
+          const BYTE *data = (const BYTE*)GlobalLock(mem);
+          if (data!=NULL)
+          {
+             jpeg.assign(data, data + (size_t)st.cbSize.QuadPart);
+             GlobalUnlock(mem);
+             done = true;
+          }
+       }
+    } catch (...)
+    {
+       done = false;
+    }
+
+    if (rgbBitmap!=NULL)
+       Gdiplus::DllExports::GdipDisposeImage(rgbBitmap);
+    if (stream!=NULL)
+       stream->Release();
+    return done;
+}
+
+// Joins the JPEGs of consecutive stripes, all of stripeH rows but the last: after a restart
+// marker the coding starts afresh, as it does in each stripe. Returns false if they do not fit.
+static bool pdfwJoinStripes(const std::vector<std::vector<BYTE>> &stripes, int height, int stripeH, std::vector<BYTE> &jpeg) {
+    size_t total = 16;
+    for (const std::vector<BYTE> &stripe : stripes)
+        total += stripe.size();
+
+    jpeg.reserve(total);
+    std::vector<BYTE> head;
+    for (size_t i = 0; i < stripes.size(); i++)
+    {
+        PdfwSrc s;
+        s.buf = stripes[i].data();
+        s.cap = s.len = stripes[i].size();
+        PdfwJpeg j;
+        if (!pdfwJpegHeader(s, j, true))
+           return false;
+
+        size_t frame = 0;
+        const size_t tables = j.head.size();
+        for (size_t at = 2; at + 4<=tables; at += 2 + (((size_t)j.head[at + 2] << 8) | j.head[at + 3]))
+        {
+            if (j.head[at + 1]==0xC0)
+               frame = at;
+            else if (j.head[at + 1]==0xDD)
+               return false;             // it has restart markers of its own
+        }
+
+        // baseline, with one scan of all three components that ends with the file
+        const size_t scan = s.pos + j.sosLength - 2, end = s.len - 2;
+        if (frame==0 || frame + 19>tables || j.comps!=3 || scan>end || s.buf[s.pos]!=3 || s.buf[end]!=0xFF || s.buf[end + 1]!=0xD9)
+           return false;
+
+        j.head[frame + 5] = (BYTE)(height >> 8);
+        j.head[frame + 6] = (BYTE)(height & 255);
+        j.head.insert(j.head.end(), s.buf + s.pos - 4, s.buf + scan);
+        if (i==0)
+        {
+           UINT across = 1, down = 1;
+           for (int c = 0; c < 3; c++)
+           {
+               across = std::max<UINT>(across, j.head[frame + 11 + c * 3] >> 4);
+               down = std::max<UINT>(down, j.head[frame + 11 + c * 3] & 15);
+           }
+
+           const UINT blocks = (j.width + across * 8 - 1) / (across * 8) * (stripeH / (down * 8));
+           if (stripeH % (down * 8)!=0 || blocks>65535)
+              return false;
+
+           const BYTE interval[6] = { 0xFF, 0xDD, 0, 4, (BYTE)(blocks >> 8), (BYTE)(blocks & 255) };
+           head = j.head;
+           jpeg.assign(head.begin(), head.begin() + tables);
+           jpeg.insert(jpeg.end(), interval, interval + 6);
+           jpeg.insert(jpeg.end(), head.begin() + tables, head.end());
+        } else
+        {
+           if (j.head!=head)
+              return false;
+
+           jpeg.push_back(0xFF);
+           jpeg.push_back((BYTE)(0xD0 + ((i - 1) & 7)));
+        }
+
+        jpeg.insert(jpeg.end(), s.buf + scan, s.buf + end);
+    }
+
+    jpeg.push_back(0xFF);
+    jpeg.push_back(0xD9);
+    return true;
+}
+
+// Encodes a picture as a JPEG, see pdfwEncodeStripe(); a large one in stripes, on all cores.
+// Not with OpenMP: its threads keep spinning for a while and slow down what follows.
+static bool pdfwEncodeJpeg(const BYTE *px, int stride, int bpp, int width, int height, UINT color, int quality, const CLSID &encoder, std::vector<BYTE> &jpeg) {
+    // about 0.25 megapixels each, in rows of whole blocks
+    const int stripeH = std::max<int>(((1 << 18) / width) & ~15, 16);
+    const int count = (height + stripeH - 1) / stripeH;
+    if (count>1)
+    {
+       std::vector<std::vector<BYTE>> stripes(count);
+       dupesParallelFor(count, [&](int i) {
+           pdfwEncodeStripe(px + (ptrdiff_t)i * stripeH * stride, stride, bpp, width, std::min<int>(stripeH, height - i * stripeH), color, quality, encoder, stripes[i]);
+       });
+
+       if (pdfwJoinStripes(stripes, height, stripeH, jpeg))
+          return true;
+
+       QPV_DBG("PdfWriterAddBitmap: the stripes could not be joined");
+       jpeg.clear();
+    }
+    return pdfwEncodeStripe(px, stride, bpp, width, height, color, quality, encoder, jpeg);
+}
+
 // Adds a GDI+ bitmap as a page: scaled down to rasterW x rasterH when it is larger
 // [the pixels are never enlarged; the PDF reader does that], laid over bgColor where it is
 // transparent and stored as a JPEG of the given quality. The caller keeps the bitmap.
@@ -1204,81 +1359,45 @@ DLL_API int DLL_CALLCONV PdfWriterAddBitmap(PdfWriter *w, Gdiplus::GpBitmap *bmp
 
     Gdiplus::Rect rect(0, 0, (INT)srcW, (INT)srcH);
     Gdiplus::BitmapData bd;
-    if (Gdiplus::DllExports::GdipBitmapLockBits(bmp, &rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &bd)!=Gdiplus::Ok)
+    if (Gdiplus::DllExports::GdipBitmapLockBits(bmp, &rect, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &bd)!=Gdiplus::Ok)
        return PDFW_SKIPPED;
 
-    bool locked = true;
     int result = PDFW_SKIPPED;
-    IStream *stream = NULL;
-    Gdiplus::GpBitmap *rgbBitmap = NULL;
-    std::vector<BYTE> topDown, scaled, rgb;
     try
     {
        const BYTE *px = (const BYTE*)bd.Scan0;
-       int stride = bd.Stride;
-       if (stride<0)
-       {
-          // a bottom-up bitmap; OpenCV wants the rows top-down in memory
-          topDown.resize((size_t)srcW * 4 * srcH);
-          for (UINT row = 0; row < srcH; row++)
-              memcpy(&topDown[(size_t)row * srcW * 4], px + (ptrdiff_t)row * stride, (size_t)srcW * 4);
-          px = topDown.data();
-          stride = (int)srcW * 4;
-       }
-
+       int stride = bd.Stride, bpp = 32;
+       std::unique_ptr<BYTE[]> scaled;
        if (rw!=srcW || rh!=srcH)
        {
-          // premultiplied, so that transparent pixels add nothing to their neighbours
-          scaled.resize((size_t)rw * 4 * rh);
-          const cv::Mat src(srcH, srcW, CV_8UC4, (void*)px, (size_t)stride);
-          cv::Mat dst(rh, rw, CV_8UC4, scaled.data(), (size_t)rw * 4);
+          const int rgbStride = pdfwRgbStride((int)srcW), step = 64;
+          std::unique_ptr<BYTE[]> rgb(new BYTE[(size_t)rgbStride * srcH]);
+          dupesParallelFor(((int)srcH + step - 1) / step, [&](int i) {
+              const int y = i * step;
+              pdfwOverColor(px + (ptrdiff_t)y * stride, stride, (int)srcW, std::min<int>(step, (int)srcH - y), bgColor, rgb.get() + (size_t)y * rgbStride, rgbStride);
+          });
+
+          bpp = 24;
+          stride = pdfwRgbStride((int)rw);
+          scaled.reset(new BYTE[(size_t)stride * rh]);
+          const cv::Mat src((int)srcH, (int)srcW, CV_8UC3, rgb.get(), (size_t)rgbStride);
+          cv::Mat dst((int)rh, (int)rw, CV_8UC3, scaled.get(), (size_t)stride);
           cv::resize(src, dst, dst.size(), 0, 0, cv::INTER_AREA);
-          px = scaled.data();
-          stride = (int)rw * 4;
+          px = scaled.get();
        }
 
-       const int rgbStride = (int)((rw * 3 + 3) & ~3u);
-       rgb.resize((size_t)rgbStride * rh);
-       pdfwOverColor(px, stride, rw, rh, bgColor, rgb.data(), rgbStride);
-       Gdiplus::DllExports::GdipBitmapUnlockBits(bmp, &bd);
-       locked = false;
-
-       if (Gdiplus::DllExports::GdipCreateBitmapFromScan0((INT)rw, (INT)rh, rgbStride, PixelFormat24bppRGB, rgb.data(), &rgbBitmap)==Gdiplus::Ok
-           && CreateStreamOnHGlobal(NULL, TRUE, &stream)==S_OK)
-       {
-          static const GUID encoderQuality = { 0x1d5be4b5, 0xfa4a, 0x452d, { 0x9c, 0xdd, 0x5d, 0xb3, 0x51, 0x05, 0xe7, 0xeb } };
-          ULONG q = (ULONG)std::min<int>(std::max<int>(quality, 1), 100);
-          Gdiplus::EncoderParameters params;
-          params.Count = 1;
-          params.Parameter[0].Guid = encoderQuality;
-          params.Parameter[0].Type = Gdiplus::EncoderParameterValueTypeLong;
-          params.Parameter[0].NumberOfValues = 1;
-          params.Parameter[0].Value = &q;
-          STATSTG st;
-          HGLOBAL mem = NULL;
-          if (Gdiplus::DllExports::GdipSaveImageToStream(rgbBitmap, stream, &jpegEncoder, &params)==Gdiplus::Ok
-              && stream->Stat(&st, STATFLAG_NONAME)==S_OK && GetHGlobalFromStream(stream, &mem)==S_OK)
-          {
-             const BYTE *jpeg = (const BYTE*)GlobalLock(mem);
-             if (jpeg!=NULL)
-             {
-                result = pdfwAddJpegData(w, jpeg, (size_t)st.cbSize.QuadPart, p);
-                GlobalUnlock(mem);
-             }
-          } else QPV_DBG("PdfWriterAddBitmap: GDI+ failed to encode the page");
-       }
+       std::vector<BYTE> jpeg;
+       if (pdfwEncodeJpeg(px, stride, bpp, (int)rw, (int)rh, bgColor, quality, jpegEncoder, jpeg))
+          result = pdfwAddJpegData(w, jpeg.data(), jpeg.size(), p);
+       else
+          QPV_DBG("PdfWriterAddBitmap: GDI+ failed to encode the page");
     } catch (...)
     {
        QPV_DBG("PdfWriterAddBitmap: failed to prepare the page");
        result = PDFW_SKIPPED;
     }
 
-    if (locked)
-       Gdiplus::DllExports::GdipBitmapUnlockBits(bmp, &bd);
-    if (rgbBitmap!=NULL)
-       Gdiplus::DllExports::GdipDisposeImage(rgbBitmap);
-    if (stream!=NULL)
-       stream->Release();
+    Gdiplus::DllExports::GdipBitmapUnlockBits(bmp, &bd);
     return w->failed ? PDFW_LOST : result;
 }
 
