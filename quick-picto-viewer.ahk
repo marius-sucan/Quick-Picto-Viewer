@@ -26719,6 +26719,8 @@ PasteHDropFiles(allowFilesPaste) {
 
    Try testClipType := IsClipboardFormatAvailable(15)
    Try imgsListu := Clipboard
+   ; Explorer's «Copy as path» puts each path in quotation marks
+   imgsListu := StrReplace(imgsListu, """")
    If (testClipType!=1)
    {
       filesFound := 0
