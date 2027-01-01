@@ -62032,7 +62032,7 @@ getOCRimageBitmap(maxDim, ByRef srcInfo, ByRef srcW, ByRef srcH, ByRef errMsg) {
       {
          zBitmap := viewportQPVimage.ImageGetResizedRect(imgSelPx, imgSelPy, imgSelW, imgSelH, rw, rh, userimgQuality)
          If validBMP(zBitmap)
-            zBitmap := flipBitmapAccordingToViewPort(applyVPeffectsOnBMP(zBitmap, 1))
+            zBitmap := flipBitmapAccordingToViewPort(applyVPeffectsOnBMP(zBitmap, 1), 1)
       }
 
       If !validBMP(zBitmap)
@@ -62067,7 +62067,7 @@ getOCRimageBitmap(maxDim, ByRef srcInfo, ByRef srcW, ByRef srcH, ByRef errMsg) {
       Return
    }
 
-   Return flipBitmapAccordingToViewPort(applyVPeffectsOnBMP(zBitmap))
+   Return flipBitmapAccordingToViewPort(applyVPeffectsOnBMP(zBitmap), 1)
 }
 
 getOCRclipboardBitmap(maxDim, ByRef srcInfo, ByRef srcW, ByRef srcH, ByRef errMsg) {
