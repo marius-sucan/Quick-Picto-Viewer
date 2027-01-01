@@ -55888,7 +55888,7 @@ PanelDrawShapesInArea(dummy:=0, which:=0) {
        FillAreaShape := which
 
     btnWid := 100, btnHeight := 25
-    txtWid := 285, slideWid := 155
+    txtWid := 285, slideWid := 145
     EditWid := 60, EllipseSelectMode := 0
     If (PrefsLargeFonts=1)
     {
@@ -55912,7 +55912,7 @@ PanelDrawShapesInArea(dummy:=0, which:=0) {
        }
     }
 
-    minislideWid := (PrefsLargeFonts=1) ? slideWid//2.32 : slideWid//2.52
+    minislideWid := slideWid//2
     Global PickuFillAreaColor, PickuFillArea2ndColor, uiPasteInPlaceAlphaDrawMode
 
     userUIshapeCavity := Round((innerSelectionCavityX + innerSelectionCavityY) / 2 * 400)
@@ -55921,18 +55921,19 @@ PanelDrawShapesInArea(dummy:=0, which:=0) {
 
     Gui, Tab, 1
     GuiAddDropDownList("x+15 y+15 Section w" slideWid " AltSubmit Choose" FillAreaShape " vFillAreaShape gupdateUIdrawShapesPanel", "Rectangle|Rounded rectangle|Ellipse|Triangle|Right triangle|Rhombus|Custom shape", "Shape to draw")
-    GuiAddDropDownList("x+5 wp-30 AltSubmit Choose" FillAreaCurveTension " vFillAreaCurveTension gupdateUIdrawShapesPanel", "Polygonal|Smooth corners|Curve|Round curve|Bézier", "Vector path type")
+    GuiAddDropDownList("x+5 wp AltSubmit Choose" FillAreaCurveTension " vFillAreaCurveTension gupdateUIdrawShapesPanel", "Polygonal|Smooth corners|Curve|Round curve|Bézier", "Vector path type")
     Gui, Add, Checkbox, xp yp wp hp Checked%FillAreaEllipsePie% vFillAreaEllipsePie gupdateUIdrawShapesPanel, &Sliced pie
-    GuiAddSlider("userUIshapeCavity", 0,400, 0, "Shape cavity", "updateFillInnerCavity", 1, "xs y+5 w" slideWid " hp")
-    GuiAddSlider("FillAreaRectRoundness", 4,98, 10, "Roundness", "updateUIdrawShapesPanel", 1, "x+5 yp+0 wp-25 hp")
+    GuiAddSlider("userUIshapeCavity", 0,400, 0, "Shape cavity", "updateFillInnerCavity", 1, "xs y+5 wp hp")
+    GuiAddSlider("FillAreaRectRoundness", 4,98, 10, "Roundness", "updateUIdrawShapesPanel", 1, "x+5 yp+0 wp hp")
     GuiAddSlider("FillAreaEllipseSection", 1,1440, 1440, ".updateLabelEllipseSect", "updateUIdrawShapesPanel", 3, "xp yp wp hp")
     Gui, Add, Checkbox, xp yp w%minislideWid% hp +0x1000 gupdateUIdrawShapesPanel Checked%FillAreaClosedPath% vFillAreaClosedPath, &Closed
-    Gui, Add, Button, x+2 w%minislideWid% hp gMenuStartDrawingLines vBtn1, Modify
+    Gui, Add, Button, x+2 wp hp gMenuStartDrawingLines vBtn1, Modify
     Gui, Add, Checkbox, xs y+7 hp Checked%freeHandSelectionMode% vfreeHandSelectionMode gupdateUIdrawShapesPanel, &Freehand draw mode
     If (!viewportQPVimage.imgHandle)
        Gui, Add, Checkbox, xs y+7 hp gupdateUIdrawShapesPanel Checked%PasteInPlaceAutoExpandIMG% vPasteInPlaceAutoExpandIMG, &Auto-expand canvas to fit selection area
 
     Gui, Tab, 2
+    btnWid := Round(btnWid*1.3)
     ha := (PrefsLargeFonts=1) ? 27 : 18
     ml := (PrefsLargeFonts=1) ? 60 : 45
     Gui, Add, Text, x+15 y+15 Section w%btnWid% h%ha% +0x200, Line colour
@@ -56224,7 +56225,7 @@ PanelDrawParametricLines() {
        }
     }
 
-    btnWid := (PrefsLargeFonts=1) ? 166 : 105
+    btnWid := (PrefsLargeFonts=1) ? 195 : 140
     sml := (PrefsLargeFonts=1) ? 55 : 34
     BtnHeight := thisBtnHeight - 5
     Global PickuDrawLineAreaColor, uiPasteInPlaceAlphaDrawMode
@@ -56256,9 +56257,9 @@ PanelDrawParametricLines() {
     Gui, Add, Text, xs y+13 hp+3 wp -wrap +0x200 gdummy vinfoLine +hwndhTemp, Pivot mode
     ToolTip2ctrl(hTemp, "This defines the behaviour of the object when rotated")
     GuiAddDropDownList("xp yp wp gupdateUIdrawParamLinesPanel AltSubmit Choose" DrawLineAreaPolarMode " vDrawLineAreaPolarMode", "Inside|Outside|X-axis only", "Skewing mode")
-    GuiAddDropDownList("x+10 wp gupdateUIdrawParamLinesPanel AltSubmit Choose" DrawLineAreaSpiralCenterMode " vDrawLineAreaSpiralCenterMode", "Cone|Inverted cone|Rotobilæ", "Spiral centre mode")
+    GuiAddDropDownList("x+10 w" btnWid - 36 " gupdateUIdrawParamLinesPanel AltSubmit Choose" DrawLineAreaSpiralCenterMode " vDrawLineAreaSpiralCenterMode", "Cone|Inverted cone|Rotobilæ", "Spiral centre mode")
     GuiAddDropDownList("xp yp wp gupdateUIdrawParamLinesPanel AltSubmit Choose" DrawLineAreaGridCenter " vDrawLineAreaGridCenter", "Bulge warp|Centre warp|Vertical curtain|Horizontal curtain", "Grid centre mode")
-    GuiAddSlider("DrawLineAreaPolarSection", 1,1440, 1440, ".updateLabelPolarSect", "updateUIdrawParamLinesPanel", 3, "xp yp wp hp")
+    GuiAddSlider("DrawLineAreaPolarSection", 1,1440, 1440, ".updateLabelPolarSect", "updateUIdrawParamLinesPanel", 3, "xp yp w" btnWid " hp")
     GuiAddButton("x+1 hp w35 gBtnHelpParametricPivot vBtn2", " ?", "Help")
 
     GuiAddSlider("DrawLineAreaRaysLimit", 0,200, 0, "Slice", "updateUIdrawParamLinesPanel", 1, " xp-" btnWid + 1 " ys w" btnWid " h" ha)
@@ -56273,6 +56274,7 @@ PanelDrawParametricLines() {
     Gui, Add, Checkbox, xs y+10 gupdateUIdrawParamLinesPanel Checked%freeHandSelectionMode% vfreeHandSelectionMode, &Freehand draw mode
 
     Gui, Tab, 2
+    ; btnWid := (PrefsLargeFonts=1) ? 196 : 140
     Gui, Add, Text, x+15 y+15 Section w%btnWid%, Line style
     Gui, Add, Text, x+10 wp -wrap, % (viewportQPVimage.imgHandle) ? "-" : "Alignment"
     If (!viewportQPVimage.imgHandle)
@@ -56292,10 +56294,10 @@ PanelDrawParametricLines() {
     ml := (PrefsLargeFonts=1) ? 56 : 42
     GuiAddColor("x+10 w" ml " hp", "DrawLineAreaColor", "Line colour")
     GuiAddPickerColor("x+1 hp w25", "DrawLineAreaColor")
-    GuiAddSlider("DrawLineAreaOpacity", 3,255, 255, "Opacity", "updateUIdrawParamLinesPanel", 1, "x+10 w" btnWid " h" ha)
+    GuiAddSlider("DrawLineAreaOpacity", 3,255, 255, "Opacity", "updateUIdrawParamLinesPanel", 1, "x+5 w" btnWid " h" ha)
     GuiAddCheckbox("x+1 hp w26 gupdateUIdrawParamLinesPanel Checked" BlendModesPreserveAlpha " vBlendModesPreserveAlpha", "Protect alpha channel", "P",, "Preserve the alpha channel of the background`nimage unaltered by blend modes")
     Gui, Add, Text, xs y+15 w%btnWid% hp +0x200 gBtnResetBlendMode +hwndhTemp, Blending mode
-    GuiAddDropDownList("x+10 wp gupdateUIdrawParamLinesPanel AltSubmit Choose" DrawLineAreaBlendMode " vDrawLineAreaBlendMode", "None|" thisBlendsList, [hTemp])
+    GuiAddDropDownList("x+1 w" btnWid - 27 " gupdateUIdrawParamLinesPanel AltSubmit Choose" DrawLineAreaBlendMode " vDrawLineAreaBlendMode", "None|" thisBlendsList, [hTemp])
     GuiAddFlipBlendLayers("x+1 yp hp w26 gupdateUIdrawParamLinesPanel")
 
     trGdip_GetImageDimensions(useGdiBitmap(), pw, ph)
