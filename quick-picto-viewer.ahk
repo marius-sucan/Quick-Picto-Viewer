@@ -64364,6 +64364,13 @@ SaveClipboardImage(dummy:=0, noDialog:=0, fmtIndex:=0) {
          }
       }
 
+      If (!huge && quickieSave!=1 && (currIMGdetails.isViewAltered & 1))
+      {
+         msgResult := msgBoxWrapper(appTitle ": WARNING", "The private mode is activated. The image will be saved blurred, as displayed in the viewport. Do you want to continue?", "&Continue|C&ancel", 2, "exclamation")
+         If (msgResult!="Continue")
+            Return
+      }
+
       If FileExist(imgPath)
       {
          FileGetTime, originalMtime, % imgPath, M
