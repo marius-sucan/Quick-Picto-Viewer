@@ -3409,7 +3409,7 @@ Gdip_RotateBitmapAtCenter(pBitmap, Angle, pBrush:=0, InterpolationMode:=7, Pixel
     Gdip_GetRotatedDimensions(Width, Height, Angle, RWidth, RHeight)
     Gdip_GetRotatedTranslation(Width, Height, Angle, xTranslation, yTranslation)
     mpx := Round((RWidth * RHeight)/1000000, 1)
-    If (mpx>536.4 || RWidth>32750 || RHeight>32750)
+    If (mpx>536.7 || RWidth>32750 || RHeight>32750)
        Return
 
     PixelFormatReadable := Gdip_GetImagePixelFormat(pBitmap, 2)
