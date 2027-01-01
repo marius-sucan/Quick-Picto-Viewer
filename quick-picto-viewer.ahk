@@ -90250,7 +90250,7 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
     If (rz && viewportQPVimage.imgHandle)
     {
        ; huge images, above 536 mgpx
-       If (mustRecordSeenImgs=1 && gdiBMPchanged=1 && !InStr(r, "error"))
+       If (mustRecordSeenImgs=1 && gdiBMPchanged=1 && !InStr(rz, "error"))
           recordSeenIMGdbEntry(imgPath, currentFileIndex)
        prevVPcacheID := prevNewW := prevNewH := ""
        Return rz
