@@ -26767,7 +26767,7 @@ PasteHDropFiles(allowFilesPaste) {
          If (countFiles=1)
             RecordImagesOpenedManager(Trimmer(imgsListu))
 
-         currentFileIndex := (maxFilesIndex<2) ? maxFilesIndex : maxFilesIndex - 1
+         currentFileIndex := maxFilesIndex
          GenerateRandyList()
          dummyTimerDelayiedImageDisplay(50)
          ForceRefreshNowThumbsList()
