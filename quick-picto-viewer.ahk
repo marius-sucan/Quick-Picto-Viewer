@@ -56259,10 +56259,10 @@ PanelDrawParametricLines() {
     GuiAddDropDownList("xp yp wp gupdateUIdrawParamLinesPanel AltSubmit Choose" DrawLineAreaPolarMode " vDrawLineAreaPolarMode", "Inside|Outside|X-axis only", "Skewing mode")
     GuiAddDropDownList("x+10 w" btnWid - 36 " gupdateUIdrawParamLinesPanel AltSubmit Choose" DrawLineAreaSpiralCenterMode " vDrawLineAreaSpiralCenterMode", "Cone|Inverted cone|Rotobilæ", "Spiral centre mode")
     GuiAddDropDownList("xp yp wp gupdateUIdrawParamLinesPanel AltSubmit Choose" DrawLineAreaGridCenter " vDrawLineAreaGridCenter", "Bulge warp|Centre warp|Vertical curtain|Horizontal curtain", "Grid centre mode")
-    GuiAddSlider("DrawLineAreaPolarSection", 1,1440, 1440, ".updateLabelPolarSect", "updateUIdrawParamLinesPanel", 3, "xp yp w" btnWid " hp")
     GuiAddButton("x+1 hp w35 gBtnHelpParametricPivot vBtn2", " ?", "Help")
+    GuiAddSlider("DrawLineAreaPolarSection", 1,1440, 1440, ".updateLabelPolarSect", "updateUIdrawParamLinesPanel", 3, "xp-" btnWid - 35 " yp w" btnWid " hp")
 
-    GuiAddSlider("DrawLineAreaRaysLimit", 0,200, 0, "Slice", "updateUIdrawParamLinesPanel", 1, " xp-" btnWid + 1 " ys w" btnWid " h" ha)
+    GuiAddSlider("DrawLineAreaRaysLimit", 0,200, 0, "Slice", "updateUIdrawParamLinesPanel", 1, "xp ys w" btnWid " h" ha)
     GuiAddSlider("DrawLineAreaSpiralLength", 50,5678, 900, "Spiral frequency", "updateUIdrawParamLinesPanel", 1, "xs ys wp hp")
     GuiAddSlider("DrawLineAreaAltRays", 0,200, 0, "Alternate radius", "updateUIdrawParamLinesPanel", 1, "xs y+10 wp hp")
     GuiAddSlider("DrawLineAreaCenterCut", -1,350, 0, "Opening: $€", "updateUIdrawParamLinesPanel", 1, "x+10 yp wp hp")
