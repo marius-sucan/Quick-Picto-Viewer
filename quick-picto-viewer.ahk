@@ -12463,19 +12463,16 @@ changeImgRotationInVP(dir, stepu:=5, doReset:=0) {
    If blockBrokenIMGrefresh()
       Return
 
+   If viewportQPVimage.imgHandle
+      Return msgBeepTimer("WARNING: The image cannot be rotated in the viewport.`nTo rotate the image itself, go to the Image > Transform menu`nand select Rotate by 90°.")
+
    whichBitmap := useGdiBitmap()
    If validBMP(whichBitmap)
    {
       trGdip_GetImageDimensions(whichBitmap, imgW, imgH)
       Gdip_GetRotatedDimensions(imgW, imgH, 45, ResizedW, ResizedH)
       If (isImgSizeTooLarge(ResizedW, ResizedH) && vpIMGrotation=0)
-      {
-         vpIMGrotation := 0
-         If (viewportQPVimage.imgHandle)
-            Return msgBeepTimer("WARNING: The image cannot be rotated in the viewport.`nTo rotate the image itself, go to the Image > Transform menu`nand select Rotate by 90°.")
-         Else
-            Return msgBeepTimer("ERROR: The image dimensions exceed the maximum limits.`nThe image cannot be rotated in the viewport.")
-      }
+         Return msgBeepTimer("ERROR: The image dimensions exceed the maximum limits.`nThe image cannot be rotated in the viewport.")
    } Else Return
 
    resetSlideshowTimer()
@@ -74382,7 +74379,9 @@ createMenuMainView() {
    } Else
    {
       createMenuImgSizeAdapt()
-      createMenuImgVProtation()
+      If !viewportQPVimage.imgHandle
+         createMenuImgVProtation()
+
       If (toneMapPanelApplies() && !AnyWindowOpen && testWasImageEditedInVP())
          kMenu("PVview", "Add", "Adjust &HDR tone-mapping", "PanelAdjustToneMapping", "colors dynamic exposure gamma hdr raw")
 
@@ -74393,7 +74392,7 @@ createMenuMainView() {
       ; kMenu("PVview", "Add", "Show histogram", ":PVimgHistos")
       Menu, PVview, Add
 
-      ; If (!AnyWindowOpen || mustPreventMenus=1)
+      If !viewportQPVimage.imgHandle
          kMenu("PVview", "Add", "&Rotation ("vpIMGrotation "°)", ":PVimgVProt")
       kMenu("PVview", "Add", "&Zoom and adapt modes", ":PvImgAdapt")
    }
@@ -98958,7 +98957,7 @@ UpdateUIadjustVPcolors(dummy:=0) {
 
    trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
    Gdip_GetRotatedDimensions(imgW, imgH, 45, ResizedW, ResizedH)
-   If (isImgSizeTooLarge(ResizedW, ResizedH) && vpIMGrotation=0)
+   If (viewportQPVimage.imgHandle || isImgSizeTooLarge(ResizedW, ResizedH) && vpIMGrotation=0)
    {
       vpIMGrotation := 0
       uiSlidersArray["vpIMGrotation", 10] := 0
@@ -111956,8 +111955,11 @@ tlbrChangeStuffRotation(modus) {
          {
             If (msgResult.check && checku)
                VPselRotation := clampInRange(zl, 0, 360)
+            Else If viewportQPVimage.imgHandle
+               msgBeepTimer("WARNING: The image cannot be rotated in the viewport.`nTo rotate the image itself, go to the Image > Transform menu`nand select Rotate by 90°.")
             Else
                vpIMGrotation := clampInRange(zl, 0, 360)
+
             dummyTimerDelayiedImageDisplay(50)
          } Else
             msgBeepTimer("WARNING: Incorrect angle provided")
@@ -113117,7 +113119,7 @@ processToolbarFunctions(btnID, actu, simulacrum:=0) {
             func2Call :=  (simulacrum=1) ? ["MenuSelIncRotation"] : ["tlbrChangeStuffRotation", "sel"]
          } Else If (editing=1)
          {
-            If pp
+            If (pp || viewportQPVimage.imgHandle)
                func2Call := (simulacrum=1) ? ["MenuIncVProtation"] : ["changeImgRotationInVP", 1, 45]
             Else
                func2Call := (simulacrum=1) ? ["MenuIncVProtation"] : ["tlbrChangeStuffRotation", "vp-img"]
