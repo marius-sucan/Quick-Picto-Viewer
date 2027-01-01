@@ -48018,7 +48018,7 @@ cloneDisplayedImage() {
    pBitmap := trGdip_CloneBitmap(A_ThisFunc, isBlurred ? UserMemBMP : useGdiBitmap())
    If (isBlurred && vpIMGrotation>0)
    {
-      zBitmap := trGdip_RotateBitmapAtCenter(A_ThisFunc, pBitmap, vpIMGrotation, "", (userimgQuality=1) ? 6 : 5)
+      zBitmap := trGdip_RotateBitmapAtCenter(A_ThisFunc, pBitmap, vpIMGrotation, "", (userimgQuality=1) ? 6 : 5) ; InterpolationModeHighQualityBilinear, InterpolationModeNearestNeighbor
       trGdip_DisposeImage(pBitmap, 1)
       pBitmap := zBitmap
    }
