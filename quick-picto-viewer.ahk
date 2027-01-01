@@ -90513,14 +90513,18 @@ killQPVscreenImgSection() {
     retrieveQPVscreenImgSection("kill", 0, 0, 0, 0, 0)
 }
 
-getHugeImageScreenArea(x, y, w, h, newW, newH, highQuality) {
+getHugeImageScreenArea(x, y, w, h, newW, newH, highQuality, drawOnly:=0) {
 ; in private mode, the area is taken from a small blurred copy of the entire image
+; drawOnly = 1: the bitmap returned is meant to be drawn, not edited; it is faster to obtain
    Static blurredBmp, blurredW, blurredH
    If (x="kill")
    {
       blurredBmp := trGdip_DisposeImage(blurredBmp, 1)
       Return
    }
+
+   If (userPrivateMode!=1 && drawOnly=1)
+      Return viewportQPVimage.ImageGetDrawableRect(x, y, w, h, newW, newH, highQuality)
 
    If (userPrivateMode!=1)
       Return viewportQPVimage.ImageGetResizedRect(x, y, w, h, newW, newH, highQuality)
@@ -90699,7 +90703,7 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
          vpCacheBmp := trGdip_CloneBitmap(A_ThisFunc, entireVpCacheBmp)
       } Else 
       {
-         vpCacheBmp := getHugeImageScreenArea(sfPosX1, sfPosY1, sfW, sfH, kW, kH, highQuality)
+         vpCacheBmp := getHugeImageScreenArea(sfPosX1, sfPosY1, sfW, sfH, kW, kH, highQuality, 1)
          If (wasEntireX=1 && wasEntireY=1 && (kW>mainWidth*0.85 || kH>mainHeight*0.85))
          {
             entireVpCacheBmp := trGdip_DisposeImage(entireVpCacheBmp, 1)
@@ -90738,8 +90742,8 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
 
    ; fnOutputDebug(A_ThisFunc ": " tdpX "|" tdpY "|" timgW "|" timgH)
    ; fnOutputDebug(A_ThisFunc ": " newH "|" mainHeight "|" dpY "|" DestPosY)
-   ; 7 = InterpolationModeHighQualityBicubic, 5 = InterpolationModeNearestNeighbor
-   Gdip_SetInterpolationMode(glPG, (highQuality=1) ? 7 : 5)
+   ; 7 = InterpolationModeHighQualityBicubic; 5 = InterpolationModeNearestNeighbor copies a frame that is already at its size on screen
+   Gdip_SetInterpolationMode(glPG, (highQuality!=1 || imgW=timgW && imgH=timgH) ? 5 : 7)
    tzGdip_DrawImage(glPG, lolBMP, tdpX, tdpY, timgW, timgH)
    trGdip_DisposeImage(lolBMP)
 

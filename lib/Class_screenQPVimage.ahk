@@ -39,6 +39,51 @@ Class screenQPVimage {
       Return r
    }
 
+   ImageGetDrawableRect(x, y, w, h, newW, newH, highQuality) {
+   ; the area at the given size, as a 32-PARGB bitmap meant to be drawn, not edited
+      hFIFimgA := This.imgHandle
+      ; FimGetRect() verifies the alpha channel of the BMP files
+      If (This.LoadedWith!="FIM" || FreeImage_GetImageType(hFIFimgA)!=1 || This.FIMgft=0 && InStr(This.FIMcolors, "rgba"))
+         Return This.ImageGetResizedRect(x, y, w, h, newW, newH, highQuality)
+
+      ; FreeImage is the faster one at a quarter of the size or less
+      isQuarter := (newW*4<=w) ? 1 : 0
+      useFIM := (isQuarter=1 && (highQuality=1 || FreeImage_GetBPP(hFIFimgA)=32) || h*FreeImage_GetPitch(hFIFimgA)>=2147483648) ? 1 : 0
+      If (useFIM=0)
+      {
+         ; cv::resize() modes: 6 = nearest neighbour on pixel centres, 3 = area, 2 = cubic
+         interpoOCV := (highQuality!=1) ? 6 : (newW<w || newH<h) ? 3 : 2
+         pBitmap := This.FimResizeArea(hFIFimgA, x, y, w, h, newW, newH, interpoOCV)
+      }
+
+      If !validBMP(pBitmap)
+      {
+         ; FILTER_NEAREST = -1, FILTER_BOX = 0, FILTER_CATMULLROM = 4; flags: 3 = FI_RESCALE_TRUE_COLOR | FI_RESCALE_OMIT_METADATA
+         interpoFIM := (highQuality!=1) ? -1 : (isQuarter=1) ? 0 : 4
+         hFIFimgZ := FreeImage_RescaleRect(hFIFimgA, newW, newH, x, y, w, h, interpoFIM, 3)
+         pBitmap := This.FimResizeArea(hFIFimgZ, 0, 0, newW, newH, newW, newH, 6)
+         FreeImage_UnLoad(hFIFimgZ)
+      }
+
+      Return validBMP(pBitmap) ? pBitmap : This.ImageGetResizedRect(x, y, w, h, newW, newH, highQuality)
+   }
+
+   FimResizeArea(hFIFimg, x, y, w, h, newW, newH, interpoOCV) {
+      viewBmp := WrapFIMareaAsPBITMAP(hFIFimg, x, y, w, h)
+      If !viewBmp
+         Return
+
+      recordGdipBitmaps(viewBmp, A_ThisFunc)
+      ; 0xE200B = PixelFormat32bppPARGB; the DLL threads started for a transparent image slow down the rest of the frame
+      If (newW=w && newH=h && hFIFimg=This.imgHandle)
+         pBitmap := trGdip_CloneBitmapArea(A_ThisFunc, viewBmp, 0, 0, w, h, "0xE200B")
+      Else
+         pBitmap := OpenCV_GdipResizeBitmap(A_ThisFunc, viewBmp, newW, newH, 0, 0, w, h, interpoOCV)
+
+      trGdip_DisposeImage(viewBmp, 1)
+      Return pBitmap
+   }
+
    DiscardImage(disposeBuffer:=1) {
       If (This.imgHandle)
       {

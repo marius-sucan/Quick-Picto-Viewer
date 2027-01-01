@@ -23,6 +23,7 @@
 ; - APNG_LINEAR_BLEND flag for FreeImage_OpenMultiBitmap(): animated PNG frames blended in linear light
 ; - added FreeImage_MustTonemap(): whether an image needs tone mapping to be displayed
 ; - added FreeImage_ConvertToLinear(): an image in linear light, its transfer curve undone, PQ included
+; - added WrapFIMareaAsPBITMAP(): a GDI+ bitmap made of an area of a FreeImage bitmap, without copying it
 ; - the J2K_UNSCALED and JP2_UNSCALED load flags
 ; - FreeImage_SetTagValue() writes the value as the tag's type: lists, rationals and strings; or takes a pointer
 ; - 16-bit bitmaps get RGB 555 masks: FreeImage_Allocate(), FreeImage_AllocateEx() and ConvertPBITMAPtoFIM()
@@ -2342,6 +2343,23 @@ ConvertAdvancedFIMtoPBITMAP(hFIFimgA, doFlip) {
      Gdip_BitmapSetResolution(pBitmap, Round(dpiX), Round(dpiY))
      Return [pBitmap, hFIFimgA]
   }
+}
+
+WrapFIMareaAsPBITMAP(hFIFimgA, x, y, w, h) {
+; this function wraps a GDI+ bitmap object around an area of the FreeImage bitmap data
+; the memory data is shared; discard the GDI+ bitmap before the FreeImage bitmap
+; only the 24 and 32 bits images of the FreeImage Standard Bitmap type are supported
+
+  bpp := FreeImage_GetBPP(hFIFimgA)
+  If (FreeImage_GetImageType(hFIFimgA)!=1 || bpp!=24 && bpp!=32)
+     Return
+
+  ; the rows are stored bottom-up: Scan0 is the area's top row and the stride is negative
+  pixelFormat := (bpp=32) ? "0x26200A" : "0x21808"
+  Stride := FreeImage_GetPitch(hFIFimgA)
+  FreeImage_GetImageDimensions(hFIFimgA, imgW, imgH)
+  pBits := FreeImage_GetBits(hFIFimgA) + (imgH - 1 - y)*Stride + x*bpp//8
+  Return Gdip_CreateBitmap(w, h, pixelFormat, -Stride, pBits)
 }
 
 ConvertPBITMAPtoFIM(pBitmap, doLowerbits:=0) {
