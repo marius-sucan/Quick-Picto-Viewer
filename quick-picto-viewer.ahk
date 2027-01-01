@@ -90244,12 +90244,14 @@ QPV_ShowImgonGui(newW, newH, mainWidth, mainHeight, usePrevious, imgPath, ForceI
     prevDestPosX := DestPosX
     prevDestPosY := DestPosY
     diffIMGdecX := diffIMGdecY := 0
-    If (r := retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, newH, highQuality))
+    rz := retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, newH, highQuality)
+    If (rz && viewportQPVimage.imgHandle)
     {
+       ; huge images, above 536 mgpx
        If (mustRecordSeenImgs=1 && gdiBMPchanged=1 && !InStr(r, "error"))
           recordSeenIMGdbEntry(imgPath, currentFileIndex)
        prevVPcacheID := prevNewW := prevNewH := ""
-       Return r
+       Return rz
     }
 
     ; the picture's rect in the viewport
