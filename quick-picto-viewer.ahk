@@ -18426,6 +18426,17 @@ CutSelectedArea() {
    EraseAreaInvert := EraseAreaFader := EraseAreaUseAlpha := 0
    EraseSelectedArea()
    EraseAreaInvert := eraseOpts[1], EraseAreaFader := eraseOpts[2], EraseAreaUseAlpha := eraseOpts[3]
+   keyu := LTrim(hotkate, "^+!")
+   If (StrLen(keyu)=1)
+      keyu := "vk" Format("{:x}", Asc(keyu))   ; the letter may be missing from the keyboard layout
+
+   ; a held key would cut the erased area
+   While, GetKeyState(keyu)
+   {
+      Critical, off
+      Sleep, 15
+   }
+
    CreateTempGuiButton("Undo,,quickBarImgUndo||Paste in place,,PanelPasteInPlace", 0)
 }
 
