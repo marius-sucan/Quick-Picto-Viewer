@@ -23603,7 +23603,10 @@ HugeImagesApplyGenericFilters(modus, allowRecord:=1, hFIFimgExtern:=0, warnMem:=
          If InStr(modus, "initially")
          {
             If r
+            {
+               killQPVscreenImgSection()
                setHugeImageActionsCount(viewportQPVimage.actions + 1)
+            }
             Return
          }
       } Else If InStr(modus, "pixelate")
@@ -84236,19 +84239,15 @@ coreCreateVPnavBox(modus:=0) {
    posX := posY := 0
    If (viewportQPVimage.imgHandle)
    {
-      thisBitmap := retrieveQPVscreenImgSection("last-entire", 0, 0, 0, 0, 0)
+      thisBitmap := getHugeImageCopyArea(0, 0, rImgW, rImgH, ResizedW, ResizedH, 0)
+      If !validBMP(thisBitmap)
+         thisBitmap := viewportQPVimage.ImageGetDrawableRect(0, 0, rImgW, rImgH, ResizedW, ResizedH, 0)
+
       If validBMP(thisBitmap)
       {
          E := trGdip_DrawImage(A_ThisFunc, Gu, thisBitmap, posX, posY, ResizedW, ResizedH)
-      } Else
-      {
-         thisBitmap := viewportQPVimage.ImageGetResizedRect(0, 0, rImgW, rImgH, ResizedW, ResizedH, userimgQuality)
-         If validBMP(thisBitmap)
-         {
-            E := trGdip_DrawImage(A_ThisFunc, Gu, thisBitmap, posX, posY, ResizedW, ResizedH)
-            trGdip_DisposeImage(thisBitmap, 1)
-         } Else E := "fail"
-      }
+         trGdip_DisposeImage(thisBitmap, 1)
+      } Else E := "fail"
    } Else
    {
       ; cv::resize() modes: 6 = nearest neighbour on pixel centres, 1 = linear
@@ -90551,36 +90550,66 @@ getHugeImageScreenArea(x, y, w, h, newW, newH, highQuality, drawOnly:=0) {
    Return pBitmap
 }
 
+getHugeImageCopyArea(x, y, w, h, newW, newH, canMake) {
+; the area taken from a reduced copy of the entire image, at most twice as large as the screen;
+; nothing is returned if the area is larger on screen than in the copy, or if there is no copy and canMake=0
+; x = "make": the copy is only made; x = "kill": it is discarded
+   Static copyBmp, copyIDu
+   If (x="kill")
+   {
+      copyBmp := trGdip_DisposeImage(copyBmp, 1)
+      Return
+   }
+
+   imgW := viewportQPVimage.Width
+   imgH := viewportQPVimage.Height
+   calcIMGdimensions(imgW, imgH, ResolutionWidth*2, ResolutionHeight*2, copyW, copyH)
+   ratioX := copyW/imgW
+   ratioY := copyH/imgH
+   If (userPrivateMode=1 || copyW>=imgW || x!="make" && (newW>w*ratioX + 1 || newH>h*ratioY + 1))
+      Return
+
+   thisIDu := viewportQPVimage.ImgFile "|" viewportQPVimage.imgHandle "|" copyW "|" copyH
+   If (thisIDu!=copyIDu || !validBMP(copyBmp))
+   {
+      copyBmp := trGdip_DisposeImage(copyBmp, 1)
+      copyIDu := thisIDu
+      If (canMake=1)
+         copyBmp := viewportQPVimage.ImageGetDrawableRect(0, 0, imgW, imgH, copyW, copyH, 1)
+   }
+
+   If (x="make" || !validBMP(copyBmp))
+      Return
+
+   sX := clampInRange(Round(x*ratioX), 0, copyW - 1)
+   sY := clampInRange(Round(y*ratioY), 0, copyH - 1)
+   sW := clampInRange(Round((x + w)*ratioX) - sX, 1, copyW - sX)
+   sH := clampInRange(Round((y + h)*ratioY) - sY, 1, copyH - sY)
+   ; cv::resize() modes: 1 = linear; it skips pixels below half the size, where 3 = area
+   Return OpenCV_GdipResizeBitmap(A_ThisFunc, copyBmp, newW, newH, sX, sY, sW, sH, (newW*2>=sW) ? 1 : 3)
+}
+
 retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, newH, highQuality:=0) {
-   Static vpCacheBmp, prevState, wasEntireX := 0, wasEntireY := 0, prevZoom := 0, prevImgIDu := "", entireVpCacheBmp, entireVpCacheIDu
-        , tdpX, tdpY, timgW, timgH, mpxVpCacheBmp, mpxVpCacheIDu
+   Static vpCacheBmp, prevState, prevImgIDu := "", tdpX, tdpY, timgW, timgH, mpxVpCacheBmp, mpxVpCacheIDu
 
    If (DestPosX="kill")
    {
       vpCacheBmp := trGdip_DisposeImage(vpCacheBmp, 1)
-      entireVpCacheBmp := trGdip_DisposeImage(entireVpCacheBmp, 1)
       mpxVpCacheBmp := trGdip_DisposeImage(mpxVpCacheBmp, 1)
       mpxVpCacheIDu := ""
-      entireVpCacheIDu := ""
       prevState := ""
       getHugeImageScreenArea("kill", 0, 0, 0, 0, 0, 0)
+      getHugeImageCopyArea("kill", 0, 0, 0, 0, 0, 0)
       Return
    }
 
    If (DestPosX="last")
    {
       If validBMP(vpCacheBmp)
-         Return [trGdip_CloneBitmap(A_ThisFunc, vpCacheBmp), tdpX, tdpY, timgW, timgH, wasEntireX, wasEntireY]
+         Return [trGdip_CloneBitmap(A_ThisFunc, vpCacheBmp), tdpX, tdpY, timgW, timgH]
       Else
          prevState := vpCacheBmp := ""
       Return vpCacheBmp
-   } Else If (DestPosX="last-entire")
-   {
-      If validBMP(entireVpCacheBmp)
-         Return entireVpCacheBmp
-      Else
-         entireVpCacheIDu := entireVpCacheBmp := ""
-      Return
    } Else If (DestPosX="65mpx-entire")
    {
       ; the entire image at ~65 megapixels, for AutoCropAction() on huge images;
@@ -90670,54 +90699,21 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
    If (newH>mainHeight)
       sfPosY1 := clampInRange(sfPosY1, 0, viewportQPVimage.Height - sfH - 1)
 
-   sizeuX := (newW>mainWidth || wasEntireX!=1) ? "ax." sfPosX1 sfPosX2 kW sfW : "ax."
-   sizeuY := (newH>mainHeight || wasEntireY!=1) ? "ay." sfPosY1 sfPosY2 kH sfH : "ay."
    imgIDu := viewportQPVimage.ImgFile "|" viewportQPVimage.imgHandle "|" currentFileIndex "|" userPrivateMode
-   ; in low quality, FreeImage resizes the image at each zoom level, with FILTER_NEAREST
-   If (highQuality=1 && wasEntireX=1 && wasEntireY=1 && newW<=mainWidth && newH<=mainHeight && zoomLevel<=prevZoom && imgIDu=prevImgIDu)
-   {
-      sizeuX := "ax."
-      sizeuY := "ay."
-      prevState := "a" sizeuX "|" sizeuY "|" imgIDu "|" zoomLevel
-      ; ToolTip, % wasEntireX "&" sizeu "`n" thisState "`nQ" prevState , , , 2
-   }
-
-   thisState := "a" sizeuX "|" sizeuY "|" imgIDu "|" zoomLevel
+   thisState := "a" sfPosX1 "|" sfPosY1 "|" sfW "|" sfH "|" kW "|" kH "|" imgIDu "|" zoomLevel
    If (thisState!=prevState || !validBMP(vpCacheBmp))
    {
-      prevZoom := zoomLevel
-      apx1 := (sfPosX1<5) ? 1 : 0
-      apy1 := (sfPosY1<5) ? 1 : 0
-      apx2 := (sfPosX2>viewportQPVimage.Width - 5) ? 1 : 0
-      apy2 := (sfPosY2>viewportQPVimage.Height - 5) ? 1 : 0
-      wasEntireX := (apx1=1 && apx2=1) ? 1 : 0
-      wasEntireY := (apy1=1 && apy2=1) ? 1 : 0
       vpCacheBmp := trGdip_DisposeImage(vpCacheBmp, 1)
-      If (imgIDu!=prevImgIDu)
-         entireVpCacheBmp := trGdip_DisposeImage(entireVpCacheBmp, 1)
-
-      otherIDu := imgIDu "|" mainWidth "|" mainHeight "|" kW "|" kH
-      If (otherIDu=entireVpCacheIDu && wasEntireX=1 && wasEntireY=1 && (kW>mainWidth*0.85 || kH>mainHeight*0.85))
-      {
-         ; SoundBeep , 900, 100
-         vpCacheBmp := trGdip_CloneBitmap(A_ThisFunc, entireVpCacheBmp)
-      } Else 
-      {
+      If (highQuality=1)
+         vpCacheBmp := getHugeImageCopyArea(sfPosX1, sfPosY1, sfW, sfH, kW, kH, 1)
+      If !validBMP(vpCacheBmp)
          vpCacheBmp := getHugeImageScreenArea(sfPosX1, sfPosY1, sfW, sfH, kW, kH, highQuality, 1)
-         If (wasEntireX=1 && wasEntireY=1 && (kW>mainWidth*0.85 || kH>mainHeight*0.85))
-         {
-            entireVpCacheBmp := trGdip_DisposeImage(entireVpCacheBmp, 1)
-            entireVpCacheBmp := trGdip_CloneBitmap(A_ThisFunc, vpCacheBmp)
-            entireVpCacheIDu := otherIDu
-         }
-      }
+
       ; ToolTip, % sfPosX1 "|" sfPosY1 "`n" sfW "|" sfH "`n" kW "|" kH , , , 2
-      lolBMP := trGdip_CloneBitmap(A_ThisFunc, vpCacheBmp)
-      sizeuX := (wasEntireX=1) ? "ax." : "ax." sfPosX1 sfPosX2 kW sfW
-      sizeuY := (wasEntireY=1) ? "ay." : "ay." sfPosY1 sfPosY2 kH sfH
-      prevState := "a" sizeuX "|" sizeuY "|" imgIDu "|" zoomLevel
-      prevImgIDu := imgIDu
-   } Else If validBMP(vpCacheBmp) 
+      prevState := thisState
+   }
+
+   If validBMP(vpCacheBmp)
       lolBMP := trGdip_CloneBitmap(A_ThisFunc, vpCacheBmp)
 
    If !validBMP(lolBMP)
@@ -90751,6 +90747,13 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
    Gdip_ResetWorldTransform(glPG)
    whichWin := (imgEditPanelOpened=1 && AnyWindowOpen!=10) ? hGDIthumbsWin : hGDIwin
    r2 := doLayeredWinUpdate(A_ThisFunc, whichWin, glHDC)
+   If (highQuality=1 && imgIDu!=prevImgIDu)
+   {
+      ; the image is displayed for the first time
+      prevImgIDu := imgIDu
+      getHugeImageCopyArea("make", 0, 0, 0, 0, 0, 1)
+      coreCreateVPnavBox("expire")
+   }
    ; ToolTip, % Round(sfW) "|" Round(sfH) "|" imgW "|" imgH  "=" rimgW "|" rimgH "??" kW "|" kH , , , 2
    ; ToolTip, yay , , , 2
    Return r2 ? r2 : "screen update failed"
