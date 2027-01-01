@@ -18426,8 +18426,7 @@ CutSelectedArea() {
    EraseAreaInvert := EraseAreaFader := EraseAreaUseAlpha := 0
    EraseSelectedArea()
    EraseAreaInvert := eraseOpts[1], EraseAreaFader := eraseOpts[2], EraseAreaUseAlpha := eraseOpts[3]
-   If (!viewportQPVimage.imgHandle)
-      CreateTempGuiButton("Undo,,quickBarImgUndo||Paste in place,,PanelPasteInPlace", 0)
+   CreateTempGuiButton("Undo,,quickBarImgUndo||Paste in place,,PanelPasteInPlace", 0)
 }
 
 MenuApplyVPcolorAdjustSelOutsideArea() {
@@ -20818,7 +20817,10 @@ InvertSelectedArea() {
 }
 
 EraseSelectedArea() {
-   EraseOrInvertOrGraySelectedArea("erase", A_ThisFunc)
+   If (viewportQPVimage.imgHandle)
+      HugeImagesApplyGenericFilters("erase selected area")
+   Else
+      EraseOrInvertOrGraySelectedArea("erase", A_ThisFunc)
 }
 
 FlipSelectedAreaH() {
@@ -60092,10 +60094,7 @@ BtnEraseSelectedArea() {
 
    prevImgEditZeit := A_TickCount
    ToggleEditImgSelection("show-edit")
-   If (viewportQPVimage.imgHandle)
-      HugeImagesApplyGenericFilters("erase selected area")
-   Else
-      EraseSelectedArea()
+   EraseSelectedArea()
    prevImgEditZeit := A_TickCount
 }
 
