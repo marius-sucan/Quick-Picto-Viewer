@@ -46230,10 +46230,12 @@ buildQuickSearchMenus() {
    If (maxFilesIndex>0 && currentFileIndex)
    {
       kMenu("PVmenu", "Add", "Show file header", "PanelDisplayFileHeaderRaw")
-      kMenu("PVmenu", "Add", "Convert active file to PDF", "convertFocusedFileToPDF", "pdf convert solo")
       kMenu("PVmenu", "Add", "Set frame delay (Join images)", "PanelSetFrameDelay", "animation apng webp gif")
    }
    
+   If (maxFilesIndex>0 && currentFileIndex || isImgEditingNow())
+      kMenu("PVmenu", "Add", "Convert active file to PDF", "convertFocusedFileToPDF", "pdf convert solo")
+
    If WinOCR_IsSupported()
       kMenu("PVmenu", "Add", "Text recognition (OCR)", "PanelOCRtextRecognition", "optical character recognition extract read texts words clipboard image")
 
@@ -47945,6 +47947,11 @@ BTNperformCombineIMGs() {
 }
 
 convertFocusedFileToPDF() {
+    isEdited := (validBMP(UserMemBMP) || viewportQPVimage.imgHandle && viewportQPVimage.actions>0) ? 1 : 0
+    trGdip_GetImageDimensions(useGdiBitmap(), imgW, imgH)
+    If (isEdited=1 && thumbsDisplaying!=1 && !isImgSizeTooLarge(imgW, imgH))
+       Return convertDisplayedImgToPDF()
+
     imgPath := getIDimage(currentFileIndex)
     zPlitPath(imgPath, 1, OutFileName, OutDir, OutFileNameNoExt, OutFileExt)
     If (OutFileExt="pdf")
@@ -47955,6 +47962,68 @@ convertFocusedFileToPDF() {
 
     file2save := OutDir "\" OutFileNameNoExt ".pdf"
     CombineImgsIntoPDF(file2save, currentFileIndex, pdfJoinerGetPdfUserOptions(1))
+}
+
+convertDisplayedImgToPDF() {
+; Writes the image held in memory for editing as a single page, next to its file. The user picks
+; the destination when there is no such file or when it is itself a PDF.
+   imgPath := StrReplace(getIDimage(currentFileIndex), "||")
+   zPlitPath(imgPath, 1, OutFileName, OutDir, OutNameNoExt, OutFileExt)
+   file2save := OutDir "\" OutNameNoExt ".pdf"
+   useDialog := (OutFileExt="pdf" || !FileExist(imgPath)) ? 1 : 0
+   If (useDialog=1)
+   {
+      INIaction(0, "prevFileSavePath", "General", 6)
+      startPath := FolderExist(OutDir) ? OutDir : prevFileSavePath
+      pageNo := (OutFileExt="pdf") ? "_" (desiredFrameIndex + 1) : ""
+      startPath .= "\" OutNameNoExt pageNo ".pdf"
+   }
+
+   pdfOptions := pdfJoinerGetPdfUserOptions(1)
+   pdfOptions.bgColor := "0xFFFFFF"
+   Loop
+   {
+      If (useDialog=1)
+      {
+         file2save := openFileDialogWrapper("S", "PathMustExist", startPath, "Choose PDF file destination", "PDF files (*.pdf)|All (*.*)", 1, 1)
+         If !file2save
+            Return
+
+         startPath := file2save
+         If !RegExMatch(file2save, "i)(.\.pdf)$")
+            file2save .= ".pdf"
+
+         zPlitPath(file2save, 0, OutFileName, OutDir)
+         prevFileSavePath := OutDir
+         INIaction(1, "prevFileSavePath", "General", 6)
+      }
+
+      r := CombineImgsIntoPDF(file2save, 0, pdfOptions, 1)
+      If (r!="declined" || useDialog=0)
+         Break
+   }
+}
+
+cloneDisplayedImage() {
+; Returns a copy of the image as displayed, with the viewport effects, flips and rotation, but never
+; blurred by the private mode.
+   If (viewportQPVimage.imgHandle)
+   {
+      trGdip_GetImageDimensions(gdiBitmap, imgW, imgH)
+      pBitmap := viewportQPVimage.ImageGetResizedRect(0, 0, imgW, imgH, imgW, imgH, userimgQuality)
+      Return flipBitmapAccordingToViewPort(applyVPeffectsOnBMP(pBitmap, 1))
+   }
+
+   isBlurred := currIMGdetails.isViewAltered & 1
+   pBitmap := trGdip_CloneBitmap(A_ThisFunc, isBlurred ? UserMemBMP : useGdiBitmap())
+   If (isBlurred && vpIMGrotation>0)
+   {
+      zBitmap := trGdip_RotateBitmapAtCenter(A_ThisFunc, pBitmap, vpIMGrotation, "", (userimgQuality=1) ? 6 : 5)
+      trGdip_DisposeImage(pBitmap, 1)
+      pBitmap := zBitmap
+   }
+
+   Return flipBitmapAccordingToViewPort(applyVPeffectsOnBMP(pBitmap, isBlurred), 1)
 }
 
 pdfJoinerGetPdfUserOptions(asConvertToPDF:=0) {
@@ -47983,11 +48052,12 @@ pdfJoinerGetPdfUserOptions(asConvertToPDF:=0) {
    Return pdf
 }
 
-CombineImgsIntoPDF(file2save, forcedIndex:=0, pdfOptions:="") {
+CombineImgsIntoPDF(file2save, forcedIndex:=0, pdfOptions:="", fromViewport:=0) {
 ; The pages are written one at a time by the PDF writer of qpvmain.dll [pdf-writer.h], to a
 ; file next to the destination that replaces it only once the document is complete.
 ; pdfOptions - the page options, see pdfJoinerGetPdfUserOptions(); those of the «Join images» panel when omitted
-   If (forcedIndex=0)
+; fromViewport=1 - a single page, the image displayed in the viewport
+   If (forcedIndex=0 && fromViewport=0)
    {
       filesElected := getSelectedFiles(0, 1)
       If !filesElected
@@ -48021,6 +48091,12 @@ CombineImgsIntoPDF(file2save, forcedIndex:=0, pdfOptions:="") {
    If !IsObject(pdfOptions)
       pdfOptions := pdfJoinerGetPdfUserOptions()
 
+   If (fromViewport=1)
+   {
+      showTOOLtip("Creating the PDF file, please wait`n" OutFileName)
+      pBitmap := cloneDisplayedImage()   ; before destroyGDIfileCache(), which can dispose gdiBitmap
+   }
+
    destroyGDIfileCache()
    backCurrentSLD := CurrentSLD
    CurrentSLD := ""
@@ -48028,7 +48104,14 @@ CombineImgsIntoPDF(file2save, forcedIndex:=0, pdfOptions:="") {
    prevMSGdisplay := 1
    doStartLongOpDance()
    countTFilez := pagesAdded := keptJpegs := failedPages := 0
-   Loop, % maxFilesIndex
+   If (fromViewport=1)
+   {
+      r := pdfJoinerAddBitmapPage(hPdf, pBitmap, pdfOptions, 0)
+      pagesAdded := (r=0) ? 1 : 0
+      writeFailed := (r=2) ? 1 : 0
+   }
+
+   Loop, % (fromViewport=1) ? 0 : maxFilesIndex
    {
       If (forcedIndex=0)
       {
