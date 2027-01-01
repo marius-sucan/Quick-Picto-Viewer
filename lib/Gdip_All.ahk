@@ -3513,7 +3513,7 @@ Gdip_ResizeBitmap(pBitmap, givenW, givenH, KeepRatio, InterpolationMode:="", Kee
     Else If (Strlen(KeepPixelFormat)>3)
        PixelFormat := KeepPixelFormat
 
-    If ((mpx>536.4 && (!PixelFormat || PixelFormat=0x22009 || PixelFormat=0x26200A || PixelFormat=0xE200B)) || (mpx>715.3 && PixelFormat=0x21808) || max(ResizedW, ResizedH)>32750 && checkTooLarge=1)
+    If ((mpx>536.7 && (!PixelFormat || PixelFormat=0x22009 || PixelFormat=0x26200A || PixelFormat=0xE200B)) || (mpx>715.3 && PixelFormat=0x21808) || max(ResizedW, ResizedH)>32750 && checkTooLarge=1)
        Return
 
     If (ResizedW=Width && ResizedH=Height)
