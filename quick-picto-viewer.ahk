@@ -81763,7 +81763,7 @@ ResizeImageGDIwin(imgPath, usePrevious, ForceIMGload) {
     }
 
    prevImgPath := imgPath
-   ; loading a huge image resets the colour depth
+   ; loading a huge image resets the colour depth and the rotation
    If (viewportQPVimage.imgHandle)
       extraID := desiredFrameIndex ColorDepthDithering vpIMGrotation usrTextureBGR usrColorDepth bwDithering
 
@@ -82743,6 +82743,12 @@ LoadBitmapForScreen(imgPath, allowCaching, frameu, forceGDIp:=0) {
         usrColorDepth := 1
         defineColorDepth()
         INIaction(1, "usrColorDepth", "General")
+     }
+
+     If (vpIMGrotation!=0)
+     {
+        vpIMGrotation := 0
+        INIaction(1, "vpIMGrotation", "General")
      }
 
      oBitmap := trGdip_CreateBitmap(A_ThisFunc, newW, newH)
