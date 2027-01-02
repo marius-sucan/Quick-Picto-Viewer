@@ -27,8 +27,9 @@
 //
 // Edit fields, dark theme. They get the dark scroll bars of Windows, and those with a
 // border get a background of their own and a border of one line. The border changes colour
-// while the field has the focus; both do while it is disabled. In high contrast the border
-// is the one of Windows.
+// while the field has the focus; both do while it is disabled. The fields of combo boxes get
+// only the background, and only while enabled. In high contrast the border is the one of
+// Windows.
 //
 // List view headers, dark theme. The header cells are painted in the script's colours, with
 // a line under the column the rows are sorted by. Nothing tells which one it is: a chained
@@ -1761,14 +1762,15 @@ static LRESULT CALLBACK qpvEditHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
 }
 
 static BOOL CALLBACK qeAttach(HWND hwnd, LPARAM lParam) {
-    WCHAR cls[8];
-    if (GetClassNameW(hwnd, cls, 8) != 4 || lstrcmpiW(cls, WC_EDITW) != 0)
+    WCHAR cls[12];
+    if (GetClassNameW(hwnd, cls, 12) != 4 || lstrcmpiW(cls, WC_EDITW) != 0)
        return TRUE;
 
+    const bool inCombo = GetClassNameW(GetParent(hwnd), cls, 12) == 8 && lstrcmpiW(cls, WC_COMBOBOXW) == 0;
     QpvEditSweep *sw = (QpvEditSweep *)lParam;
     QpvEdit *e = (QpvEdit *)GetPropW(hwnd, QPV_EDIT_PROP);
     RECT rc;
-    if (!e && qeBorderWidth(hwnd, &rc) > 0)
+    if (!e && (inCombo || qeBorderWidth(hwnd, &rc) > 0))
     {
         e = new (std::nothrow) QpvEdit();
         if (e && SetPropW(hwnd, QPV_EDIT_PROP, (HANDLE)e))
@@ -1790,7 +1792,7 @@ static BOOL CALLBACK qeAttach(HWND hwnd, LPARAM lParam) {
         qeFreeBrushes(e);
         e->clr = sw->clr;
         e->brush = CreateSolidBrush(e->clr.field);
-        e->disabledBrush = CreateSolidBrush(e->clr.disabledField);
+        e->disabledBrush = inCombo ? NULL : CreateSolidBrush(e->clr.disabledField);
     }
 
     SetWindowTheme(hwnd, L"DarkMode_Explorer", NULL);
@@ -1802,7 +1804,8 @@ static BOOL CALLBACK qeAttach(HWND hwnd, LPARAM lParam) {
 DLL_API int DLL_CALLCONV qpvEditControls(HWND window, UINT fieldRGB, UINT borderRGB, UINT focusedRGB, UINT disabledRGB, UINT disabledFieldRGB) {
 // Gives the edit fields inside the window the dark theme of Windows, and those with a
 // border also a background and a border in the given 0xRRGGBB colours, until they are
-// destroyed. Returns how many edit fields were found.
+// destroyed. Those of combo boxes get the background while enabled. Returns how many edit
+// fields were found.
     if (!IsWindow(window))
        return 0;
 
