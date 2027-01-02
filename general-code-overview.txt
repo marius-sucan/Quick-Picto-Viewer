@@ -784,6 +784,9 @@ g) Windows, AHK GUIs, Menus, Toolbar
    ToolbarBgrColor; tlbrSetImageIcon() loads the icon and calls it.
    tlbrSetImageIcon() keeps the image list of each icon for reuse;
    tlbrSetButtonImageList() gives a button a copy of it.
+   trackImageListButtons("free") destroys the lists of the buttons that
+   no longer exist. It is called after every Gui: Destroy of a window
+   with such buttons.
 
    The toolbar can be customized by users via PanelCustomizeToolbar().
    The custom toolbar is loaded only if userCustomizedToolbar equals 1.

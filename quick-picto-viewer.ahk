@@ -28253,6 +28253,7 @@ CreateCollapsedPanelWidget(modus:=0) {
        Return
 
     Gui, collapseWidgetGUIA: Destroy
+    trackImageListButtons("free")
     brushWidgetCtrls := ""
     lastState := thisState
     Sleep, 2
@@ -28295,6 +28296,7 @@ CreateCollapsedPanelBrushToolbar() {
     If (brushWidgetCtrls.state!=thisState)
     {
        Gui, collapseWidgetGUIA: Destroy
+       trackImageListButtons("free")
        brushWidgetCtrls := {state: thisState, row: []}
        Sleep, 2
        Gui, collapseWidgetGUIA: Default
@@ -29172,48 +29174,32 @@ GuiAddColor(options, colorReference, labelu:=0, guiu:="SettingsGUIA") {
     Return hTemp
 }
 
-trackImageListButtons(actu, r:=0, hwnd:=0, discardedImageList:=0, guiu:=0) {
+trackImageListButtons(actu, hwnd:=0, hIL:=0) {
+; a button does not free its image list when destroyed; "free" destroys the lists of the buttons that no longer exist
     Critical, on
     Static HILs := []
     If (actu="record")
     {
-       ; SoundBeep , 300, 100
-       HILs["r" r] := [r, hwnd, guiu]
-       If (StrLen(discardedImageList)>1)
-       {
-          HILs["r" discardedImageList, 1] := 0
-          HILs["r" discardedImageList, 2] := hwnd
-       }
+       HILs[hwnd] := hIL
        Return
     }
 
-    CreateCollapsedPanelWidget("kill")
-    If (ShowAdvToolbar!=1)
-       createGUItoolbar("refresh-later")
-
-    For Key, Value in HILs
+    If (actu="kill")
     {
-       If ((AnyWindowOpen && Value[3]="SettingsGUIA")
-       || (StrLen(Value[2])>1))
-       {
-          ; fnOutputDebug(A_ThisFunc ": skip= " HILs[A_Index, 2])
-          If (!AnyWindowOpen && Value[3]="SettingsGUIA")
-             Sleep, -1
-          Else
-             Continue
-       }
-
-       x := Value[1]
-       If (StrLen(x)>1)
-       {
-          c := DllCall("Comctl32.dll\ImageList_GetImageCount", "uptr", x)
-          ; fnOutputDebug(c " | " A_ThisFunc ": " Value[1] "=" Value[2] " | " Value[3])
-          If (c=5)
-             Try DllCall("Comctl32.dll\ImageList_Destroy", "uptr", x)
-
-          HILs["r" x, 1] := ""
-       }
+       CreateCollapsedPanelWidget("kill")
+       If (ShowAdvToolbar!=1)
+          createGUItoolbar("refresh-later")
     }
+
+    existing := []
+    For btnHwnd, btnList in HILs
+    {
+       If DllCall("user32\IsWindow", "UPtr", btnHwnd)
+          existing[btnHwnd] := btnList
+       Else
+          DllCall("Comctl32.dll\ImageList_Destroy", "UPtr", btnList)
+    }
+    HILs := existing
 }
 
 updateColoredRectCtrl(coloru, varu, guiu:="SettingsGUIA", clrHwnd:=0) {
@@ -29232,7 +29218,7 @@ updateColoredRectCtrl(coloru, varu, guiu:="SettingsGUIA", clrHwnd:=0) {
     copt5 := [0, "0xFF" coloru, "0xFF" coloru,,,, "0xff999999", 4, 0] ; active/focused
     r := ImageButton.Create(clrHwnd, copt1, copt2, copt3, copt4, copt5)
     If (r[1]!="")
-       trackImageListButtons("record", r[1], 0, r[2], guiu)
+       trackImageListButtons("record", clrHwnd, r[1])
 
     ; ToolTip, % r "|" coloru "|" hwnd  , , , 2
     Return r
@@ -106570,6 +106556,7 @@ CloseWindow(forceIT:=0, cleanCaches:=1, keepTlbr:=0) {
     ClrPick_Close()
     closeBrushTexturesList(0)
     Gui, SettingsGUIA: Destroy
+    trackImageListButtons("free")
     WinActivate, ahk_id %PVhwnd%
     postVectorWinOpen := 0
     killToneMapImageCacheObj()
@@ -111744,7 +111731,7 @@ tlbrSetButtonStyle(hwnd, uiLabel, isToggle:=0) {
     d5 := [0, "0xFF" c,"0xFF" c,,,,, 3, 1, uiLabel] ; active/focused
     r := ImageButton.Create(hwnd, d1, d2, d3, d4, d5)
     If (r[1]!="")
-       trackImageListButtons("record", r[1], 0, r[2], "toolbar")
+       trackImageListButtons("record", hwnd, r[1])
     Return r[1]
 }
 
@@ -111761,7 +111748,7 @@ tlbrSetButtonImageList(hwnd, hIL) {
     If oldList
        DllCall("Comctl32.dll\ImageList_Destroy", "UPtr", oldList)
 
-    trackImageListButtons("record", newList, 0, oldList, "toolbar")
+    trackImageListButtons("record", hwnd, newList)
 }
 
 tlbrInvokeFunction(a, b, c) {
@@ -113719,6 +113706,8 @@ CoreGUItoolbar(scopul:=0, whichList:=0) {
           trackImageListButtons("kill")
 
        Gui, OSDguiToolbar: Destroy
+       trackImageListButtons("free")
+       tlbrIconzList := {counter: 0}
        Sleep, 15
        Gui, OSDguiToolbar: Default
        Gui, OSDguiToolbar: Margin, 0, 0
