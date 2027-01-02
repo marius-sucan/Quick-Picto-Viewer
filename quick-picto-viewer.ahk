@@ -2423,6 +2423,7 @@ initQPVmainDLL(modus:=0) {
       ; the menu machinery's WH_CALLWNDPROC hook, see callwndproc-hook.h and lib/module-interface.ahk
       uiInstallSentMsgHook()
       disableWindowPenServices(PVhwnd)
+      styleMainMenuBar()
    }
 
    dupesDCTcoeffsInit := DllCall("qpvmain.dll\calculateDCTcoeffs", "int", 32)
@@ -30320,6 +30321,14 @@ SetImgButtonStyle(hwnd, newLabel:="") {
       newLabel := Trim(newLabel, A_Space)
 
    Return DllCall("qpvmain.dll\qpvButtonStyle", "UPtr", hwnd, "UPtr", palette, "Int", n, "WStr", newLabel, "Int", isImage)
+}
+
+styleMainMenuBar() {
+   Static barHot := 0x373737, barDimText := 0x999999, barAccent := 0x1E98A6
+   If (!qpvMainDll || !PVhwnd)
+      Return
+
+   DllCall("qpvmain.dll\qpvMenuBar", "UPtr", PVhwnd, "Int", uiUseDarkMode, "UInt", darkWindowColor, "UInt", barHot, "UInt", darkControlColor, "UInt", barDimText, "UInt", barAccent)
 }
 
 styleWindowControls(whichGUI, hwndGUI) {
@@ -78413,6 +78422,7 @@ ToggleDarkModus() {
     friendly := (uiUseDarkMode=1) ? "ACTIVATED" : "DEACTIVATED"
     AddTooltip2Ctrl("reset")
     setMenusTheme(uiUseDarkMode)
+    styleMainMenuBar()
     QPV_post("destroyMenuFlyout")
     showDelayedTooltip("Dark mode: " friendly)
     thisFunc := prevOpenedWindow[2]
@@ -80716,6 +80726,7 @@ handleUIhwnd() {
    } Else
    {
       disableWindowPenServices(PVhwnd)
+      styleMainMenuBar()
       GroupAdd, QPVwindows, ahk_id %PVhwnd%
       GroupAdd, QPVwindows, ahk_id %hGDIthumbsWin%
       GroupAdd, QPVwindows, ahk_id %hGDIwin%

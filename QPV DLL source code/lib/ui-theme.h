@@ -35,6 +35,11 @@
 // list view procedure notes the column whose texts are read for the sort. The line goes
 // away when the list is emptied. In high contrast the header is the one of Windows.
 //
+// Menu bar, dark theme. Windows has no documented way to colour it. It asks the window to
+// paint the bar and each of its items through two undocumented messages, answered by a
+// procedure chained on the main window. Without them, and in high contrast, the menu bar
+// is the one of Windows.
+//
 // written by Marius Șucan with Claude Opus 5.5
 
 #ifndef QPV_UI_THEME_H
@@ -42,6 +47,7 @@
 
 #include <commctrl.h>
 #include <uxtheme.h>
+#include <vsstyle.h>
 
 #pragma comment(lib, "uxtheme.lib")
 
@@ -2080,6 +2086,176 @@ DLL_API int DLL_CALLCONV qpvListHeaders(HWND window, UINT fillRGB, UINT hotRGB, 
     QpvListSweep sw = { { dtColour(fillRGB), dtColour(hotRGB), dtColour(pressedRGB), dtColour(lineRGB), dtColour(textRGB), dtColour(accentRGB) }, 0 };
     EnumChildWindows(window, qlAttach, (LPARAM)&sw);
     return sw.count;
+}
+
+// undocumented; lParam is a QpvUahMenu, respectively a QpvUahMenuItem
+#define QPV_WM_UAHDRAWMENU     0x0091
+#define QPV_WM_UAHDRAWMENUITEM 0x0092
+
+struct QpvUahMenu {
+    HMENU menu;
+    HDC   dc;
+    DWORD flags;
+};
+
+struct QpvUahMenuItem {
+    DRAWITEMSTRUCT dis;
+    QpvUahMenu     um;
+    int            pos;
+    // the sizes of the item follow
+};
+
+struct QpvMenuBar {
+    HWND     hwnd;
+    WNDPROC  prevProc;
+    bool     active;
+    COLORREF bar;
+    COLORREF hot;
+    COLORREF text;
+    COLORREF dimText;
+    COLORREF accent;
+};
+
+static QpvMenuBar qmBar = {};
+
+static void qmPaintBar(HWND hwnd, HDC dc) {
+    MENUBARINFO mbi = {};
+    mbi.cbSize = sizeof(mbi);
+    RECT wr;
+    if (!GetMenuBarInfo(hwnd, OBJID_MENU, 0, &mbi) || !GetWindowRect(hwnd, &wr))
+       return;
+
+    RECT rc = mbi.rcBar;
+    OffsetRect(&rc, -wr.left, -wr.top);
+    dtFill(dc, rc.left, rc.top - 1, rc.right, rc.bottom, qmBar.bar);
+}
+
+static void qmPaintItem(HWND hwnd, const QpvUahMenuItem *it) {
+    const HDC dc = it->dis.hDC;
+    const UINT state = it->dis.itemState;
+    const bool enabled = !(state & (ODS_GRAYED | ODS_DISABLED));
+    const bool lit = enabled && (state & (ODS_SELECTED | ODS_HOTLIGHT));
+    RECT rc = it->dis.rcItem;
+    dtFill(dc, rc.left, rc.top, rc.right, rc.bottom, lit ? qmBar.hot : qmBar.bar);
+    if (lit)
+    {
+        int accentPx = MulDiv(2, GetDeviceCaps(dc, LOGPIXELSY), 96);
+        if (accentPx < 2)
+           accentPx = 2;
+        dtFill(dc, rc.left, rc.bottom - accentPx, rc.right, rc.bottom, qmBar.accent);
+    }
+
+    WCHAR label[256];
+    const int len = GetMenuStringW(it->um.menu, (UINT)it->pos, label, 256, MF_BYPOSITION);
+    if (len < 1)
+       return;
+
+    const DWORD fmt = DT_CENTER | DT_VCENTER | DT_SINGLELINE | ((state & ODS_NOACCEL) ? DT_HIDEPREFIX : 0);
+    const COLORREF clr = (lit || (enabled && !(state & ODS_INACTIVE))) ? qmBar.text : qmBar.dimText;
+    HTHEME theme = OpenThemeData(hwnd, VSCLASS_MENU);
+    if (theme)
+    {
+        // the font is the one Windows measured the items with
+        DTTOPTS opts = {};
+        opts.dwSize = sizeof(opts);
+        opts.dwFlags = DTT_TEXTCOLOR;
+        opts.crText = clr;
+        DrawThemeTextEx(theme, dc, MENU_BARITEM, MBI_NORMAL, label, len, fmt, &rc, &opts);
+        CloseThemeData(theme);
+    } else
+    {
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, clr);
+        DrawTextW(dc, label, len, &rc, fmt);
+    }
+}
+
+static void qmPaintEdge(HWND hwnd) {
+// the light line of Windows between the menu bar and the client area
+    HDC dc = (GetMenu(hwnd) && !IsIconic(hwnd)) ? GetWindowDC(hwnd) : NULL;
+    if (!dc)
+       return;
+
+    RECT wr, rc;
+    GetWindowRect(hwnd, &wr);
+    GetClientRect(hwnd, &rc);
+    MapWindowPoints(hwnd, NULL, (POINT *)&rc, 2);
+    OffsetRect(&rc, -wr.left, -wr.top);
+    dtFill(dc, rc.left, rc.top - 1, rc.right, rc.top, qmBar.bar);
+    ReleaseDC(hwnd, dc);
+}
+
+static LRESULT CALLBACK qpvMenuBarProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    const WNDPROC prev = qmBar.prevProc;
+    if (hwnd != qmBar.hwnd || !prev)
+       return DefWindowProcW(hwnd, msg, wParam, lParam);
+
+    switch (msg)
+    {
+    case QPV_WM_UAHDRAWMENU:
+    {
+        const QpvUahMenu *um = (const QpvUahMenu *)lParam;
+        if (!qmBar.active || !um || !um->dc || um->menu != GetMenu(hwnd) || qbHighContrast())
+           break;
+
+        qmPaintBar(hwnd, um->dc);
+        return 0;
+    }
+
+    case QPV_WM_UAHDRAWMENUITEM:
+    {
+        const QpvUahMenuItem *it = (const QpvUahMenuItem *)lParam;
+        if (!qmBar.active || !it || !it->dis.hDC || it->um.menu != GetMenu(hwnd) || qbHighContrast())
+           break;
+
+        qmPaintItem(hwnd, it);
+        return 0;
+    }
+
+    case WM_NCPAINT:
+    case WM_NCACTIVATE:
+    {
+        const LRESULT r = CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+        if (qmBar.active && !qbHighContrast())
+           qmPaintEdge(hwnd);
+        return r;
+    }
+
+    case WM_NCDESTROY:
+        if ((WNDPROC)GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == qpvMenuBarProc)
+           SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)prev);
+
+        qmBar = {};
+        break;
+    }
+
+    return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+}
+
+DLL_API int DLL_CALLCONV qpvMenuBar(HWND window, int dark, UINT barRGB, UINT hotRGB, UINT textRGB, UINT dimTextRGB, UINT accentRGB) {
+// Paints the menu bar of the window in the given 0xRRGGBB colours, or leaves it again to
+// Windows when «dark» is zero. One window at a time. Returns 1 if the menu bar is painted.
+    if (!IsWindow(window) || (!dark && window != qmBar.hwnd))
+       return 0;
+
+    if (window != qmBar.hwnd)
+    {
+        if (qmBar.hwnd)
+           return 0;
+
+        qmBar.hwnd = window;
+        qmBar.prevProc = (WNDPROC)GetWindowLongPtrW(window, GWLP_WNDPROC);
+        SetWindowLongPtrW(window, GWLP_WNDPROC, (LONG_PTR)qpvMenuBarProc);
+    }
+
+    qmBar.active = dark != 0;
+    qmBar.bar = dtColour(barRGB);
+    qmBar.hot = dtColour(hotRGB);
+    qmBar.text = dtColour(textRGB);
+    qmBar.dimText = dtColour(dimTextRGB);
+    qmBar.accent = dtColour(accentRGB);
+    DrawMenuBar(window);
+    return dark ? 1 : 0;
 }
 
 #endif // QPV_UI_THEME_H
