@@ -30341,7 +30341,7 @@ styleWindowControls(whichGUI, hwndGUI) {
        setDarkWinAttribs(hwndGUI)
        WinGet, strControlList, ControlListHwnd, ahk_id %hwndGUI%
        Static clrBG := "303030", tabPage := 0x2B2B2B, tabLine := 0x313131, tabAccent := 0x1E98A6, tabDimText := 0xC6C6C6, tabHot := 0x292929
-       Static editField := 0x101010, editBorder := 0x555555, editFocused := 0xFFFFFF, editDisabled := 0x414141, editDisabledField := 0x202020, editReadOnlyText := 0xAAAAAA
+       Static editField := 0x101010, editBorder := 0x555555, editFocused := 0xFFFFFF, editDisabled := 0x414141, editDisabledField := 0x202020, editReadOnlyText := 0xBCBCBC
        Static headFill := 0x404040, headHot := 0x515151, headPressed := 0x151515, headLine := 0x555555
        clrTX := SubStr(darkControlColor, 3)
        For strKey, strControlHwnd in StrSplit(strControlList,"`n","`r`n")
@@ -96648,7 +96648,6 @@ PanelAboutWindow() {
     compiled .= (A_PtrSize=8) ? "x64. " : "x32. "
     Gui, SettingsGUIA: +DPIScale
     Gui, Font, Bold
-
     Gui, Add, Text, xs y+25 w%txtWid% BackgroundTrans, Internal AHK version: %A_AhkVersion%. %compiled%OS: %A_OSVersion%.
     If isWinStore()
        Gui, Add, Link, y+10 wp, This open source application was downloaded through <a href="ms-windows-store://pdp/?productid=9N07RF144FV1">Windows Store</a>, published by <a href="https://tabletpro.com">Tablet Pro</a>. Source code available on <a href="https://github.com/marius-sucan/Quick-Picto-Viewer">GitHub</a>.
@@ -96713,8 +96712,9 @@ PanelHelpWindow(dummy:=0) {
     Gui, Tab, 2 ; keyboard 
     GuiAddListView("x+15 y+15 w" lstWid " r" rx " Grid +LV0x10000 vLViewOthers", "Keys|Action|Context|Opens", "Default keyboard shortcuts")
     Gui, Add, Text, xp y+10 wp h1 Hide, Shortcuts list string filter
-    Gui, Add, Combobox, xp yp wp gUIgenericComboAction hwndhEditField vlistViewFilteru, \Files list|\Image view|\Image selection area|\Live editing|\Folder tree|\Painting mode|\Vector drawing|\Anywhere|\Panel|\Menu
+    Gui, Add, Combobox, xp yp wp gUIgenericComboAction hwndhEditField vlistViewFilteru +hwndhTemp, \Files list|\Image view|\Image selection area|\Live editing|\Folder tree|\Painting mode|\Vector drawing|\Anywhere|\Panel|\Menu
     Gui, Add, Text, xp y+5 wp, The listed keyboard shortcuts are the defaults. This list does not reflect user customized shortcuts.
+    ToolTip2ctrl(hTemp, "Search keyboard shortuts list")
 
     cmdHelp := "QPV can be invoked with command line arguments. Examples:`n`n1. Open a folder:`nqpv.exe ""fd=C:\example folder\tempus""`n`nAdd a pipe ""|"" after the equals sign ""="" to NOT have images loaded recursively."
     cmdHelp .= "`n`n2. Call an internal function:`nqpv.exe call_ToggleThumbsMode() ""fd=C:\folder\tempus""`n`nThis will index all the images in the given folder and switch to thumbnails mode.`n`nOnly functions that need no parameters can be invoked. If multiple call_ arguments are used, only the last valid one will be considered."
