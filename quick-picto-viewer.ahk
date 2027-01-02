@@ -2664,13 +2664,14 @@ OpenSLD(fileNamu, dontStartSlide:=0) {
   SetTimer, RemoveTooltip, % -msgDisplayTime
 }
 
-endCaptureCloneBrush() {
+endCaptureCloneBrush(keepTlbr:=0) {
    If (mustCaptureCloneBrush=1)
       quickBarPickCancel("end")
    mustCaptureCloneBrush := 0
    setNewBrushSymmetryPoints("end")
    syncMenuBarState()
-   createGUItoolbar()
+   If (keepTlbr!=1)
+      createGUItoolbar()
 }
 
 resetMainWin2Welcome() {
@@ -30514,7 +30515,7 @@ createSettingsGUI(IDwin, thisCaller:=0, allowReopen:=1, isImgLiveEditor:=0) {
 
     If AnyWindowOpen
     {
-       rz := CloseWindow()
+       rz := CloseWindow(0, 1, isImgLiveEditor)
        If rz
        {
           openingPanelNow := 0
@@ -30533,7 +30534,7 @@ createSettingsGUI(IDwin, thisCaller:=0, allowReopen:=1, isImgLiveEditor:=0) {
 
     uiSlidersArray := []
     lastSlidersPainted := []
-    endCaptureCloneBrush() 
+    endCaptureCloneBrush(isImgLiveEditor)
     forceLiveAlphaPreviewMode := userAllowClrGradientRecenter := userAllowsGradientRecentering := liveDrawingBrushTool := panelWinCollapsed := 0
     imgEditPanelOpened := isImgLiveEditor
     o_ImgQuality := userimgQuality
@@ -106489,7 +106490,8 @@ uiPanelOpenCloseEvent(modus:=0) {
     uiAccessImgViewSetUIlabels()
 }
 
-CloseWindow(forceIT:=0, cleanCaches:=1) {
+CloseWindow(forceIT:=0, cleanCaches:=1, keepTlbr:=0) {
+; keepTlbr=1: an image editing panel opens next and updates the toolbar
     Critical, on
     If (toolTipGuiCreated=2)
        SetTimer, RemoveTooltip, -3500
@@ -106632,8 +106634,14 @@ CloseWindow(forceIT:=0, cleanCaches:=1) {
     hSetWinGui := imgEditPanelOpened := AnyWindowOpen := 0
     updateUIctrl()
     TriggerMenuBarUpdate()
-    createGUItoolbar()
-    updateTlbrColorsSwatch()
+    If (keepTlbr=1)
+    {
+       createGUItoolbar("outdated")
+    } Else
+    {
+       createGUItoolbar()
+       updateTlbrColorsSwatch()
+    }
 }
 
 isTlbrVertical() {
@@ -114543,6 +114551,13 @@ createGUItoolbar(dummy:=0) {
       Return
    }
 
+   If (dummy="outdated")
+   {
+      prevState := ""
+      SetTimer, createGUItoolbar, -100
+      Return
+   }
+
    If (isToolbarKBDnav=1 && WinActive("A")!=hQPVtoolbar)
       deactivateTlbrKbdMode()
 
@@ -114610,7 +114625,7 @@ createGUItoolbar(dummy:=0) {
    mustDoRefresh := 0
    If (TouchToolbarGUIcreated=1 && ShowAdvToolbar=1)
    {
-      redrawToolbarGUI()
+      redrawToolbarGUI(1)
       ; WinMove, ahk_id %hQPVtoolbar%,, 100, 100
       WinSet, Transparent, 255, ahk_id %hQPVtoolbar%
       If (lockToolbar2Win=1)
@@ -114629,27 +114644,32 @@ createGUItoolbar(dummy:=0) {
    WinGetPos, , , ToolbarWinW, ToolbarWinH, ahk_id %hQPVtoolbar%
 }
 
-redrawToolbarGUI() {
-   If (AnyWindowOpen && imgEditPanelOpened!=1 || mustCaptureCloneBrush=1 || colorPickerModeNow=1 || runningLongOperation=1)
+redrawToolbarGUI(onlyChanged:=0) {
+; onlyChanged=1: skip the buttons that already have the right look; the caller repaints the toolbar
+   isDimmed := (AnyWindowOpen && imgEditPanelOpened!=1 || mustCaptureCloneBrush=1 || colorPickerModeNow=1 || runningLongOperation=1) ? 1 : 0
+   If (isDimmed=1 || soloSliderWinVisible!=1)
    {
+      opacity := (isDimmed=1) ? 120 : 255
+      clickThrough := (isDimmed=1) ? "+0x20" : "-0x20"   ; WS_EX_TRANSPARENT
       Loop, % tlbrIconzList["counter"]
       {
           h := tlbrIconzList[A_Index, 1]
-          WinSet, Transparent, 120, ahk_id %h%
-          WinSet, ExStyle, +0x20, ahk_id %h%
+          If (onlyChanged=1)
+          {
+             WinGet, prevOpacity, Transparent, ahk_id %h%
+             WinGet, prevStyle, ExStyle, ahk_id %h%
+             If (prevOpacity=opacity && (prevStyle & 0x20)=isDimmed*0x20)
+                Continue
+          }
+
+          WinSet, Transparent, %opacity%, ahk_id %h%
+          WinSet, ExStyle, %clickThrough%, ahk_id %h%
       }
-      WinSet, ExStyle, +0x20, ahk_id %hQPVtoolbar%
-   } Else If (soloSliderWinVisible!=1)
-   {
-      Loop, % tlbrIconzList["counter"]
-      {
-          h := tlbrIconzList[A_Index, 1]
-          WinSet, Transparent, 255, ahk_id %h%
-          WinSet, ExStyle, -0x20, ahk_id %h%
-      }
-      WinSet, ExStyle, -0x20, ahk_id %hQPVtoolbar%
+      WinSet, ExStyle, %clickThrough%, ahk_id %hQPVtoolbar%
    }
-   Sleep, 1
+
+   If (onlyChanged!=1)
+      Sleep, 1
 }
 
 tlbrResetPosition() {
