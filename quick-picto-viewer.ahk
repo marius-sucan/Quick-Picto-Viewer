@@ -311,6 +311,7 @@ Global PasteInPlaceGamma := 0, PasteInPlaceSaturation := 0, PasteInPlaceHue := 0
    , BrushToolSoftness := 60, BrushToolWetness := 0, BrushToolDryingRate := 0, BrushToolType := 1
    , BrushToolUseSecondaryColor := 0, BrushToolAspectRatio := 0, BrushToolAngle := 0, BrushToolOutsideSelection := 1
    , BrushToolBlurStrength := 0, BrushToolStepping := 0, BrushToolDoubleSize := 0, BrushToolOverDraw := 1
+   , BrushToolViewportStepping := 1
    , BrushToolDynamicCloner := 0, BrushToolEraserRestore := 0, BrushToolRandomSize := 0, BrushToolRandomSoftness := 0
    , BrushToolRandomAspectRatio := 0, BrushToolRandomAngle := 0, BrushToolRandomPosX := 0, BrushToolRandomPosY := 0
    , BrushToolRandomHue := 0, BrushToolRandomSat := 0, BrushToolRandomLight := 0, BrushToolRandomDark := 0 
@@ -86617,6 +86618,13 @@ ActPaintBrushNow() {
    thisDryRate := clampInRange(BrushToolDryingRate/4, 0.5, 20)
    fstp := clampInRange(BrushToolStepping / 100, 0.05, 0.25)
    stepu := (BrushToolStepping=0) ? ((brushSize>1) ? 0 : 1) : Ceil(brushSize * (BrushToolStepping / 251 + fstp)) + Floor(BrushToolSize/10) + 1
+   If (BrushToolViewportStepping=1 && BrushToolStepping>0 && zoomLevel<1)
+   {
+      ; the step for the brush size seen on screen; up to two thirds of the brush, to keep the line connected
+      vpStepu := Ceil(brushSize * zoomLevel * (BrushToolStepping / 251 + fstp)) + Floor(BrushToolSize * zoomLevel / 10) + 1
+      stepu := Max(stepu, Min(Round(vpStepu / zoomLevel), brushSize*2//3))
+   }
+
    fstp := Round(brushSize/stepu, 2)
    If (BrushToolType>=7)
       stepu := 2
@@ -87304,6 +87312,9 @@ ActDrawAlphaMaskBrushNow() {
    stepu := (isUserStepu=0) ? Ceil(brushSize * 0.2)**1.09 : BrushToolStepping
    If (BrushToolType>6 || BrushToolType=5) && (isUserStepu=1 && stepu<brushSize/4 && isInRange(BrushToolAspectRatio, -5, 5) && isInRange(BrushToolAngle + 180, 0, 5))
       stepu := brushSize//4 + 1
+
+   If (BrushToolViewportStepping=1 && viewportDynamicOBJcoords.zl<1)   ; at least two screen pixels
+      stepu := Max(stepu, Min(Round(2 / viewportDynamicOBJcoords.zl), brushSize*2//3))
 
    If (!stepu || BrushToolType>=7 || BrushToolStepping=0)
       stepu := 1
