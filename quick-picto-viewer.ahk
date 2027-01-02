@@ -66,6 +66,7 @@ DetectHiddenWindows, On
 CoordMode, Mouse, Screen
 CoordMode, ToolTip, Screen
 CoordMode, Menu, Screen
+SetControlDelay, -1
 SetWorkingDir, %A_ScriptDir%
 #Include %A_ScriptDir%\Lib\Gdip_All.ahk           ; graphics display interface plus v1.1, extended compilation edition
 #Include %A_ScriptDir%\Lib\Gdi.ahk                ; graphics display interface written by Marius Șucan
@@ -90603,8 +90604,9 @@ getHugeImageCopyArea(x, y, w, h, newW, newH, canMake) {
    sY := clampInRange(Round(y*ratioY), 0, copyH - 1)
    sW := clampInRange(Round((x + w)*ratioX) - sX, 1, copyW - sX)
    sH := clampInRange(Round((y + h)*ratioY) - sY, 1, copyH - sY)
-   ; cv::resize() modes: 1 = linear; it skips pixels below half the size, where 3 = area
-   Return OpenCV_GdipResizeBitmap(A_ThisFunc, copyBmp, newW, newH, sX, sY, sW, sH, (newW*2>=sW) ? 1 : 3)
+   interpo := (newW*2>=sW) ? 1 : 3 ; cv::resize() modes: 1 = linear; it skips pixels below half the size, where 3 = area
+   rz := OpenCV_GdipResizeBitmap(A_ThisFunc, copyBmp, newW, newH, sX, sY, sW, sH, interpo)
+   Return rz
 }
 
 retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, newH, highQuality:=0, isMoving:=0, ByRef pendingHighQ:=0) {
@@ -90764,8 +90766,8 @@ retrieveQPVscreenImgSection(DestPosX, DestPosY, mainWidth, mainHeight, newW, new
 
    ; fnOutputDebug(A_ThisFunc ": " tdpX "|" tdpY "|" timgW "|" timgH)
    ; fnOutputDebug(A_ThisFunc ": " newH "|" mainHeight "|" dpY "|" DestPosY)
-   ; 7 = InterpolationModeHighQualityBicubic; 5 = InterpolationModeNearestNeighbor copies a frame that is already at its size on screen
-   Gdip_SetInterpolationMode(glPG, (prevLowQ=1 || imgW=timgW && imgH=timgH) ? 5 : 7)
+   interpol := (prevLowQ=1 || imgW=timgW && imgH=timgH) ? 5 : 7  ; 7 = InterpolationModeHighQualityBicubic; 5 = InterpolationModeNearestNeighbor copies a frame that is already at its size on screen
+   Gdip_SetInterpolationMode(glPG, interpol)
    tzGdip_DrawImage(glPG, lolBMP, tdpX, tdpY, timgW, timgH)
    trGdip_DisposeImage(lolBMP)
 
