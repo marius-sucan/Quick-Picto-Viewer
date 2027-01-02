@@ -782,6 +782,8 @@ g) Windows, AHK GUIs, Menus, Toolbar
    to push buttons using the ImageList_Create Win32 API function.
    tlbrSetButtonStyle() derives the colours of the button states from
    ToolbarBgrColor; tlbrSetImageIcon() loads the icon and calls it.
+   tlbrSetImageIcon() keeps the image list of each icon for reuse;
+   tlbrSetButtonImageList() gives a button a copy of it.
 
    The toolbar can be customized by users via PanelCustomizeToolbar().
    The custom toolbar is loaded only if userCustomizedToolbar equals 1.

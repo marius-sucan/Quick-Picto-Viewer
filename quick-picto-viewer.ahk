@@ -111632,12 +111632,9 @@ tlbrSetImageIcon(icoFile, hwnd, W, H, isToggle:=0) {
     If (icoFile="kill" && hwnd="kill")
     {
        For Key, Value in cachedIcos
-       {
-          If (j := cachedIcos[Key, 1])
-             trGdip_DisposeImage(j, 1)
+          DllCall("Comctl32.dll\ImageList_Destroy", "UPtr", Value[1])
 
-          cachedIcos[Key] := [0, 0]
-       }
+       cachedIcos := []
        Return
     }
  
@@ -111674,21 +111671,22 @@ tlbrSetImageIcon(icoFile, hwnd, W, H, isToggle:=0) {
        Gdip_DeleteGraphics(Gu)
        icoBMP := trGdip_ResizeBitmap(A_ThisFunc, zpBitmap, w, h, 0, 3, -1, 0)
        trGdip_DisposeImage(zpBitmap, 1)
-       z := "PBMP:" icoBMP
-       mustDispose := 1
+       tlbrSetButtonStyle(hwnd, "PBMP:" icoBMP, isToggle)
+       trGdip_DisposeImage(icoBMP, 1)
     } Else
     {
-       k := "a" w h TLBRinvertColors
+       k := "a" w h TLBRinvertColors ToolbarBgrColor
        icoFile := Format("{:L}", icoFile)
-       If (cachedIcos[icoFile, 2]=k && validBMP(cachedIcos[icoFile, 1]))
+       icoKey := icoFile isToggle
+       If (cachedIcos[icoKey, 2]=k && cachedIcos[icoKey, 1])
        {
-          z := "PBMP:" cachedIcos[icoFile, 1]
+          tlbrSetButtonImageList(hwnd, cachedIcos[icoKey, 1])
        } Else
        {
-          If (j := cachedIcos[icoFile, 1])
+          If (j := cachedIcos[icoKey, 1])
           {
-             cachedIcos[icoFile] := [0, 0]
-             trGdip_DisposeImage(j, 1)
+             cachedIcos[icoKey] := [0, 0]
+             DllCall("Comctl32.dll\ImageList_Destroy", "UPtr", j)
           }
           ; ToolTip, % icofile , , , 2 
           pBitmap := trGdip_CreateBitmapFromFile(A_ThisFunc, mainExecPath "\resources\toolbar\" icoFile ".png")
@@ -111696,15 +111694,12 @@ tlbrSetImageIcon(icoFile, hwnd, W, H, isToggle:=0) {
           If (TLBRinvertColors=1)
              Gdip_BitmapApplyInvert(icoBMP)
 
-          cachedIcos[icoFile] := [icoBMP, k]
           trGdip_DisposeImage(pBitmap, 1)
-          z := "PBMP:" icoBMP
+          hIL := tlbrSetButtonStyle(hwnd, "PBMP:" icoBMP, isToggle)
+          trGdip_DisposeImage(icoBMP, 1)
+          cachedIcos[icoKey] := [DllCall("Comctl32.dll\ImageList_Duplicate", "UPtr", hIL, "UPtr"), k]
        }
     }
-
-    tlbrSetButtonStyle(hwnd, z, isToggle)
-    If mustDispose
-       trGdip_DisposeImage(icoBMP, 1)
 
     Gdi_RedrawWindow(hwnd, 0x1)   ; RDW_INVALIDATE
 }
@@ -111729,6 +111724,23 @@ tlbrSetButtonStyle(hwnd, uiLabel, isToggle:=0) {
     r := ImageButton.Create(hwnd, d1, d2, d3, d4, d5)
     If (r[1]!="")
        trackImageListButtons("record", r[1], 0, r[2], "toolbar")
+    Return r[1]
+}
+
+tlbrSetButtonImageList(hwnd, hIL) {
+; the button gets a copy: ImageButton.Create() and trackImageListButtons() destroy the image lists of buttons
+    newList := DllCall("Comctl32.dll\ImageList_Duplicate", "UPtr", hIL, "UPtr")
+    Control, Style, +0x80,, ahk_id %hwnd%   ; BS_BITMAP
+    VarSetCapacity(BIL, 32, 0)   ; BUTTON_IMAGELIST
+    DllCall("user32\SendMessage", "UPtr", hwnd, "UInt", 0x1603, "UPtr", 0, "UPtr", &BIL)   ; BCM_GETIMAGELIST
+    oldList := NumGet(BIL, 0, "UPtr")
+    NumPut(newList, BIL, 0, "UPtr")
+    NumPut(4, BIL, A_PtrSize + 16, "UInt")   ; BUTTON_IMAGELIST_ALIGN_CENTER
+    DllCall("user32\SendMessage", "UPtr", hwnd, "UInt", 0x1602, "UPtr", 0, "UPtr", &BIL)   ; BCM_SETIMAGELIST
+    If oldList
+       DllCall("Comctl32.dll\ImageList_Destroy", "UPtr", oldList)
+
+    trackImageListButtons("record", newList, 0, oldList, "toolbar")
 }
 
 tlbrInvokeFunction(a, b, c) {
