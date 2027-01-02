@@ -30333,6 +30333,7 @@ styleWindowControls(whichGUI, hwndGUI) {
        WinGet, strControlList, ControlListHwnd, ahk_id %hwndGUI%
        Static clrBG := "303030", tabPage := 0x2B2B2B, tabLine := 0x313131, tabAccent := 0x1E98A6, tabDimText := 0xC6C6C6, tabHot := 0x292929
        Static editField := 0x101010, editBorder := 0x555555, editFocused := 0xFFFFFF, editDisabled := 0x414141
+       Static headFill := 0x373737, headHot := 0x515151, headPressed := 0x151515, headLine := 0x555555
        clrTX := SubStr(darkControlColor, 3)
        For strKey, strControlHwnd in StrSplit(strControlList,"`n","`r`n")
        {
@@ -30370,16 +30371,7 @@ styleWindowControls(whichGUI, hwndGUI) {
                  WinSet, Region, % "1-1 w" w - 3 " h" h - 2, ahk_id %strControlhwnd%
               } Else
                  DllCall("uxtheme\SetWindowTheme", "uptr", strControlHwnd, "str", "DarkMode_CFD", "ptr", 0)
-           } Else If InStr(CtrlClass, "sysheader")
-           {
-              doAttachCtlColor := -2
-              ; almost working, but the texts are black on black ;[
-              ; I need to somehow set the text color to white of the hDC of the List View Header
-              ; hDC := Gdi_GetDC(strControlHwnd)
-              ; ll := Gdi_SetTextColor(hDC, "0xffFFff")
-              ; DllCall("uxtheme\SetWindowTheme", "uptr", strControlHwnd, "str", "DarkMode_ItemsView", "ptr", 0)
-              ; ToolTip, % hDC " l=" ll , , , 2
-           } Else If (InStr(CtrlClass, "Static") || InStr(CtrlClass, "syslink") || InStr(CtrlClass, "Edit"))
+           } Else If (InStr(CtrlClass, "Static") || InStr(CtrlClass, "syslink") || InStr(CtrlClass, "Edit") || InStr(CtrlClass, "sysheader"))
               doAttachCtlColor := -2 
 
            If InStr(CtrlClass, "syslink")
@@ -30403,7 +30395,10 @@ styleWindowControls(whichGUI, hwndGUI) {
           DllCall("qpvmain.dll\qpvButtonControls", "UPtr", hwndGUI, "UPtr", palette, "Int", n)
           DllCall("qpvmain.dll\qpvUpDownControls", "UPtr", hwndGUI, "UPtr", palette, "Int", n)
           If (uiUseDarkMode=1)
+          {
              DllCall("qpvmain.dll\qpvEditControls", "UPtr", hwndGUI, "UInt", editField, "UInt", editBorder, "UInt", editFocused, "UInt", editDisabled)
+             DllCall("qpvmain.dll\qpvListHeaders", "UPtr", hwndGUI, "UInt", headFill, "UInt", headHot, "UInt", headPressed, "UInt", headLine, "UInt", darkControlColor, "UInt", tabAccent)
+          }
        }
     }
 }

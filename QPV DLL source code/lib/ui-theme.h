@@ -30,6 +30,11 @@
 // the field has the focus or is disabled. In high contrast the border is the one of
 // Windows.
 //
+// List view headers, dark theme. The header cells are painted in the script's colours, with
+// a line under the column the rows are sorted by. Nothing tells which one it is: a chained
+// list view procedure notes the column whose texts are read for the sort. The line goes
+// away when the list is emptied. In high contrast the header is the one of Windows.
+//
 // written by Marius Șucan with Claude Opus 5.5
 
 #ifndef QPV_UI_THEME_H
@@ -1782,6 +1787,283 @@ DLL_API int DLL_CALLCONV qpvEditControls(HWND window, UINT fieldRGB, UINT border
 
     QpvEditSweep sw = { { dtColour(fieldRGB), dtColour(borderRGB), dtColour(focusedRGB), dtColour(disabledRGB) }, 0 };
     EnumChildWindows(window, qeAttach, (LPARAM)&sw);
+    return sw.count;
+}
+
+#define QPV_LIST_PROP L"qpv_list"
+
+struct QpvListColours {
+    COLORREF fill;
+    COLORREF hot;
+    COLORREF pressed;
+    COLORREF line;
+    COLORREF text;
+    COLORREF accent;
+};
+
+struct QpvList {
+    WNDPROC        listProc;
+    WNDPROC        headProc;
+    HWND           list;
+    HWND           head;
+    QpvListColours clr;
+    int            textCol;
+    int            sortCol;
+    int            hotCol;
+    bool           tracking;
+    int            refs;
+};
+
+struct QpvListSweep {
+    QpvListColours clr;
+    int            count;
+};
+
+static QpvList *qlCached = NULL;
+
+static QpvList *qlFind(HWND hwnd) {
+// filling or sorting a list takes thousands of messages, too many for GetPropW()
+    if (!qlCached || (hwnd != qlCached->list && hwnd != qlCached->head))
+       qlCached = (QpvList *)GetPropW(hwnd, QPV_LIST_PROP);
+    return qlCached;
+}
+
+static void qlPaintCell(HWND head, const QpvList *st, const NMCUSTOMDRAW *cd) {
+    const HDC dc = cd->hdc;
+    const RECT rc = cd->rc;
+    const int col = (int)cd->dwItemSpec;
+    if (rc.right <= rc.left)
+       return;
+
+    COLORREF fill = st->clr.fill;
+    if (GetWindowLongPtrW(head, GWL_STYLE) & HDS_BUTTONS)
+    {
+        if (cd->uItemState & CDIS_SELECTED)
+           fill = st->clr.pressed;
+        else if (col == st->hotCol)
+           fill = st->clr.hot;
+    }
+
+    dtFill(dc, rc.left, rc.top, rc.right - 1, rc.bottom, fill);
+    dtFill(dc, rc.right - 1, rc.top, rc.right, rc.bottom, st->clr.line);
+
+    WCHAR buf[260];
+    buf[0] = 0;
+    HDITEMW item = {};
+    item.mask = HDI_TEXT | HDI_FORMAT;
+    item.pszText = buf;
+    item.cchTextMax = 259;
+    SendMessageW(head, HDM_GETITEMW, (WPARAM)col, (LPARAM)&item);
+
+    UINT fmt = DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX;
+    if ((item.fmt & HDF_JUSTIFYMASK) == HDF_CENTER)
+       fmt |= DT_CENTER;
+    else if ((item.fmt & HDF_JUSTIFYMASK) == HDF_RIGHT)
+       fmt |= DT_RIGHT;
+
+    const int margin = 3 * GetSystemMetrics(SM_CXEDGE);
+    RECT tr = { rc.left + margin, rc.top, rc.right - margin, rc.bottom };
+    if (item.pszText && tr.right > tr.left)
+    {
+        const HFONT font = (HFONT)SendMessageW(head, WM_GETFONT, 0, 0);
+        const HGDIOBJ oldFont = font ? SelectObject(dc, font) : NULL;
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, st->clr.text);
+        DrawTextW(dc, item.pszText, -1, &tr, fmt);
+        if (oldFont)
+           SelectObject(dc, oldFont);
+    }
+
+    if (col == st->sortCol)
+    {
+        int accentPx = MulDiv(2, GetDeviceCaps(dc, LOGPIXELSY), 96);
+        if (accentPx < 2)
+           accentPx = 2;
+        dtFill(dc, rc.left, rc.bottom - accentPx, rc.right - 1, rc.bottom, st->clr.accent);
+    }
+}
+
+static void qlPaintRest(HWND head, const QpvList *st, HDC dc) {
+// right of the last column
+    RECT rc;
+    GetClientRect(head, &rc);
+    const int count = (int)SendMessageW(head, HDM_GETITEMCOUNT, 0, 0);
+    if (count > 0)
+    {
+        RECT r;
+        const WPARAM last = (WPARAM)SendMessageW(head, HDM_ORDERTOINDEX, (WPARAM)(count - 1), 0);
+        if (SendMessageW(head, HDM_GETITEMRECT, last, (LPARAM)&r))
+           rc.left = r.right;
+    }
+
+    if (rc.left < rc.right)
+       dtFill(dc, rc.left, rc.top, rc.right, rc.bottom, st->clr.fill);
+}
+
+static void qlSetColumn(const QpvList *st, int *which, int col) {
+    if (*which == col)
+       return;
+
+    *which = col;
+    if (st->head)
+       InvalidateRect(st->head, NULL, FALSE);
+}
+
+static LRESULT qlDetach(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, QpvList *st, WNDPROC prev, WNDPROC ours) {
+    if ((WNDPROC)GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == ours)
+       SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)prev);
+
+    RemovePropW(hwnd, QPV_LIST_PROP);
+    qlCached = NULL;
+    if (--st->refs < 1)
+       delete st;
+    return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+}
+
+static LRESULT CALLBACK qpvListProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    QpvList *st = qlFind(hwnd);
+    if (!st)
+       return DefWindowProcW(hwnd, msg, wParam, lParam);
+
+    const WNDPROC prev = st->listProc;
+    switch (msg)
+    {
+    case WM_NOTIFY:
+    {
+        const NMCUSTOMDRAW *cd = (const NMCUSTOMDRAW *)lParam;
+        if (cd->hdr.hwndFrom != st->head || cd->hdr.code != NM_CUSTOMDRAW || qbHighContrast())
+           break;
+
+        if (cd->dwDrawStage == CDDS_PREPAINT)
+           return CDRF_NOTIFYITEMDRAW | CDRF_NOTIFYPOSTPAINT;
+
+        if (cd->dwDrawStage == CDDS_ITEMPREPAINT)
+        {
+            qlPaintCell(st->head, st, cd);
+            return CDRF_SKIPDEFAULT;
+        }
+
+        if (cd->dwDrawStage == CDDS_POSTPAINT)
+           qlPaintRest(st->head, st, cd->hdc);
+        return CDRF_DODEFAULT;
+    }
+
+    case LVM_GETITEMW:
+    {
+        const LVITEMW *item = (const LVITEMW *)lParam;
+        if (item && (item->mask & LVIF_TEXT))
+           st->textCol = item->iSubItem;
+        break;
+    }
+
+    case LVM_SORTITEMS:
+    case LVM_SORTITEMSEX:
+    case LVM_DELETEALLITEMS:
+    {
+        // AutoHotkey reads the column just before the first one, or during the second one
+        const LRESULT r = CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+        if (r)
+           qlSetColumn(st, &st->sortCol, (msg == LVM_DELETEALLITEMS) ? -1 : st->textCol);
+        return r;
+    }
+
+    case WM_NCDESTROY:
+        st->list = NULL;
+        return qlDetach(hwnd, msg, wParam, lParam, st, prev, qpvListProc);
+    }
+
+    return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+}
+
+static LRESULT CALLBACK qpvListHeadProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+// the header does not report which cell is under the mouse when it asks for painting
+    QpvList *st = qlFind(hwnd);
+    if (!st)
+       return DefWindowProcW(hwnd, msg, wParam, lParam);
+
+    const WNDPROC prev = st->headProc;
+    switch (msg)
+    {
+    case WM_MOUSEMOVE:
+    {
+        if (!st->tracking)
+        {
+            TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
+            st->tracking = TrackMouseEvent(&tme) != FALSE;
+        }
+
+        if (GetCapture() == hwnd)
+           break;
+
+        HDHITTESTINFO hti = {};
+        hti.pt.x = (short)LOWORD(lParam);
+        hti.pt.y = (short)HIWORD(lParam);
+        qlSetColumn(st, &st->hotCol, (int)SendMessageW(hwnd, HDM_HITTEST, 0, (LPARAM)&hti));
+        break;
+    }
+
+    case WM_MOUSELEAVE:
+        st->tracking = false;
+        qlSetColumn(st, &st->hotCol, -1);
+        break;
+
+    case WM_NCDESTROY:
+        st->head = NULL;
+        return qlDetach(hwnd, msg, wParam, lParam, st, prev, qpvListHeadProc);
+    }
+
+    return CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+}
+
+static BOOL CALLBACK qlAttach(HWND hwnd, LPARAM lParam) {
+    WCHAR cls[20];
+    if (!GetClassNameW(hwnd, cls, 20) || lstrcmpiW(cls, WC_LISTVIEWW) != 0 || (GetWindowLongPtrW(hwnd, GWL_STYLE) & LVS_TYPEMASK) != LVS_REPORT)
+       return TRUE;
+
+    const HWND head = (HWND)SendMessageW(hwnd, LVM_GETHEADER, 0, 0);
+    if (!head)
+       return TRUE;
+
+    QpvListSweep *sw = (QpvListSweep *)lParam;
+    QpvList *st = (QpvList *)GetPropW(hwnd, QPV_LIST_PROP);
+    if (!st)
+    {
+        st = new (std::nothrow) QpvList();
+        if (!st)
+           return TRUE;
+
+        if (!SetPropW(hwnd, QPV_LIST_PROP, (HANDLE)st) || !SetPropW(head, QPV_LIST_PROP, (HANDLE)st))
+        {
+            RemovePropW(hwnd, QPV_LIST_PROP);
+            delete st;
+            return TRUE;
+        }
+
+        st->list = hwnd;
+        st->head = head;
+        st->textCol = -1;
+        st->sortCol = -1;
+        st->hotCol = -1;
+        st->refs = 2;
+        st->listProc = (WNDPROC)SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)qpvListProc);
+        st->headProc = (WNDPROC)SetWindowLongPtrW(head, GWLP_WNDPROC, (LONG_PTR)qpvListHeadProc);
+    }
+
+    st->clr = sw->clr;
+    InvalidateRect(head, NULL, FALSE);
+    sw->count++;
+    return TRUE;
+}
+
+DLL_API int DLL_CALLCONV qpvListHeaders(HWND window, UINT fillRGB, UINT hotRGB, UINT pressedRGB, UINT lineRGB, UINT textRGB, UINT accentRGB) {
+// Paints the headers of the list views inside the window in the given 0xRRGGBB colours,
+// until they are destroyed, and marks the column each list is sorted by from then on with
+// a line in the accent colour. Returns how many were attached or updated.
+    if (!IsWindow(window))
+       return 0;
+
+    QpvListSweep sw = { { dtColour(fillRGB), dtColour(hotRGB), dtColour(pressedRGB), dtColour(lineRGB), dtColour(textRGB), dtColour(accentRGB) }, 0 };
+    EnumChildWindows(window, qlAttach, (LPARAM)&sw);
     return sw.count;
 }
 
