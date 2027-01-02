@@ -29,7 +29,8 @@
 // border get a background of their own and a border of one line. The border changes colour
 // while the field has the focus; both do while it is disabled. The fields of combo boxes get
 // only the background, and only while enabled. Read-only fields have a text colour of their
-// own. In high contrast the border is the one of Windows.
+// own. In fields with a border and one row, a margin above the text centres it vertically.
+// In high contrast the border is the one of Windows and there is no margin.
 //
 // List view headers, dark theme. The header cells are painted in the script's colours, with
 // a line under the column the rows are sorted by. Nothing tells which one it is: a chained
@@ -1645,11 +1646,39 @@ static void qeFreeBrushes(QpvEdit *e) {
 }
 
 static int qeBorderWidth(HWND hwnd, RECT *rc) {
-// measured at the top, away from the scroll bars
+// measured at the left, away from the scroll bars and the margin
     POINT pt = { 0, 0 };
     ClientToScreen(hwnd, &pt);
     GetWindowRect(hwnd, rc);
-    return pt.y - rc->top;
+    return pt.x - rc->left;
+}
+
+static int qeMargin(HWND hwnd) {
+    RECT rc;
+    POINT pt = { 0, 0 };
+    ClientToScreen(hwnd, &pt);
+    const int width = qeBorderWidth(hwnd, &rc);
+    return pt.y - rc.top - width;
+}
+
+static int qeCentringMargin(HWND hwnd, int height) {
+// for a field with this height inside the border
+    HDC dc = (GetWindowLongPtrW(hwnd, GWL_STYLE) & ES_MULTILINE) ? NULL : GetDC(hwnd);
+    if (!dc)
+       return 0;
+
+    TEXTMETRICW tm = {};
+    HFONT font = (HFONT)SendMessageW(hwnd, WM_GETFONT, 0, 0);
+    const HGDIOBJ old = SelectObject(dc, font ? font : GetStockObject(SYSTEM_FONT));
+    GetTextMetricsW(dc, &tm);
+    SelectObject(dc, old);
+    ReleaseDC(hwnd, dc);
+
+    // the control leaves a gap of its own above the text
+    RECT text = {};
+    SendMessageW(hwnd, EM_GETRECT, 0, (LPARAM)&text);
+    const int margin = (height - tm.tmHeight) / 2 - text.top;
+    return margin > 0 ? margin : 0;
 }
 
 static void qePaintBorder(HWND hwnd) {
@@ -1678,7 +1707,15 @@ static void qePaintBorder(HWND hwnd) {
         FrameRect(dc, &rc, (HBRUSH)GetStockObject(DC_BRUSH));
         InflateRect(&rc, -1, -1);
     }
+
+    SetDCBrushColor(dc, field);
+    rc.bottom = rc.top + qeMargin(hwnd);
+    FillRect(dc, &rc, (HBRUSH)GetStockObject(DC_BRUSH));
     ReleaseDC(hwnd, dc);
+}
+
+static void qeUpdateFrame(HWND hwnd) {
+    SetWindowPos(hwnd, NULL, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 static LRESULT CALLBACK qpvEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -1689,6 +1726,36 @@ static LRESULT CALLBACK qpvEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
     const WNDPROC prev = e->prevProc;
     switch (msg)
     {
+    case WM_NCCALCSIZE:
+    {
+        RECT *rc = (RECT *)lParam;
+        const LONG left = rc->left;
+        const LRESULT r = CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+        if (rc->left > left && !qbHighContrast())
+           rc->top += qeCentringMargin(hwnd, rc->bottom - rc->top);
+        return r;
+    }
+
+    case WM_NCHITTEST:
+    {
+        // clicks on the margin go to the text
+        RECT rc;
+        POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+        ScreenToClient(hwnd, &pt);
+        GetClientRect(hwnd, &rc);
+        if (pt.x >= 0 && pt.x < rc.right && pt.y < 0 && pt.y >= -qeMargin(hwnd))
+           return HTCLIENT;
+        break;
+    }
+
+    case WM_THEMECHANGED:
+    {
+        // high contrast switched on or off
+        const LRESULT r = CallWindowProcW(prev, hwnd, msg, wParam, lParam);
+        qeUpdateFrame(hwnd);
+        return r;
+    }
+
     case WM_NCPAINT:
     {
         if (qbHighContrast())
@@ -1800,6 +1867,9 @@ static BOOL CALLBACK qeAttach(HWND hwnd, LPARAM lParam) {
     }
 
     SetWindowTheme(hwnd, L"DarkMode_Explorer", NULL);
+    if (e)
+       qeUpdateFrame(hwnd);
+
     RedrawWindow(hwnd, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME);
     sw->count++;
     return TRUE;
