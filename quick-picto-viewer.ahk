@@ -28388,7 +28388,7 @@ addBrushWidgetOption(whichVar, w, icon, labelu, tipu:=0, widestValue:="", clickT
     }
 
     brushWidgetCtrls[hBtn + 0] := whichVar
-    brushWidgetCtrls[whichVar] := {btn: hBtn, txt: hTxt, labelu: labelu, tipu: tipu, isOn: 1, canDrag: (hTxt && !isType) ? 1 : 0}
+    brushWidgetCtrls[whichVar] := {btn: hBtn, txt: hTxt, labelu: labelu, tipu: tipu, isOn: 1, canDrag: (hTxt && !isType) ? 1 : 0, canToggle: clickToggles ? 1 : 0}
     Return hBtn "|" hTxt "|"
 }
 
@@ -28611,17 +28611,24 @@ pressBrushWidget(hwnd) {
     }
 
     whichVar := brushWidgetCtrls[hwnd]
-    isDraggable := brushWidgetCtrls[whichVar].canDrag
-    If (!isDraggable && whichVar!="BrushToolTexture")
+    c := brushWidgetCtrls[whichVar]
+    If (!c.canDrag && whichVar!="BrushToolTexture")
        Return 0
 
-    showBtnPressed(brushWidgetCtrls[whichVar].btn)
+    isCtrlDown := GetKeyState("Ctrl", "P")
+    If (hwnd=c.btn)
+    {
+       If (c.canToggle && !isCtrlDown)
+          Return 0
+       showBtnPressed(hwnd)
+    }
+
     If isBrushWidgetBusy()
        Return 1
 
-    If isDraggable
+    If c.canDrag
     {
-       fn := GetKeyState("Ctrl", "P") ? Func("askBrushWidgetValue").Bind(whichVar) : Func("dragBrushWidgetValue").Bind(whichVar, hwnd)
+       fn := isCtrlDown ? Func("askBrushWidgetValue").Bind(whichVar) : Func("dragBrushWidgetValue").Bind(whichVar)
        SetTimer, % fn, -1
     } Else If (A_TickCount - lastOtherWinClose>300)
        SetTimer, openBrushTexturesList, -1
@@ -28698,9 +28705,7 @@ endBrushWidgetChange(whichVar) {
     SetTimer, WriteSettingsBrushPanel, -300
 }
 
-dragBrushWidgetValue(whichVar, hwnd) {
-; a click on the icon, without a drag, toggles the double size or the auto-rotate mode
-    Global brushWidgetCtrls
+dragBrushWidgetValue(whichVar) {
     Critical, off
     rangeu := uiSlidersArray[whichVar, 3] - uiSlidersArray[whichVar, 2]
     pxStep := (rangeu<50) ? 8 : (rangeu<150) ? 2 : 1
@@ -28728,11 +28733,9 @@ dragBrushWidgetValue(whichVar, hwnd) {
     }
 
     DllCall("ReleaseCapture")
-    WinActivate, ahk_id %PVhwnd%   ; after the toggle, it would cancel a quick second click
+    WinActivate, ahk_id %PVhwnd%
     If (hasMoved=1)
        endBrushWidgetChange(whichVar)
-    Else If (AnyWindowOpen=64 && hwnd=brushWidgetCtrls[whichVar].btn)
-       toggleBrushWidgetOption(whichVar)
 }
 
 toggleBrushWidgetOption(whichVar) {
@@ -28760,9 +28763,12 @@ BtnBrushWidget(ctrlHwnd) {
     {
        toggleBrushColorPicker()
        Return
-    } Else If isVarEqualTo(whichVar, "BrushToolSize", "BrushToolAngle")
+    } Else If brushWidgetCtrls[whichVar].canToggle
+    {
+       WinActivate, ahk_id %PVhwnd%   ; after the toggle, it would cancel a quick second click
        toggleBrushWidgetOption(whichVar)
-    Else If brushWidgetCtrls[whichVar].canDrag   ; keyboard or screen reader; the mouse drags
+       Return
+    } Else If brushWidgetCtrls[whichVar].canDrag   ; keyboard or screen reader; the mouse drags
     {
        lastTlbrClicked := ctrlHwnd
        If sliderz[whichVar]
@@ -109674,6 +109680,7 @@ dummyDecideWinReactivation() {
 }
 
 WM_LBUTTONup(wP, lP, msg, hwnd) {
+    Global brushWidgetCtrls
     thisWin := WinActive("A")
     If (MsgBox2hwnd=thisWin && MsgBox2Result="wait-ask")
     {
@@ -109699,7 +109706,14 @@ WM_LBUTTONup(wP, lP, msg, hwnd) {
     {
        decideWinReactivation()
     } Else If (AnyWindowOpen=64 && ClrPick_IsActive())
+    {
        GuiUpdateFocusedSliders()
+    } Else If (thisWin=hCollapseWidget && brushWidgetCtrls[brushWidgetCtrls[hwnd]].canToggle)
+    {
+       MouseGetPos,,,, hCtrl, 2
+       If (hCtrl!=hwnd)   ; let go outside the icon: no click follows
+          SetTimer, collapseWidgetGUIAGuiEscape, -25
+    }
 }
 
 WM_LBUTTONdown(wP, lP, msg, hwnd) {
@@ -109715,8 +109729,8 @@ WM_LBUTTONdown(wP, lP, msg, hwnd) {
        focusClickedBtn(hwnd, hGui)
     } Else If (hGui && hGui=hCollapseWidget && AnyWindowOpen=64)
     {
-       hBtn := brushWidgetCtrls[brushWidgetCtrls[hwnd]].btn   ; the icon, for a click on its value
-       focusClickedBtn(hBtn ? hBtn : hwnd, hGui)
+       c := brushWidgetCtrls[brushWidgetCtrls[hwnd]]
+       focusClickedBtn((c.btn && !c.canDrag) ? c.btn : hwnd, hGui)   ; the word of the brush type focuses its icon
     }
 
     If (ShowAdvToolbar=1)
@@ -111902,7 +111916,8 @@ focusClickedBtn(hwnd, hGui) {
    }
 
    WinGet, styleu, Style, ahk_id %hwnd%
-   If (hadLook=1 && (styleu & 0xF)=0)
+   WinGetClass, classu, ahk_id %hwnd%
+   If (hadLook=1 && classu="Button" && (styleu & 0xF)=0)
       Button_BM_SETSTYLE(hwnd, 1)   ; BS_DEFPUSHBUTTON
    DllCall("user32\SetFocus", "UPtr", hwnd)
 }
