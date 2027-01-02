@@ -26,9 +26,9 @@
 // contrast. The control keeps its own mouse and key handling.
 //
 // Edit fields, dark theme. They get the dark scroll bars of Windows, and those with a
-// border get a background of their own and a border of one line, in another colour while
-// the field has the focus or is disabled. In high contrast the border is the one of
-// Windows.
+// border get a background of their own and a border of one line. The border changes colour
+// while the field has the focus; both do while it is disabled. In high contrast the border
+// is the one of Windows.
 //
 // List view headers, dark theme. The header cells are painted in the script's colours, with
 // a line under the column the rows are sorted by. Nothing tells which one it is: a chained
@@ -1614,18 +1614,27 @@ struct QpvEditColours {
     COLORREF border;
     COLORREF focused;
     COLORREF disabled;
+    COLORREF disabledField;
 };
 
 struct QpvEdit {
     WNDPROC        prevProc;
     QpvEditColours clr;
     HBRUSH         brush;
+    HBRUSH         disabledBrush;
 };
 
 struct QpvEditSweep {
     QpvEditColours clr;
     int            count;
 };
+
+static void qeFreeBrushes(QpvEdit *e) {
+    if (e->brush)
+       DeleteObject(e->brush);
+    if (e->disabledBrush)
+       DeleteObject(e->disabledBrush);
+}
 
 static int qeBorderWidth(HWND hwnd, RECT *rc) {
 // measured at the top, away from the scroll bars
@@ -1645,14 +1654,19 @@ static void qePaintBorder(HWND hwnd) {
     const int width = qeBorderWidth(hwnd, &rc);
     OffsetRect(&rc, -rc.left, -rc.top);
     COLORREF line = e->clr.border;
+    COLORREF field = e->clr.field;
     if (!IsWindowEnabled(hwnd))
-       line = e->clr.disabled;
-    else if (GetFocus() == hwnd)
-       line = e->clr.focused;
+    {
+        line = e->clr.disabled;
+        field = e->clr.disabledField;
+    } else if (GetFocus() == hwnd)
+    {
+        line = e->clr.focused;
+    }
 
     for (int i = 0; i < width; i++)
     {
-        SetDCBrushColor(dc, i ? e->clr.field : line);
+        SetDCBrushColor(dc, i ? field : line);
         FrameRect(dc, &rc, (HBRUSH)GetStockObject(DC_BRUSH));
         InflateRect(&rc, -1, -1);
     }
@@ -1688,6 +1702,8 @@ static LRESULT CALLBACK qpvEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
     {
         const LRESULT r = CallWindowProcW(prev, hwnd, msg, wParam, lParam);
         qePaintBorder(hwnd);
+        if (msg == WM_ENABLE)
+           InvalidateRect(hwnd, NULL, TRUE);
         return r;
     }
 
@@ -1696,9 +1712,7 @@ static LRESULT CALLBACK qpvEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)prev);
 
         RemovePropW(hwnd, QPV_EDIT_PROP);
-        if (e->brush)
-           DeleteObject(e->brush);
-
+        qeFreeBrushes(e);
         delete e;
         break;
     }
@@ -1720,11 +1734,13 @@ static LRESULT CALLBACK qpvEditHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         // the text colour stays the script's
         const LRESULT r = CallWindowProcW(prev, hwnd, msg, wParam, lParam);
         const QpvEdit *e = (const QpvEdit *)GetPropW((HWND)lParam, QPV_EDIT_PROP);
-        if (!e || !e->brush || qbHighContrast())
+        const bool enabled = IsWindowEnabled((HWND)lParam) != FALSE;
+        const HBRUSH brush = !e ? NULL : (enabled ? e->brush : e->disabledBrush);
+        if (!brush || qbHighContrast())
            return r;
 
-        SetBkColor((HDC)wParam, e->clr.field);
-        return (LRESULT)e->brush;
+        SetBkColor((HDC)wParam, enabled ? e->clr.field : e->clr.disabledField);
+        return (LRESULT)brush;
     }
 
     case WM_NCDESTROY:
@@ -1765,11 +1781,10 @@ static BOOL CALLBACK qeAttach(HWND hwnd, LPARAM lParam) {
 
     if (e)
     {
-        if (e->brush)
-           DeleteObject(e->brush);
-
+        qeFreeBrushes(e);
         e->clr = sw->clr;
         e->brush = CreateSolidBrush(e->clr.field);
+        e->disabledBrush = CreateSolidBrush(e->clr.disabledField);
     }
 
     SetWindowTheme(hwnd, L"DarkMode_Explorer", NULL);
@@ -1778,14 +1793,14 @@ static BOOL CALLBACK qeAttach(HWND hwnd, LPARAM lParam) {
     return TRUE;
 }
 
-DLL_API int DLL_CALLCONV qpvEditControls(HWND window, UINT fieldRGB, UINT borderRGB, UINT focusedRGB, UINT disabledRGB) {
+DLL_API int DLL_CALLCONV qpvEditControls(HWND window, UINT fieldRGB, UINT borderRGB, UINT focusedRGB, UINT disabledRGB, UINT disabledFieldRGB) {
 // Gives the edit fields inside the window the dark theme of Windows, and those with a
 // border also a background and a border in the given 0xRRGGBB colours, until they are
 // destroyed. Returns how many edit fields were found.
     if (!IsWindow(window))
        return 0;
 
-    QpvEditSweep sw = { { dtColour(fieldRGB), dtColour(borderRGB), dtColour(focusedRGB), dtColour(disabledRGB) }, 0 };
+    QpvEditSweep sw = { { dtColour(fieldRGB), dtColour(borderRGB), dtColour(focusedRGB), dtColour(disabledRGB), dtColour(disabledFieldRGB) }, 0 };
     EnumChildWindows(window, qeAttach, (LPARAM)&sw);
     return sw.count;
 }
