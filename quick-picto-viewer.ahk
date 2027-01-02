@@ -111705,6 +111705,8 @@ tlbrSetImageIcon(icoFile, hwnd, W, H, isToggle:=0) {
     tlbrSetButtonStyle(hwnd, z, isToggle)
     If mustDispose
        trGdip_DisposeImage(icoBMP, 1)
+
+    Gdi_RedrawWindow(hwnd, 0x1)   ; RDW_INVALIDATE
 }
 
 tlbrSetButtonStyle(hwnd, uiLabel, isToggle:=0) {
@@ -112558,7 +112560,6 @@ decideIconBTNpaintBrushSelect() {
    {
       tlbrIconzList["BTNpaintSelection", 2] := icoFile
       tlbrSetImageIcon(icoFile, thisHwnd, w, h)
-      Gdi_RedrawWindow(thisHwnd, 0x1)   ; RDW_INVALIDATE
    }
 }
 
@@ -114516,6 +114517,7 @@ readSettingsToolbar(actu) {
 
 createGUItoolbar(dummy:=0) {
    Critical, on
+   SetControlDelay, -1
    Static prevState, hasEverDisplayed := 0, mustDoRefresh := 1
    If (A_TickCount - scriptStartTime<350)
    {
