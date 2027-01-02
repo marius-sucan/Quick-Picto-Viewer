@@ -78422,7 +78422,12 @@ ToggleDarkModus() {
     friendly := (uiUseDarkMode=1) ? "ACTIVATED" : "DEACTIVATED"
     AddTooltip2Ctrl("reset")
     setMenusTheme(uiUseDarkMode)
+    setDarkWinAttribs(PVhwnd, uiUseDarkMode)
     styleMainMenuBar()
+    ; WM_NCACTIVATE; Windows 10 repaints the title bar only when its active state changes
+    isActive := WinActive("ahk_id " PVhwnd) ? 1 : 0
+    SendMessage, 0x86, % !isActive, 0, , ahk_id %PVhwnd%
+    SendMessage, 0x86, % isActive, 0, , ahk_id %PVhwnd%
     QPV_post("destroyMenuFlyout")
     showDelayedTooltip("Dark mode: " friendly)
     thisFunc := prevOpenedWindow[2]
