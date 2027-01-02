@@ -28,8 +28,8 @@
 // Edit fields, dark theme. They get the dark scroll bars of Windows, and those with a
 // border get a background of their own and a border of one line. The border changes colour
 // while the field has the focus; both do while it is disabled. The fields of combo boxes get
-// only the background, and only while enabled. In high contrast the border is the one of
-// Windows.
+// only the background, and only while enabled. Read-only fields have a text colour of their
+// own. In high contrast the border is the one of Windows.
 //
 // List view headers, dark theme. The header cells are painted in the script's colours, with
 // a line under the column the rows are sorted by. Nothing tells which one it is: a chained
@@ -1622,6 +1622,7 @@ struct QpvEditColours {
     COLORREF focused;
     COLORREF disabled;
     COLORREF disabledField;
+    COLORREF readOnlyText;
 };
 
 struct QpvEdit {
@@ -1738,7 +1739,7 @@ static LRESULT CALLBACK qpvEditHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
     case WM_CTLCOLOREDIT:
     case WM_CTLCOLORSTATIC:
     {
-        // the text colour stays the script's
+        // the text colour stays the script's, except in read-only fields
         const LRESULT r = CallWindowProcW(prev, hwnd, msg, wParam, lParam);
         const QpvEdit *e = (const QpvEdit *)GetPropW((HWND)lParam, QPV_EDIT_PROP);
         const bool enabled = IsWindowEnabled((HWND)lParam) != FALSE;
@@ -1747,6 +1748,9 @@ static LRESULT CALLBACK qpvEditHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
            return r;
 
         SetBkColor((HDC)wParam, enabled ? e->clr.field : e->clr.disabledField);
+        if (enabled && (GetWindowLongPtrW((HWND)lParam, GWL_STYLE) & ES_READONLY))
+           SetTextColor((HDC)wParam, e->clr.readOnlyText);
+
         return (LRESULT)brush;
     }
 
@@ -1801,15 +1805,15 @@ static BOOL CALLBACK qeAttach(HWND hwnd, LPARAM lParam) {
     return TRUE;
 }
 
-DLL_API int DLL_CALLCONV qpvEditControls(HWND window, UINT fieldRGB, UINT borderRGB, UINT focusedRGB, UINT disabledRGB, UINT disabledFieldRGB) {
+DLL_API int DLL_CALLCONV qpvEditControls(HWND window, UINT fieldRGB, UINT borderRGB, UINT focusedRGB, UINT disabledRGB, UINT disabledFieldRGB, UINT readOnlyTextRGB) {
 // Gives the edit fields inside the window the dark theme of Windows, and those with a
-// border also a background and a border in the given 0xRRGGBB colours, until they are
-// destroyed. Those of combo boxes get the background while enabled. Returns how many edit
-// fields were found.
+// border also a background, a border and a read-only text colour in the given 0xRRGGBB
+// colours, until they are destroyed. Those of combo boxes get no border, and the background
+// while enabled. Returns how many edit fields were found.
     if (!IsWindow(window))
        return 0;
 
-    QpvEditSweep sw = { { dtColour(fieldRGB), dtColour(borderRGB), dtColour(focusedRGB), dtColour(disabledRGB), dtColour(disabledFieldRGB) }, 0 };
+    QpvEditSweep sw = { { dtColour(fieldRGB), dtColour(borderRGB), dtColour(focusedRGB), dtColour(disabledRGB), dtColour(disabledFieldRGB), dtColour(readOnlyTextRGB) }, 0 };
     EnumChildWindows(window, qeAttach, (LPARAM)&sw);
     return sw.count;
 }

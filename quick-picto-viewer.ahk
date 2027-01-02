@@ -30341,7 +30341,7 @@ styleWindowControls(whichGUI, hwndGUI) {
        setDarkWinAttribs(hwndGUI)
        WinGet, strControlList, ControlListHwnd, ahk_id %hwndGUI%
        Static clrBG := "303030", tabPage := 0x2B2B2B, tabLine := 0x313131, tabAccent := 0x1E98A6, tabDimText := 0xC6C6C6, tabHot := 0x292929
-       Static editField := 0x101010, editBorder := 0x555555, editFocused := 0xFFFFFF, editDisabled := 0x414141, editDisabledField := 0x202020
+       Static editField := 0x101010, editBorder := 0x555555, editFocused := 0xFFFFFF, editDisabled := 0x414141, editDisabledField := 0x202020, editReadOnlyText := 0xAAAAAA
        Static headFill := 0x404040, headHot := 0x515151, headPressed := 0x151515, headLine := 0x555555
        clrTX := SubStr(darkControlColor, 3)
        For strKey, strControlHwnd in StrSplit(strControlList,"`n","`r`n")
@@ -30405,7 +30405,7 @@ styleWindowControls(whichGUI, hwndGUI) {
           DllCall("qpvmain.dll\qpvUpDownControls", "UPtr", hwndGUI, "UPtr", palette, "Int", n)
           If (uiUseDarkMode=1)
           {
-             DllCall("qpvmain.dll\qpvEditControls", "UPtr", hwndGUI, "UInt", editField, "UInt", editBorder, "UInt", editFocused, "UInt", editDisabled, "UInt", editDisabledField)
+             DllCall("qpvmain.dll\qpvEditControls", "UPtr", hwndGUI, "UInt", editField, "UInt", editBorder, "UInt", editFocused, "UInt", editDisabled, "UInt", editDisabledField, "UInt", editReadOnlyText)
              DllCall("qpvmain.dll\qpvListHeaders", "UPtr", hwndGUI, "UInt", headFill, "UInt", headHot, "UInt", headPressed, "UInt", headLine, "UInt", darkControlColor, "UInt", tabAccent)
           }
        }
