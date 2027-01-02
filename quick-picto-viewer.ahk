@@ -30324,7 +30324,7 @@ SetImgButtonStyle(hwnd, newLabel:="") {
 }
 
 styleMainMenuBar() {
-   Static barHot := 0x373737, barDimText := 0x999999, barAccent := 0x1E98A6
+   Static barHot := 0x373737, barDimText := 0x999999, barAccent := 0x707070
    If (!qpvMainDll || !PVhwnd)
       Return
 
@@ -30341,7 +30341,7 @@ styleWindowControls(whichGUI, hwndGUI) {
        setDarkWinAttribs(hwndGUI)
        WinGet, strControlList, ControlListHwnd, ahk_id %hwndGUI%
        Static clrBG := "303030", tabPage := 0x2B2B2B, tabLine := 0x313131, tabAccent := 0x1E98A6, tabDimText := 0xC6C6C6, tabHot := 0x292929
-       Static editField := 0x101010, editBorder := 0x555555, editFocused := 0xFFFFFF, editDisabled := 0x414141, editDisabledField := 0x212121
+       Static editField := 0x101010, editBorder := 0x555555, editFocused := 0xFFFFFF, editDisabled := 0x414141, editDisabledField := 0x202020
        Static headFill := 0x404040, headHot := 0x515151, headPressed := 0x151515, headLine := 0x555555
        clrTX := SubStr(darkControlColor, 3)
        For strKey, strControlHwnd in StrSplit(strControlList,"`n","`r`n")
@@ -58699,16 +58699,16 @@ PanelIMGselProperties() {
     Gui, Add, Checkbox, y+7 gupdateUIselPropPanel Checked%userDefinedSelCoords% vuserDefinedSelCoords, Define image selection coordinates in:
     sml := (PrefsLargeFonts=1) ? 150 : 90
     GuiAddDropDownList("x+1 w" sml " AltSubmit gupdateUIchangeSelectionType vSelectionCoordsType", "Pixels||Percentages", "Coordinates mode")
-    Gui, Add, Text, xs+15 y+10 w%EditWid% vtxtLine1, X1
+    Gui, Add, Text, xs y+10 w%EditWid% vtxtLine1, X1
     Gui, Add, Text, x+3 wp vtxtLine2, Y1
     Gui, Add, Text, x+3 wp vtxtLine3, X2
     Gui, Add, Text, x+3 wp vtxtLine4, Y2
-    GuiAddEdit("xs+15 y+7 wp r1 limit9 -multi -wantTab -wrap gupdateUIselPropPanel vNewPosX1", imgSelX1, "X1")
+    GuiAddEdit("xs y+7 wp r1 limit9 -multi -wantTab -wrap gupdateUIselPropPanel vNewPosX1", imgSelX1, "X1")
     GuiAddEdit("x+3 wp r1 limit9 -multi -wantTab -wrap gupdateUIselPropPanel vNewPosY1", imgSelY1, "Y1")
     GuiAddEdit("x+3 wp r1 limit9 -multi -wantTab -wrap gupdateUIselPropPanel vNewPosX2", imgSelX2, "X2")
     GuiAddEdit("x+3 wp r1 limit9 -multi -wantTab -wrap gupdateUIselPropPanel vNewPosY2", imgSelY2, "Y2")
     Gui, Add, Text, xs y+10, Adjust current selection coordinates:
-    Gui, Add, Button, xs+15 y+7 w%btnWid2% gUIoffsetSelProperPanel vbtnFldr6, &Align
+    Gui, Add, Button, xs y+7 w%btnWid2% gUIoffsetSelProperPanel vbtnFldr6, &Align
     Gui, Add, Text, Border +TabStop Center +0x200 x+3 hp wp gUIoffsetSelProperPanel vBtnPosX1m, X1
     Gui, Add, Text, Border +TabStop Center +0x200 x+3 hp wp gUIoffsetSelProperPanel vBtnPosY1m, Y1
     Gui, Add, Text, Border +TabStop Center +0x200 x+3 hp wp gUIoffsetSelProperPanel vBtnPosX2m, X2
@@ -58718,7 +58718,7 @@ PanelIMGselProperties() {
     Gui, Add, Text, Border +TabStop Center +0x200 x+3 hp wp+10 gUIoffsetSelProperPanel vBtnPosZm, Size
     slideWid := (PrefsLargeFonts=1) ? 215 : 150
     userUIshapeCavity := Round((innerSelectionCavityX + innerSelectionCavityY) / 2 * 400)
-    GuiAddSlider("userUIshapeCavity", 0,400, 0, "Cavity", "updateFillInnerCavity", 1, "xs y+7 w" slideWid " hp")
+    GuiAddSlider("userUIshapeCavity", 0,400, 0, "Cavity", "updateFillInnerCavity", 1, "xs y+10 w" slideWid " hp")
     GuiAddSlider("VPselRotation", 0,359, 0, "Rotation: $€°", "dummyRefreshImgSelectionWindow", 1, "x+5 wp hp")
     Gui, Add, Checkbox, xs y+15 gupdateUIselPropPanel Checked%LimitSelectBoundsImg% vLimitSelectBoundsImg, &Limit selection to image boundaries
     Gui, Add, Checkbox, xs y+10 gupdateUIselPropPanel Checked%rotateSelBoundsKeepRatio% vrotateSelBoundsKeepRatio, &Keep aspect ratio on rotation
