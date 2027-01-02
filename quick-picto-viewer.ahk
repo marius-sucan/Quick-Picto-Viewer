@@ -30333,7 +30333,7 @@ styleWindowControls(whichGUI, hwndGUI) {
        WinGet, strControlList, ControlListHwnd, ahk_id %hwndGUI%
        Static clrBG := "303030", tabPage := 0x2B2B2B, tabLine := 0x313131, tabAccent := 0x1E98A6, tabDimText := 0xC6C6C6, tabHot := 0x292929
        Static editField := 0x101010, editBorder := 0x555555, editFocused := 0xFFFFFF, editDisabled := 0x414141, editDisabledField := 0x212121
-       Static headFill := 0x373737, headHot := 0x515151, headPressed := 0x151515, headLine := 0x555555
+       Static headFill := 0x404040, headHot := 0x515151, headPressed := 0x151515, headLine := 0x555555
        clrTX := SubStr(darkControlColor, 3)
        For strKey, strControlHwnd in StrSplit(strControlList,"`n","`r`n")
        {
